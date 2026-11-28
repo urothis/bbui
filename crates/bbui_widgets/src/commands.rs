@@ -14,6 +14,8 @@ use crate::{MenuEntry, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetEvent,
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandShortcut {
+    /// Printable keys identify characters in the active keyboard layout;
+    /// navigation and function keys identify their named keys.
     pub key: UiKeyCode,
     pub modifiers: UiModifiers,
 }
