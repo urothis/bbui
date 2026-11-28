@@ -485,6 +485,11 @@ pub fn bridge_bevy_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cursor_bridge::ActiveCapture;
+    use bbui_core::{
+        CorePlugin, UiHitBox, UiNode, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems,
+    };
+    use bevy::window::CursorGrabMode;
 
     #[test]
     fn printable_shortcuts_follow_the_active_keyboard_layout() {
@@ -510,11 +515,6 @@ mod tests {
             Some(UiKeyCode::Other(_))
         ));
     }
-    use crate::cursor_bridge::ActiveCapture;
-    use bbui_core::{
-        CorePlugin, UiHitBox, UiNode, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems,
-    };
-    use bevy::window::CursorGrabMode;
 
     #[test]
     fn captured_raw_motion_uses_logical_pixels_when_dpi_changes() {
