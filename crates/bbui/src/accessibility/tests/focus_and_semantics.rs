@@ -163,6 +163,26 @@ pub(super) fn numeric_expression_error_is_exposed_to_screen_readers() {
 }
 
 #[test]
+pub(super) fn wide_integer_spin_button_does_not_publish_rounded_range() {
+    let mut world = World::new();
+    let mut field = NumericField::unsigned(u64::MAX - 1);
+    field
+        .set_typed_bounds(
+            Some(bbui_core::NumericValue::Unsigned(u64::MAX - 10)),
+            Some(bbui_core::NumericValue::Unsigned(u64::MAX)),
+        )
+        .unwrap();
+    let entity = world.spawn((UiNode, field)).id();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(entity).unwrap().0;
+    assert_eq!(node.value(), Some((u64::MAX - 1).to_string().as_str()));
+    assert_eq!(node.numeric_value(), None);
+    assert_eq!(node.min_numeric_value(), None);
+    assert_eq!(node.max_numeric_value(), None);
+    assert_eq!(node.numeric_value_step(), None);
+}
+
+#[test]
 pub(super) fn live_status_label_announces_changed_value_atomically() {
     let mut world = World::new();
     let status = world

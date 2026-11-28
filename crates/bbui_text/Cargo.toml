@@ -13,6 +13,9 @@ bevy_text = { version = "=0.20.1", default-features = false }
 bevy_time.workspace = true
 parley = "=0.11.1"
 unicode-segmentation = "=1.13.3"
+num-bigint = "=0.4.8"
+num-rational = "=0.4.2"
+num-traits = "=0.2.19"
 bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_style = { path = "../bbui_style" }

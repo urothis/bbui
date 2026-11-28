@@ -73,6 +73,9 @@ fn graph_body_and_socket_editors_write_values_back_to_the_model() {
                     NodeSocket::input("Factor", SocketType::Float)
                         .with_id(SocketId(7))
                         .with_value(serde_json::json!(0.5)),
+                    NodeSocket::input("Count", SocketType::Integer)
+                        .with_id(SocketId(8))
+                        .with_value(serde_json::json!(i64::MAX - 1)),
                 ],
                 |node| {
                     crate::WidgetNode::checkbox(
@@ -154,6 +157,38 @@ fn graph_body_and_socket_editors_write_values_back_to_the_model() {
     assert_eq!(
         world.get::<NodeGraph>(owner).unwrap().nodes[0].sockets[0].value,
         Some(serde_json::json!(0.75))
+    );
+
+    let socket = &world.get::<NodeGraph>(owner).unwrap().nodes[0].sockets[1];
+    let integer_editor = world
+        .resource::<NodeGraphTypeRegistry>()
+        .editor(&SocketType::Integer)
+        .unwrap()
+        .build(socket);
+    assert!(matches!(
+        integer_editor.spec,
+        crate::WidgetSpec::ExactNumber { field, .. }
+            if field.typed_value() == NumericValue::Integer(i64::MAX - 1)
+    ));
+    let integer_control = world
+        .spawn(NodeGraphSocketEditorBinding {
+            owner,
+            node_id,
+            socket_id: SocketId(8),
+        })
+        .id();
+    world
+        .resource_mut::<WidgetEventQueue>()
+        .0
+        .push(WidgetEvent::ValueChanged {
+            target: integer_control,
+            before: WidgetValue::Integer(i64::MAX - 1),
+            after: WidgetValue::Integer(i64::MAX),
+        });
+    sync_node_graph_socket_values(&mut world);
+    assert_eq!(
+        world.get::<NodeGraph>(owner).unwrap().nodes[0].sockets[1].value,
+        Some(serde_json::json!(i64::MAX))
     );
 }
 
