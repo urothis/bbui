@@ -55,16 +55,6 @@ pub(super) fn parse_decimal(raw: &str) -> Result<BigRational, Error> {
     bounded(value)
 }
 
-fn round_integer(value: &BigRational) -> BigInt {
-    let quotient = value.numer() / value.denom();
-    let remainder = value.numer() % value.denom();
-    if remainder.abs() * 2 >= *value.denom() {
-        quotient + value.numer().signum()
-    } else {
-        quotient
-    }
-}
-
 fn round_ties_even(value: &BigRational) -> BigInt {
     let quotient = value.numer() / value.denom();
     let remainder = value.numer() % value.denom();
@@ -140,10 +130,10 @@ impl Scalar {
         }
     }
 
-    fn round_ties_even(&self) -> Result<Self, Error> {
+    fn rounded_integer(&self) -> BigInt {
         match self {
-            Self::Exact(value) => Self::exact(BigRational::from_integer(round_ties_even(value))),
-            Self::Approx(value) => Self::approx(value.round_ties_even()),
+            Self::Exact(value) => round_ties_even(value),
+            Self::Approx(value) => BigInt::from(value.round_ties_even() as i128),
         }
     }
 
@@ -321,7 +311,7 @@ fn eval_call(name: &str, values: Vec<Scalar>) -> Result<Scalar, Error> {
         }
         ("abs", [Scalar::Exact(value)]) => Scalar::exact(value.abs()),
         ("abs", [value]) => Scalar::approx(value.as_float()?.abs()),
-        ("round", [value]) => value.round_ties_even(),
+        ("round", [value]) => Scalar::exact(BigRational::from_integer(value.rounded_integer())),
         ("floor", [Scalar::Exact(value)]) => {
             Scalar::exact(BigRational::from_integer(floor_integer(value)))
         }
@@ -359,10 +349,9 @@ pub(super) fn evaluate_integer(
     vars: &HashMap<String, NumericValue>,
 ) -> Result<BigInt, Error> {
     let expression = parse::<true>(source)?;
-    match expression.evaluate_numeric(&BigRational::from_integer(x_int), vars)? {
-        Scalar::Exact(value) => Ok(round_integer(&value)),
-        Scalar::Approx(value) => Ok(BigInt::from(value.round() as i128)),
-    }
+    Ok(expression
+        .evaluate_numeric(&BigRational::from_integer(x_int), vars)?
+        .rounded_integer())
 }
 
 pub fn evaluate_numeric(

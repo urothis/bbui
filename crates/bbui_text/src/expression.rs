@@ -108,6 +108,7 @@ mod exact_integer_tests {
         );
         assert_eq!(evaluate_exact_u64("-1", 0), Err(Error::Overflow));
         assert_eq!(evaluate_exact_i64("1.5", 0), Ok(2));
+        assert_eq!(evaluate_exact_i64("2.5", 0), Ok(2));
         assert_eq!(evaluate_exact_i64("1e400-1e400+1", 0), Ok(1));
         assert_eq!(evaluate_exact_i64("1..2", 0), Err(Error::InvalidNumber(0)));
     }
@@ -207,7 +208,7 @@ mod exact_integer_tests {
         );
         assert_eq!(
             evaluate_numeric("2.5", NumericValue::Integer(0), &vars),
-            Ok(NumericValue::Integer(3))
+            Ok(NumericValue::Integer(2))
         );
         assert_eq!(
             evaluate_numeric("x/2*2", NumericValue::Integer(i64::MIN + 1), &vars),
@@ -240,8 +241,10 @@ mod exact_integer_tests {
         for (expression, expected) in [
             ("round(2.5)", 2),
             ("round(positive)", 2),
+            ("positive", 2),
             ("round(-2.5)", -2),
             ("round(negative)", -2),
+            ("negative", -2),
             ("round(3.5)", 4),
         ] {
             assert_eq!(
