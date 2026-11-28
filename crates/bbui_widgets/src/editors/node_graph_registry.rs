@@ -183,47 +183,56 @@ impl Default for NodeGraphTypeRegistry {
                 },
             ),
         );
-        for (socket_type, kind) in [
-            (SocketType::Integer, NumericFieldKind::Integer),
-            (SocketType::Float, NumericFieldKind::Float),
-        ] {
-            registry.register_editor(
-                socket_type,
-                SocketEditorDefinition::new(
-                    move |socket| {
-                        WidgetNode::new(WidgetSpec::Number {
-                            label: socket.name.clone(),
-                            value: socket
-                                .value
-                                .as_ref()
-                                .and_then(serde_json::Value::as_f64)
-                                .unwrap_or(0.0),
-                            min: None,
-                            max: None,
-                            step: if kind == NumericFieldKind::Integer {
-                                1.0
-                            } else {
-                                0.01
-                            },
-                            kind,
-                        })
-                    },
-                    move |_, event| match event {
-                        WidgetEvent::ValueChanged {
-                            after: WidgetValue::Number(value),
-                            ..
-                        } if value.is_finite() => {
-                            if kind == NumericFieldKind::Integer {
-                                Some(serde_json::Value::from(*value as i64))
-                            } else {
-                                serde_json::Number::from_f64(*value).map(serde_json::Value::Number)
-                            }
-                        }
-                        _ => None,
-                    },
-                ),
-            );
-        }
+        registry.register_editor(
+            SocketType::Integer,
+            SocketEditorDefinition::new(
+                |socket| {
+                    WidgetNode::exact_i64(
+                        &socket.name,
+                        socket
+                            .value
+                            .as_ref()
+                            .and_then(serde_json::Value::as_i64)
+                            .unwrap_or(0),
+                    )
+                },
+                |_, event| match event {
+                    WidgetEvent::ValueChanged {
+                        after: WidgetValue::Integer(value),
+                        ..
+                    } => Some(serde_json::Value::from(*value)),
+                    _ => None,
+                },
+            ),
+        );
+        registry.register_editor(
+            SocketType::Float,
+            SocketEditorDefinition::new(
+                |socket| {
+                    WidgetNode::new(WidgetSpec::Number {
+                        label: socket.name.clone(),
+                        value: socket
+                            .value
+                            .as_ref()
+                            .and_then(serde_json::Value::as_f64)
+                            .unwrap_or(0.0),
+                        min: None,
+                        max: None,
+                        step: 0.01,
+                        kind: NumericFieldKind::Float,
+                    })
+                },
+                |_, event| match event {
+                    WidgetEvent::ValueChanged {
+                        after: WidgetValue::Number(value),
+                        ..
+                    } if value.is_finite() => {
+                        serde_json::Number::from_f64(*value).map(serde_json::Value::Number)
+                    }
+                    _ => None,
+                },
+            ),
+        );
         registry.register_editor(
             SocketType::Text,
             SocketEditorDefinition::new(

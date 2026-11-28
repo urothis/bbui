@@ -12,6 +12,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Full showcase | [Showcase](examples/showcase.png) · [layout gallery](examples/layout_gallery.png) |
 | Live themes | [Theme gallery](examples/theme_gallery.png) |
 | Docking workspace | [Dark](examples/workspace-dark.png) · [Light](examples/workspace-light.png) · [edge drop preview](examples/workspace-drop.png) |
+| Docked 3D scene | [Dark](examples/docked-scene-dark.png) · [Light](examples/docked-scene-light.png) · [Modal overlay](examples/docked-scene-overlay.png) |
 | Editor workspace composition | [Dark](examples/editor-workspace-dark.png) · [Light](examples/editor-workspace-light.png) |
 | Workspace shell | [Dark](examples/workspace-shell-dark.png) · [Light](examples/workspace-shell-light.png) |
 | Modal dialog | [Dark](examples/modal-dialog-dark.png) · [Light](examples/modal-dialog-light.png) |
@@ -30,7 +31,7 @@ The [properties editor source map](properties-editor-reference.md) records the c
 | Family | Captures |
 | --- | --- |
 | Menus and controls | [Menus](examples/menus.png) · [Object Actions open](examples/menus_object_actions.png) · [Transform pie](examples/menus_transform_pie.png) · [Controls](examples/controls.png) · [Sliders](examples/sliders.png) · [panel reorder](examples/panel_reorder.png) |
-| Numeric and text | [Numeric group](examples/numeric_group.png) · [expressions](examples/numeric_expressions.png) · [text area](examples/text_area.png) · [text history](examples/text_history.png) |
+| Numeric and text | [Numeric group](examples/numeric_group.png) · [expressions](examples/numeric_expressions.png) · [exact integers dark](examples/exact-numbers-dark.png) · [light](examples/exact-numbers-light.png) · [text area](examples/text_area.png) · [text history](examples/text_history.png) |
 | Color and graphs | [Color ramp](examples/color_ramp.png) · [HSV](examples/hsv_color.png) · [curve](examples/curve_editor.png) · [node graph](examples/node_graph.png) · [canvas](examples/canvas.png) |
 | Data and files | [Collections](examples/collections.png) · [data table](examples/data_table.png) · [file browser](examples/file_browser.png) |
 | Other | [Accessibility live](examples/accessibility_live.png) · [icon assets](examples/icon_assets.png) · [render basics](examples/render_basics.png) |
@@ -77,6 +78,8 @@ python3 scripts/capture_visual_effect_variants.py
 
 The workspace captures come from `cargo test -p bbui workspace::gpu::capture_workspace_dark_and_light --lib -- --ignored`; copy the resulting `target/workspace-preview-*.png` files into `docs/visuals/examples/` after visual review.
 
+The docked scene captures come from `cargo test -p bbui --example docked_scene --locked -- --ignored`; the test writes both themes and the modal overlay directly to `docs/visuals/examples/`.
+
 The editor workspace captures come from `cargo test -p bbui --example editor_workspace --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The workspace shell captures come from `cargo test -p bbui --example workspace_shell --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
@@ -84,6 +87,8 @@ The workspace shell captures come from `cargo test -p bbui --example workspace_s
 The modal dialog captures come from `cargo test -p bbui --example modal_dialog --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The command palette captures come from `cargo test -p bbui --example command_palette --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+The exact integer captures come from `cargo test -p bbui --example exact_numbers --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The window chrome captures come from `cargo test -p bbui --example chrome_shell --locked -- --ignored`; the capture test writes desktop and compact views in both themes directly to `docs/visuals/examples/`.
 

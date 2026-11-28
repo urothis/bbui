@@ -6,6 +6,7 @@ pub enum WidgetActionKind {
     Toggle,
     SetBool(bool),
     SetNumber(f64),
+    SetNumeric(crate::NumericValue),
     StepNumber(i32),
     ResetNumber,
     InsertText(String),
@@ -172,8 +173,20 @@ impl WidgetActionQueue {
 pub enum WidgetValue {
     Bool(bool),
     Number(f64),
+    Integer(i64),
+    Unsigned(u64),
     Text,
     Option(Option<usize>),
+}
+
+impl From<crate::NumericValue> for WidgetValue {
+    fn from(value: crate::NumericValue) -> Self {
+        match value {
+            crate::NumericValue::Integer(value) => Self::Integer(value),
+            crate::NumericValue::Unsigned(value) => Self::Unsigned(value),
+            crate::NumericValue::Float(value) => Self::Number(value),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,11 +226,11 @@ pub enum WidgetEvent {
     },
     NumericCommitted {
         target: Entity,
-        before: Vec<f64>,
-        after: Vec<f64>,
+        before: crate::NumericValue,
+        after: crate::NumericValue,
     },
     NumericGroupCommitted {
-        changes: Vec<(Entity, f64, f64)>,
+        changes: Vec<(Entity, crate::NumericValue, crate::NumericValue)>,
     },
     NumericExpressionError {
         target: Entity,
@@ -286,7 +299,7 @@ pub enum WidgetEvent {
     },
     NumericCancelled {
         target: Entity,
-        restored: Vec<f64>,
+        restored: Vec<crate::NumericValue>,
     },
     ClipboardWrite {
         target: Entity,
