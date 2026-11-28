@@ -20,7 +20,7 @@ pub fn apply_routed_scroll_input(world: &mut World) {
                 phase: UiGesturePhase::Updated,
                 delta,
                 ..
-            } => {
+            } if world.get::<UiScroll>(target).is_some() => {
                 changed |= scroll_ancestors(world, target, [-delta[0], -delta[1]]);
             }
             UiRoutedEvent::Wheel {

@@ -64,6 +64,49 @@ fn two_finger_pan_scrolls_the_common_surface() {
 }
 
 #[test]
+fn gesture_owned_by_another_surface_does_not_scroll_its_ancestor() {
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let scroll = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiScroll::at(0.0, 30.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 100.0, 60.0), 1.0),
+            UiLayoutNode {
+                mode: UiLayoutMode::Column,
+                size: UiSize {
+                    width: UiLength::Px(100.0),
+                    height: UiLength::Px(60.0),
+                },
+                ..UiLayoutNode::default()
+            },
+        ))
+        .id();
+    let surface = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            bbui_core::UiGestureSurface,
+            UiLayoutNode::leaf(UiLength::Px(100.0), UiLength::Px(200.0)),
+        ))
+        .id();
+    set_parent(app.world_mut(), surface, scroll).unwrap();
+    app.update();
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::SurfaceGesture {
+        window,
+        target: surface,
+        phase: bbui_core::UiGesturePhase::Updated,
+        center: [30.0, 30.0],
+        delta: [0.0, 10.0],
+        scale: 1.0,
+    }];
+    apply_routed_scroll_input(app.world_mut());
+    assert_eq!(app.world().get::<UiScroll>(scroll).unwrap().offset[1], 30.0);
+}
+
+#[test]
 pub(super) fn pointer_routing_hits_scrolled_descendants_and_rejects_clipped_regions() {
     let mut app = App::new();
     app.add_plugins((CorePlugin, LayoutPlugin));

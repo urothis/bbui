@@ -41,7 +41,7 @@ pub struct InputMessages<'w, 's> {
     buttons: MessageReader<'w, 's, MouseButtonInput>,
     wheels: MessageReader<'w, 's, MouseWheel>,
     #[cfg(target_os = "macos")]
-    trackpad: Option<Res<'w, crate::native_macos_input::MacInputFrame>>,
+    trackpad: Option<ResMut<'w, crate::native_macos_input::MacInputFrame>>,
     keys: MessageReader<'w, 's, KeyboardInput>,
     ime: MessageReader<'w, 's, Ime>,
     focus: MessageReader<'w, 's, WindowFocused>,
@@ -227,12 +227,11 @@ pub fn bridge_bevy_input(
     for event in messages.wheels.read() {
         #[cfg(target_os = "macos")]
         if event.unit == MouseScrollUnit::Pixel
-            && messages
-                .trackpad
-                .as_ref()
-                .is_some_and(|trackpad| trackpad.suppresses_pixel_wheel(event.window))
+            && messages.trackpad.as_deref_mut().is_some_and(|trackpad| {
+                trackpad.take_matching_pixel_wheel(event.window, [event.x, event.y])
+            })
         {
-            // AppKit supplied the positioned, phased form of this wheel sample.
+            // The matching AppKit sample supplied the positioned, phased form.
             continue;
         }
         let Ok(window) = windows.get(event.window) else {
