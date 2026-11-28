@@ -143,7 +143,7 @@ impl NumericField {
         {
             return Err("integer numeric step must be an exactly representable whole number");
         }
-        if kind == NumericFieldKind::Integer && integer_bounds(min, max).is_none() {
+        if kind != NumericFieldKind::Float && integer_bounds(min, max).is_none() {
             return Err("integer numeric bounds contain no representable value");
         }
         let mut field = Self {
@@ -892,6 +892,12 @@ mod tests {
         }
         assert!(NumericField::new(2.0, None, None, 0.5, NumericFieldKind::Integer).is_err());
         assert!(NumericField::new(2.0, None, None, 0.5, NumericFieldKind::Unsigned).is_err());
+        assert!(
+            NumericField::new(0.1, Some(0.1), Some(0.2), 1.0, NumericFieldKind::Unsigned).is_err()
+        );
+        assert!(
+            NumericField::new(1.0, Some(1.2), Some(1.8), 1.0, NumericFieldKind::Unsigned).is_err()
+        );
     }
 
     #[test]
