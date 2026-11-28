@@ -9,7 +9,7 @@ use bbui::widgets::WidgetNode;
 use bbui_core::{UiFocus, UiKey, UiSystems, UiZIndex};
 use bbui_layout::{Rect, UiEdges, UiLayoutResult};
 use bevy::camera::{ClearColorConfig, RenderTarget};
-use bevy::input::mouse::{MouseButtonInput, MouseWheel};
+use bevy::input::mouse::{MouseButtonInput, MouseScrollPixelsPerLine, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::Tonemapping;
@@ -72,6 +72,7 @@ fn scene_input(
     modals: Res<ModalDialogs>,
     mut buttons: MessageReader<MouseButtonInput>,
     mut wheel: MessageReader<MouseWheel>,
+    pixels_per_line: Res<MouseScrollPixelsPerLine>,
     mut orbit: ResMut<SceneOrbit>,
     mut camera: Single<&mut Transform, With<DockedSceneCamera>>,
 ) {
@@ -133,7 +134,11 @@ fn scene_input(
     }
     for event in wheel.read() {
         if event.window == window_entity && inside && !ui_busy {
-            orbit.distance = (orbit.distance * (-event.y * 0.11).exp()).clamp(2.5, 35.0);
+            let lines = match event.unit {
+                MouseScrollUnit::Line => event.y,
+                MouseScrollUnit::Pixel => event.y / *pixels_per_line,
+            };
+            orbit.distance = (orbit.distance * (-lines * 0.11).exp()).clamp(2.5, 35.0);
         }
     }
     let direction = Vec3::new(

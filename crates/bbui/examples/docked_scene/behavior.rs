@@ -8,6 +8,7 @@ fn scene_input_stays_inside_active_tab() {
         .add_message::<MouseWheel>()
         .init_resource::<UiFocus>()
         .init_resource::<ModalDialogs>()
+        .init_resource::<MouseScrollPixelsPerLine>()
         .init_resource::<SceneOrbit>()
         .add_systems(Update, (scene_input, sync_scene_activity).chain());
     let window = app
@@ -103,4 +104,66 @@ fn scene_input_stays_inside_active_tab() {
         .unwrap();
     app.update();
     assert!(app.world().get::<Camera>(camera).unwrap().is_active);
+}
+
+#[test]
+fn scene_zoom_normalizes_pixel_and_line_scroll() {
+    let mut app = App::new();
+    app.add_message::<MouseButtonInput>()
+        .add_message::<MouseWheel>()
+        .init_resource::<UiFocus>()
+        .init_resource::<ModalDialogs>()
+        .init_resource::<MouseScrollPixelsPerLine>()
+        .init_resource::<SceneOrbit>()
+        .add_systems(Update, scene_input);
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    app.world_mut().spawn((
+        UiKey(SCENE_KEY.into()),
+        UiLayoutResult {
+            window,
+            rect: Rect::new(0.0, 0.0, 400.0, 300.0),
+            clip: None,
+            z: 0,
+            content_size: [400.0, 300.0],
+            dpi_scale: 1.0,
+        },
+    ));
+    app.world_mut()
+        .spawn((DockedSceneCamera, Transform::default()));
+    app.insert_resource(
+        Workspace::new(WorkspaceLayout::new(DockNode::Tabs(TabGroup::new(
+            "scene-tabs",
+            vec!["scene".into()],
+        ))))
+        .unwrap(),
+    );
+    app.world_mut()
+        .get_mut::<Window>(window)
+        .unwrap()
+        .set_cursor_position(Some(Vec2::new(200.0, 150.0)));
+
+    let initial_distance = app.world().resource::<SceneOrbit>().distance;
+    app.world_mut().write_message(MouseWheel {
+        unit: MouseScrollUnit::Line,
+        x: 0.0,
+        y: 1.0,
+        window,
+        phase: TouchPhase::Moved,
+    });
+    app.update();
+    let line_distance = app.world().resource::<SceneOrbit>().distance;
+
+    app.world_mut().resource_mut::<SceneOrbit>().distance = initial_distance;
+    app.world_mut().write_message(MouseWheel {
+        unit: MouseScrollUnit::Pixel,
+        x: 0.0,
+        y: 100.0,
+        window,
+        phase: TouchPhase::Moved,
+    });
+    app.update();
+    assert_eq!(app.world().resource::<SceneOrbit>().distance, line_distance);
 }
