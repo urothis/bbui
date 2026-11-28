@@ -1,6 +1,93 @@
 use super::*;
 
 #[test]
+pub(super) fn exact_scrub_uses_bui_integer_snap_without_losing_wide_values() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let target = app.world_mut().spawn(NumericField::integer(23)).id();
+    begin_numeric_scrub(app.world_mut(), window, target, [0.0, 0.0]);
+    update_numeric_scrub(
+        app.world_mut(),
+        window,
+        [5.0, 0.0],
+        5.0,
+        UiModifiers::default(),
+    );
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(28)
+    );
+    update_numeric_scrub(
+        app.world_mut(),
+        window,
+        [5.0, 0.0],
+        0.0,
+        UiModifiers {
+            control: true,
+            ..UiModifiers::default()
+        },
+    );
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(20)
+    );
+    update_numeric_scrub(
+        app.world_mut(),
+        window,
+        [5.0, 0.0],
+        0.0,
+        UiModifiers {
+            control: true,
+            shift: true,
+            ..UiModifiers::default()
+        },
+    );
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(0)
+    );
+
+    let snap = NumericModifiers {
+        precision: false,
+        snap: true,
+    };
+    assert_eq!(
+        exact_scrub_value(NumericValue::Integer(-17), 1, 0.0, snap, (None, None)),
+        NumericValue::Integer(-10)
+    );
+    assert_eq!(
+        exact_scrub_value(
+            NumericValue::Unsigned(u64::MAX - 15),
+            1,
+            0.0,
+            snap,
+            (None, None)
+        ),
+        NumericValue::Unsigned((u64::MAX - 15) / 10 * 10)
+    );
+    assert_eq!(
+        exact_scrub_value(
+            NumericValue::Integer(97),
+            1,
+            0.0,
+            snap,
+            (None, Some(NumericValue::Integer(97)))
+        ),
+        NumericValue::Integer(97)
+    );
+}
+
+#[test]
 pub(super) fn numeric_scrub_commits_and_requests_cursor_capture_once() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

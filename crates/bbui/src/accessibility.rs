@@ -443,6 +443,37 @@ pub struct AccessControlQueries<'w, 's> {
     panel_groups: Query<'w, 's, &'static PanelGroup>,
 }
 
+fn numeric_set_action(value: f64, current: NumericValue) -> Option<WidgetActionKind> {
+    const MAX_EXACT_F64_INTEGER: f64 = 9_007_199_254_740_992.0;
+    if !value.is_finite() {
+        return None;
+    }
+    match current {
+        NumericValue::Float(_) => Some(WidgetActionKind::SetNumber(value)),
+        NumericValue::Integer(_) if value.abs() <= MAX_EXACT_F64_INTEGER => {
+            Some(WidgetActionKind::SetNumber(value))
+        }
+        NumericValue::Unsigned(_) if (0.0..=MAX_EXACT_F64_INTEGER).contains(&value) => {
+            Some(WidgetActionKind::SetNumber(value))
+        }
+        NumericValue::Integer(_)
+            if value.fract() == 0.0 && value >= i64::MIN as f64 && value < i64::MAX as f64 =>
+        {
+            Some(WidgetActionKind::SetNumeric(NumericValue::Integer(
+                value as i64,
+            )))
+        }
+        NumericValue::Unsigned(_)
+            if value.fract() == 0.0 && value >= 0.0 && value < u64::MAX as f64 =>
+        {
+            Some(WidgetActionKind::SetNumeric(NumericValue::Unsigned(
+                value as u64,
+            )))
+        }
+        _ => None,
+    }
+}
+
 pub fn route_accessibility_actions(
     mut requests: MessageReader<ActionRequest>,
     nodes: Query<UiNodeState<'_>, With<UiNode>>,
@@ -803,11 +834,20 @@ pub fn route_accessibility_actions(
                                 },
                             ));
                         }
-                    } else {
-                        actions.push(WidgetAction::new(
-                            target,
-                            WidgetActionKind::SetNumber(*value),
-                        ));
+                    } else if let Some(kind) = controls
+                        .numbers
+                        .get(target)
+                        .map(|field| field.typed_value())
+                        .or_else(|_| {
+                            controls
+                                .sliders
+                                .get(target)
+                                .map(|slider| slider.typed_value())
+                        })
+                        .ok()
+                        .and_then(|current| numeric_set_action(*value, current))
+                    {
+                        actions.push(WidgetAction::new(target, kind));
                     }
                 }
             }

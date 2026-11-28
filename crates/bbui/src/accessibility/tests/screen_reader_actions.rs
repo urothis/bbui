@@ -86,7 +86,7 @@ pub(super) fn exact_slider_screen_reader_value_stays_full_width() {
     let mut field = NumericField::unsigned(u64::MAX - 2);
     field
         .set_typed_bounds(
-            Some(NumericValue::Unsigned(u64::MAX - 10)),
+            Some(NumericValue::Unsigned(u64::MAX - 4095)),
             Some(NumericValue::Unsigned(u64::MAX)),
         )
         .unwrap();
@@ -109,6 +109,67 @@ pub(super) fn exact_slider_screen_reader_value_stays_full_width() {
     assert_eq!(
         app.world().get::<Slider>(target).unwrap().typed_value(),
         NumericValue::Unsigned(u64::MAX)
+    );
+
+    let representable = u64::MAX - 2047;
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(target.to_bits()),
+            data: Some(ActionData::NumericValue(representable as f64)),
+        }));
+    app.update();
+    assert_eq!(
+        app.world().get::<Slider>(target).unwrap().typed_value(),
+        NumericValue::Unsigned(representable)
+    );
+
+    // f64 rounds u64::MAX to 2^64, which is outside the unsigned range.
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(target.to_bits()),
+            data: Some(ActionData::NumericValue(u64::MAX as f64)),
+        }));
+    app.update();
+    assert_eq!(
+        app.world().get::<Slider>(target).unwrap().typed_value(),
+        NumericValue::Unsigned(representable)
+    );
+}
+
+#[test]
+pub(super) fn exact_integer_screen_reader_accepts_representable_numeric_values() {
+    let mut app = App::new();
+    app.add_plugins(bbui_widgets::WidgetPlugin)
+        .add_message::<ActionRequest>()
+        .init_resource::<UiFocus>()
+        .add_systems(
+            Update,
+            route_accessibility_actions.before(bbui_widgets::actions::apply_widget_actions),
+        );
+    let target = app
+        .world_mut()
+        .spawn((UiNode, NumericField::integer(0)))
+        .id();
+    sync_accessibility(app.world_mut());
+    let value = i64::MAX - 1023;
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(target.to_bits()),
+            data: Some(ActionData::NumericValue(value as f64)),
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(value)
     );
 }
 

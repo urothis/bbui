@@ -11,21 +11,66 @@ pub(super) fn numeric_target(field: &NumericField) -> NumericTarget {
     }
 }
 
-fn exact_scrub_value(start: NumericValue, step: u64, motion: f64) -> NumericValue {
+pub(super) fn exact_scrub_value(
+    start: NumericValue,
+    step: u64,
+    motion: f64,
+    modifiers: NumericModifiers,
+    bounds: (Option<NumericValue>, Option<NumericValue>),
+) -> NumericValue {
     let steps = motion.round() as i128;
     let delta = steps.saturating_mul(i128::from(step));
-    match start {
-        NumericValue::Integer(value) => NumericValue::Integer(
-            i128::from(value)
-                .saturating_add(delta)
-                .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64,
+    let (start, min, max, unsigned) = match start {
+        NumericValue::Integer(value) => (
+            i128::from(value),
+            bounds
+                .0
+                .and_then(|value| match value {
+                    NumericValue::Integer(value) => Some(i128::from(value)),
+                    _ => None,
+                })
+                .unwrap_or(i128::from(i64::MIN)),
+            bounds
+                .1
+                .and_then(|value| match value {
+                    NumericValue::Integer(value) => Some(i128::from(value)),
+                    _ => None,
+                })
+                .unwrap_or(i128::from(i64::MAX)),
+            false,
         ),
-        NumericValue::Unsigned(value) => NumericValue::Unsigned(
-            i128::from(value)
-                .saturating_add(delta)
-                .clamp(0, i128::from(u64::MAX)) as u64,
+        NumericValue::Unsigned(value) => (
+            i128::from(value),
+            bounds
+                .0
+                .and_then(|value| match value {
+                    NumericValue::Unsigned(value) => Some(i128::from(value)),
+                    _ => None,
+                })
+                .unwrap_or(0),
+            bounds
+                .1
+                .and_then(|value| match value {
+                    NumericValue::Unsigned(value) => Some(i128::from(value)),
+                    _ => None,
+                })
+                .unwrap_or(i128::from(u64::MAX)),
+            true,
         ),
-        NumericValue::Float(value) => NumericValue::Float(value),
+        NumericValue::Float(value) => return NumericValue::Float(value),
+    };
+    let mut value = start.saturating_add(delta);
+    // BUI snaps integer drags to tens, or hundreds with Shift. Integer
+    // division truncates toward zero, matching BUI for negative values.
+    if modifiers.snap && value != min && value != max {
+        let multiple = if modifiers.precision { 100 } else { 10 };
+        value = (value / multiple) * multiple;
+    }
+    let value = value.clamp(min, max);
+    if unsigned {
+        NumericValue::Unsigned(value as u64)
+    } else {
+        NumericValue::Integer(value as i64)
     }
 }
 
@@ -401,8 +446,13 @@ pub(super) fn update_numeric_scrub(
                     } else if let Some((starts, motion)) = &exact
                         && let Some(start) = starts.get(index)
                     {
-                        let next =
-                            exact_scrub_value(*start, field.typed_step().unwrap_or(1), *motion);
+                        let next = exact_scrub_value(
+                            *start,
+                            field.typed_step().unwrap_or(1),
+                            *motion,
+                            modifiers,
+                            field.typed_bounds(),
+                        );
                         let _ = field.set_typed_value(next);
                     }
                 }
