@@ -23,8 +23,9 @@ use bbui_widgets::{
     DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser, FileBrowserItem,
     HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState, IconButtonAssetStatus, Label,
     ListModel, MenuControl, MenuItemControl, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, NumericField, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup,
-    RadioOptionControl, Slider, SocketDirection, TextArea, TextField, Tooltip, TreeModel,
+    NodeGraphSocketControl, NumericExpressionVariables, NumericField, NumericValue, Panel,
+    PanelGroup, PreviewGrid, Progress, RadioGroup, RadioOptionControl, Slider, SocketDirection,
+    TextArea, TextField, Tooltip, TreeModel,
 };
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
@@ -428,6 +429,9 @@ pub struct AccessControlQueries<'w, 's> {
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
+    numbers: Query<'w, 's, &'static NumericField>,
+    sliders: Query<'w, 's, &'static Slider>,
+    numeric_variables: Query<'w, 's, &'static NumericExpressionVariables>,
     curves: Query<'w, 's, &'static CurveEditor>,
     collection_items: Query<'w, 's, &'static CollectionItemControl>,
     table_headers: Query<'w, 's, &'static DataTableHeaderControl>,
@@ -438,6 +442,37 @@ pub struct AccessControlQueries<'w, 's> {
     node_graph_links: Query<'w, 's, &'static NodeGraphLinkControl>,
     panels: Query<'w, 's, &'static Panel>,
     panel_groups: Query<'w, 's, &'static PanelGroup>,
+}
+
+fn numeric_set_action(value: f64, current: NumericValue) -> Option<WidgetActionKind> {
+    const MAX_EXACT_F64_INTEGER: f64 = 9_007_199_254_740_992.0;
+    if !value.is_finite() {
+        return None;
+    }
+    match current {
+        NumericValue::Float(_) => Some(WidgetActionKind::SetNumber(value)),
+        NumericValue::Integer(_) if value.abs() <= MAX_EXACT_F64_INTEGER => {
+            Some(WidgetActionKind::SetNumber(value))
+        }
+        NumericValue::Unsigned(_) if (0.0..=MAX_EXACT_F64_INTEGER).contains(&value) => {
+            Some(WidgetActionKind::SetNumber(value))
+        }
+        NumericValue::Integer(_)
+            if value.fract() == 0.0 && value >= i64::MIN as f64 && value < i64::MAX as f64 =>
+        {
+            Some(WidgetActionKind::SetNumeric(NumericValue::Integer(
+                value as i64,
+            )))
+        }
+        NumericValue::Unsigned(_)
+            if value.fract() == 0.0 && value >= 0.0 && value < u64::MAX as f64 =>
+        {
+            Some(WidgetActionKind::SetNumeric(NumericValue::Unsigned(
+                value as u64,
+            )))
+        }
+        _ => None,
+    }
 }
 
 pub fn route_accessibility_actions(
@@ -727,6 +762,28 @@ pub fn route_accessibility_actions(
                         target,
                         WidgetActionKind::HsvColorSetHex(value.to_string()),
                     ));
+                } else if let Some(ActionData::Value(value)) = &request.data {
+                    let field = controls.numbers.get(target).ok().or_else(|| {
+                        controls
+                            .sliders
+                            .get(target)
+                            .ok()
+                            .map(|slider| &slider.field)
+                    });
+                    let empty_variables = HashMap::new();
+                    let variables = controls
+                        .numeric_variables
+                        .get(target)
+                        .map(|variables| &variables.0)
+                        .unwrap_or(&empty_variables);
+                    if let Some(field) = field
+                        && let Ok(value) = field.evaluate_value(value, variables)
+                    {
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::SetNumeric(value),
+                        ));
+                    }
                 } else if let Some(ActionData::NumericValue(value)) = &request.data {
                     if let Ok(header) = controls.table_headers.get(target) {
                         actions.push(WidgetAction::new(
@@ -760,11 +817,20 @@ pub fn route_accessibility_actions(
                                 },
                             ));
                         }
-                    } else {
-                        actions.push(WidgetAction::new(
-                            target,
-                            WidgetActionKind::SetNumber(*value),
-                        ));
+                    } else if let Some(kind) = controls
+                        .numbers
+                        .get(target)
+                        .map(|field| field.typed_value())
+                        .or_else(|_| {
+                            controls
+                                .sliders
+                                .get(target)
+                                .map(|slider| slider.typed_value())
+                        })
+                        .ok()
+                        .and_then(|current| numeric_set_action(*value, current))
+                    {
+                        actions.push(WidgetAction::new(target, kind));
                     }
                 }
             }
