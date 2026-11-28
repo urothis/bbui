@@ -108,6 +108,8 @@ mod exact_integer_tests {
         );
         assert_eq!(evaluate_exact_u64("-1", 0), Err(Error::Overflow));
         assert_eq!(evaluate_exact_i64("1.5", 0), Ok(2));
+        assert_eq!(evaluate_exact_i64("1e400-1e400+1", 0), Ok(1));
+        assert_eq!(evaluate_exact_i64("1..2", 0), Err(Error::InvalidNumber(0)));
     }
 
     #[test]
@@ -348,7 +350,9 @@ fn lex<const EXACT: bool>(source: &str) -> Result<Vec<Token>, Error> {
                     }
                 }
                 let raw = &source[start..i];
-                let float: f64 = raw.parse().map_err(|_| Error::InvalidNumber(start))?;
+                if raw.bytes().filter(|byte| *byte == b'.').count() > 1 {
+                    return Err(Error::InvalidNumber(start));
+                }
                 if EXACT {
                     let exact = raw.parse::<i128>().ok().or_else(|| decimal_integer(raw));
                     out.push(match exact {
@@ -356,6 +360,7 @@ fn lex<const EXACT: bool>(source: &str) -> Result<Vec<Token>, Error> {
                         None => Token::Decimal(raw.to_owned()),
                     });
                 } else {
+                    let float: f64 = raw.parse().map_err(|_| Error::InvalidNumber(start))?;
                     out.push(Token::Number(float));
                 }
                 continue;
