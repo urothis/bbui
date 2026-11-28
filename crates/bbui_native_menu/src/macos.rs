@@ -282,11 +282,11 @@ impl InstalledMenu {
             app_menu.insertItem_atIndex(installed.item(), insert_at + index as isize);
             application.push(installed);
         }
-        let next_is_separator = app_menu
+        let has_following_item = app_menu
             .itemAtIndex(insert_at + application.len() as isize)
-            .is_some_and(|item| item.isSeparatorItem());
+            .is_some_and(|item| !item.isSeparatorItem());
         if !application.is_empty()
-            && !next_is_separator
+            && has_following_item
             && !matches!(model.application.last(), Some(NativeMenuEntry::Separator))
         {
             let separator = InstalledEntry::Separator {
