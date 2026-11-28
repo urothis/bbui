@@ -373,7 +373,12 @@ pub(crate) fn bridge_native_macos_input(
         }
         match kind {
             MacInputKind::Trackpad(sample @ TrackpadSample::Scroll { .. }) if data.focused => {
-                if let TrackpadSample::Scroll { delta, .. } = sample {
+                if let TrackpadSample::Scroll {
+                    position, delta, ..
+                } = sample
+                    && logical_position(position, height).is_some()
+                    && delta.into_iter().all(f64::is_finite)
+                {
                     frame.native_precise_wheels.push(NativePreciseWheel {
                         window,
                         delta: [
