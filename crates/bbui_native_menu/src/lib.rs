@@ -124,6 +124,7 @@ pub enum NativeMenuError {
     EmptyId,
     DuplicateGroupId,
     WrongThread,
+    MissingQuitItem,
 }
 
 impl std::fmt::Display for NativeMenuError {
@@ -132,6 +133,7 @@ impl std::fmt::Display for NativeMenuError {
             Self::EmptyId => "native menu IDs cannot be empty",
             Self::DuplicateGroupId => "native menu group IDs must be unique",
             Self::WrongThread => "native menus must be updated on the main thread",
+            Self::MissingQuitItem => "the application menu has no system Quit item to intercept",
         };
         formatter.write_str(message)
     }
