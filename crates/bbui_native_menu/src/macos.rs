@@ -250,36 +250,16 @@ fn collect_ids(
 }
 
 impl InstalledMenu {
-    fn new(mtm: MainThreadMarker, root: Retained<NSMenu>, model: &NativeMenuBar) -> Option<Self> {
-        let app_menu = root.itemAtIndex(0)?.submenu()?;
-        let target = MenuTarget::new(mtm);
-        let mut next_tag = 1;
-        let mut application = Vec::new();
-        for (index, entry) in model.application.iter().enumerate() {
-            let installed = build_entry(mtm, entry, &target, &mut next_tag);
-            app_menu.insertItem_atIndex(installed.item(), index as isize + 1);
-            application.push(installed);
-        }
-        let next_is_separator = app_menu
-            .itemAtIndex(application.len() as isize + 1)
-            .is_some_and(|item| item.isSeparatorItem());
-        if !application.is_empty()
-            && !next_is_separator
-            && !matches!(model.application.last(), Some(NativeMenuEntry::Separator))
-        {
-            let separator = InstalledEntry::Separator {
-                item: NSMenuItem::separatorItem(mtm),
-            };
-            app_menu.insertItem_atIndex(separator.item(), application.len() as isize + 1);
-            application.push(separator);
-        }
-        let mut menus = Vec::new();
-        for group in &model.menus {
-            let entry = NativeMenuEntry::Submenu(group.clone());
-            let installed = build_entry(mtm, &entry, &target, &mut next_tag);
-            root.addItem(installed.item());
-            menus.push(installed);
-        }
+    fn new(
+        mtm: MainThreadMarker,
+        root: Retained<NSMenu>,
+        model: &NativeMenuBar,
+    ) -> Result<Option<Self>, NativeMenuError> {
+        let Some(app_menu) = root.itemAtIndex(0).and_then(|item| item.submenu()) else {
+            return Ok(None);
+        };
+        // Check before changing AppKit state. A host-defined application menu
+        // may omit or replace the standard Quit action.
         let original_quit = (0..app_menu.numberOfItems()).find_map(|index| {
             let item = app_menu.itemAtIndex(index)?;
             (item.action() == Some(sel!(terminate:))).then(|| OriginalQuit {
@@ -289,6 +269,38 @@ impl InstalledMenu {
                 item,
             })
         });
+        if model.quit_command.is_some() && original_quit.is_none() {
+            return Err(NativeMenuError::MissingQuitItem);
+        }
+        let target = MenuTarget::new(mtm);
+        let mut next_tag = 1;
+        let mut application = Vec::new();
+        let insert_at = app_menu.numberOfItems().min(1);
+        for (index, entry) in model.application.iter().enumerate() {
+            let installed = build_entry(mtm, entry, &target, &mut next_tag);
+            app_menu.insertItem_atIndex(installed.item(), insert_at + index as isize);
+            application.push(installed);
+        }
+        let next_is_separator = app_menu
+            .itemAtIndex(insert_at + application.len() as isize)
+            .is_some_and(|item| item.isSeparatorItem());
+        if !application.is_empty()
+            && !next_is_separator
+            && !matches!(model.application.last(), Some(NativeMenuEntry::Separator))
+        {
+            let separator = InstalledEntry::Separator {
+                item: NSMenuItem::separatorItem(mtm),
+            };
+            app_menu.insertItem_atIndex(separator.item(), insert_at + application.len() as isize);
+            application.push(separator);
+        }
+        let mut menus = Vec::new();
+        for group in &model.menus {
+            let entry = NativeMenuEntry::Submenu(group.clone());
+            let installed = build_entry(mtm, &entry, &target, &mut next_tag);
+            root.addItem(installed.item());
+            menus.push(installed);
+        }
         let mut installed = Self {
             model: model.clone(),
             root,
@@ -300,7 +312,7 @@ impl InstalledMenu {
         };
         installed.update_quit();
         installed.refresh_ids();
-        Some(installed)
+        Ok(Some(installed))
     }
 
     fn same_shape(&self, model: &NativeMenuBar) -> bool {
@@ -399,6 +411,9 @@ pub(super) fn sync(model: &NativeMenuBar) -> Result<bool, NativeMenuError> {
             if let Some(installed) = state.as_mut()
                 && installed.model != *model
             {
+                if model.quit_command.is_some() && installed.original_quit.is_none() {
+                    return Err(NativeMenuError::MissingQuitItem);
+                }
                 installed.update(model);
             }
             return Ok(true);
@@ -406,7 +421,7 @@ pub(super) fn sync(model: &NativeMenuBar) -> Result<bool, NativeMenuError> {
         if let Some(installed) = state.take() {
             installed.remove();
         }
-        let installed = InstalledMenu::new(mtm, root, model);
+        let installed = InstalledMenu::new(mtm, root, model)?;
         let available = installed.is_some();
         *state = installed;
         Ok(available)
