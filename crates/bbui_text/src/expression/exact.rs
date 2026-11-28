@@ -1,12 +1,14 @@
-//! Exact scalar evaluation for integer controls. Floats are used only for
-//! explicitly approximate functions after their selected inputs pass a lossless check.
+//! One evaluation model for integer controls: exact rational arithmetic with
+//! explicit, checked approximation for transcendental operations.
 use super::*;
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
+use std::cmp::Ordering;
 
 const MAX_BITS: usize = 4096;
 const MAX_EXPONENT: u32 = 1024;
+const MAX_EXACT_FLOAT: u64 = 9_007_199_254_740_992;
 
 fn bounded(value: BigRational) -> Result<BigRational, Error> {
     if value.numer().to_signed_bytes_be().len() * 8 > MAX_BITS
@@ -53,20 +55,23 @@ pub(super) fn parse_decimal(raw: &str) -> Result<BigRational, Error> {
     bounded(value)
 }
 
-pub(super) fn decimal_is_safe(raw: &str) -> bool {
-    parse_decimal(raw).is_ok_and(|value| {
-        value.abs() <= BigRational::from_integer(BigInt::from(9_007_199_254_740_992_u64))
-            && value
-                .to_f64()
-                .and_then(BigRational::from_float)
-                .is_some_and(|binary| binary == value)
-    })
-}
-
 fn round_integer(value: &BigRational) -> BigInt {
     let quotient = value.numer() / value.denom();
     let remainder = value.numer() % value.denom();
     if remainder.abs() * 2 >= *value.denom() {
+        quotient + value.numer().signum()
+    } else {
+        quotient
+    }
+}
+
+fn round_ties_even(value: &BigRational) -> BigInt {
+    let quotient = value.numer() / value.denom();
+    let remainder = value.numer() % value.denom();
+    let twice = remainder.abs() * 2;
+    if twice > *value.denom()
+        || (twice == *value.denom() && !(&quotient % BigInt::from(2_u8)).is_zero())
+    {
         quotient + value.numer().signum()
     } else {
         quotient
@@ -94,9 +99,6 @@ fn ceil_integer(value: &BigRational) -> BigInt {
 }
 
 fn power(base: BigRational, exponent: &BigRational) -> Result<BigRational, Error> {
-    if !exponent.is_integer() {
-        return Err(Error::Domain);
-    }
     let exponent = exponent.to_integer().to_i32().ok_or(Error::TooComplex)?;
     if exponent.unsigned_abs() > MAX_EXPONENT {
         return Err(Error::TooComplex);
@@ -115,27 +117,136 @@ fn power(base: BigRational, exponent: &BigRational) -> Result<BigRational, Error
     }
 }
 
-impl Expression {
-    fn evaluate_integral(
-        &self,
-        x: i128,
-        vars: &HashMap<String, NumericValue>,
-    ) -> Result<i128, Error> {
+#[derive(Clone)]
+enum Scalar {
+    Exact(BigRational),
+    Approx(f64),
+}
+
+impl Scalar {
+    fn exact(value: BigRational) -> Result<Self, Error> {
+        bounded(value).map(Self::Exact)
+    }
+
+    fn approx(value: f64) -> Result<Self, Error> {
+        if value.is_nan() {
+            Err(Error::Domain)
+        } else if !value.is_finite() {
+            Err(Error::Overflow)
+        } else if value.abs() > MAX_EXACT_FLOAT as f64 {
+            Err(Error::Domain)
+        } else {
+            Ok(Self::Approx(value))
+        }
+    }
+
+    fn as_float(&self) -> Result<f64, Error> {
         match self {
-            Self::ExactNumber(value) => Ok(*value),
-            Self::Decimal(_) | Self::Number(_) => Err(Error::Domain),
-            Self::Name(name) if name == "x" => Ok(x),
-            Self::Name(name) if name == "pi" || name == "e" => Err(Error::Domain),
-            Self::Name(name) => match vars.get(name) {
-                Some(NumericValue::Integer(value)) => Ok(i128::from(*value)),
-                Some(NumericValue::Unsigned(value)) => Ok(i128::from(*value)),
-                Some(NumericValue::Float(_)) => Err(Error::Domain),
-                None => Err(Error::UnknownName(name.clone())),
-            },
+            Self::Approx(value) => Ok(*value),
+            Self::Exact(value) => {
+                let limit = BigRational::from_integer(BigInt::from(MAX_EXACT_FLOAT));
+                if value.abs() > limit {
+                    return Err(Error::Domain);
+                }
+                let float = value.to_f64().ok_or(Error::Domain)?;
+                if BigRational::from_float(float).as_ref() == Some(value) {
+                    Ok(float)
+                } else {
+                    Err(Error::Domain)
+                }
+            }
+        }
+    }
+
+    fn is_zero(&self) -> bool {
+        match self {
+            Self::Exact(value) => value.is_zero(),
+            Self::Approx(value) => *value == 0.0,
+        }
+    }
+
+    fn compare(&self, other: &Self) -> Result<Ordering, Error> {
+        match (self, other) {
+            (Self::Exact(left), Self::Exact(right)) => Ok(left.cmp(right)),
+            _ => self
+                .as_float()?
+                .partial_cmp(&other.as_float()?)
+                .ok_or(Error::Domain),
+        }
+    }
+
+    fn binary(operation: BinaryOperation, left: Self, right: Self) -> Result<Self, Error> {
+        if let (Self::Exact(left), Self::Exact(right)) = (&left, &right) {
+            let exact = match operation {
+                BinaryOperation::Add => Some(left + right),
+                BinaryOperation::Subtract => Some(left - right),
+                BinaryOperation::Multiply => Some(left * right),
+                BinaryOperation::Divide if right.is_zero() => return Err(Error::DivisionByZero),
+                BinaryOperation::Divide => Some(left / right),
+                BinaryOperation::Remainder if right.is_zero() => return Err(Error::DivisionByZero),
+                BinaryOperation::Remainder => {
+                    let quotient = (left / right).to_integer();
+                    Some(left - right * BigRational::from_integer(quotient))
+                }
+                BinaryOperation::Power if right.is_integer() => Some(power(left.clone(), right)?),
+                BinaryOperation::Power => None,
+            };
+            if let Some(value) = exact {
+                return Self::exact(value);
+            }
+        }
+        let left = left.as_float()?;
+        let right = right.as_float()?;
+        let value = match operation {
+            BinaryOperation::Add => left + right,
+            BinaryOperation::Subtract => left - right,
+            BinaryOperation::Multiply => left * right,
+            BinaryOperation::Divide if right == 0.0 => return Err(Error::DivisionByZero),
+            BinaryOperation::Divide => left / right,
+            BinaryOperation::Remainder if right == 0.0 => return Err(Error::DivisionByZero),
+            BinaryOperation::Remainder => left % right,
+            BinaryOperation::Power => left.powf(right),
+        };
+        Self::approx(value)
+    }
+}
+
+impl Expression {
+    fn evaluate_numeric(
+        &self,
+        x: &BigRational,
+        vars: &HashMap<String, NumericValue>,
+    ) -> Result<Scalar, Error> {
+        match self {
+            Self::ExactNumber(value) => {
+                Scalar::exact(BigRational::from_integer(BigInt::from(*value)))
+            }
+            Self::Decimal(raw) => Scalar::exact(parse_decimal(raw)?),
+            Self::Number(value) => Scalar::approx(*value),
+            Self::Name(name) if name == "x" => Scalar::exact(x.clone()),
+            Self::Name(name) if name == "pi" => Scalar::approx(std::f64::consts::PI),
+            Self::Name(name) if name == "e" => Scalar::approx(std::f64::consts::E),
+            Self::Name(name) => {
+                let value = vars
+                    .get(name)
+                    .ok_or_else(|| Error::UnknownName(name.clone()))?;
+                match value {
+                    NumericValue::Integer(value) => {
+                        Scalar::exact(BigRational::from_integer(BigInt::from(*value)))
+                    }
+                    NumericValue::Unsigned(value) => {
+                        Scalar::exact(BigRational::from_integer(BigInt::from(*value)))
+                    }
+                    NumericValue::Float(value) => Scalar::approx(*value),
+                }
+            }
             Self::Unary { negative, value } => {
-                let value = value.evaluate_integral(x, vars)?;
+                let value = value.evaluate_numeric(x, vars)?;
                 if *negative {
-                    value.checked_neg().ok_or(Error::Overflow)
+                    match value {
+                        Scalar::Exact(value) => Scalar::exact(-value),
+                        Scalar::Approx(value) => Scalar::approx(-value),
+                    }
                 } else {
                     Ok(value)
                 }
@@ -144,181 +255,97 @@ impl Expression {
                 operation,
                 left,
                 right,
-            } => {
-                let left = left.evaluate_integral(x, vars)?;
-                let right = right.evaluate_integral(x, vars)?;
-                match operation {
-                    BinaryOperation::Add => left.checked_add(right).ok_or(Error::Overflow),
-                    BinaryOperation::Subtract => left.checked_sub(right).ok_or(Error::Overflow),
-                    BinaryOperation::Multiply => left.checked_mul(right).ok_or(Error::Overflow),
-                    BinaryOperation::Divide => Err(Error::Domain),
-                    BinaryOperation::Remainder if right == 0 => Err(Error::DivisionByZero),
-                    BinaryOperation::Remainder => left.checked_rem(right).ok_or(Error::Overflow),
-                    BinaryOperation::Power if right < 0 => Err(Error::Domain),
-                    BinaryOperation::Power => {
-                        let exponent = u32::try_from(right).map_err(|_| Error::TooComplex)?;
-                        if exponent > MAX_EXPONENT {
-                            return Err(Error::TooComplex);
-                        }
-                        left.checked_pow(exponent).ok_or(Error::Overflow)
-                    }
-                }
-            }
+            } => Scalar::binary(
+                *operation,
+                left.evaluate_numeric(x, vars)?,
+                right.evaluate_numeric(x, vars)?,
+            ),
             Self::Compare {
                 operation,
                 left,
                 right,
             } => {
-                let left = left.evaluate_integral(x, vars)?;
-                let right = right.evaluate_integral(x, vars)?;
+                let order = left
+                    .evaluate_numeric(x, vars)?
+                    .compare(&right.evaluate_numeric(x, vars)?)?;
                 let result = match operation {
-                    CompareOperation::Less => left < right,
-                    CompareOperation::LessEq => left <= right,
-                    CompareOperation::Greater => left > right,
-                    CompareOperation::GreaterEq => left >= right,
-                    CompareOperation::Equal => left == right,
-                    CompareOperation::NotEqual => left != right,
+                    CompareOperation::Less => order.is_lt(),
+                    CompareOperation::LessEq => order.is_le(),
+                    CompareOperation::Greater => order.is_gt(),
+                    CompareOperation::GreaterEq => order.is_ge(),
+                    CompareOperation::Equal => order.is_eq(),
+                    CompareOperation::NotEqual => order.is_ne(),
                 };
-                Ok(i128::from(result))
+                Scalar::exact(BigRational::from_integer(BigInt::from(u8::from(result))))
             }
             Self::Conditional {
                 value,
                 condition,
                 alternative,
             } => {
-                if condition.evaluate_integral(x, vars)? == 0 {
-                    alternative.evaluate_integral(x, vars)
+                if condition.evaluate_numeric(x, vars)?.is_zero() {
+                    alternative.evaluate_numeric(x, vars)
                 } else {
-                    value.evaluate_integral(x, vars)
+                    value.evaluate_numeric(x, vars)
                 }
             }
             Self::Call { name, arguments } => {
                 let values = arguments
                     .iter()
-                    .map(|argument| argument.evaluate_integral(x, vars))
+                    .map(|value| value.evaluate_numeric(x, vars))
                     .collect::<Result<Vec<_>, _>>()?;
-                match (name.as_str(), values.as_slice()) {
-                    ("min", [_, ..]) => values.iter().min().copied().ok_or(Error::Domain),
-                    ("max", [_, ..]) => values.iter().max().copied().ok_or(Error::Domain),
-                    ("abs", [value]) => value.checked_abs().ok_or(Error::Overflow),
-                    ("round" | "floor" | "ceil", [value]) => Ok(*value),
-                    ("clamp", [value, min, max]) if min <= max => Ok((*value).clamp(*min, *max)),
-                    ("pow", [base, exponent]) if *exponent >= 0 => {
-                        let exponent = u32::try_from(*exponent).map_err(|_| Error::TooComplex)?;
-                        if exponent > MAX_EXPONENT {
-                            return Err(Error::TooComplex);
-                        }
-                        base.checked_pow(exponent).ok_or(Error::Overflow)
-                    }
-                    ("pow", [_, _]) | ("sqrt" | "sin" | "cos" | "tan", [_]) => Err(Error::Domain),
-                    _ => Err(Error::InvalidArguments(name.clone())),
-                }
+                eval_call(name, values)
             }
         }
     }
+}
 
-    fn evaluate_rational(
-        &self,
-        x: &BigRational,
-        vars: &HashMap<String, NumericValue>,
-    ) -> Result<BigRational, Error> {
-        let result = match self {
-            Self::ExactNumber(value) => BigRational::from_integer(BigInt::from(*value)),
-            Self::Decimal(raw) => parse_decimal(raw)?,
-            Self::Number(value) => BigRational::from_float(*value).ok_or(Error::Domain)?,
-            Self::Name(name) if name == "x" => x.clone(),
-            Self::Name(name) if name == "pi" || name == "e" => return Err(Error::Domain),
-            Self::Name(name) => {
-                let value = vars
-                    .get(name)
-                    .ok_or_else(|| Error::UnknownName(name.clone()))?;
-                match value {
-                    NumericValue::Integer(value) => BigRational::from_integer(BigInt::from(*value)),
-                    NumericValue::Unsigned(value) => {
-                        BigRational::from_integer(BigInt::from(*value))
-                    }
-                    NumericValue::Float(value) => {
-                        BigRational::from_float(*value).ok_or(Error::Domain)?
-                    }
+fn eval_call(name: &str, values: Vec<Scalar>) -> Result<Scalar, Error> {
+    match (name, values.as_slice()) {
+        ("min" | "max", [_, ..]) => {
+            let mut selected = values[0].clone();
+            for candidate in &values[1..] {
+                let order = candidate.compare(&selected)?;
+                if (name == "min" && order.is_lt()) || (name == "max" && order.is_gt()) {
+                    selected = candidate.clone();
                 }
             }
-            Self::Unary { negative, value } => {
-                let value = value.evaluate_rational(x, vars)?;
-                if *negative { -value } else { value }
+            Ok(selected)
+        }
+        ("abs", [Scalar::Exact(value)]) => Scalar::exact(value.abs()),
+        ("abs", [value]) => Scalar::approx(value.as_float()?.abs()),
+        ("round", [Scalar::Exact(value)]) => {
+            Scalar::exact(BigRational::from_integer(round_ties_even(value)))
+        }
+        ("floor", [Scalar::Exact(value)]) => {
+            Scalar::exact(BigRational::from_integer(floor_integer(value)))
+        }
+        ("ceil", [Scalar::Exact(value)]) => {
+            Scalar::exact(BigRational::from_integer(ceil_integer(value)))
+        }
+        ("round", [value]) => Scalar::approx(value.as_float()?.round()),
+        ("floor", [value]) => Scalar::approx(value.as_float()?.floor()),
+        ("ceil", [value]) => Scalar::approx(value.as_float()?.ceil()),
+        ("clamp", [value, min, max]) => {
+            if min.compare(max)?.is_gt() {
+                return Err(Error::InvalidArguments(name.into()));
             }
-            Self::Binary {
-                operation,
-                left,
-                right,
-            } => {
-                let left = left.evaluate_rational(x, vars)?;
-                let right = right.evaluate_rational(x, vars)?;
-                match operation {
-                    BinaryOperation::Add => left + right,
-                    BinaryOperation::Subtract => left - right,
-                    BinaryOperation::Multiply => left * right,
-                    BinaryOperation::Divide if right.is_zero() => {
-                        return Err(Error::DivisionByZero);
-                    }
-                    BinaryOperation::Divide => left / right,
-                    BinaryOperation::Remainder if right.is_zero() => {
-                        return Err(Error::DivisionByZero);
-                    }
-                    BinaryOperation::Remainder => {
-                        let quotient = (&left / &right).to_integer();
-                        left - right * BigRational::from_integer(quotient)
-                    }
-                    BinaryOperation::Power => power(left, &right)?,
-                }
+            if value.compare(min)?.is_lt() {
+                Ok(min.clone())
+            } else if value.compare(max)?.is_gt() {
+                Ok(max.clone())
+            } else {
+                Ok(value.clone())
             }
-            Self::Compare {
-                operation,
-                left,
-                right,
-            } => {
-                let left = left.evaluate_rational(x, vars)?;
-                let right = right.evaluate_rational(x, vars)?;
-                let result = match operation {
-                    CompareOperation::Less => left < right,
-                    CompareOperation::LessEq => left <= right,
-                    CompareOperation::Greater => left > right,
-                    CompareOperation::GreaterEq => left >= right,
-                    CompareOperation::Equal => left == right,
-                    CompareOperation::NotEqual => left != right,
-                };
-                BigRational::from_integer(BigInt::from(u8::from(result)))
-            }
-            Self::Conditional {
-                value,
-                condition,
-                alternative,
-            } => {
-                if condition.evaluate_rational(x, vars)?.is_zero() {
-                    alternative.evaluate_rational(x, vars)?
-                } else {
-                    value.evaluate_rational(x, vars)?
-                }
-            }
-            Self::Call { name, arguments } => {
-                let values = arguments
-                    .iter()
-                    .map(|value| value.evaluate_rational(x, vars))
-                    .collect::<Result<Vec<_>, _>>()?;
-                match (name.as_str(), values.as_slice()) {
-                    ("min", [_, ..]) => values.iter().min().cloned().ok_or(Error::Domain)?,
-                    ("max", [_, ..]) => values.iter().max().cloned().ok_or(Error::Domain)?,
-                    ("abs", [value]) => value.abs(),
-                    ("round", [value]) => BigRational::from_integer(round_integer(value)),
-                    ("floor", [value]) => BigRational::from_integer(floor_integer(value)),
-                    ("ceil", [value]) => BigRational::from_integer(ceil_integer(value)),
-                    ("clamp", [value, min, max]) if min <= max => value.clamp(min, max).clone(),
-                    ("pow", [base, exponent]) => power(base.clone(), exponent)?,
-                    ("sqrt" | "sin" | "cos" | "tan", [_]) => return Err(Error::Domain),
-                    _ => return Err(Error::InvalidArguments(name.clone())),
-                }
-            }
-        };
-        bounded(result)
+        }
+        ("pow", [base, exponent]) => {
+            Scalar::binary(BinaryOperation::Power, base.clone(), exponent.clone())
+        }
+        ("sqrt", [value]) => Scalar::approx(value.as_float()?.sqrt()),
+        ("sin", [value]) => Scalar::approx(value.as_float()?.sin()),
+        ("cos", [value]) => Scalar::approx(value.as_float()?.cos()),
+        ("tan", [value]) => Scalar::approx(value.as_float()?.tan()),
+        _ => Err(Error::InvalidArguments(name.into())),
     }
 }
 
@@ -327,25 +354,11 @@ pub(super) fn evaluate_integer(
     x_int: BigInt,
     vars: &HashMap<String, NumericValue>,
 ) -> Result<BigInt, Error> {
-    if !source.contains('/')
-        && let Some(x) = x_int.to_i128()
-    {
-        match evaluate_exact_basic(source, x) {
-            Ok(value) => return Ok(BigInt::from(value)),
-            Err(Error::TooComplex) => return Err(Error::TooComplex),
-            Err(_) => {}
-        }
-    }
     let expression = parse::<true>(source)?;
-    if let Some(x) = x_int.to_i128()
-        && let Ok(value) = expression.evaluate_integral(x, vars)
-    {
-        return Ok(BigInt::from(value));
+    match expression.evaluate_numeric(&BigRational::from_integer(x_int), vars)? {
+        Scalar::Exact(value) => Ok(round_integer(&value)),
+        Scalar::Approx(value) => Ok(BigInt::from(value.round() as i128)),
     }
-    Ok(round_integer(&expression.evaluate_rational(
-        &BigRational::from_integer(x_int),
-        vars,
-    )?))
 }
 
 pub fn evaluate_numeric(
@@ -358,18 +371,7 @@ pub fn evaluate_numeric(
         NumericValue::Unsigned(value) => BigInt::from(value),
         NumericValue::Float(_) => return Err(Error::Domain),
     };
-    let exact = evaluate_integer(source, x_int, vars);
-    let result = match exact {
-        Ok(value) => value,
-        Err(Error::Domain) => {
-            let value = evaluate_typed_safe(source, x, vars)?;
-            if !value.is_finite() || value.abs() > 9_007_199_254_740_992.0 {
-                return Err(Error::Overflow);
-            }
-            BigInt::from(value.round() as i128)
-        }
-        Err(error) => return Err(error),
-    };
+    let result = evaluate_integer(source, x_int, vars)?;
     match x {
         NumericValue::Integer(_) => result
             .to_i64()

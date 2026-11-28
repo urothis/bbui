@@ -39,164 +39,13 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Evaluate integer arithmetic without passing any value through floating
-/// point. The `x` variable is the control's exact current value.
-fn evaluate_exact_basic(source: &str, x: i128) -> Result<i128, Error> {
-    struct Parser<'a> {
-        bytes: &'a [u8],
-        at: usize,
-        x: i128,
-        depth: u8,
-    }
-    impl Parser<'_> {
-        fn skip_space(&mut self) {
-            while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
-                self.at += 1;
-            }
-        }
-        fn eat(&mut self, token: u8) -> bool {
-            self.skip_space();
-            if self.bytes.get(self.at) == Some(&token) {
-                self.at += 1;
-                true
-            } else {
-                false
-            }
-        }
-        fn sum(&mut self) -> Result<i128, Error> {
-            let mut value = self.product()?;
-            loop {
-                if self.eat(b'+') {
-                    value = value.checked_add(self.product()?).ok_or(Error::Overflow)?;
-                } else if self.eat(b'-') {
-                    value = value.checked_sub(self.product()?).ok_or(Error::Overflow)?;
-                } else {
-                    return Ok(value);
-                }
-            }
-        }
-        fn product(&mut self) -> Result<i128, Error> {
-            let mut value = self.atom()?;
-            loop {
-                if self.eat(b'*') {
-                    value = value.checked_mul(self.atom()?).ok_or(Error::Overflow)?;
-                } else if self.eat(b'/') {
-                    let divisor = self.atom()?;
-                    value = rounded_div(value, divisor)?;
-                } else {
-                    return Ok(value);
-                }
-            }
-        }
-        fn atom(&mut self) -> Result<i128, Error> {
-            if self.eat(b'+') {
-                self.depth = self
-                    .depth
-                    .checked_add(1)
-                    .filter(|depth| *depth <= 32)
-                    .ok_or(Error::TooComplex)?;
-                let value = self.atom();
-                self.depth -= 1;
-                return value;
-            }
-            if self.eat(b'-') {
-                self.depth = self
-                    .depth
-                    .checked_add(1)
-                    .filter(|depth| *depth <= 32)
-                    .ok_or(Error::TooComplex)?;
-                let value = self
-                    .atom()
-                    .and_then(|value| value.checked_neg().ok_or(Error::Overflow));
-                self.depth -= 1;
-                return value;
-            }
-            if self.eat(b'(') {
-                self.depth = self
-                    .depth
-                    .checked_add(1)
-                    .filter(|depth| *depth <= 32)
-                    .ok_or(Error::TooComplex)?;
-                let value = self.sum()?;
-                self.depth -= 1;
-                if !self.eat(b')') {
-                    return Err(Error::UnexpectedToken);
-                }
-                return Ok(value);
-            }
-            self.skip_space();
-            let start = self.at;
-            if self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
-                while self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
-                    self.at += 1;
-                }
-                return std::str::from_utf8(&self.bytes[start..self.at])
-                    .map_err(|_| Error::InvalidNumber(start))?
-                    .parse::<i128>()
-                    .map_err(|_| Error::Overflow);
-            }
-            if self.bytes.get(self.at).is_some_and(u8::is_ascii_alphabetic) {
-                while self
-                    .bytes
-                    .get(self.at)
-                    .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-                {
-                    self.at += 1;
-                }
-                let name = std::str::from_utf8(&self.bytes[start..self.at])
-                    .map_err(|_| Error::InvalidCharacter(start))?;
-                return if name == "x" {
-                    Ok(self.x)
-                } else {
-                    Err(Error::UnknownName(name.into()))
-                };
-            }
-            Err(Error::UnexpectedToken)
-        }
-    }
-    if source.len() > 4_096 {
-        return Err(Error::TooComplex);
-    }
-    let mut parser = Parser {
-        bytes: source.as_bytes(),
-        at: 0,
-        x,
-        depth: 0,
-    };
-    let value = parser.sum()?;
-    parser.skip_space();
-    if parser.at != parser.bytes.len() {
-        return Err(Error::InvalidCharacter(parser.at));
-    }
-    Ok(value)
-}
-
-fn rounded_div(value: i128, divisor: i128) -> Result<i128, Error> {
-    if divisor == 0 {
-        return Err(Error::DivisionByZero);
-    }
-    let quotient = value.checked_div(divisor).ok_or(Error::Overflow)?;
-    let remainder = value.checked_rem(divisor).ok_or(Error::Overflow)?;
-    if remainder == 0 {
-        return Ok(quotient);
-    }
-    let denominator = divisor.unsigned_abs();
-    let numerator = remainder.unsigned_abs();
-    if numerator < denominator.div_ceil(2) {
-        return Ok(quotient);
-    }
-    quotient
-        .checked_add(if (value < 0) == (divisor < 0) { 1 } else { -1 })
-        .ok_or(Error::Overflow)
-}
-
 pub fn evaluate_exact_integer(source: &str, x: i128) -> Result<i128, Error> {
     evaluate_exact_integer_with_vars(source, x, &HashMap::new())
 }
 
 /// Evaluate the shared expression language while retaining exact integer
-/// values. Named integer variables retain their full width; fractional
-/// expressions remain available for safe-width fields.
+/// values. Named integer variables retain their full width, and fractional
+/// intermediates are rounded only at the final result.
 pub fn evaluate_exact_integer_with_vars(
     source: &str,
     x: i128,
@@ -323,10 +172,7 @@ mod exact_integer_tests {
             evaluate_exact_u64_with_vars("x - limit", u64::MAX, &wide),
             Ok(1)
         );
-        assert_eq!(
-            evaluate_exact_i64_with_vars("sqrt(2)*2", 0, &wide),
-            Err(Error::Domain)
-        );
+        assert_eq!(evaluate_exact_i64_with_vars("sqrt(2)*2", 0, &wide), Ok(3));
     }
 
     #[test]
@@ -354,6 +200,14 @@ mod exact_integer_tests {
             Ok(NumericValue::Integer(2))
         );
         assert_eq!(
+            evaluate_numeric("round(2.5)", NumericValue::Integer(0), &vars),
+            Ok(NumericValue::Integer(2))
+        );
+        assert_eq!(
+            evaluate_numeric("2.5", NumericValue::Integer(0), &vars),
+            Ok(NumericValue::Integer(3))
+        );
+        assert_eq!(
             evaluate_numeric("x/2*2", NumericValue::Integer(i64::MIN + 1), &vars),
             Ok(NumericValue::Integer(i64::MIN + 1))
         );
@@ -361,6 +215,33 @@ mod exact_integer_tests {
             evaluate_numeric("sqrt(x)", NumericValue::Unsigned(odd), &vars),
             Err(Error::Domain)
         );
+        assert_eq!(
+            evaluate_numeric("sqrt(x-x+4)", NumericValue::Unsigned(odd), &vars),
+            Ok(NumericValue::Unsigned(2))
+        );
+        assert_eq!(
+            evaluate_numeric("sqrt(2)*x", NumericValue::Unsigned(odd), &vars),
+            Err(Error::Domain)
+        );
+        assert_eq!(
+            evaluate_numeric("x if 1 else sqrt(x)", NumericValue::Unsigned(odd), &vars),
+            Ok(NumericValue::Unsigned(odd))
+        );
+    }
+
+    #[test]
+    fn fractional_factorization_preserves_the_integer_domain() {
+        let vars = HashMap::new();
+        for value in [0, 1, 9_007_199_254_740_993, u64::MAX] {
+            for divisor in [2, 3, 7] {
+                let source = format!("x/{divisor}*{divisor}");
+                assert_eq!(
+                    evaluate_numeric(&source, NumericValue::Unsigned(value), &vars),
+                    Ok(NumericValue::Unsigned(value)),
+                    "{source} with x={value}"
+                );
+            }
+        }
     }
 }
 
@@ -534,21 +415,8 @@ fn lex<const EXACT: bool>(source: &str) -> Result<Vec<Token>, Error> {
     Ok(out)
 }
 
-/// Whether an expression contains a numeric literal that cannot be safely
-/// passed through the legacy floating-point evaluator.
-pub fn has_wide_numeric_literal(source: &str) -> bool {
-    lex::<true>(source).is_ok_and(|tokens| {
-        tokens.into_iter().any(|token| match token {
-            Token::ExactNumber(value) => value.unsigned_abs() > 9_007_199_254_740_992,
-            Token::Decimal(raw) => !exact::decimal_is_safe(&raw),
-            Token::Number(value) => value.abs() > 9_007_199_254_740_992.0,
-            _ => false,
-        })
-    })
-}
-
 pub fn evaluate(source: &str, vars: &HashMap<String, f64>) -> Result<f64, Error> {
-    parse::<false>(source)?.evaluate::<false, _>(&|name| {
+    parse::<false>(source)?.evaluate(&|name| {
         vars.get(name)
             .copied()
             .ok_or_else(|| Error::UnknownName(name.into()))
@@ -562,7 +430,7 @@ pub fn evaluate_typed(
     x: f64,
     vars: &HashMap<String, NumericValue>,
 ) -> Result<f64, Error> {
-    parse::<false>(source)?.evaluate::<false, _>(&|name| {
+    parse::<false>(source)?.evaluate(&|name| {
         if name == "x" {
             Ok(x)
         } else {
@@ -570,40 +438,6 @@ pub fn evaluate_typed(
                 .map(|value| value.as_f64())
                 .ok_or_else(|| Error::UnknownName(name.into()))
         }
-    })
-}
-
-/// Evaluate only safe-width values on the selected expression path.
-pub fn evaluate_typed_safe(
-    source: &str,
-    x: NumericValue,
-    vars: &HashMap<String, NumericValue>,
-) -> Result<f64, Error> {
-    let safe = |value: f64| {
-        if value.is_finite() && value.abs() <= 9_007_199_254_740_992.0 {
-            Ok(value)
-        } else {
-            Err(Error::Domain)
-        }
-    };
-    parse::<true>(source)?.evaluate::<true, _>(&|name| {
-        let value = if name == "x" {
-            Some(&x)
-        } else {
-            vars.get(name)
-        };
-        value
-            .map(|value| match value {
-                NumericValue::Integer(value) if value.unsigned_abs() <= 9_007_199_254_740_992 => {
-                    safe(*value as f64)
-                }
-                NumericValue::Unsigned(value) if *value <= 9_007_199_254_740_992 => {
-                    safe(*value as f64)
-                }
-                NumericValue::Float(value) => safe(*value),
-                _ => Err(Error::Domain),
-            })
-            .ok_or_else(|| Error::UnknownName(name.into()))?
     })
 }
 
@@ -618,6 +452,7 @@ fn parse<const EXACT: bool>(source: &str) -> Result<Expression, Error> {
     let mut parser = Parser {
         tokens: &tokens,
         at: 0,
+        depth: 0,
     };
     let expression = parser.conditional()?;
     if parser.peek() != &Token::End {
@@ -688,37 +523,21 @@ enum CompareOperation {
 }
 
 impl Expression {
-    fn evaluate<const SAFE: bool, F: Fn(&str) -> Result<f64, Error>>(
-        &self,
-        lookup: &F,
-    ) -> Result<f64, Error> {
+    fn evaluate<F: Fn(&str) -> Result<f64, Error>>(&self, lookup: &F) -> Result<f64, Error> {
         match self {
-            Self::Number(value) => {
-                if SAFE && value.abs() > 9_007_199_254_740_992.0 {
-                    return Err(Error::Domain);
-                }
-                finite(*value)
-            }
+            Self::Number(value) => finite(*value),
             Self::Decimal(raw) => {
                 let value = raw.parse::<f64>().map_err(|_| Error::Domain)?;
-                if SAFE && !exact::decimal_is_safe(raw) {
-                    return Err(Error::Domain);
-                }
                 finite(value)
             }
-            Self::ExactNumber(value) => {
-                if SAFE && value.unsigned_abs() > 9_007_199_254_740_992 {
-                    return Err(Error::Domain);
-                }
-                finite(*value as f64)
-            }
+            Self::ExactNumber(value) => finite(*value as f64),
             Self::Name(name) => match name.as_str() {
                 "pi" => Ok(std::f64::consts::PI),
                 "e" => Ok(std::f64::consts::E),
                 _ => lookup(name).and_then(finite),
             },
             Self::Unary { negative, value } => {
-                let value = value.evaluate::<SAFE, _>(lookup)?;
+                let value = value.evaluate(lookup)?;
                 finite(if *negative { -value } else { value })
             }
             Self::Binary {
@@ -726,8 +545,8 @@ impl Expression {
                 left,
                 right,
             } => {
-                let left = left.evaluate::<SAFE, _>(lookup)?;
-                let right = right.evaluate::<SAFE, _>(lookup)?;
+                let left = left.evaluate(lookup)?;
+                let right = right.evaluate(lookup)?;
                 match operation {
                     BinaryOperation::Add => finite(left + right),
                     BinaryOperation::Subtract => finite(left - right),
@@ -744,8 +563,8 @@ impl Expression {
                 left,
                 right,
             } => {
-                let left = left.evaluate::<SAFE, _>(lookup)?;
-                let right = right.evaluate::<SAFE, _>(lookup)?;
+                let left = left.evaluate(lookup)?;
+                let right = right.evaluate(lookup)?;
                 let value = match operation {
                     CompareOperation::Less => left < right,
                     CompareOperation::LessEq => left <= right,
@@ -761,16 +580,16 @@ impl Expression {
                 condition,
                 alternative,
             } => {
-                if condition.evaluate::<SAFE, _>(lookup)? != 0.0 {
-                    value.evaluate::<SAFE, _>(lookup)
+                if condition.evaluate(lookup)? != 0.0 {
+                    value.evaluate(lookup)
                 } else {
-                    alternative.evaluate::<SAFE, _>(lookup)
+                    alternative.evaluate(lookup)
                 }
             }
             Self::Call { name, arguments } => {
                 let values = arguments
                     .iter()
-                    .map(|argument| argument.evaluate::<SAFE, _>(lookup))
+                    .map(|argument| argument.evaluate(lookup))
                     .collect::<Result<Vec<_>, _>>()?;
                 function(name, &values)
             }
@@ -781,9 +600,19 @@ impl Expression {
 struct Parser<'a> {
     tokens: &'a [Token],
     at: usize,
+    depth: u8,
 }
 
 impl Parser<'_> {
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        if self.depth >= 32 {
+            return Err(Error::TooComplex);
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
     fn peek(&self) -> &Token {
         &self.tokens[self.at]
     }
@@ -801,7 +630,7 @@ impl Parser<'_> {
             if self.take() != Token::Else {
                 return Err(Error::UnexpectedToken);
             }
-            let alternative = self.conditional()?;
+            let alternative = self.nested(Self::conditional)?;
             Ok(Expression::Conditional {
                 value: Box::new(value),
                 condition: Box::new(condition),
@@ -888,13 +717,13 @@ impl Parser<'_> {
         match self.peek() {
             Token::Plus => {
                 self.take();
-                self.unary()
+                self.nested(Self::unary)
             }
             Token::Minus => {
                 self.take();
                 Ok(Expression::Unary {
                     negative: true,
-                    value: Box::new(self.unary()?),
+                    value: Box::new(self.nested(Self::unary)?),
                 })
             }
             _ => self.power(),
@@ -908,7 +737,7 @@ impl Parser<'_> {
             Ok(Expression::Binary {
                 operation: BinaryOperation::Power,
                 left: Box::new(value),
-                right: Box::new(self.unary()?),
+                right: Box::new(self.nested(Self::unary)?),
             })
         } else {
             Ok(value)
@@ -921,7 +750,7 @@ impl Parser<'_> {
             Token::Decimal(value) => Ok(Expression::Decimal(value)),
             Token::ExactNumber(value) => Ok(Expression::ExactNumber(value)),
             Token::LParen => {
-                let value = self.conditional()?;
+                let value = self.nested(Self::conditional)?;
                 if self.take() != Token::RParen {
                     return Err(Error::UnexpectedToken);
                 }
@@ -932,7 +761,7 @@ impl Parser<'_> {
                 let mut args = Vec::new();
                 if self.peek() != &Token::RParen {
                     loop {
-                        args.push(self.conditional()?);
+                        args.push(self.nested(Self::conditional)?);
                         if self.peek() != &Token::Comma {
                             break;
                         }
