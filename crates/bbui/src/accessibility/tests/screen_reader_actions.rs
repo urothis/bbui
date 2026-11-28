@@ -84,6 +84,7 @@ pub(super) fn exact_slider_screen_reader_value_stays_full_width() {
             route_accessibility_actions.before(bbui_widgets::actions::apply_widget_actions),
         );
     let mut field = NumericField::unsigned(u64::MAX - 2);
+    field.unit = Some("items".into());
     field
         .set_typed_bounds(
             Some(NumericValue::Unsigned(u64::MAX - 4095)),
@@ -96,14 +97,17 @@ pub(super) fn exact_slider_screen_reader_value_stays_full_width() {
         .id();
     sync_accessibility(app.world_mut());
     let node = &app.world().get::<AccessibilityNode>(target).unwrap().0;
-    assert_eq!(node.value(), Some((u64::MAX - 2).to_string().as_str()));
+    assert_eq!(
+        node.value(),
+        Some(format!("{} items", u64::MAX - 2).as_str())
+    );
     assert_eq!(node.numeric_value(), None);
     app.world_mut()
         .write_message(ActionRequest(AccessKitActionRequest {
             action: Action::SetValue,
             target_tree: TreeId::ROOT,
             target_node: NodeId(target.to_bits()),
-            data: Some(ActionData::Value(u64::MAX.to_string().into())),
+            data: Some(ActionData::Value(format!("{} items", u64::MAX).into())),
         }));
     app.update();
     assert_eq!(
@@ -150,11 +154,58 @@ pub(super) fn exact_integer_screen_reader_accepts_representable_numeric_values()
             Update,
             route_accessibility_actions.before(bbui_widgets::actions::apply_widget_actions),
         );
+    let mut field = NumericField::integer(0);
+    field.unit = Some("px".into());
     let target = app
         .world_mut()
-        .spawn((UiNode, NumericField::integer(0)))
+        .spawn((
+            UiNode,
+            field,
+            NumericExpressionVariables(std::collections::HashMap::from([(
+                "delta".into(),
+                NumericValue::Integer(5),
+            )])),
+        ))
         .id();
     sync_accessibility(app.world_mut());
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(target)
+            .unwrap()
+            .0
+            .value(),
+        Some("0 px")
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(target.to_bits()),
+            data: Some(ActionData::Value("round(-2.5) px".into())),
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(-3)
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(target.to_bits()),
+            data: Some(ActionData::Value("x + delta px".into())),
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(target)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Integer(2)
+    );
     let value = i64::MAX - 1023;
     app.world_mut()
         .write_message(ActionRequest(AccessKitActionRequest {

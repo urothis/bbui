@@ -23,9 +23,9 @@ use bbui_widgets::{
     DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser, FileBrowserItem,
     HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState, IconButtonAssetStatus, Label,
     ListModel, MenuControl, MenuItemControl, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, NumericField, NumericValue, Panel, PanelGroup, PreviewGrid, Progress,
-    RadioGroup, RadioOptionControl, Slider, SocketDirection, TextArea, TextField, Tooltip,
-    TreeModel,
+    NodeGraphSocketControl, NumericExpressionVariables, NumericField, NumericValue, Panel,
+    PanelGroup, PreviewGrid, Progress, RadioGroup, RadioOptionControl, Slider, SocketDirection,
+    TextArea, TextField, Tooltip, TreeModel,
 };
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
@@ -431,6 +431,7 @@ pub struct AccessControlQueries<'w, 's> {
     colors: Query<'w, 's, &'static HsvColorEditor>,
     numbers: Query<'w, 's, &'static NumericField>,
     sliders: Query<'w, 's, &'static Slider>,
+    numeric_variables: Query<'w, 's, &'static NumericExpressionVariables>,
     curves: Query<'w, 's, &'static CurveEditor>,
     collection_items: Query<'w, 's, &'static CollectionItemControl>,
     table_headers: Query<'w, 's, &'static DataTableHeaderControl>,
@@ -761,41 +762,23 @@ pub fn route_accessibility_actions(
                         target,
                         WidgetActionKind::HsvColorSetHex(value.to_string()),
                     ));
-                } else if let Some(ActionData::Value(value)) = &request.data
-                    && let Ok(field) = controls.numbers.get(target)
-                {
-                    let parsed = match field.typed_value() {
-                        NumericValue::Integer(_) => {
-                            value.parse::<i64>().ok().map(NumericValue::Integer)
-                        }
-                        NumericValue::Unsigned(_) => {
-                            value.parse::<u64>().ok().map(NumericValue::Unsigned)
-                        }
-                        NumericValue::Float(_) => {
-                            value.parse::<f64>().ok().map(NumericValue::Float)
-                        }
-                    };
-                    if let Some(value) = parsed {
-                        actions.push(WidgetAction::new(
-                            target,
-                            WidgetActionKind::SetNumeric(value),
-                        ));
-                    }
-                } else if let Some(ActionData::Value(value)) = &request.data
-                    && let Ok(slider) = controls.sliders.get(target)
-                {
-                    let parsed = match slider.typed_value() {
-                        NumericValue::Integer(_) => {
-                            value.parse::<i64>().ok().map(NumericValue::Integer)
-                        }
-                        NumericValue::Unsigned(_) => {
-                            value.parse::<u64>().ok().map(NumericValue::Unsigned)
-                        }
-                        NumericValue::Float(_) => {
-                            value.parse::<f64>().ok().map(NumericValue::Float)
-                        }
-                    };
-                    if let Some(value) = parsed {
+                } else if let Some(ActionData::Value(value)) = &request.data {
+                    let field = controls.numbers.get(target).ok().or_else(|| {
+                        controls
+                            .sliders
+                            .get(target)
+                            .ok()
+                            .map(|slider| &slider.field)
+                    });
+                    let empty_variables = HashMap::new();
+                    let variables = controls
+                        .numeric_variables
+                        .get(target)
+                        .map(|variables| &variables.0)
+                        .unwrap_or(&empty_variables);
+                    if let Some(field) = field
+                        && let Ok(value) = field.evaluate_value(value, variables)
+                    {
                         actions.push(WidgetAction::new(
                             target,
                             WidgetActionKind::SetNumeric(value),

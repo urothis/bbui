@@ -88,6 +88,66 @@ pub(super) fn exact_scrub_uses_bui_integer_snap_without_losing_wide_values() {
 }
 
 #[test]
+pub(super) fn exact_group_scrub_keeps_typed_values_without_a_float_gesture() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let spawn_field = |world: &mut World, y: f32, value: u64| {
+        world
+            .spawn((
+                UiNode,
+                UiHitBox {
+                    window: Some(window),
+                    rect: UiRect::new(0.0, y, 100.0, 18.0),
+                    clip: None,
+                    z_index: 0,
+                },
+                NumericField::unsigned(value),
+            ))
+            .id()
+    };
+    let first = spawn_field(app.world_mut(), 0.0, u64::MAX - 30);
+    let second = spawn_field(app.world_mut(), 20.0, u64::MAX - 40);
+    begin_numeric_scrub(app.world_mut(), window, first, [5.0, 9.0]);
+    update_numeric_scrub(
+        app.world_mut(),
+        window,
+        [5.0, 29.0],
+        0.0,
+        UiModifiers::default(),
+    );
+    let scrub = app
+        .world()
+        .resource::<WidgetInteractionState>()
+        .numeric_scrubs
+        .get(&window)
+        .unwrap();
+    assert_eq!(scrub.targets, [first, second]);
+    assert!(matches!(&scrub.engine, NumericScrubEngine::Exact { .. }));
+    update_numeric_scrub(
+        app.world_mut(),
+        window,
+        [9.0, 29.0],
+        4.0,
+        UiModifiers::default(),
+    );
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(first)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Unsigned(u64::MAX - 26)
+    );
+    assert_eq!(
+        app.world()
+            .get::<NumericField>(second)
+            .unwrap()
+            .typed_value(),
+        NumericValue::Unsigned(u64::MAX - 36)
+    );
+}
+
+#[test]
 pub(super) fn numeric_scrub_commits_and_requests_cursor_capture_once() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

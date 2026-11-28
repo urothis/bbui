@@ -87,17 +87,25 @@ enum NumericScrubPhase {
 struct NumericScrub {
     entity: Entity,
     targets: Vec<Entity>,
-    target_specs: Vec<NumericTarget>,
     starts: Vec<NumericValue>,
-    exact_motion: f64,
-    last_values: Vec<f64>,
-    gesture: NumericGesture,
+    engine: NumericScrubEngine,
     phase: NumericScrubPhase,
     last_position: [f32; 2],
     pending_x: f64,
-    pending_moves: Vec<(f64, NumericModifiers)>,
     kind: NumericFieldKind,
     unit: Option<String>,
+}
+
+#[derive(Debug)]
+enum NumericScrubEngine {
+    Float {
+        target_specs: Vec<NumericTarget>,
+        gesture: NumericGesture,
+        pending_moves: Vec<(f64, NumericModifiers)>,
+    },
+    Exact {
+        motion: f64,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]

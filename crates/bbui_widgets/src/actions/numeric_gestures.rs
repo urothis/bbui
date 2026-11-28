@@ -229,9 +229,18 @@ pub(super) fn begin_numeric_scrub(
     if !field.enabled || field.read_only {
         return;
     }
-    let target_data = numeric_target(&field);
-    let Ok(gesture) = NumericGesture::begin(vec![target_data]) else {
-        return;
+    let engine = if field.kind() == NumericFieldKind::Float {
+        let target_data = numeric_target(&field);
+        let Ok(gesture) = NumericGesture::begin(vec![target_data]) else {
+            return;
+        };
+        NumericScrubEngine::Float {
+            target_specs: vec![target_data],
+            gesture,
+            pending_moves: Vec::new(),
+        }
+    } else {
+        NumericScrubEngine::Exact { motion: 0.0 }
     };
     world
         .resource_mut::<WidgetInteractionState>()
@@ -241,15 +250,11 @@ pub(super) fn begin_numeric_scrub(
             NumericScrub {
                 entity: target,
                 targets: vec![target],
-                target_specs: vec![target_data],
                 starts: vec![field.typed_value()],
-                exact_motion: 0.0,
-                last_values: vec![field.value_projection()],
-                gesture,
+                engine,
                 phase: NumericScrubPhase::Selecting,
                 last_position: position,
                 pending_x: 0.0,
-                pending_moves: Vec::new(),
                 kind: field.kind(),
                 unit: field.unit,
             },
@@ -272,7 +277,7 @@ pub(super) fn numeric_targets_crossed(
     to: [f32; 2],
     kind: NumericFieldKind,
     unit: Option<&str>,
-) -> Vec<(Entity, NumericTarget, NumericValue)> {
+) -> Vec<(Entity, Option<NumericTarget>, NumericValue)> {
     let delta_y = to[1] - from[1];
     if delta_y.abs() < f32::EPSILON {
         return Vec::new();
@@ -310,7 +315,7 @@ pub(super) fn numeric_targets_crossed(
                 t,
                 hit.z_index,
                 entity,
-                numeric_target(field),
+                (kind == NumericFieldKind::Float).then(|| numeric_target(field)),
                 field.typed_value(),
             ))
         })
@@ -364,111 +369,117 @@ pub(super) fn update_numeric_scrub(
         precision: modifiers.shift,
         snap: modifiers.control,
     };
-    let updates = {
+    let (updates, exact_motion) = {
         let mut state = world.resource_mut::<WidgetInteractionState>();
         let Some(scrub) = state.numeric_scrubs.get_mut(&window) else {
             return;
         };
         if scrub.phase == NumericScrubPhase::Selecting {
-            for (entity, target, exact) in additions {
-                if !scrub.targets.contains(&entity) {
-                    scrub.targets.push(entity);
-                    scrub.target_specs.push(target);
-                    scrub.starts.push(exact);
-                    scrub.last_values.push(target.start);
-                    if let Ok(gesture) = NumericGesture::begin(scrub.target_specs.clone()) {
-                        scrub.gesture = gesture;
-                    } else {
-                        scrub.targets.pop();
-                        scrub.target_specs.pop();
-                        scrub.starts.pop();
-                        scrub.last_values.pop();
-                    }
+            for (entity, target, start) in additions {
+                if scrub.targets.contains(&entity) {
+                    continue;
                 }
+                if let NumericScrubEngine::Float {
+                    target_specs,
+                    gesture,
+                    ..
+                } = &mut scrub.engine
+                {
+                    let Some(target) = target else { continue };
+                    let mut next_specs = target_specs.clone();
+                    next_specs.push(target);
+                    let Ok(next_gesture) = NumericGesture::begin(next_specs.clone()) else {
+                        continue;
+                    };
+                    *target_specs = next_specs;
+                    *gesture = next_gesture;
+                }
+                scrub.targets.push(entity);
+                scrub.starts.push(start);
             }
         }
         scrub.last_position = position;
-        if scrub.kind != NumericFieldKind::Float {
-            let increment = f64::from(delta_x) * if modifiers.precision { 0.1 } else { 1.0 };
-            if increment.is_finite() {
-                scrub.exact_motion += increment;
-            }
-        }
-        if scrub.phase == NumericScrubPhase::Selecting {
-            let dx = f64::from(delta_x);
-            scrub.pending_x += dx;
-            scrub.pending_moves.push((dx, modifiers));
-            if scrub.pending_x.abs() >= NUMERIC_SCRUB_LOCK_DISTANCE {
-                scrub.phase = NumericScrubPhase::Scrubbing;
-                let mut values = scrub.last_values.clone();
-                for (movement, segment_modifiers) in std::mem::take(&mut scrub.pending_moves) {
-                    values = scrub.gesture.update(movement, segment_modifiers).to_vec();
+        match &mut scrub.engine {
+            NumericScrubEngine::Exact { motion } => {
+                let increment = f64::from(delta_x) * if modifiers.precision { 0.1 } else { 1.0 };
+                let next = *motion + increment;
+                if next.is_finite() {
+                    *motion = next;
                 }
-                Some(
+            }
+            NumericScrubEngine::Float { pending_moves, .. }
+                if scrub.phase == NumericScrubPhase::Selecting =>
+            {
+                pending_moves.push((f64::from(delta_x), modifiers));
+            }
+            NumericScrubEngine::Float { .. } => {}
+        }
+        let was_selecting = scrub.phase == NumericScrubPhase::Selecting;
+        if was_selecting {
+            scrub.pending_x += f64::from(delta_x);
+            if scrub.pending_x.abs() < NUMERIC_SCRUB_LOCK_DISTANCE {
+                return;
+            }
+            scrub.phase = NumericScrubPhase::Scrubbing;
+        }
+        match &mut scrub.engine {
+            NumericScrubEngine::Float {
+                gesture,
+                pending_moves,
+                ..
+            } => {
+                let values = if was_selecting {
+                    let mut values = Vec::new();
+                    for (movement, segment_modifiers) in std::mem::take(pending_moves) {
+                        values = gesture.update(movement, segment_modifiers).to_vec();
+                    }
+                    values
+                } else {
+                    gesture.update(f64::from(delta_x), modifiers).to_vec()
+                };
+                (
                     scrub
                         .targets
                         .iter()
                         .copied()
-                        .zip(values)
+                        .zip(values.into_iter().map(NumericValue::Float))
                         .collect::<Vec<_>>(),
+                    0.0,
                 )
-            } else {
-                None
             }
-        } else {
-            let values = scrub.gesture.update(f64::from(delta_x), modifiers).to_vec();
-            Some(
+            NumericScrubEngine::Exact { motion } => (
                 scrub
                     .targets
                     .iter()
                     .copied()
-                    .zip(values)
+                    .zip(scrub.starts.iter().copied())
                     .collect::<Vec<_>>(),
-            )
+                *motion,
+            ),
         }
     };
-    let Some(updates) = updates else {
-        return;
-    };
-    let exact = world
-        .resource::<WidgetInteractionState>()
-        .numeric_scrubs
-        .get(&window)
-        .map(|scrub| (scrub.starts.clone(), scrub.exact_motion));
-    let actual_values: Vec<_> = updates
-        .into_iter()
-        .enumerate()
-        .map(|(index, (entity, value))| {
-            let actual = if let Some(mut field) = world.get_mut::<NumericField>(entity) {
-                if field.enabled && !field.read_only {
-                    if field.kind() == NumericFieldKind::Float {
-                        let _ = field.set_value(value);
-                    } else if let Some((starts, motion)) = &exact
-                        && let Some(start) = starts.get(index)
-                    {
-                        let next = exact_scrub_value(
-                            *start,
-                            field.typed_step().unwrap_or(1),
-                            *motion,
-                            modifiers,
-                            field.typed_bounds(),
-                        );
-                        let _ = field.set_typed_value(next);
-                    }
-                }
-                field.value_projection()
-            } else {
-                value
-            };
-            (entity, actual)
-        })
-        .collect();
-    let mut state = world.resource_mut::<WidgetInteractionState>();
-    if let Some(scrub) = state.numeric_scrubs.get_mut(&window) {
-        for (index, entity) in scrub.targets.iter().enumerate() {
-            if let Some((_, value)) = actual_values.iter().find(|(target, _)| target == entity) {
-                scrub.last_values[index] = *value;
+    for (entity, value) in updates {
+        let Some(mut field) = world.get_mut::<NumericField>(entity) else {
+            continue;
+        };
+        if !field.enabled || field.read_only {
+            continue;
+        }
+        match value {
+            NumericValue::Float(value) if field.kind() == NumericFieldKind::Float => {
+                let _ = field.set_value(value);
             }
+            start if field.kind() != NumericFieldKind::Float => {
+                let next = exact_scrub_value(
+                    start,
+                    field.typed_step().unwrap_or(1),
+                    exact_motion,
+                    modifiers,
+                    field.typed_bounds(),
+                );
+                let _ = field.set_typed_value(next);
+            }
+            _ => {}
         }
     }
 }

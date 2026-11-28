@@ -347,6 +347,31 @@ impl NumericField {
         self.expression_error = None;
         true
     }
+    /// Evaluate numeric text without changing the field. The displayed unit
+    /// suffix is accepted so the accessible value can be submitted verbatim.
+    pub fn evaluate_value(
+        &self,
+        input: &str,
+        vars: &HashMap<String, NumericValue>,
+    ) -> Result<NumericValue, Error> {
+        let input = input.trim();
+        let input = self
+            .unit
+            .as_deref()
+            .map(str::trim)
+            .filter(|unit| !unit.is_empty())
+            .and_then(|unit| input.strip_suffix(unit))
+            .filter(|prefix| prefix.chars().last().is_some_and(char::is_whitespace))
+            .map(str::trim_end)
+            .unwrap_or(input);
+        match self.value {
+            NumericValue::Float(value) => {
+                expression::evaluate_typed(input, value, vars).map(NumericValue::Float)
+            }
+            exact => expression::evaluate_numeric(input, exact, vars),
+        }
+    }
+
     pub fn evaluate_input(
         &mut self,
         input: &str,
@@ -355,13 +380,7 @@ impl NumericField {
         if !self.enabled || self.read_only {
             return Ok(false);
         }
-        let result = match self.value {
-            NumericValue::Float(value) => {
-                expression::evaluate_typed(input, value, vars).map(NumericValue::Float)
-            }
-            exact => expression::evaluate_numeric(input, exact, vars),
-        };
-        let value = match result {
+        let value = match self.evaluate_value(input, vars) {
             Ok(value) => value,
             Err(error) => {
                 self.expression_error = Some(error.clone());
