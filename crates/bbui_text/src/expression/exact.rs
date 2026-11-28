@@ -68,6 +68,18 @@ fn round_ties_even(value: &BigRational) -> BigInt {
     }
 }
 
+// Implicit conversion into an integer control follows NumericField's existing
+// nearest-integer rule. The explicit round() expression uses ties to even.
+fn round_ties_away(value: &BigRational) -> BigInt {
+    let quotient = value.numer() / value.denom();
+    let remainder = value.numer() % value.denom();
+    if remainder.abs() * 2 >= *value.denom() {
+        quotient + value.numer().signum()
+    } else {
+        quotient
+    }
+}
+
 fn floor_integer(value: &BigRational) -> BigInt {
     let quotient = value.numer() / value.denom();
     let remainder = value.numer() % value.denom();
@@ -127,13 +139,6 @@ impl Scalar {
             Err(Error::Domain)
         } else {
             Ok(Self::Approx(value))
-        }
-    }
-
-    fn rounded_integer(&self) -> BigInt {
-        match self {
-            Self::Exact(value) => round_ties_even(value),
-            Self::Approx(value) => BigInt::from(value.round_ties_even() as i128),
         }
     }
 
@@ -311,7 +316,10 @@ fn eval_call(name: &str, values: Vec<Scalar>) -> Result<Scalar, Error> {
         }
         ("abs", [Scalar::Exact(value)]) => Scalar::exact(value.abs()),
         ("abs", [value]) => Scalar::approx(value.as_float()?.abs()),
-        ("round", [value]) => Scalar::exact(BigRational::from_integer(value.rounded_integer())),
+        ("round", [Scalar::Exact(value)]) => {
+            Scalar::exact(BigRational::from_integer(round_ties_even(value)))
+        }
+        ("round", [value]) => Scalar::approx(value.as_float()?.round_ties_even()),
         ("floor", [Scalar::Exact(value)]) => {
             Scalar::exact(BigRational::from_integer(floor_integer(value)))
         }
@@ -349,9 +357,10 @@ pub(super) fn evaluate_integer(
     vars: &HashMap<String, NumericValue>,
 ) -> Result<BigInt, Error> {
     let expression = parse::<true>(source)?;
-    Ok(expression
-        .evaluate_numeric(&BigRational::from_integer(x_int), vars)?
-        .rounded_integer())
+    match expression.evaluate_numeric(&BigRational::from_integer(x_int), vars)? {
+        Scalar::Exact(value) => Ok(round_ties_away(&value)),
+        Scalar::Approx(value) => Ok(BigInt::from(value.round() as i128)),
+    }
 }
 
 pub fn evaluate_numeric(

@@ -306,6 +306,11 @@ impl NumericField {
         self.set_typed_default(typed)
     }
     pub fn set_bounds(&mut self, min: Option<f64>, max: Option<f64>) -> Result<bool, &'static str> {
+        if self.kind() == NumericFieldKind::Unsigned
+            && (min.is_some_and(|bound| bound < 0.0) || max.is_some_and(|bound| bound < 0.0))
+        {
+            return Err("unsigned numeric bounds cannot be negative");
+        }
         let convert = |value: f64, upper: bool| -> Result<NumericValue, &'static str> {
             if self.kind() == NumericFieldKind::Float {
                 Ok(NumericValue::Float(value))
@@ -497,12 +502,14 @@ impl NumericField {
     }
 
     fn legacy_integer(&self, value: f64) -> Result<NumericValue, &'static str> {
-        if !value.is_finite() || value.fract() != 0.0 || value.abs() > 9_007_199_254_740_992.0 {
+        if !value.is_finite() || value.abs() > 9_007_199_254_740_992.0 {
             return Err("exact integer requires a typed value");
         }
         match self.kind() {
-            NumericFieldKind::Integer => Ok(NumericValue::Integer(value as i64)),
-            NumericFieldKind::Unsigned if value >= 0.0 => Ok(NumericValue::Unsigned(value as u64)),
+            NumericFieldKind::Integer => Ok(NumericValue::Integer(value.round() as i64)),
+            NumericFieldKind::Unsigned if value >= 0.0 => {
+                Ok(NumericValue::Unsigned(value.round() as u64))
+            }
             _ => Err("wrong integer kind"),
         }
     }
@@ -696,6 +703,23 @@ mod tests {
     }
 
     #[test]
+    fn integer_implicit_conversion_matches_existing_numeric_control_behavior() {
+        let mut field = NumericField::new(2.5, None, None, 1.0, NumericFieldKind::Integer).unwrap();
+        assert_eq!(field.typed_value(), NumericValue::Integer(3));
+        assert!(field.set_value(-2.5).unwrap());
+        assert_eq!(field.typed_value(), NumericValue::Integer(-3));
+        assert!(field.evaluate_input("2.5", &HashMap::new()).unwrap());
+        assert_eq!(field.typed_value(), NumericValue::Integer(3));
+        assert!(field.evaluate_input("round(2.5)", &HashMap::new()).unwrap());
+        assert_eq!(field.typed_value(), NumericValue::Integer(2));
+
+        let mut unsigned = NumericField::unsigned(0);
+        assert!(unsigned.set_value(2.5).unwrap());
+        assert_eq!(unsigned.typed_value(), NumericValue::Unsigned(3));
+        assert!(unsigned.set_value(-0.1).is_err());
+    }
+
+    #[test]
     fn integer_bounds_clamp_to_representable_values_and_reject_empty_ranges() {
         let mut field =
             NumericField::new(4.0, Some(0.2), Some(3.7), 1.0, NumericFieldKind::Integer).unwrap();
@@ -731,6 +755,11 @@ mod tests {
         assert!(
             NumericField::new(1.0, Some(1.2), Some(1.8), 1.0, NumericFieldKind::Unsigned).is_err()
         );
+        let mut unsigned = NumericField::unsigned(1);
+        assert!(unsigned.set_bounds(Some(-0.1), None).is_err());
+        assert_eq!(unsigned.typed_bounds(), (None, None));
+        assert!(unsigned.set_bounds(None, Some(-0.1)).is_err());
+        assert_eq!(unsigned.typed_bounds(), (None, None));
     }
 
     #[test]
