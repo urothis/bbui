@@ -140,6 +140,13 @@ impl Scalar {
         }
     }
 
+    fn round_ties_even(&self) -> Result<Self, Error> {
+        match self {
+            Self::Exact(value) => Self::exact(BigRational::from_integer(round_ties_even(value))),
+            Self::Approx(value) => Self::approx(value.round_ties_even()),
+        }
+    }
+
     fn as_float(&self) -> Result<f64, Error> {
         match self {
             Self::Approx(value) => Ok(*value),
@@ -314,16 +321,13 @@ fn eval_call(name: &str, values: Vec<Scalar>) -> Result<Scalar, Error> {
         }
         ("abs", [Scalar::Exact(value)]) => Scalar::exact(value.abs()),
         ("abs", [value]) => Scalar::approx(value.as_float()?.abs()),
-        ("round", [Scalar::Exact(value)]) => {
-            Scalar::exact(BigRational::from_integer(round_ties_even(value)))
-        }
+        ("round", [value]) => value.round_ties_even(),
         ("floor", [Scalar::Exact(value)]) => {
             Scalar::exact(BigRational::from_integer(floor_integer(value)))
         }
         ("ceil", [Scalar::Exact(value)]) => {
             Scalar::exact(BigRational::from_integer(ceil_integer(value)))
         }
-        ("round", [value]) => Scalar::approx(value.as_float()?.round()),
         ("floor", [value]) => Scalar::approx(value.as_float()?.floor()),
         ("ceil", [value]) => Scalar::approx(value.as_float()?.ceil()),
         ("clamp", [value, min, max]) => {

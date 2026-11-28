@@ -232,6 +232,27 @@ mod exact_integer_tests {
     }
 
     #[test]
+    fn explicit_round_uses_ties_to_even_for_exact_and_approximate_operands() {
+        let vars = HashMap::from([
+            ("positive".into(), NumericValue::Float(2.5)),
+            ("negative".into(), NumericValue::Float(-2.5)),
+        ]);
+        for (expression, expected) in [
+            ("round(2.5)", 2),
+            ("round(positive)", 2),
+            ("round(-2.5)", -2),
+            ("round(negative)", -2),
+            ("round(3.5)", 4),
+        ] {
+            assert_eq!(
+                evaluate_numeric(expression, NumericValue::Integer(0), &vars),
+                Ok(NumericValue::Integer(expected)),
+                "{expression}"
+            );
+        }
+    }
+
+    #[test]
     fn fractional_factorization_preserves_the_integer_domain() {
         let vars = HashMap::new();
         for value in [0, 1, 9_007_199_254_740_993, u64::MAX] {
