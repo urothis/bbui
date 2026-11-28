@@ -10,9 +10,10 @@ use crate::{
     HsvColorEditor, HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, Interpolation,
     Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl, NodeCategory,
     NodeGraph, NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeSocket,
-    NumericExpressionVariables, NumericField, NumericFieldKind, Panel, PanelGroup, PreviewGrid,
-    Progress, RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, TextArea,
-    TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
+    PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement,
+    SocketType, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -86,24 +87,33 @@ enum NumericScrubPhase {
 struct NumericScrub {
     entity: Entity,
     targets: Vec<Entity>,
-    target_specs: Vec<NumericTarget>,
-    starts: Vec<f64>,
-    last_values: Vec<f64>,
-    gesture: NumericGesture,
+    starts: Vec<NumericValue>,
+    engine: NumericScrubEngine,
     phase: NumericScrubPhase,
     last_position: [f32; 2],
     pending_x: f64,
-    pending_moves: Vec<(f64, NumericModifiers)>,
     kind: NumericFieldKind,
     unit: Option<String>,
+}
+
+#[derive(Debug)]
+enum NumericScrubEngine {
+    Float {
+        target_specs: Vec<NumericTarget>,
+        gesture: NumericGesture,
+        pending_moves: Vec<(f64, NumericModifiers)>,
+    },
+    Exact {
+        motion: f64,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
 struct SliderDrag {
     target: Entity,
-    before: f64,
-    min: f64,
-    max: f64,
+    before: NumericValue,
+    min: Option<NumericValue>,
+    max: Option<NumericValue>,
     track_left: f32,
     track_right: f32,
 }

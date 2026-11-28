@@ -1,5 +1,42 @@
 use super::*;
 
+fn lossless_numeric_value(value: bbui_core::NumericValue) -> Option<f64> {
+    const MAX_EXACT_INTEGER: i128 = 9_007_199_254_740_992;
+    match value {
+        bbui_core::NumericValue::Integer(value) if i128::from(value).abs() <= MAX_EXACT_INTEGER => {
+            Some(value as f64)
+        }
+        bbui_core::NumericValue::Unsigned(value) if i128::from(value) <= MAX_EXACT_INTEGER => {
+            Some(value as f64)
+        }
+        bbui_core::NumericValue::Float(value) if value.is_finite() => Some(value),
+        _ => None,
+    }
+}
+
+fn set_numeric_range(node: &mut Node, field: &NumericField) {
+    let value = lossless_numeric_value(field.typed_value());
+    let min = field.typed_min().and_then(lossless_numeric_value);
+    let max = field.typed_max().and_then(lossless_numeric_value);
+    let step = field
+        .typed_step()
+        .map(bbui_core::NumericValue::Unsigned)
+        .and_then(lossless_numeric_value)
+        .or_else(|| {
+            (field.kind() == bbui_widgets::NumericFieldKind::Float).then(|| field.step_projection())
+        });
+    if let (Some(value), Some(step)) = (value, step) {
+        node.set_numeric_value(value);
+        node.set_numeric_value_step(step);
+        if let Some(min) = min {
+            node.set_min_numeric_value(min);
+        }
+        if let Some(max) = max {
+            node.set_max_numeric_value(max);
+        }
+    }
+}
+
 pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     let label = world.get::<Label>(entity).map(|label| label.text.clone());
     if let Some(dialog) = world.get::<ModalDialogMarker>(entity) {
@@ -423,12 +460,8 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     if let Some(slider) = world.get::<Slider>(entity) {
         let mut node = Node::new(Role::Slider);
         node.set_label(label.unwrap_or_else(|| "Slider".to_owned()));
-        node.set_numeric_value(slider.value);
         node.set_value(slider.display());
-        let [min, max] = slider.range();
-        node.set_min_numeric_value(min);
-        node.set_max_numeric_value(max);
-        node.set_numeric_value_step(slider.step);
+        set_numeric_range(&mut node, &slider.field);
         if let Some(error) = &slider.expression_error {
             node.set_description(error.to_string());
             node.set_live(Live::Assertive);
@@ -452,15 +485,8 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         if let Some(label) = label {
             node.set_label(label);
         }
-        node.set_numeric_value(number.value);
+        set_numeric_range(&mut node, number);
         node.set_value(number.display());
-        if let Some(min) = number.min {
-            node.set_min_numeric_value(min);
-        }
-        if let Some(max) = number.max {
-            node.set_max_numeric_value(max);
-        }
-        node.set_numeric_value_step(number.step);
         if let Some(error) = &number.expression_error {
             node.set_description(error.to_string());
             node.set_live(Live::Assertive);
