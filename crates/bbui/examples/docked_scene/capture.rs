@@ -96,6 +96,7 @@ fn capture_docked_scene_dark_and_light() {
     .init_resource::<SceneOrbit>()
     .init_resource::<Frames>()
     .add_systems(Startup, (setup, install_workspace).chain())
+    .add_systems(Update, scene_input)
     .add_systems(Update, sync_scene_activity.after(UiSystems::Widgets));
     app.finish();
     app.cleanup();
@@ -184,11 +185,11 @@ fn capture_docked_scene_dark_and_light() {
             &composed,
         );
     }
-    *app.world_mut().resource_mut::<Theme>() = Theme::new(ThemeKind::Dark);
     let mut windows = app
         .world_mut()
         .query_filtered::<Entity, With<PrimaryWindow>>();
     let window = windows.single(app.world()).expect("capture window");
+    *app.world_mut().resource_mut::<Theme>() = Theme::new(ThemeKind::Dark);
     ModalDialog::new(
         "Scene settings",
         "This dialog remains above the live 3D viewport.",

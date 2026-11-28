@@ -16,10 +16,14 @@ use bevy::render::view::Tonemapping;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 #[cfg(test)]
+#[path = "docked_scene/behavior.rs"]
+mod behavior;
+#[cfg(test)]
 #[path = "docked_scene/capture.rs"]
 mod capture;
 
 const SCENE_KEY: &str = "docked-scene:surface";
+const INITIAL_CAMERA_POSITION: Vec3 = Vec3::new(5.0, 4.0, 8.0);
 
 #[derive(Component)]
 struct DockedSceneCamera;
@@ -36,10 +40,11 @@ struct SceneOrbit {
 
 impl Default for SceneOrbit {
     fn default() -> Self {
+        let distance = INITIAL_CAMERA_POSITION.length();
         Self {
-            yaw: 0.58,
-            pitch: -0.42,
-            distance: 9.0,
+            yaw: INITIAL_CAMERA_POSITION.x.atan2(INITIAL_CAMERA_POSITION.z),
+            pitch: -(INITIAL_CAMERA_POSITION.y / distance).asin(),
+            distance,
             center: Vec3::ZERO,
             drag: None,
             previous_pointer: None,
@@ -94,7 +99,7 @@ fn scene_input(
         || focus
             .state(window_entity)
             .is_some_and(|state| state.captured.is_some());
-    if !active || ui_busy {
+    if !active || ui_busy || !inside {
         orbit.drag = None;
         orbit.previous_pointer = None;
     }
@@ -162,7 +167,7 @@ fn setup(
             ..default()
         },
         RenderTarget::Image(scene_image.into()),
-        Transform::from_xyz(5.0, 4.0, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_translation(INITIAL_CAMERA_POSITION).looking_at(Vec3::ZERO, Vec3::Y),
         DockedSceneCamera,
     ));
     commands.spawn((
