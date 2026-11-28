@@ -95,6 +95,9 @@ fn resolve_entries(
                     .shortcut
                     .map(|shortcut| native_shortcut(shortcut, &item.id))
                     .transpose()?;
+                // The registry stores logical characters. AppKit must not
+                // remap them a second time for the active keyboard layout.
+                item.automatic_shortcut_localization = false;
             }
             NativeMenuEntry::Submenu(group) => resolve_group(group, registry)?,
             NativeMenuEntry::Separator => {}
@@ -285,6 +288,7 @@ mod tests {
         assert!(!item.enabled);
         assert_eq!(item.state, NativeMenuState::On);
         assert_eq!(item.shortcut.as_ref().map(|s| s.key), Some('s'));
+        assert!(!item.automatic_shortcut_localization);
         assert!(item.shortcut.as_ref().is_some_and(|s| s.modifiers.command));
         assert!(registry.set_label("save", "Save Changes"));
         assert!(registry.set_enabled("save", true));
