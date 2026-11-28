@@ -87,8 +87,7 @@ pub(super) fn begin_slider_drag(
     let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let theme = styled_theme(world, target, &base_theme);
     let (track_left, track_right) = slider_track_x(rect, &theme);
-    let before = slider.value_projection();
-    let before_exact = slider.typed_value();
+    let before = slider.typed_value();
     if let Some(mut slider) = world.get_mut::<Slider>(target) {
         let _ =
             slider.set_normalized_value(slider_value_at_x(position[0], track_left, track_right));
@@ -101,9 +100,8 @@ pub(super) fn begin_slider_drag(
             SliderDrag {
                 target,
                 before,
-                before_exact,
-                min,
-                max,
+                min: slider.typed_min(),
+                max: slider.typed_max(),
                 track_left,
                 track_right,
             },
@@ -122,8 +120,8 @@ pub(super) fn update_slider_drag(world: &mut World, window: Entity, x: f32) {
     if let Some(mut slider) = world.get_mut::<Slider>(drag.target)
         && slider.enabled
         && !slider.read_only
-        && slider.min_projection() == Some(drag.min)
-        && slider.max_projection() == Some(drag.max)
+        && slider.typed_min() == drag.min
+        && slider.typed_max() == drag.max
     {
         let _ =
             slider.set_normalized_value(slider_value_at_x(x, drag.track_left, drag.track_right));
@@ -140,29 +138,20 @@ pub(super) fn finish_slider_drag(
         return;
     };
     if cancelled {
-        let _ = slider.field.restore_typed_value(drag.before_exact);
+        let _ = slider.field.restore_typed_value(drag.before);
         emitted.push(WidgetEvent::NumericCancelled {
             target: drag.target,
             restored: vec![drag.before],
         });
         return;
     }
-    let after = slider.value_projection();
-    let after_exact = slider.typed_value();
-    if drag.before_exact != after_exact {
-        if slider.kind() == NumericFieldKind::Float {
-            emitted.push(WidgetEvent::NumericCommitted {
-                target: drag.target,
-                before: vec![drag.before],
-                after: vec![after],
-            });
-        } else {
-            emitted.push(WidgetEvent::ExactNumericCommitted {
-                target: drag.target,
-                before: drag.before_exact,
-                after: after_exact,
-            });
-        }
+    let after = slider.typed_value();
+    if drag.before != after {
+        emitted.push(WidgetEvent::NumericCommitted {
+            target: drag.target,
+            before: drag.before,
+            after,
+        });
     }
 }
 
@@ -208,8 +197,7 @@ pub(super) fn begin_numeric_scrub(
                 entity: target,
                 targets: vec![target],
                 target_specs: vec![target_data],
-                starts: vec![field.value_projection()],
-                exact_starts: vec![field.typed_value()],
+                starts: vec![field.typed_value()],
                 exact_motion: 0.0,
                 last_values: vec![field.value_projection()],
                 gesture,
@@ -341,8 +329,7 @@ pub(super) fn update_numeric_scrub(
                 if !scrub.targets.contains(&entity) {
                     scrub.targets.push(entity);
                     scrub.target_specs.push(target);
-                    scrub.starts.push(target.start);
-                    scrub.exact_starts.push(exact);
+                    scrub.starts.push(exact);
                     scrub.last_values.push(target.start);
                     if let Ok(gesture) = NumericGesture::begin(scrub.target_specs.clone()) {
                         scrub.gesture = gesture;
@@ -350,7 +337,6 @@ pub(super) fn update_numeric_scrub(
                         scrub.targets.pop();
                         scrub.target_specs.pop();
                         scrub.starts.pop();
-                        scrub.exact_starts.pop();
                         scrub.last_values.pop();
                     }
                 }
@@ -403,7 +389,7 @@ pub(super) fn update_numeric_scrub(
         .resource::<WidgetInteractionState>()
         .numeric_scrubs
         .get(&window)
-        .map(|scrub| (scrub.exact_starts.clone(), scrub.exact_motion));
+        .map(|scrub| (scrub.starts.clone(), scrub.exact_motion));
     let actual_values: Vec<_> = updates
         .into_iter()
         .enumerate()
@@ -453,19 +439,14 @@ pub(super) fn finish_numeric_scrub(
             restore_position: true,
         });
     if cancelled {
-        for ((entity, start), exact_start) in scrub
+        for (entity, start) in scrub
             .targets
             .iter()
             .copied()
             .zip(scrub.starts.iter().copied())
-            .zip(scrub.exact_starts.iter().copied())
         {
             if let Some(mut field) = world.get_mut::<NumericField>(entity) {
-                if field.kind() == NumericFieldKind::Float {
-                    let _ = field.restore_value(start);
-                } else {
-                    let _ = field.restore_typed_value(exact_start);
-                }
+                let _ = field.restore_typed_value(start);
             }
         }
         emitted.push(WidgetEvent::NumericCancelled {
@@ -474,35 +455,13 @@ pub(super) fn finish_numeric_scrub(
         });
         return;
     }
-    if scrub.kind != NumericFieldKind::Float {
-        let changes: Vec<_> = scrub
-            .targets
-            .iter()
-            .copied()
-            .zip(scrub.exact_starts.iter().copied())
-            .filter_map(|(entity, before)| {
-                let after = world.get::<NumericField>(entity)?.typed_value();
-                (before != after).then_some((entity, before, after))
-            })
-            .collect();
-        match changes.as_slice() {
-            [] => {}
-            [(target, before, after)] => emitted.push(WidgetEvent::ExactNumericCommitted {
-                target: *target,
-                before: *before,
-                after: *after,
-            }),
-            _ => emitted.push(WidgetEvent::ExactNumericGroupCommitted { changes }),
-        }
-        return;
-    }
     let changes: Vec<_> = scrub
         .targets
         .iter()
         .copied()
         .zip(scrub.starts.iter().copied())
         .filter_map(|(entity, before)| {
-            let after = world.get::<NumericField>(entity)?.value_projection();
+            let after = world.get::<NumericField>(entity)?.typed_value();
             (before != after).then_some((entity, before, after))
         })
         .collect();
@@ -510,8 +469,8 @@ pub(super) fn finish_numeric_scrub(
         [] => {}
         [(target, before, after)] => emitted.push(WidgetEvent::NumericCommitted {
             target: *target,
-            before: vec![*before],
-            after: vec![*after],
+            before: *before,
+            after: *after,
         }),
         _ => emitted.push(WidgetEvent::NumericGroupCommitted { changes }),
     }

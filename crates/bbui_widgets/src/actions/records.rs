@@ -226,19 +226,11 @@ pub enum WidgetEvent {
     },
     NumericCommitted {
         target: Entity,
-        before: Vec<f64>,
-        after: Vec<f64>,
-    },
-    ExactNumericCommitted {
-        target: Entity,
         before: crate::NumericValue,
         after: crate::NumericValue,
     },
-    ExactNumericGroupCommitted {
-        changes: Vec<(Entity, crate::NumericValue, crate::NumericValue)>,
-    },
     NumericGroupCommitted {
-        changes: Vec<(Entity, f64, f64)>,
+        changes: Vec<(Entity, crate::NumericValue, crate::NumericValue)>,
     },
     NumericExpressionError {
         target: Entity,
@@ -307,7 +299,7 @@ pub enum WidgetEvent {
     },
     NumericCancelled {
         target: Entity,
-        restored: Vec<f64>,
+        restored: Vec<crate::NumericValue>,
     },
     ClipboardWrite {
         target: Entity,

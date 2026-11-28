@@ -66,39 +66,8 @@ pub fn record_widget_edits(world: &mut World) {
             } => {
                 commit_transaction(
                     world,
-                    "Scrub numeric value",
-                    vec![(target, UiValue::Numbers(before), UiValue::Numbers(after))],
-                );
-            }
-            WidgetEvent::ExactNumericCommitted {
-                target,
-                before,
-                after,
-            } => {
-                let value = |value| match value {
-                    NumericValue::Integer(value) => UiValue::Integer(value),
-                    NumericValue::Unsigned(value) => UiValue::Unsigned(value),
-                    NumericValue::Float(value) => UiValue::Float(value),
-                };
-                commit_transaction(
-                    world,
-                    "Edit exact integer",
-                    vec![(target, value(before), value(after))],
-                );
-            }
-            WidgetEvent::ExactNumericGroupCommitted { changes } => {
-                let value = |value| match value {
-                    NumericValue::Integer(value) => UiValue::Integer(value),
-                    NumericValue::Unsigned(value) => UiValue::Unsigned(value),
-                    NumericValue::Float(value) => UiValue::Float(value),
-                };
-                commit_transaction(
-                    world,
-                    "Scrub exact integers",
-                    changes
-                        .into_iter()
-                        .map(|(target, before, after)| (target, value(before), value(after)))
-                        .collect(),
+                    "Edit numeric value",
+                    vec![(target, numeric_ui_value(before), numeric_ui_value(after))],
                 );
             }
             WidgetEvent::NumericGroupCommitted { changes } => {
@@ -108,7 +77,7 @@ pub fn record_widget_edits(world: &mut World) {
                     changes
                         .into_iter()
                         .map(|(entity, before, after)| {
-                            (entity, UiValue::Float(before), UiValue::Float(after))
+                            (entity, numeric_ui_value(before), numeric_ui_value(after))
                         })
                         .collect(),
                 );
@@ -345,5 +314,13 @@ fn remember_focused_entity(world: &mut World) {
             .resource_mut::<WidgetHistoryCursor>()
             .entities
             .insert(key, entity);
+    }
+}
+
+fn numeric_ui_value(value: NumericValue) -> UiValue {
+    match value {
+        NumericValue::Integer(value) => UiValue::Integer(value),
+        NumericValue::Unsigned(value) => UiValue::Unsigned(value),
+        NumericValue::Float(value) => UiValue::Float(value),
     }
 }

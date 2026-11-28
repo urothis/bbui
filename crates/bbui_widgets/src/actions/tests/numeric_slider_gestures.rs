@@ -141,7 +141,7 @@ pub(super) fn slider_routes_drag_keyboard_wheel_cancellation_and_numeric_actions
     assert!(dragged_value > 0.8 && dragged_value <= 1.0);
     assert!(app.world().resource::<WidgetEventQueue>().0.iter().any(
             |event| matches!(event, WidgetEvent::NumericCommitted { target: event_target, before, after }
-                if *event_target == target && before == &[0.2] && after == &[dragged_value])
+                if *event_target == target && *before == bbui_core::NumericValue::Float(0.2) && *after == bbui_core::NumericValue::Float(dragged_value))
         ));
     assert_eq!(app.world().resource::<bbui_core::UiHistory>().undo_len(), 1);
     app.world_mut().resource_mut::<WidgetEventQueue>().take();
@@ -315,7 +315,7 @@ pub(super) fn slider_routes_drag_keyboard_wheel_cancellation_and_numeric_actions
     );
     assert!(app.world().resource::<WidgetEventQueue>().0.iter().any(
         |event| matches!(event, WidgetEvent::NumericCancelled { target: event_target, restored }
-                if *event_target == target && restored == &[before_cancel])
+                if *event_target == target && restored == &[bbui_core::NumericValue::Float(before_cancel)])
     ));
 
     app.world_mut().get_mut::<Slider>(target).unwrap().enabled = false;
@@ -595,16 +595,16 @@ pub(super) fn numeric_group_scrub_selects_compatible_rows_and_undoes_as_one_tran
         })
         .expect("one group commit is emitted for the whole drag");
     assert_eq!(changes.len(), 2);
-    assert!(
-        changes
-            .iter()
-            .any(|(entity, before, after)| { *entity == first && *before == 0.3 && *after == 0.8 })
-    );
-    assert!(
-        changes.iter().any(|(entity, before, after)| {
-            *entity == second && *before == 10.2 && *after == 10.6
-        })
-    );
+    assert!(changes.iter().any(|(entity, before, after)| {
+        *entity == first
+            && *before == bbui_core::NumericValue::Float(0.3)
+            && *after == bbui_core::NumericValue::Float(0.8)
+    }));
+    assert!(changes.iter().any(|(entity, before, after)| {
+        *entity == second
+            && *before == bbui_core::NumericValue::Float(10.2)
+            && *after == bbui_core::NumericValue::Float(10.6)
+    }));
     assert_eq!(app.world().resource::<bbui_core::UiHistory>().undo_len(), 1);
 
     app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Key {
@@ -736,7 +736,7 @@ pub(super) fn numeric_group_escape_restores_every_selected_value_and_ends_captur
     );
     assert!(app.world().resource::<WidgetEventQueue>().0.iter().any(
         |event| matches!(event, WidgetEvent::NumericCancelled { target, restored }
-                if *target == first && restored == &[2.0, 8.0])
+                if *target == first && restored == &[bbui_core::NumericValue::Float(2.0), bbui_core::NumericValue::Float(8.0)])
     ));
     assert!(
         !app.world()

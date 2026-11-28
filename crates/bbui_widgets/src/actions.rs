@@ -88,8 +88,7 @@ struct NumericScrub {
     entity: Entity,
     targets: Vec<Entity>,
     target_specs: Vec<NumericTarget>,
-    starts: Vec<f64>,
-    exact_starts: Vec<NumericValue>,
+    starts: Vec<NumericValue>,
     exact_motion: f64,
     last_values: Vec<f64>,
     gesture: NumericGesture,
@@ -104,10 +103,9 @@ struct NumericScrub {
 #[derive(Debug, Clone, Copy)]
 struct SliderDrag {
     target: Entity,
-    before: f64,
-    before_exact: NumericValue,
-    min: f64,
-    max: f64,
+    before: NumericValue,
+    min: Option<NumericValue>,
+    max: Option<NumericValue>,
     track_left: f32,
     track_right: f32,
 }

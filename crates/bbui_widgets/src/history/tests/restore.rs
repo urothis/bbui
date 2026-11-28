@@ -301,8 +301,8 @@ fn painted_checkboxes_and_numeric_scrubs_each_restore_as_one_gesture() {
         .0
         .push(WidgetEvent::NumericCommitted {
             target: numeric,
-            before: vec![1.0, 2.0],
-            after: vec![4.0, 5.0],
+            before: bbui_core::NumericValue::Float(1.0),
+            after: bbui_core::NumericValue::Float(4.0),
         });
     record_widget_edits(&mut world);
     assert_eq!(world.resource::<UiHistory>().undo_len(), 1);
@@ -330,7 +330,18 @@ fn numeric_group_scrub_restores_all_fields_in_one_transaction() {
         .resource_mut::<WidgetEventQueue>()
         .0
         .push(WidgetEvent::NumericGroupCommitted {
-            changes: vec![(first, 1.0, 4.0), (second, 10.0, 12.0)],
+            changes: vec![
+                (
+                    first,
+                    bbui_core::NumericValue::Float(1.0),
+                    bbui_core::NumericValue::Float(4.0),
+                ),
+                (
+                    second,
+                    bbui_core::NumericValue::Float(10.0),
+                    bbui_core::NumericValue::Float(12.0),
+                ),
+            ],
         });
     record_widget_edits(&mut world);
     assert_eq!(world.resource::<UiHistory>().undo_len(), 1);
@@ -376,8 +387,8 @@ fn slider_drag_undo_redo_restores_value_even_after_becoming_read_only() {
         .0
         .push(WidgetEvent::NumericCommitted {
             target: slider,
-            before: vec![4.0],
-            after: vec![7.0],
+            before: bbui_core::NumericValue::Float(4.0),
+            after: bbui_core::NumericValue::Float(7.0),
         });
     record_widget_edits(&mut world);
     assert_eq!(world.resource::<UiHistory>().undo_len(), 1);

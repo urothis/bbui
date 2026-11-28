@@ -1,7 +1,12 @@
 //! Numeric expressions for editable values. Evaluation never mutates a control.
 
 use bbui_core::NumericValue;
+use num_bigint::BigInt;
+use num_traits::ToPrimitive;
 use std::collections::HashMap;
+
+mod exact;
+pub use exact::evaluate_numeric;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -186,7 +191,7 @@ fn rounded_div(value: i128, divisor: i128) -> Result<i128, Error> {
 }
 
 pub fn evaluate_exact_integer(source: &str, x: i128) -> Result<i128, Error> {
-    evaluate_exact_basic(source, x)
+    evaluate_exact_integer_with_vars(source, x, &HashMap::new())
 }
 
 /// Evaluate the shared expression language while retaining exact integer
@@ -197,12 +202,9 @@ pub fn evaluate_exact_integer_with_vars(
     x: i128,
     vars: &HashMap<String, NumericValue>,
 ) -> Result<i128, Error> {
-    match evaluate_exact_basic(source, x) {
-        Ok(value) => Ok(value),
-        // The basic parser can evaluate a branch before discovering a trailing
-        // conditional. Let the full grammar decide which branch is live.
-        Err(_) => parse::<true>(source)?.evaluate_exact(x, vars),
-    }
+    exact::evaluate_integer(source, BigInt::from(x), vars)?
+        .to_i128()
+        .ok_or(Error::Overflow)
 }
 
 pub fn evaluate_exact_i64(source: &str, x: i64) -> Result<i64, Error> {
@@ -256,7 +258,7 @@ mod exact_integer_tests {
             Err(Error::TooComplex)
         );
         assert_eq!(evaluate_exact_u64("-1", 0), Err(Error::Overflow));
-        assert!(evaluate_exact_i64("1.5", 0).is_err());
+        assert_eq!(evaluate_exact_i64("1.5", 0), Ok(2));
     }
 
     #[test]
@@ -304,7 +306,7 @@ mod exact_integer_tests {
         );
         assert_eq!(
             evaluate_exact_i64_with_vars("9007199254740992.9 - 9007199254740992", 0, &vars),
-            Err(Error::Domain)
+            Ok(1)
         );
         assert_eq!(
             evaluate_exact_i64_with_vars("2 if 1 else 9007199254740992.9", 0, &vars),
@@ -326,12 +328,46 @@ mod exact_integer_tests {
             Err(Error::Domain)
         );
     }
+
+    #[test]
+    fn fractional_intermediates_preserve_wide_integer_values() {
+        let vars = HashMap::new();
+        let odd = 9_007_199_254_740_993_u64;
+        assert_eq!(
+            evaluate_numeric("x/2*2", NumericValue::Unsigned(odd), &vars),
+            Ok(NumericValue::Unsigned(odd))
+        );
+        assert_eq!(
+            evaluate_numeric("x/2*2", NumericValue::Unsigned(u64::MAX), &vars),
+            Ok(NumericValue::Unsigned(u64::MAX))
+        );
+        assert_eq!(
+            evaluate_numeric(
+                "9007199254740992.9 - 9007199254740992",
+                NumericValue::Integer(0),
+                &vars
+            ),
+            Ok(NumericValue::Integer(1))
+        );
+        assert_eq!(
+            evaluate_numeric("5.5%2", NumericValue::Integer(0), &vars),
+            Ok(NumericValue::Integer(2))
+        );
+        assert_eq!(
+            evaluate_numeric("x/2*2", NumericValue::Integer(i64::MIN + 1), &vars),
+            Ok(NumericValue::Integer(i64::MIN + 1))
+        );
+        assert_eq!(
+            evaluate_numeric("sqrt(x)", NumericValue::Unsigned(odd), &vars),
+            Err(Error::Domain)
+        );
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
     Number(f64),
-    RoundedNumber(f64),
+    Decimal(String),
     ExactNumber(i128),
     Name(String),
     Plus,
@@ -436,10 +472,7 @@ fn lex<const EXACT: bool>(source: &str) -> Result<Vec<Token>, Error> {
                     let exact = raw.parse::<i128>().ok().or_else(|| decimal_integer(raw));
                     out.push(match exact {
                         Some(value) => Token::ExactNumber(value),
-                        None if float.is_finite() && float.fract() == 0.0 => {
-                            Token::RoundedNumber(float)
-                        }
-                        None => Token::Number(float),
+                        None => Token::Decimal(raw.to_owned()),
                     });
                 } else {
                     out.push(Token::Number(float));
@@ -507,7 +540,7 @@ pub fn has_wide_numeric_literal(source: &str) -> bool {
     lex::<true>(source).is_ok_and(|tokens| {
         tokens.into_iter().any(|token| match token {
             Token::ExactNumber(value) => value.unsigned_abs() > 9_007_199_254_740_992,
-            Token::RoundedNumber(_) => true,
+            Token::Decimal(raw) => !exact::decimal_is_safe(&raw),
             Token::Number(value) => value.abs() > 9_007_199_254_740_992.0,
             _ => false,
         })
@@ -543,7 +576,7 @@ pub fn evaluate_typed(
 /// Evaluate only safe-width values on the selected expression path.
 pub fn evaluate_typed_safe(
     source: &str,
-    x: f64,
+    x: NumericValue,
     vars: &HashMap<String, NumericValue>,
 ) -> Result<f64, Error> {
     let safe = |value: f64| {
@@ -554,24 +587,23 @@ pub fn evaluate_typed_safe(
         }
     };
     parse::<true>(source)?.evaluate::<true, _>(&|name| {
-        if name == "x" {
-            safe(x)
+        let value = if name == "x" {
+            Some(&x)
         } else {
             vars.get(name)
-                .map(|value| match value {
-                    NumericValue::Integer(value)
-                        if value.unsigned_abs() <= 9_007_199_254_740_992 =>
-                    {
-                        safe(*value as f64)
-                    }
-                    NumericValue::Unsigned(value) if *value <= 9_007_199_254_740_992 => {
-                        safe(*value as f64)
-                    }
-                    NumericValue::Float(value) => safe(*value),
-                    _ => Err(Error::Domain),
-                })
-                .ok_or_else(|| Error::UnknownName(name.into()))?
-        }
+        };
+        value
+            .map(|value| match value {
+                NumericValue::Integer(value) if value.unsigned_abs() <= 9_007_199_254_740_992 => {
+                    safe(*value as f64)
+                }
+                NumericValue::Unsigned(value) if *value <= 9_007_199_254_740_992 => {
+                    safe(*value as f64)
+                }
+                NumericValue::Float(value) => safe(*value),
+                _ => Err(Error::Domain),
+            })
+            .ok_or_else(|| Error::UnknownName(name.into()))?
     })
 }
 
@@ -607,7 +639,7 @@ fn finite(value: f64) -> Result<f64, Error> {
 #[derive(Debug, Clone)]
 enum Expression {
     Number(f64),
-    RoundedNumber(f64),
+    Decimal(String),
     ExactNumber(i128),
     Name(String),
     Unary {
@@ -667,8 +699,13 @@ impl Expression {
                 }
                 finite(*value)
             }
-            Self::RoundedNumber(_) if SAFE => Err(Error::Domain),
-            Self::RoundedNumber(value) => finite(*value),
+            Self::Decimal(raw) => {
+                let value = raw.parse::<f64>().map_err(|_| Error::Domain)?;
+                if SAFE && !exact::decimal_is_safe(raw) {
+                    return Err(Error::Domain);
+                }
+                finite(value)
+            }
             Self::ExactNumber(value) => {
                 if SAFE && value.unsigned_abs() > 9_007_199_254_740_992 {
                     return Err(Error::Domain);
@@ -738,112 +775,6 @@ impl Expression {
                 function(name, &values)
             }
         }
-    }
-
-    fn evaluate_exact(&self, x: i128, vars: &HashMap<String, NumericValue>) -> Result<i128, Error> {
-        match self {
-            Self::ExactNumber(value) => Ok(*value),
-            Self::Number(_) | Self::RoundedNumber(_) => Err(Error::Domain),
-            Self::Name(name) if name == "x" => Ok(x),
-            Self::Name(name) if name == "pi" || name == "e" => Err(Error::Domain),
-            Self::Name(name) => {
-                let value = vars
-                    .get(name)
-                    .copied()
-                    .ok_or_else(|| Error::UnknownName(name.clone()))?;
-                match value {
-                    NumericValue::Integer(value) => Ok(i128::from(value)),
-                    NumericValue::Unsigned(value) => Ok(i128::from(value)),
-                    NumericValue::Float(value)
-                        if value.is_finite()
-                            && value.fract() == 0.0
-                            && value.abs() <= 9_007_199_254_740_992.0 =>
-                    {
-                        Ok(value as i128)
-                    }
-                    NumericValue::Float(_) => Err(Error::Domain),
-                }
-            }
-            Self::Unary { negative, value } => {
-                let value = value.evaluate_exact(x, vars)?;
-                if *negative {
-                    value.checked_neg().ok_or(Error::Overflow)
-                } else {
-                    Ok(value)
-                }
-            }
-            Self::Binary {
-                operation,
-                left,
-                right,
-            } => {
-                let left = left.evaluate_exact(x, vars)?;
-                let right = right.evaluate_exact(x, vars)?;
-                match operation {
-                    BinaryOperation::Add => left.checked_add(right).ok_or(Error::Overflow),
-                    BinaryOperation::Subtract => left.checked_sub(right).ok_or(Error::Overflow),
-                    BinaryOperation::Multiply => left.checked_mul(right).ok_or(Error::Overflow),
-                    BinaryOperation::Divide => rounded_div(left, right),
-                    BinaryOperation::Remainder if right == 0 => Err(Error::DivisionByZero),
-                    BinaryOperation::Remainder => left.checked_rem(right).ok_or(Error::Overflow),
-                    BinaryOperation::Power => {
-                        let exponent = u32::try_from(right).map_err(|_| Error::Domain)?;
-                        left.checked_pow(exponent).ok_or(Error::Overflow)
-                    }
-                }
-            }
-            Self::Compare {
-                operation,
-                left,
-                right,
-            } => {
-                let left = left.evaluate_exact(x, vars)?;
-                let right = right.evaluate_exact(x, vars)?;
-                Ok(i128::from(match operation {
-                    CompareOperation::Less => left < right,
-                    CompareOperation::LessEq => left <= right,
-                    CompareOperation::Greater => left > right,
-                    CompareOperation::GreaterEq => left >= right,
-                    CompareOperation::Equal => left == right,
-                    CompareOperation::NotEqual => left != right,
-                }))
-            }
-            Self::Conditional {
-                value,
-                condition,
-                alternative,
-            } => {
-                if condition.evaluate_exact(x, vars)? != 0 {
-                    value.evaluate_exact(x, vars)
-                } else {
-                    alternative.evaluate_exact(x, vars)
-                }
-            }
-            Self::Call { name, arguments } => {
-                let values = arguments
-                    .iter()
-                    .map(|argument| argument.evaluate_exact(x, vars))
-                    .collect::<Result<Vec<_>, _>>()?;
-                exact_function(name, &values)
-            }
-        }
-    }
-}
-
-fn exact_function(name: &str, args: &[i128]) -> Result<i128, Error> {
-    let invalid = || Error::InvalidArguments(name.into());
-    match (name, args) {
-        ("min", [_first, ..]) => args.iter().copied().min().ok_or_else(invalid),
-        ("max", [_first, ..]) => args.iter().copied().max().ok_or_else(invalid),
-        ("abs", [value]) => value.checked_abs().ok_or(Error::Overflow),
-        ("round" | "floor" | "ceil", [value]) => Ok(*value),
-        ("clamp", [value, min, max]) if min <= max => Ok((*value).clamp(*min, *max)),
-        ("pow", [base, exponent]) => {
-            let exponent = u32::try_from(*exponent).map_err(|_| Error::Domain)?;
-            base.checked_pow(exponent).ok_or(Error::Overflow)
-        }
-        ("sqrt" | "sin" | "cos" | "tan", [_]) => Err(Error::Domain),
-        _ => Err(invalid()),
     }
 }
 
@@ -987,7 +918,7 @@ impl Parser<'_> {
     fn primary(&mut self) -> Result<Expression, Error> {
         match self.take() {
             Token::Number(value) => Ok(Expression::Number(value)),
-            Token::RoundedNumber(value) => Ok(Expression::RoundedNumber(value)),
+            Token::Decimal(value) => Ok(Expression::Decimal(value)),
             Token::ExactNumber(value) => Ok(Expression::ExactNumber(value)),
             Token::LParen => {
                 let value = self.conditional()?;
