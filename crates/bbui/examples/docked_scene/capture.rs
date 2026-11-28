@@ -96,7 +96,12 @@ fn capture_docked_scene_dark_and_light() {
     .init_resource::<SceneOrbit>()
     .init_resource::<Frames>()
     .add_systems(Startup, (setup, install_workspace).chain())
-    .add_systems(Update, scene_input)
+    .add_systems(
+        Update,
+        scene_input
+            .after(UiSystems::Input)
+            .before(UiSystems::Widgets),
+    )
     .add_systems(Update, sync_scene_activity.after(UiSystems::Widgets));
     app.finish();
     app.cleanup();

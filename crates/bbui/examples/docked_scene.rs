@@ -67,7 +67,7 @@ fn surface_rect(layout: &UiLayoutResult) -> Option<Rect> {
 fn scene_input(
     window: Single<(Entity, &Window), With<PrimaryWindow>>,
     workspace: Res<Workspace>,
-    surfaces: Query<(&UiKey, &UiLayoutResult)>,
+    surfaces: Query<(Entity, &UiKey, &UiLayoutResult)>,
     focus: Res<UiFocus>,
     modals: Res<ModalDialogs>,
     mut buttons: MessageReader<MouseButtonInput>,
@@ -82,13 +82,16 @@ fn scene_input(
         .group("scene-tabs")
         .and_then(|group| group.active.as_ref())
         .is_some_and(|pane| pane.0 == "scene");
-    let rect = active
+    let surface = active
         .then(|| {
-            surfaces.iter().find_map(|(key, layout)| {
-                (key.0 == SCENE_KEY).then(|| surface_rect(layout)).flatten()
+            surfaces.iter().find_map(|(entity, key, layout)| {
+                (key.0 == SCENE_KEY)
+                    .then(|| surface_rect(layout).map(|rect| (entity, rect)))
+                    .flatten()
             })
         })
         .flatten();
+    let rect = surface.map(|(_, rect)| rect);
     let pointer = window.cursor_position();
     let inside = rect.zip(pointer).is_some_and(|(rect, pointer)| {
         pointer.x >= rect.x
@@ -96,10 +99,13 @@ fn scene_input(
             && pointer.x < rect.x + rect.width
             && pointer.y < rect.y + rect.height
     });
-    let ui_busy = modals.is_open(window_entity)
-        || focus
-            .state(window_entity)
-            .is_some_and(|state| state.captured.is_some());
+    let scene_targeted = surface.is_some_and(|(entity, _)| {
+        focus.state(window_entity).is_some_and(|state| {
+            state.hovered == Some(entity)
+                && state.captured.is_none_or(|captured| captured == entity)
+        })
+    });
+    let ui_busy = modals.is_open(window_entity) || !scene_targeted;
     if !active || ui_busy || !inside {
         orbit.drag = None;
         orbit.previous_pointer = None;
@@ -397,7 +403,12 @@ fn main() {
         .add_plugins(BbuiPlugin)
         .init_resource::<SceneOrbit>()
         .add_systems(Startup, (setup, install_workspace).chain())
-        .add_systems(Update, scene_input)
+        .add_systems(
+            Update,
+            scene_input
+                .after(UiSystems::Input)
+                .before(UiSystems::Widgets),
+        )
         .add_systems(Update, sync_scene_activity.after(UiSystems::Widgets))
         .run();
 }
