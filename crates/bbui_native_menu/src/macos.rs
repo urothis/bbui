@@ -135,6 +135,7 @@ fn update_command(item: &NSMenuItem, command: &NativeMenuCommand) {
         .shortcut
         .as_ref()
         .map_or_else(String::new, |shortcut| shortcut.key.to_string());
+    item.setAllowsAutomaticKeyEquivalentLocalization(command.automatic_shortcut_localization);
     item.setKeyEquivalent(&NSString::from_str(&key));
     item.setKeyEquivalentModifierMask(
         command

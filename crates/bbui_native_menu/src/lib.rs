@@ -54,6 +54,9 @@ pub struct NativeMenuCommand {
     pub visible: bool,
     pub state: NativeMenuState,
     pub shortcut: Option<NativeMenuShortcut>,
+    /// Let AppKit remap the shortcut for the active keyboard layout.
+    /// Disable when the host already supplies layout-aware characters.
+    pub automatic_shortcut_localization: bool,
 }
 
 impl NativeMenuCommand {
@@ -65,6 +68,7 @@ impl NativeMenuCommand {
             visible: true,
             state: NativeMenuState::Off,
             shortcut: None,
+            automatic_shortcut_localization: true,
         }
     }
 
@@ -85,6 +89,11 @@ impl NativeMenuCommand {
 
     pub fn with_shortcut(mut self, shortcut: NativeMenuShortcut) -> Self {
         self.shortcut = Some(shortcut);
+        self
+    }
+
+    pub fn with_automatic_shortcut_localization(mut self, enabled: bool) -> Self {
+        self.automatic_shortcut_localization = enabled;
         self
     }
 }
@@ -298,6 +307,7 @@ mod tests {
                     ..Default::default()
                 },
             ));
+            command.automatic_shortcut_localization = false;
         }
         assert!(original.same_structure(&changed));
         changed.menus[0].items.push(NativeMenuEntry::Separator);
