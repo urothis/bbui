@@ -55,21 +55,6 @@ pub(super) fn parse_decimal(raw: &str) -> Result<BigRational, Error> {
     bounded(value)
 }
 
-fn round_ties_even(value: &BigRational) -> BigInt {
-    let quotient = value.numer() / value.denom();
-    let remainder = value.numer() % value.denom();
-    let twice = remainder.abs() * 2;
-    if twice > *value.denom()
-        || (twice == *value.denom() && !(&quotient % BigInt::from(2_u8)).is_zero())
-    {
-        quotient + value.numer().signum()
-    } else {
-        quotient
-    }
-}
-
-// Implicit conversion into an integer control follows NumericField's existing
-// nearest-integer rule. The explicit round() expression uses ties to even.
 fn round_ties_away(value: &BigRational) -> BigInt {
     let quotient = value.numer() / value.denom();
     let remainder = value.numer() % value.denom();
@@ -77,6 +62,27 @@ fn round_ties_away(value: &BigRational) -> BigInt {
         quotient + value.numer().signum()
     } else {
         quotient
+    }
+}
+
+// BUI's integer control setter uses floor(value + 0.5), including negative ties.
+fn round_control_value(value: &BigRational) -> BigInt {
+    let quotient = value.numer() / value.denom();
+    let remainder = value.numer() % value.denom();
+    let twice = remainder.abs() * 2;
+    if twice > *value.denom() || (twice == *value.denom() && !value.numer().is_negative()) {
+        quotient + value.numer().signum()
+    } else {
+        quotient
+    }
+}
+
+fn round_control_float(value: f64) -> f64 {
+    let lower = value.floor();
+    if value - lower >= 0.5 {
+        lower + 1.0
+    } else {
+        lower
     }
 }
 
@@ -317,9 +323,9 @@ fn eval_call(name: &str, values: Vec<Scalar>) -> Result<Scalar, Error> {
         ("abs", [Scalar::Exact(value)]) => Scalar::exact(value.abs()),
         ("abs", [value]) => Scalar::approx(value.as_float()?.abs()),
         ("round", [Scalar::Exact(value)]) => {
-            Scalar::exact(BigRational::from_integer(round_ties_even(value)))
+            Scalar::exact(BigRational::from_integer(round_ties_away(value)))
         }
-        ("round", [value]) => Scalar::approx(value.as_float()?.round_ties_even()),
+        ("round", [value]) => Scalar::approx(value.as_float()?.round()),
         ("floor", [Scalar::Exact(value)]) => {
             Scalar::exact(BigRational::from_integer(floor_integer(value)))
         }
@@ -358,8 +364,8 @@ pub(super) fn evaluate_integer(
 ) -> Result<BigInt, Error> {
     let expression = parse::<true>(source)?;
     match expression.evaluate_numeric(&BigRational::from_integer(x_int), vars)? {
-        Scalar::Exact(value) => Ok(round_ties_away(&value)),
-        Scalar::Approx(value) => Ok(BigInt::from(value.round() as i128)),
+        Scalar::Exact(value) => Ok(round_control_value(&value)),
+        Scalar::Approx(value) => Ok(BigInt::from(round_control_float(value) as i128)),
     }
 }
 

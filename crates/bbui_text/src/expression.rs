@@ -109,6 +109,17 @@ mod exact_integer_tests {
         assert_eq!(evaluate_exact_u64("-1", 0), Err(Error::Overflow));
         assert_eq!(evaluate_exact_i64("1.5", 0), Ok(2));
         assert_eq!(evaluate_exact_i64("2.5", 0), Ok(3));
+        assert_eq!(evaluate_exact_i64("-2.5", 0), Ok(-2));
+        assert_eq!(evaluate_exact_i64("-2.6", 0), Ok(-3));
+        assert_eq!(evaluate_exact_i64("round(-2.5)", 0), Ok(-3));
+        assert_eq!(
+            evaluate_numeric(
+                "v",
+                NumericValue::Integer(0),
+                &HashMap::from([("v".into(), NumericValue::Float(-9_007_199_254_740_991.0))]),
+            ),
+            Ok(NumericValue::Integer(-9_007_199_254_740_991))
+        );
         assert_eq!(evaluate_exact_i64("1e400-1e400+1", 0), Ok(1));
         assert_eq!(evaluate_exact_i64("1..2", 0), Err(Error::InvalidNumber(0)));
     }
@@ -204,7 +215,7 @@ mod exact_integer_tests {
         );
         assert_eq!(
             evaluate_numeric("round(2.5)", NumericValue::Integer(0), &vars),
-            Ok(NumericValue::Integer(2))
+            Ok(NumericValue::Integer(3))
         );
         assert_eq!(
             evaluate_numeric("2.5", NumericValue::Integer(0), &vars),
@@ -233,18 +244,18 @@ mod exact_integer_tests {
     }
 
     #[test]
-    fn explicit_round_uses_ties_to_even_for_exact_and_approximate_operands() {
+    fn explicit_round_uses_ties_away_for_exact_and_approximate_operands() {
         let vars = HashMap::from([
             ("positive".into(), NumericValue::Float(2.5)),
             ("negative".into(), NumericValue::Float(-2.5)),
         ]);
         for (expression, expected) in [
-            ("round(2.5)", 2),
-            ("round(positive)", 2),
+            ("round(2.5)", 3),
+            ("round(positive)", 3),
             ("positive", 3),
-            ("round(-2.5)", -2),
-            ("round(negative)", -2),
-            ("negative", -3),
+            ("round(-2.5)", -3),
+            ("round(negative)", -3),
+            ("negative", -2),
             ("round(3.5)", 4),
         ] {
             assert_eq!(
@@ -253,6 +264,8 @@ mod exact_integer_tests {
                 "{expression}"
             );
         }
+        assert_eq!(evaluate("round(2.5)", &HashMap::new()), Ok(3.0));
+        assert_eq!(evaluate("round(-2.5)", &HashMap::new()), Ok(-3.0));
     }
 
     #[test]
@@ -816,7 +829,7 @@ fn function(name: &str, args: &[f64]) -> Result<f64, Error> {
     let result = match (name, args) {
         ("min", [_first, ..]) => args.iter().copied().reduce(f64::min).ok_or_else(invalid)?,
         ("max", [_first, ..]) => args.iter().copied().reduce(f64::max).ok_or_else(invalid)?,
-        ("round", [x]) => x.round_ties_even(),
+        ("round", [x]) => x.round(),
         ("abs", [x]) => x.abs(),
         ("floor", [x]) => x.floor(),
         ("ceil", [x]) => x.ceil(),

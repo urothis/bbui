@@ -175,8 +175,8 @@ impl NumericField {
         }
         let mut field = match kind {
             NumericFieldKind::Float => Self::from_value(NumericValue::Float(value)),
-            NumericFieldKind::Integer => Self::integer(value.round() as i64),
-            NumericFieldKind::Unsigned => Self::unsigned(value.round() as u64),
+            NumericFieldKind::Integer => Self::integer(round_control_value(value) as i64),
+            NumericFieldKind::Unsigned => Self::unsigned(round_control_value(value) as u64),
         };
         field.set_step(step)?;
         let typed_min = min.map(|bound| match kind {
@@ -506,12 +506,23 @@ impl NumericField {
             return Err("exact integer requires a typed value");
         }
         match self.kind() {
-            NumericFieldKind::Integer => Ok(NumericValue::Integer(value.round() as i64)),
+            NumericFieldKind::Integer => {
+                Ok(NumericValue::Integer(round_control_value(value) as i64))
+            }
             NumericFieldKind::Unsigned if value >= 0.0 => {
-                Ok(NumericValue::Unsigned(value.round() as u64))
+                Ok(NumericValue::Unsigned(round_control_value(value) as u64))
             }
             _ => Err("wrong integer kind"),
         }
+    }
+}
+
+fn round_control_value(value: f64) -> f64 {
+    let lower = value.floor();
+    if value - lower >= 0.5 {
+        lower + 1.0
+    } else {
+        lower
     }
 }
 
@@ -703,15 +714,38 @@ mod tests {
     }
 
     #[test]
-    fn integer_implicit_conversion_matches_existing_numeric_control_behavior() {
+    fn integer_control_conversion_matches_bui_value_setter() {
         let mut field = NumericField::new(2.5, None, None, 1.0, NumericFieldKind::Integer).unwrap();
         assert_eq!(field.typed_value(), NumericValue::Integer(3));
         assert!(field.set_value(-2.5).unwrap());
+        assert_eq!(field.typed_value(), NumericValue::Integer(-2));
+        assert!(field.set_value(-2.6).unwrap());
         assert_eq!(field.typed_value(), NumericValue::Integer(-3));
         assert!(field.evaluate_input("2.5", &HashMap::new()).unwrap());
         assert_eq!(field.typed_value(), NumericValue::Integer(3));
+        assert!(field.evaluate_input("-2.5", &HashMap::new()).unwrap());
+        assert_eq!(field.typed_value(), NumericValue::Integer(-2));
         assert!(field.evaluate_input("round(2.5)", &HashMap::new()).unwrap());
-        assert_eq!(field.typed_value(), NumericValue::Integer(2));
+        assert_eq!(field.typed_value(), NumericValue::Integer(3));
+        assert!(
+            field
+                .evaluate_input("round(-2.5)", &HashMap::new())
+                .unwrap()
+        );
+        assert_eq!(field.typed_value(), NumericValue::Integer(-3));
+
+        let near_precision_limit = NumericField::new(
+            -9_007_199_254_740_991.0,
+            None,
+            None,
+            1.0,
+            NumericFieldKind::Integer,
+        )
+        .unwrap();
+        assert_eq!(
+            near_precision_limit.typed_value(),
+            NumericValue::Integer(-9_007_199_254_740_991)
+        );
 
         let mut unsigned = NumericField::unsigned(0);
         assert!(unsigned.set_value(2.5).unwrap());
