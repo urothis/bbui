@@ -14,6 +14,8 @@ use bevy::window::{CursorLeft, CursorMoved, Ime, WindowFocused};
 use bevy::winit::{RawWinitWindowEvent, WinitWindows, converters::convert_keyboard_input};
 use std::collections::HashMap;
 use std::collections::HashSet;
+#[cfg(target_os = "macos")]
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 #[cfg(target_os = "macos")]
 use winit::{
@@ -353,31 +355,31 @@ pub fn bridge_bevy_input(
         }
     }
     #[cfg(target_os = "macos")]
-    let mut unmodified_keys: Vec<(KeyboardInput, Key)> = messages
-        .raw_keys
-        .read()
-        .filter_map(|raw| {
-            let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
-                return None;
-            };
-            let window = messages
-                .winit_windows
-                .as_ref()?
-                .get_window_entity(raw.window_id)?;
-            Some((
-                convert_keyboard_input(event, window),
-                bevy::winit::converters::convert_logical_key(&event.key_without_modifiers()),
-            ))
-        })
-        .collect();
+    let mut unmodified_keys: HashMap<KeyboardInput, VecDeque<Key>> = HashMap::new();
+    #[cfg(target_os = "macos")]
+    for raw in messages.raw_keys.read() {
+        let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
+            continue;
+        };
+        let Some(window) = messages
+            .winit_windows
+            .as_ref()
+            .and_then(|windows| windows.get_window_entity(raw.window_id))
+        else {
+            continue;
+        };
+        unmodified_keys
+            .entry(convert_keyboard_input(event, window))
+            .or_default()
+            .push_back(bevy::winit::converters::convert_logical_key(
+                &event.key_without_modifiers(),
+            ));
+    }
     for event in messages.keys.read() {
         // AppKit menu equivalents use the unmodified character. On macOS,
         // Winit exposes that character even when Bevy's logical key is Dead.
         #[cfg(target_os = "macos")]
-        let shortcut_key = unmodified_keys
-            .iter()
-            .position(|(native, _)| native == event)
-            .map(|index| unmodified_keys.remove(index).1);
+        let shortcut_key = unmodified_keys.get_mut(event).and_then(VecDeque::pop_front);
         #[cfg(target_os = "macos")]
         let shortcut_key = shortcut_key.as_ref();
         #[cfg(not(target_os = "macos"))]
