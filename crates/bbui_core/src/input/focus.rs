@@ -8,7 +8,12 @@ pub(super) fn route_key(
     repeat: bool,
     modifiers: UiModifiers,
 ) {
-    if pressed && key == UiKeyCode::Tab {
+    let raw_keyboard_focus = focused(world, window).is_some_and(|entity| {
+        world.get::<UiRawKeyboard>(entity).is_some()
+            && is_interactable_in_window(world, entity, window)
+            && has_visible_focus_geometry(world, entity)
+    });
+    if pressed && key == UiKeyCode::Tab && !raw_keyboard_focus {
         let previous = focused(world, window);
         let next = traverse_focus(world, window, previous, modifiers.shift);
         set_focus(world, window, next);
