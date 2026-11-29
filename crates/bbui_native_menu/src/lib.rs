@@ -244,13 +244,15 @@ pub fn sync(model: &NativeMenuBar) -> Result<bool, NativeMenuError> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn take_commands() -> Vec<String> {
+/// Drain selected command IDs on the AppKit main thread.
+/// Returns [`NativeMenuError::WrongThread`] if called from another thread.
+pub fn take_commands() -> Result<Vec<String>, NativeMenuError> {
     macos::take_commands()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn take_commands() -> Vec<String> {
-    Vec::new()
+pub fn take_commands() -> Result<Vec<String>, NativeMenuError> {
+    Ok(Vec::new())
 }
 
 #[cfg(target_os = "macos")]
@@ -259,6 +261,15 @@ mod macos;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn polling_off_main_thread_reports_an_error() {
+        assert_eq!(
+            std::thread::spawn(take_commands).join().unwrap(),
+            Err(NativeMenuError::WrongThread)
+        );
+    }
 
     #[test]
     fn nested_groups_validate_and_reject_duplicate_ids() {

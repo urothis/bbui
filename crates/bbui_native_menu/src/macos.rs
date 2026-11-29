@@ -429,6 +429,7 @@ pub(super) fn sync(model: &NativeMenuBar) -> Result<bool, NativeMenuError> {
     })
 }
 
-pub(super) fn take_commands() -> Vec<String> {
-    SELECTED.with_borrow_mut(std::mem::take)
+pub(super) fn take_commands() -> Result<Vec<String>, NativeMenuError> {
+    MainThreadMarker::new().ok_or(NativeMenuError::WrongThread)?;
+    Ok(SELECTED.with_borrow_mut(std::mem::take))
 }

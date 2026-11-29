@@ -107,7 +107,7 @@ mod macos {
         mut exits: MessageWriter<AppExit>,
         mut status: Query<&mut Text, With<StatusText>>,
     ) {
-        for id in native_menu::take_commands() {
+        for id in native_menu::take_commands().expect("main-thread menu update") {
             if !demo.commands.record_activation(&id) {
                 continue;
             }
