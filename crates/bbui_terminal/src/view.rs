@@ -9,8 +9,9 @@ use bevy::prelude::*;
 use bevy::text::{FontCx, FontSource, Justify, LetterSpacing, LineBreak, LineHeight};
 
 use crate::{
-    CellMetrics, Key, MONOSPACE_FONT, MONOSPACE_FONT_BOLD, MONOSPACE_FONT_BOLD_OBLIQUE,
-    MONOSPACE_FONT_OBLIQUE, Modifiers, MouseButton, Terminal,
+    CellMetrics, Key, MAX_TERMINAL_CELLS, MAX_TERMINAL_COLUMNS, MAX_TERMINAL_ROWS, MONOSPACE_FONT,
+    MONOSPACE_FONT_BOLD, MONOSPACE_FONT_BOLD_OBLIQUE, MONOSPACE_FONT_OBLIQUE, Modifiers,
+    MouseButton, Terminal,
 };
 
 const FONT_FAMILY: &str = "DejaVu Sans Mono";
@@ -64,6 +65,9 @@ impl TerminalResizeQueue {
 struct ViewPaintState {
     rows: Vec<Entity>,
     last_bounds: Option<ClipRect>,
+    last_clip: Option<ClipRect>,
+    last_camera: Option<Entity>,
+    last_z: Option<i32>,
     last_metrics: Option<CellMetrics>,
     last_font_size: Option<f32>,
     last_font: Option<FontSource>,
@@ -319,20 +323,62 @@ fn mouse_event(
 
 fn render_terminal_views(
     mut commands: Commands,
-    mut views: Query<(Entity, &UiLayoutResult, &mut TerminalView)>,
+    mut views: Query<(Entity, Option<&UiLayoutResult>, &mut TerminalView)>,
+    cameras: Query<(), With<Camera>>,
     mut states: ResMut<TerminalRenderState>,
     mut display_list: ResMut<DisplayList>,
     mut resize_queue: ResMut<TerminalResizeQueue>,
 ) {
     for (host, layout, mut view) in &mut views {
+        let Some(layout) = layout else {
+            if let Some(state) = states.0.remove(&host) {
+                for row in state.rows {
+                    display_list.remove_widget_fragment(row);
+                    commands.entity(row).despawn();
+                }
+            }
+            continue;
+        };
         let bounds = ClipRect::from(layout.rect);
-        if bounds.width <= 0.0 || bounds.height <= 0.0 {
+        if !view.metrics.is_valid()
+            || !view.font_size.is_finite()
+            || view.font_size <= 0.0
+            || ![bounds.x, bounds.y, bounds.width, bounds.height]
+                .into_iter()
+                .all(f32::is_finite)
+            || bounds.width <= 0.0
+            || bounds.height <= 0.0
+        {
+            if let Some(state) = states.0.remove(&host) {
+                for row in state.rows {
+                    display_list.remove_widget_fragment(row);
+                    commands.entity(row).despawn();
+                }
+            }
             continue;
         }
+        let target_camera = cameras.get(layout.window).ok().map(|()| layout.window);
+        let clip = layout.clip.map(ClipRect::from).map_or(bounds, |parent| {
+            let x = bounds.x.max(parent.x);
+            let y = bounds.y.max(parent.y);
+            ClipRect {
+                x,
+                y,
+                width: (bounds.x + bounds.width)
+                    .min(parent.x + parent.width)
+                    .max(x)
+                    - x,
+                height: (bounds.y + bounds.height)
+                    .min(parent.y + parent.height)
+                    .max(y)
+                    - y,
+            }
+        });
         let columns =
-            ((bounds.width / view.metrics.width).floor() as usize).clamp(1, u16::MAX as usize);
-        let rows =
-            ((bounds.height / view.metrics.height).floor() as usize).clamp(1, u16::MAX as usize);
+            ((bounds.width / view.metrics.width).floor() as usize).clamp(1, MAX_TERMINAL_COLUMNS);
+        let rows = ((bounds.height / view.metrics.height).floor() as usize)
+            .clamp(1, MAX_TERMINAL_ROWS)
+            .min(MAX_TERMINAL_CELLS / columns);
         let old_size = view.terminal.dimensions();
         if old_size != (columns, rows) {
             if let Err(error) = view.terminal.resize(columns, rows) {
@@ -354,6 +400,9 @@ fn render_terminal_views(
             state.rows.push(commands.spawn_empty().id());
         }
         let force_full = state.last_bounds != Some(bounds)
+            || state.last_clip != Some(clip)
+            || state.last_camera != target_camera
+            || state.last_z != Some(layout.z)
             || state.last_metrics != Some(view.metrics)
             || state.last_font_size != Some(view.font_size)
             || state.last_font.as_ref() != Some(&view.font);
@@ -371,17 +420,23 @@ fn render_terminal_views(
         let delta =
             view.terminal
                 .paint_delta(bounds, metrics, layout.z + 1, Some(&style), force_full);
-        for row in delta.rows {
+        for mut row in delta.rows {
             if let Some(entity) = state.rows.get(row.row).copied() {
+                for item in &mut row.items {
+                    item.clip = clip;
+                }
                 display_list.upsert_widget_fragment(WidgetRenderFragment {
                     entity,
                     order: u64::MAX / 2 + row.row as u64,
-                    target_camera: None,
+                    target_camera,
                     items: row.items,
                 });
             }
         }
         state.last_bounds = Some(bounds);
+        state.last_clip = Some(clip);
+        state.last_camera = target_camera;
+        state.last_z = Some(layout.z);
         state.last_metrics = Some(view.metrics);
         state.last_font_size = Some(view.font_size);
         state.last_font = Some(view.font.clone());
@@ -401,5 +456,101 @@ fn remove_terminal_views(
                 commands.entity(row).despawn();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bbui_layout::Rect;
+
+    #[test]
+    fn fragments_follow_camera_clip_and_invalid_layout() -> Result<(), String> {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<UiRoutedEvents>()
+            .init_resource::<DisplayList>()
+            .add_plugins(TerminalViewPlugin);
+        let camera = app.world_mut().spawn(Camera::default()).id();
+        let host = app
+            .world_mut()
+            .spawn((
+                TerminalView::new(
+                    Terminal::new(4, 2).map_err(|error| format!("{error:?}"))?,
+                    CellMetrics::new(10.0, 20.0).ok_or("valid cell metrics")?,
+                    16.0,
+                ),
+                UiLayoutResult {
+                    window: camera,
+                    rect: Rect::new(0.0, 0.0, 40.0, 40.0),
+                    clip: Some(Rect::new(10.0, 0.0, 20.0, 40.0)),
+                    z: 0,
+                    content_size: [40.0, 40.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        app.update();
+        let list = app.world().resource::<DisplayList>();
+        assert_eq!(list.widget_fragments().len(), 2);
+        assert!(list.widget_fragments().values().all(|fragment| {
+            fragment.target_camera == Some(camera)
+                && fragment.items.iter().all(|item| {
+                    item.clip
+                        == ClipRect {
+                            x: 10.0,
+                            y: 0.0,
+                            width: 20.0,
+                            height: 40.0,
+                        }
+                })
+        }));
+        let mut layout = app
+            .world_mut()
+            .get_mut::<UiLayoutResult>(host)
+            .ok_or("terminal layout missing")?;
+        layout.z = 7;
+        app.update();
+        assert!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .values()
+                .all(|fragment| fragment.items.iter().all(|item| item.z >= 8))
+        );
+        let mut view = app
+            .world_mut()
+            .get_mut::<TerminalView>(host)
+            .ok_or("terminal view missing")?;
+        view.metrics.width = f32::NAN;
+        app.update();
+        assert!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .is_empty()
+        );
+        let mut view = app
+            .world_mut()
+            .get_mut::<TerminalView>(host)
+            .ok_or("terminal view missing after invalid layout")?;
+        view.metrics.width = 10.0;
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .len(),
+            2
+        );
+        app.world_mut().entity_mut(host).remove::<UiLayoutResult>();
+        app.update();
+        assert!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .is_empty()
+        );
+        Ok(())
     }
 }

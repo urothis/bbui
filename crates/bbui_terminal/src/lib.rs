@@ -36,15 +36,47 @@ pub struct CellMetrics {
 
 impl CellMetrics {
     pub fn new(width: f32, height: f32) -> Option<Self> {
-        (width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0)
-            .then_some(Self { width, height })
+        let metrics = Self { width, height };
+        metrics.is_valid().then_some(metrics)
     }
+
+    pub fn is_valid(self) -> bool {
+        self.width.is_finite() && self.height.is_finite() && self.width > 0.0 && self.height > 0.0
+    }
+}
+
+fn valid_bounds(bounds: ClipRect) -> bool {
+    [bounds.x, bounds.y, bounds.width, bounds.height]
+        .into_iter()
+        .all(f32::is_finite)
+        && bounds.width > 0.0
+        && bounds.height > 0.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalSizeError {
     Zero,
     TooLarge,
+}
+
+/// Keep untrusted viewport dimensions from allocating an unbounded VT grid.
+pub const MAX_TERMINAL_COLUMNS: usize = 4_096;
+pub const MAX_TERMINAL_ROWS: usize = 2_048;
+pub const MAX_TERMINAL_CELLS: usize = 1_048_576;
+
+fn validate_size(columns: usize, rows: usize) -> Result<(), TerminalSizeError> {
+    if columns == 0 || rows == 0 {
+        return Err(TerminalSizeError::Zero);
+    }
+    if columns > MAX_TERMINAL_COLUMNS
+        || rows > MAX_TERMINAL_ROWS
+        || columns
+            .checked_mul(rows)
+            .is_none_or(|cells| cells > MAX_TERMINAL_CELLS)
+    {
+        return Err(TerminalSizeError::TooLarge);
+    }
+    Ok(())
 }
 
 /// A keyboard action that can be encoded without depending on a window API.
@@ -116,12 +148,7 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(columns: usize, rows: usize) -> Result<Self, TerminalSizeError> {
-        if columns == 0 || rows == 0 {
-            return Err(TerminalSizeError::Zero);
-        }
-        if columns > u16::MAX as usize || rows > u16::MAX as usize {
-            return Err(TerminalSizeError::TooLarge);
-        }
+        validate_size(columns, rows)?;
         Ok(Self {
             core: Crosswords::new(
                 CrosswordsSize::new(columns, rows),
@@ -144,12 +171,7 @@ impl Terminal {
     }
 
     pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), TerminalSizeError> {
-        if columns == 0 || rows == 0 {
-            return Err(TerminalSizeError::Zero);
-        }
-        if columns > u16::MAX as usize || rows > u16::MAX as usize {
-            return Err(TerminalSizeError::TooLarge);
-        }
+        validate_size(columns, rows)?;
         self.core.resize(CrosswordsSize::new(columns, rows));
         Ok(())
     }
@@ -352,6 +374,16 @@ impl Terminal {
         z: i32,
         text_style: Option<&TextRenderStyle>,
     ) -> (Vec<DrawItem>, PaintStats) {
+        if !metrics.is_valid() || !valid_bounds(bounds) {
+            return (
+                Vec::new(),
+                PaintStats {
+                    damage: TerminalDamage::Noop,
+                    rows: 0,
+                    primitives: 0,
+                },
+            );
+        }
         let damage = self
             .core
             .peek_damage_event()
@@ -376,27 +408,15 @@ impl Terminal {
             self.paint_row(row, bounds, metrics, z + 1, text_style, &mut items);
         }
         let cursor = self.core.cursor();
-        if cursor.content != CursorShape::Hidden && cursor.pos.row.0 >= 0 {
-            let row = cursor.pos.row.0 as usize;
-            let col = cursor.pos.col.0;
-            if row < self.rows.len() && col < self.core.columns() {
-                let rect = ClipRect {
-                    x: bounds.x + col as f32 * metrics.width,
-                    y: bounds.y + row as f32 * metrics.height,
-                    width: metrics.width,
-                    height: metrics.height,
-                };
-                items.push(DrawItem {
-                    clip: bounds,
-                    z: z + 2,
-                    primitive: Primitive::RoundedBorder {
-                        rect,
-                        radius: 0.0,
-                        width: 1.5,
-                        color: Rgba::new(0.75, 0.85, 0.9, 1.0),
-                    },
-                });
-            }
+        if cursor.pos.row.0 >= 0 && (cursor.pos.row.0 as usize) < self.rows.len() {
+            self.paint_cursor(
+                cursor.pos,
+                cursor.content,
+                bounds,
+                metrics,
+                z + 2,
+                &mut items,
+            );
         }
         self.last_cursor = Some(cursor.pos);
         self.core.reset_damage();
@@ -419,6 +439,12 @@ impl Terminal {
         text_style: Option<&TextRenderStyle>,
         force_full: bool,
     ) -> PaintDelta {
+        if !metrics.is_valid() || !valid_bounds(bounds) {
+            return PaintDelta {
+                damage: TerminalDamage::Noop,
+                rows: Vec::new(),
+            };
+        }
         if self.mode().contains(Mode::SYNC_UPDATE) && !force_full {
             return PaintDelta {
                 damage: TerminalDamage::Noop,
@@ -475,8 +501,15 @@ impl Terminal {
                 },
             }];
             self.paint_row(row, bounds, metrics, z + 1, text_style, &mut items);
-            if cursor.pos.row.0 == row as i32 && cursor.content != CursorShape::Hidden {
-                self.paint_cursor(cursor.pos, bounds, metrics, z + 3, &mut items);
+            if cursor.pos.row.0 == row as i32 {
+                self.paint_cursor(
+                    cursor.pos,
+                    cursor.content,
+                    bounds,
+                    metrics,
+                    z + 3,
+                    &mut items,
+                );
             }
             changed_rows.push(RowPaint { row, items });
         }
@@ -491,12 +524,16 @@ impl Terminal {
     fn paint_cursor(
         &self,
         position: Pos,
+        shape: CursorShape,
         bounds: ClipRect,
         metrics: CellMetrics,
         z: i32,
         items: &mut Vec<DrawItem>,
     ) {
-        if position.row.0 < 0 || position.col.0 >= self.core.columns() {
+        if shape == CursorShape::Hidden
+            || position.row.0 < 0
+            || position.col.0 >= self.core.columns()
+        {
             return;
         }
         let rect = ClipRect {
@@ -505,15 +542,34 @@ impl Terminal {
             width: metrics.width,
             height: metrics.height,
         };
-        items.push(DrawItem {
-            clip: bounds,
-            z,
-            primitive: Primitive::RoundedBorder {
+        let color = Rgba::new(0.75, 0.85, 0.9, 1.0);
+        let primitive = match shape {
+            CursorShape::Block => Primitive::RoundedBorder {
                 rect,
                 radius: 0.0,
                 width: 1.5,
-                color: Rgba::new(0.75, 0.85, 0.9, 1.0),
+                color,
             },
+            CursorShape::Underline => Primitive::RoundedRect {
+                rect: ClipRect {
+                    y: rect.y + rect.height - 2.0,
+                    height: 2.0,
+                    ..rect
+                },
+                radius: 0.0,
+                color,
+            },
+            CursorShape::Beam => Primitive::RoundedRect {
+                rect: ClipRect { width: 2.0, ..rect },
+                radius: 0.0,
+                color,
+            },
+            CursorShape::Hidden => return,
+        };
+        items.push(DrawItem {
+            clip: bounds,
+            z,
+            primitive,
         });
     }
 

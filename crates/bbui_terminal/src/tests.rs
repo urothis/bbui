@@ -226,3 +226,106 @@ fn synchronized_output_waits_for_end_marker() -> Result<(), TerminalSizeError> {
     );
     Ok(())
 }
+
+#[test]
+fn invalid_cell_metrics_leave_damage_pending() -> Result<(), TerminalSizeError> {
+    let mut terminal = Terminal::new(4, 2)?;
+    terminal.feed(b"hello");
+    let bounds = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 40.0,
+        height: 40.0,
+    };
+    for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let metrics = CellMetrics {
+            width: invalid,
+            height: 20.0,
+        };
+        assert!(CellMetrics::new(invalid, 20.0).is_none());
+        assert!(terminal.paint(bounds, metrics, 0).0.is_empty());
+        assert!(
+            terminal
+                .paint_delta(bounds, metrics, 0, None, false)
+                .rows
+                .is_empty()
+        );
+    }
+    let valid = CellMetrics::new(10.0, 20.0).ok_or(TerminalSizeError::Zero)?;
+    assert!(
+        terminal
+            .paint(
+                ClipRect {
+                    width: f32::NAN,
+                    ..bounds
+                },
+                valid,
+                0,
+            )
+            .0
+            .is_empty()
+    );
+    assert!(
+        !terminal
+            .paint_delta(bounds, valid, 0, None, true)
+            .rows
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn terminal_size_is_bounded_before_allocation() -> Result<(), TerminalSizeError> {
+    assert!(matches!(Terminal::new(0, 1), Err(TerminalSizeError::Zero)));
+    assert!(matches!(
+        Terminal::new(MAX_TERMINAL_COLUMNS + 1, 1),
+        Err(TerminalSizeError::TooLarge)
+    ));
+    assert!(matches!(
+        Terminal::new(MAX_TERMINAL_COLUMNS, MAX_TERMINAL_ROWS),
+        Err(TerminalSizeError::TooLarge)
+    ));
+    let mut terminal = Terminal::new(4, 2)?;
+    assert_eq!(
+        terminal.resize(usize::MAX, usize::MAX),
+        Err(TerminalSizeError::TooLarge)
+    );
+    assert_eq!(terminal.dimensions(), (4, 2));
+    Ok(())
+}
+
+#[test]
+fn cursor_shapes_produce_distinct_primitives() -> Result<(), TerminalSizeError> {
+    let mut terminal = Terminal::new(4, 2)?;
+    let bounds = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 40.0,
+        height: 40.0,
+    };
+    let metrics = CellMetrics::new(10.0, 20.0).ok_or(TerminalSizeError::Zero)?;
+    for (sequence, shape) in [
+        (b"\x1b[2 q".as_slice(), CursorShape::Block),
+        (b"\x1b[4 q".as_slice(), CursorShape::Underline),
+        (b"\x1b[6 q".as_slice(), CursorShape::Beam),
+    ] {
+        terminal.feed(sequence);
+        assert_eq!(terminal.core.cursor().content, shape);
+        assert_ne!(shape, CursorShape::Hidden);
+        let (items, _) = terminal.paint(bounds, metrics, 0);
+        let cursor = items.last().ok_or(TerminalSizeError::Zero)?;
+        match shape {
+            CursorShape::Block => {
+                assert!(matches!(cursor.primitive, Primitive::RoundedBorder { .. }))
+            }
+            CursorShape::Underline => assert!(
+                matches!(cursor.primitive, Primitive::RoundedRect { rect, .. } if rect.height == 2.0)
+            ),
+            CursorShape::Beam => assert!(
+                matches!(cursor.primitive, Primitive::RoundedRect { rect, .. } if rect.width == 2.0)
+            ),
+            CursorShape::Hidden => {}
+        }
+    }
+    Ok(())
+}

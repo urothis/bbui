@@ -1,10 +1,12 @@
-# Terminal widget prototype
+# BBUI terminal viewport
 
 `bbui_terminal` is an opt-in BBUI crate for displaying an interactive VT grid in native Bevy and browser WASM. The host owns the PTY, process identity, transport, and authorization. The widget accepts output bytes, paints the visible grid, and returns input and resize events for the host to send back.
 
 Enable the facade feature with `bbui = { git = "https://github.com/urothis/bbui", features = ["terminal"] }`. Add `TerminalView` to a BBUI layout node; it supplies the focus and raw keyboard components. Feed output into `TerminalView::terminal.feed`; drain `TerminalInputQueue` for PTY input and `TerminalResizeQueue` for PTY size changes. The [native demo](../crates/bbui/examples/terminal_demo.rs) shows the complete mount path. Its [capture](screenshots/terminal-demo.png) is produced by Bevy's offscreen renderer without a browser.
 
-The model uses [`rio-vt` 0.5.32](https://github.com/raphamorim/rio/tree/main/rio-vt) with its PTY feature disabled. `bbui_terminal` retains one BBUI paint fragment per terminal row and updates only rows marked dirty by Rio. The cursor is a separate outline in its row fragment. Contiguous cells with the same style share a text primitive; wide glyphs begin a new primitive so the next cell stays at its grid coordinate. The included DejaVu Sans Mono faces support regular, bold, and oblique text under the [DejaVu font license](../crates/bbui_terminal/assets/LICENSE-DejaVu). Hosts can supply a different `FontSource` and matching cell metrics.
+The PTY owner should feed output into the matching view by entity, and send each drained queue entry back to that entity's PTY. A resize entry is `(entity, columns, rows)`; apply it to the PTY before expecting full-screen applications to repaint. Call `Terminal::paste` for committed clipboard text so bracketed-paste mode is honored. The widget never starts a shell or chooses a user account.
+
+The model uses [`rio-vt` 0.5.32](https://github.com/raphamorim/rio/tree/main/rio-vt) with its PTY feature disabled. `bbui_terminal` retains one BBUI paint fragment per terminal row and updates only rows marked dirty by Rio. The cursor follows Rio's block, beam, underline, and hidden shapes. Contiguous cells with the same style share a text primitive; wide glyphs begin a new primitive so the next cell stays at its grid coordinate. Fragments inherit the layout's parent clip and camera surface. The included DejaVu Sans Mono faces support regular, bold, and oblique text under the [DejaVu font license](../crates/bbui_terminal/assets/LICENSE-DejaVu). Hosts can supply a different `FontSource` and matching cell metrics.
 
 ## Compatibility checks
 
@@ -38,7 +40,8 @@ The ignored native tests require a Vulkan adapter with timestamp queries. On a m
 
 ## Current limits
 
-- The host must provide measured cell width and height for its chosen font, size, and DPI. The demo uses 9.64×20 logical pixels at 16 px. A general font metric negotiation API is still needed.
-- Kitty keyboard protocol, some modified xterm keys, selection/copy, cursor shape variants, and graphical terminal protocols such as Sixel are not yet painted or encoded. Bracketed paste and the common VT input path work.
+- The host must provide measured cell width and height for its chosen font, size, and DPI. The demo uses 9.64×20 logical pixels at 16 px. A general font metric negotiation API is still needed. Invalid metrics, font sizes, and paint bounds suppress rendering until corrected; the VT model retains its pending damage.
+- Grid size is capped at 4,096 columns, 2,048 rows, and 1,048,576 cells. The view clamps dimensions to these limits before requesting a PTY resize.
+- Kitty keyboard protocol, some modified xterm keys, selection/copy, and graphical terminal protocols such as Sixel are not yet painted or encoded. Bracketed paste and the common VT input path work.
 - Curly, dotted, and dashed underlines currently render as a straight line. The paint adapter uses Bevy UI text nodes, so heavy per-cell style variation can raise node count. A dedicated batched glyph layer should be evaluated if real terminal workloads exceed the measured budget.
 - The screenshot and GPU timings use a software renderer. Visual testing on hardware GPUs and browser WASM remains necessary.
