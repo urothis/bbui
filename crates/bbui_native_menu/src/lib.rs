@@ -265,10 +265,10 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn polling_off_main_thread_reports_an_error() {
-        assert_eq!(
-            std::thread::spawn(take_commands).join().unwrap(),
-            Err(NativeMenuError::WrongThread)
-        );
+        assert!(matches!(
+            std::thread::spawn(take_commands).join(),
+            Ok(Err(NativeMenuError::WrongThread))
+        ));
     }
 
     #[test]

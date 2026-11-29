@@ -84,7 +84,14 @@ mod macos {
         mut exits: MessageWriter<AppExit>,
         mut status: Query<&mut Text, With<StatusText>>,
     ) {
-        for id in native_menu::take_commands().expect("main-thread menu update") {
+        let commands = match native_menu::take_commands() {
+            Ok(commands) => commands,
+            Err(error) => {
+                error!("Could not read native menu commands: {error}");
+                return;
+            }
+        };
+        for id in commands {
             match id.as_str() {
                 "new" => demo.edited = true,
                 "save" => demo.edited = false,
