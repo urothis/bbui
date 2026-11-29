@@ -10,9 +10,16 @@ use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScroll
 use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{CursorLeft, CursorMoved, Ime, WindowFocused};
+#[cfg(target_os = "macos")]
+use bevy::winit::{RawWinitWindowEvent, WinitWindows, converters::convert_keyboard_input};
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+#[cfg(target_os = "macos")]
+use winit::{
+    event::WindowEvent as WinitWindowEvent,
+    platform::modifier_supplement::KeyEventExtModifierSupplement,
+};
 
 fn other_key_code(key: KeyCode) -> UiKeyCode {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -95,6 +102,10 @@ fn logical_printable_key(key: &Key) -> Option<UiKeyCode> {
     })
 }
 
+fn shortcut_printable_key(logical: &Key, unmodified: Option<&Key>) -> Option<UiKeyCode> {
+    logical_printable_key(unmodified.unwrap_or(logical))
+}
+
 fn other_logical_key(key: &Key) -> UiKeyCode {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     key.hash(&mut hasher);
@@ -120,6 +131,10 @@ pub struct InputMessages<'w, 's> {
     buttons: MessageReader<'w, 's, MouseButtonInput>,
     wheels: MessageReader<'w, 's, MouseWheel>,
     keys: MessageReader<'w, 's, KeyboardInput>,
+    #[cfg(target_os = "macos")]
+    raw_keys: MessageReader<'w, 's, RawWinitWindowEvent>,
+    #[cfg(target_os = "macos")]
+    winit_windows: Option<NonSend<'w, WinitWindows>>,
     ime: MessageReader<'w, 's, Ime>,
     focus: MessageReader<'w, 's, WindowFocused>,
     touches: MessageReader<'w, 's, TouchInput>,
@@ -337,12 +352,40 @@ pub fn bridge_bevy_input(
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    let mut unmodified_keys: Vec<(KeyboardInput, Key)> = messages
+        .raw_keys
+        .read()
+        .filter_map(|raw| {
+            let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
+                return None;
+            };
+            let window = messages
+                .winit_windows
+                .as_ref()?
+                .get_window_entity(raw.window_id)?;
+            Some((
+                convert_keyboard_input(event, window),
+                bevy::winit::converters::convert_logical_key(&event.key_without_modifiers()),
+            ))
+        })
+        .collect();
     for event in messages.keys.read() {
-        // Printable shortcuts use the character produced by the active layout.
-        // Bevy's KeyCode is a physical position, while AppKit menu equivalents
-        // are characters. Navigation and function keys retain physical codes.
+        // AppKit menu equivalents use the unmodified character. On macOS,
+        // Winit exposes that character even when Bevy's logical key is Dead.
+        #[cfg(target_os = "macos")]
+        let shortcut_key = unmodified_keys
+            .iter()
+            .position(|(native, _)| native == event)
+            .map(|index| unmodified_keys.remove(index).1);
+        #[cfg(target_os = "macos")]
+        let shortcut_key = shortcut_key.as_ref();
+        #[cfg(not(target_os = "macos"))]
+        let shortcut_key = None;
         let key =
-            logical_printable_key(&event.logical_key).unwrap_or_else(|| match event.key_code {
+            shortcut_printable_key(&event.logical_key, shortcut_key).unwrap_or_else(|| match event
+                .key_code
+            {
                 KeyCode::Tab => UiKeyCode::Tab,
                 KeyCode::Escape => UiKeyCode::Escape,
                 KeyCode::Enter | KeyCode::NumpadEnter => UiKeyCode::Enter,
@@ -514,6 +557,10 @@ mod tests {
             logical_printable_key(&Key::Dead(Some('´'))),
             Some(UiKeyCode::Other(_))
         ));
+        assert_eq!(
+            shortcut_printable_key(&Key::Dead(Some('´')), Some(&Key::Character("e".into()))),
+            Some(UiKeyCode::E)
+        );
     }
 
     #[test]

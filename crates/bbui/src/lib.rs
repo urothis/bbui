@@ -89,6 +89,8 @@ impl Plugin for BbuiPlugin {
         );
         app.init_resource::<input_bridge::ImeBridgeState>();
         app.init_resource::<input_bridge::TouchBridgeState>();
+        #[cfg(target_os = "macos")]
+        app.add_message::<bevy::winit::RawWinitWindowEvent>();
         app.init_resource::<cursor_bridge::CursorCaptureState>();
         app.init_resource::<world_input::WorldPointerState>();
         app.init_resource::<Assets<Mesh>>();
