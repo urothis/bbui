@@ -134,7 +134,7 @@ pub struct InputMessages<'w, 's> {
     wheels: MessageReader<'w, 's, MouseWheel>,
     keys: MessageReader<'w, 's, KeyboardInput>,
     #[cfg(target_os = "macos")]
-    raw_keys: MessageReader<'w, 's, RawWinitWindowEvent>,
+    raw_keys: Option<MessageReader<'w, 's, RawWinitWindowEvent>>,
     #[cfg(target_os = "macos")]
     winit_windows: Option<NonSend<'w, WinitWindows>>,
     ime: MessageReader<'w, 's, Ime>,
@@ -357,23 +357,25 @@ pub fn bridge_bevy_input(
     #[cfg(target_os = "macos")]
     let mut unmodified_keys: HashMap<KeyboardInput, VecDeque<Key>> = HashMap::new();
     #[cfg(target_os = "macos")]
-    for raw in messages.raw_keys.read() {
-        let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
-            continue;
-        };
-        let Some(window) = messages
-            .winit_windows
-            .as_ref()
-            .and_then(|windows| windows.get_window_entity(raw.window_id))
-        else {
-            continue;
-        };
-        unmodified_keys
-            .entry(convert_keyboard_input(event, window))
-            .or_default()
-            .push_back(bevy::winit::converters::convert_logical_key(
-                &event.key_without_modifiers(),
-            ));
+    if let Some(raw_keys) = messages.raw_keys.as_mut() {
+        for raw in raw_keys.read() {
+            let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
+                continue;
+            };
+            let Some(window) = messages
+                .winit_windows
+                .as_ref()
+                .and_then(|windows| windows.get_window_entity(raw.window_id))
+            else {
+                continue;
+            };
+            unmodified_keys
+                .entry(convert_keyboard_input(event, window))
+                .or_default()
+                .push_back(bevy::winit::converters::convert_logical_key(
+                    &event.key_without_modifiers(),
+                ));
+        }
     }
     for event in messages.keys.read() {
         // AppKit menu equivalents use the unmodified character. On macOS,
