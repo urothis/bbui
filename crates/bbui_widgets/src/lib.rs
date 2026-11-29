@@ -66,8 +66,8 @@ pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
 pub use menus::{
-    MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
-    PieMenu, PopupState,
+    MenuCheckState, MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession,
+    MenuTree, PieMenu, PopupState,
 };
 pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,

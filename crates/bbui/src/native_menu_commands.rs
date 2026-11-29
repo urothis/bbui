@@ -4,11 +4,13 @@
 //! The registry owns command labels, enabled state, and shortcuts.
 
 use bbui_core::{UiKeyCode, UiModifiers};
+use bbui_layout::UiLength;
 use bbui_native_menu::{
     self, NativeMenuBar, NativeMenuEntry, NativeMenuError, NativeMenuGroup, NativeMenuModifiers,
     NativeMenuShortcut,
 };
-use bbui_widgets::{CommandRegistry, CommandShortcut};
+use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty};
+use bbui_widgets::{CommandRegistry, CommandShortcut, MenuCheckState, MenuEntry, WidgetNode};
 #[cfg(target_os = "macos")]
 use bevy::prelude::*;
 #[cfg(target_os = "macos")]
@@ -96,6 +98,106 @@ pub fn sync_native_menu_from_registry(
 ) -> Result<bool, NativeCommandMenuError> {
     let menu = resolve_native_menu(template, registry)?;
     Ok(bbui_native_menu::sync(&menu)?)
+}
+
+/// Build the BBUI titlebar presentation of a host-defined application menu.
+///
+/// Pass the result through `DesktopChromeSlots::application_menu`. That socket
+/// is shown outside macOS; on macOS, call [`sync_native_menu_from_registry`]
+/// with the same template and registry to present the system menu instead.
+/// The returned tree is an ordinary widget and may be restyled or replaced.
+pub fn application_menu_bar(
+    template: &NativeMenuBar,
+    registry: &CommandRegistry,
+    application_label: &str,
+) -> Result<WidgetNode, NativeCommandMenuError> {
+    template.validate()?;
+    let mut groups = Vec::new();
+    let mut application = menu_entries(&template.application, registry)?;
+    if let Some(quit) = &template.quit_command {
+        let command = registry
+            .get(quit)
+            .ok_or_else(|| NativeCommandMenuError::MissingCommand(quit.clone()))?;
+        if !application.is_empty() {
+            application.push(MenuEntry::separator());
+        }
+        let mut entry = MenuEntry::command(&command.id, &command.label);
+        entry.enabled = command.enabled;
+        entry.shortcut.clone_from(&command.shortcut_hint);
+        application.push(entry);
+    }
+    if !application.is_empty() {
+        groups.push(
+            WidgetNode::menu(application_label, application)
+                .with_key("chrome:application-menu:application")
+                .with_role("chrome-application-menu")
+                .with_width(UiLength::Px(menu_trigger_width(application_label))),
+        );
+    }
+    for group in &template.menus {
+        let entries = menu_entries(&group.items, registry)?;
+        if !group.visible {
+            continue;
+        }
+        let menu = if group.enabled {
+            WidgetNode::menu(&group.title, entries).with_role("chrome-application-menu")
+        } else {
+            let mut style = UiInlineStyle::default();
+            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::DisabledText);
+            WidgetNode::label(&group.title)
+                .with_role("chrome-application-menu-disabled")
+                .with_style(style)
+        }
+        .with_key(format!("chrome:application-menu:{}", group.id))
+        .with_width(UiLength::Px(menu_trigger_width(&group.title)));
+        groups.push(menu);
+    }
+    Ok(WidgetNode::menu_bar(groups)
+        .with_key("chrome:application-menu")
+        .with_gap(2.0))
+}
+
+fn menu_trigger_width(label: &str) -> f32 {
+    (label.chars().count() as f32 * 7.5 + 24.0).max(48.0)
+}
+
+fn menu_entries(
+    entries: &[NativeMenuEntry],
+    registry: &CommandRegistry,
+) -> Result<Vec<MenuEntry>, NativeCommandMenuError> {
+    let mut result = Vec::new();
+    for entry in entries {
+        match entry {
+            NativeMenuEntry::Command(item) => {
+                let command = registry
+                    .get(&item.id)
+                    .ok_or_else(|| NativeCommandMenuError::MissingCommand(item.id.clone()))?;
+                if !item.visible {
+                    continue;
+                }
+                let mut entry = MenuEntry::command(&command.id, &command.label);
+                entry.enabled = command.enabled;
+                entry.shortcut.clone_from(&command.shortcut_hint);
+                entry.check = match item.state {
+                    bbui_native_menu::NativeMenuState::Off => MenuCheckState::Off,
+                    bbui_native_menu::NativeMenuState::On => MenuCheckState::On,
+                    bbui_native_menu::NativeMenuState::Mixed => MenuCheckState::Mixed,
+                };
+                result.push(entry);
+            }
+            NativeMenuEntry::Submenu(group) => {
+                let children = menu_entries(&group.items, registry)?;
+                if !group.visible {
+                    continue;
+                }
+                let mut entry = MenuEntry::submenu(&group.id, &group.title, children);
+                entry.enabled = group.enabled;
+                result.push(entry);
+            }
+            NativeMenuEntry::Separator => result.push(MenuEntry::separator()),
+        }
+    }
+    Ok(result)
 }
 
 fn resolve_group(
@@ -381,5 +483,78 @@ mod tests {
             resolve_native_menu(&template, &registry),
             Err(NativeCommandMenuError::UnsupportedShortcut("x".into()))
         );
+    }
+
+    #[test]
+    fn titlebar_bar_preserves_menu_structure_and_command_state() {
+        use bbui_widgets::WidgetSpec;
+
+        let mut registry = CommandRegistry::default();
+        for (id, label) in [
+            ("settings", "Preferences"),
+            ("new", "New Document"),
+            ("grid", "Show Grid"),
+            ("quit", "Quit"),
+        ] {
+            registry.register(Command::new(id, label)).unwrap();
+        }
+        registry.set_enabled("new", false);
+        let template = NativeMenuBar {
+            application: vec![NativeMenuEntry::Command(NativeMenuCommand::new(
+                "settings", "stale",
+            ))],
+            menus: vec![
+                NativeMenuGroup::new(
+                    "file",
+                    "File",
+                    vec![
+                        NativeMenuEntry::Command(NativeMenuCommand::new("new", "stale")),
+                        NativeMenuEntry::Submenu(NativeMenuGroup::new(
+                            "view",
+                            "View",
+                            vec![NativeMenuEntry::Command(
+                                NativeMenuCommand::new("grid", "stale")
+                                    .with_state(NativeMenuState::Mixed),
+                            )],
+                        )),
+                    ],
+                ),
+                NativeMenuGroup {
+                    visible: false,
+                    ..NativeMenuGroup::new("hidden", "Hidden", vec![])
+                },
+            ],
+            quit_command: Some("quit".into()),
+        };
+        let bar = application_menu_bar(&template, &registry, "Studio").unwrap();
+        assert_eq!(bar.key.as_deref(), Some("chrome:application-menu"));
+        assert_eq!(bar.children.len(), 2);
+        let WidgetSpec::Menu {
+            tree: application, ..
+        } = &bar.children[0].spec
+        else {
+            panic!("application group");
+        };
+        assert_eq!(application.entries[0].label, "Preferences");
+        assert_eq!(application.entries[2].id, "quit");
+        let WidgetSpec::Menu { tree: file, .. } = &bar.children[1].spec else {
+            panic!("file group");
+        };
+        assert_eq!(file.entries[0].label, "New Document");
+        assert!(!file.entries[0].enabled);
+        assert_eq!(file.entries[1].children[0].check, MenuCheckState::Mixed);
+        assert_eq!(file.entries[1].children[0].label, "Show Grid");
+
+        let mut invalid = template;
+        invalid.menus[1]
+            .items
+            .push(NativeMenuEntry::Command(NativeMenuCommand::new(
+                "missing",
+                "Hidden command",
+            )));
+        assert!(matches!(
+            application_menu_bar(&invalid, &registry, "Studio"),
+            Err(NativeCommandMenuError::MissingCommand(id)) if id == "missing"
+        ));
     }
 }

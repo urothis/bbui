@@ -297,6 +297,7 @@ pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree
                     separator: entry.separator,
                     has_submenu: !entry.children.is_empty(),
                     shortcut: entry.shortcut.clone(),
+                    check: entry.check,
                 },
             ))
             .id();

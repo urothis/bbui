@@ -339,6 +339,13 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
             Role::MenuItem
         });
         node.set_label(item.label.clone());
+        if item.check != MenuCheckState::Off {
+            node.set_toggled(match item.check {
+                MenuCheckState::Off => Toggled::False,
+                MenuCheckState::On => Toggled::True,
+                MenuCheckState::Mixed => Toggled::Mixed,
+            });
+        }
         if let Some(shortcut) = &item.shortcut {
             node.set_description(format!("Shortcut {shortcut}"));
         }

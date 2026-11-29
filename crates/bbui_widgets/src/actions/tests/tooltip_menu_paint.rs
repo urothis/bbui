@@ -272,6 +272,7 @@ pub(super) fn menu_transition_uses_theme_motion_and_snaps_without_delaying_hitbo
                 separator: false,
                 has_submenu: false,
                 shortcut: None,
+                check: Default::default(),
             },
             UiLayoutResult {
                 window,
