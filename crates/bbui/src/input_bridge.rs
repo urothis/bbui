@@ -225,15 +225,6 @@ pub fn bridge_bevy_input(
         });
     }
     for event in messages.wheels.read() {
-        #[cfg(target_os = "macos")]
-        if event.unit == MouseScrollUnit::Pixel
-            && messages.trackpad.as_deref_mut().is_some_and(|trackpad| {
-                trackpad.take_matching_pixel_wheel(event.window, [event.x, event.y])
-            })
-        {
-            // The matching AppKit sample supplied the positioned, phased form.
-            continue;
-        }
         let Ok(window) = windows.get(event.window) else {
             continue;
         };

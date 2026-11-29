@@ -79,6 +79,45 @@ fn trackpad_keeps_scroll_momentum_on_start_surface_and_pinch_owns_its_target() {
 }
 
 #[test]
+fn new_trackpad_start_cancels_previous_gesture_on_the_same_surface() {
+    let (mut world, window, surface, _) = setup();
+    world.entity_mut(surface).insert(UiGestureSurface);
+    for phase in [UiGesturePhase::Started, UiGesturePhase::Started] {
+        world
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::TrackpadGesture(UiTrackpadGesture {
+                window,
+                position: [20.0, 20.0],
+                delta: [0.0, 0.0],
+                scale: 1.0,
+                kind: UiTrackpadKind::Magnify,
+                phase,
+                phased: true,
+            }));
+    }
+    process_ui_input(&mut world);
+    let phases: Vec<_> = world
+        .resource::<UiRoutedEvents>()
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            UiRoutedEvent::SurfaceGesture { target, phase, .. } if *target == surface => {
+                Some(*phase)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        phases,
+        [
+            UiGesturePhase::Started,
+            UiGesturePhase::Cancelled,
+            UiGesturePhase::Started
+        ]
+    );
+}
+
+#[test]
 fn trackpad_started_outside_surface_cannot_capture_it_mid_scroll() {
     let (mut world, window, surface, _) = setup();
     world.entity_mut(surface).insert(UiGestureSurface);

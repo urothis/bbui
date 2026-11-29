@@ -49,12 +49,19 @@ mod macos {
     };
     use raw_window_handle::RawWindowHandle;
     use std::sync::mpsc::{Receiver, channel};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicIsize, Ordering},
+    };
+
+    const NO_WINDOW: isize = isize::MIN;
 
     #[derive(Default)]
     pub struct TrackpadMonitor {
         receiver: Option<Receiver<MacInputSample>>,
         token: Option<Retained<AnyObject>>,
         attempted: bool,
+        target_window: Arc<AtomicIsize>,
     }
 
     impl TrackpadMonitor {
@@ -75,7 +82,9 @@ mod macos {
         }
 
         /// Install on the main thread and drain samples in AppKit event order.
-        pub fn drain(&mut self) -> Vec<MacInputSample> {
+        pub fn drain(&mut self, window_number: Option<isize>) -> Vec<MacInputSample> {
+            self.target_window
+                .store(window_number.unwrap_or(NO_WINDOW), Ordering::Relaxed);
             if !self.attempted {
                 self.install();
             }
@@ -92,35 +101,51 @@ mod macos {
         fn install(&mut self) {
             self.attempted = true;
             let (sender, receiver) = channel();
+            let target_window = Arc::clone(&self.target_window);
             let block = block2::RcBlock::new(move |event: std::ptr::NonNull<NSEvent>| {
                 // SAFETY: AppKit invokes the monitor with a live NSEvent for the callback's duration.
                 let event = unsafe { event.as_ref() };
                 let location = event.locationInWindow();
                 let position = [location.x, location.y];
                 let window_number = event.windowNumber();
-                if event.r#type() == NSEventType::ScrollWheel && event.hasPreciseScrollingDeltas() {
+                if event.r#type() == NSEventType::ScrollWheel
+                    && event.hasPreciseScrollingDeltas()
+                    && window_number == target_window.load(Ordering::Relaxed)
+                    && position.into_iter().all(f64::is_finite)
+                    && event.scrollingDeltaX().is_finite()
+                    && event.scrollingDeltaY().is_finite()
+                {
                     let phase = event.phase();
                     let momentum = event.momentumPhase();
                     let ended = phase.intersects(NSEventPhase::Ended);
                     let cancelled = phase.intersects(NSEventPhase::Cancelled)
                         || momentum.intersects(NSEventPhase::Cancelled);
                     let momentum_ended = momentum.intersects(NSEventPhase::Ended);
-                    let _ = sender.send(MacInputSample {
-                        window_number,
-                        kind: MacInputKind::Trackpad(TrackpadSample::Scroll {
-                            position,
-                            delta: [event.scrollingDeltaX(), event.scrollingDeltaY()],
-                            began: phase.intersects(NSEventPhase::Began | NSEventPhase::MayBegin),
-                            ended,
-                            cancelled,
-                            momentum: momentum != NSEventPhase::None,
-                            momentum_ended,
-                            phased: phase != NSEventPhase::None || momentum != NSEventPhase::None,
-                            command: event.modifierFlags().intersects(
-                                NSEventModifierFlags::Command | NSEventModifierFlags::Control,
-                            ),
-                        }),
-                    });
+                    let captured = sender
+                        .send(MacInputSample {
+                            window_number,
+                            kind: MacInputKind::Trackpad(TrackpadSample::Scroll {
+                                position,
+                                delta: [event.scrollingDeltaX(), event.scrollingDeltaY()],
+                                began: phase
+                                    .intersects(NSEventPhase::Began | NSEventPhase::MayBegin),
+                                ended,
+                                cancelled,
+                                momentum: momentum != NSEventPhase::None,
+                                momentum_ended,
+                                phased: phase != NSEventPhase::None
+                                    || momentum != NSEventPhase::None,
+                                command: event.modifierFlags().intersects(
+                                    NSEventModifierFlags::Command | NSEventModifierFlags::Control,
+                                ),
+                            }),
+                        })
+                        .is_ok();
+                    // This window's precise scroll has one owner: BBUI's positioned
+                    // AppKit input path. Suppress its duplicate Winit wheel event.
+                    if captured {
+                        return std::ptr::null_mut();
+                    }
                 } else if event.r#type() == NSEventType::Magnify {
                     let phase = event.phase();
                     let _ = sender.send(MacInputSample {

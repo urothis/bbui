@@ -66,10 +66,7 @@ pub(super) fn route_trackpad(world: &mut World, sample: UiTrackpadGesture) {
         UiTrackpadOwner::Wheel(_) | UiTrackpadOwner::Elsewhere => None,
     };
 
-    if fresh
-        && let Some(UiTrackpadOwner::Surface(prior)) = prior
-        && Some(prior) != target
-    {
+    if fresh && let Some(UiTrackpadOwner::Surface(prior)) = prior {
         emit(
             world,
             UiRoutedEvent::SurfaceGesture {

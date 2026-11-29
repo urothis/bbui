@@ -16,16 +16,10 @@ use crate::world_input::WorldPointerState;
 
 #[derive(Resource, Default)]
 pub(crate) struct MacInputFrame {
-    native_precise_wheels: Vec<NativePreciseWheel>,
     pub(crate) recovered_drag_window: Option<Entity>,
     recovered_release_window: Option<Entity>,
     recovered_releases: [bool; 3],
     pending_scroll_end: Option<PendingScrollEnd>,
-}
-
-struct NativePreciseWheel {
-    window: Entity,
-    delta: [f32; 2],
 }
 
 const SCROLL_MOMENTUM_GRACE: Duration = Duration::from_millis(50);
@@ -36,21 +30,6 @@ struct PendingScrollEnd {
 }
 
 impl MacInputFrame {
-    /// Bevy reports the same AppKit precise scroll in physical pixels. Consume
-    /// one matching sample, leaving unrelated pixel-wheel events intact.
-    pub(crate) fn take_matching_pixel_wheel(&mut self, window: Entity, delta: [f32; 2]) -> bool {
-        let Some(index) = self.native_precise_wheels.iter().position(|sample| {
-            sample.window == window
-                && sample.delta.iter().zip(delta).all(|(native, bevy)| {
-                    (native - bevy).abs() <= 0.01_f32.max(native.abs() * 0.00001)
-                })
-        }) else {
-            return false;
-        };
-        self.native_precise_wheels.remove(index);
-        true
-    }
-
     pub(crate) fn recovered_release(&self, window: Entity, button: MouseButton) -> bool {
         self.recovered_release_window == Some(window)
             && button_index(button).is_some_and(|index| self.recovered_releases[index])
@@ -296,12 +275,12 @@ pub(crate) fn bridge_native_macos_input(
     mut messages: NativePointerMessages,
     mut queue: ResMut<UiInputQueue>,
 ) {
-    frame.native_precise_wheels.clear();
     frame.recovered_drag_window = None;
     frame.recovered_release_window = None;
     frame.recovered_releases = [false; 3];
     let Ok((window, data, raw_handle)) = primary.single() else {
         frame.pending_scroll_end = None;
+        monitor.drain(None);
         return;
     };
     if !data.focused
@@ -358,9 +337,8 @@ pub(crate) fn bridge_native_macos_input(
             }
         }
     }
-    let samples = monitor.drain();
+    let samples = monitor.drain(data.focused.then_some(primary_window_number).flatten());
     let height = data.resolution.height();
-    let physical_scale = data.resolution.base_scale_factor();
     let mut observed_up = [false; 3];
     let mut raw_drag_position = None;
     for MacInputSample {
@@ -373,20 +351,6 @@ pub(crate) fn bridge_native_macos_input(
         }
         match kind {
             MacInputKind::Trackpad(sample @ TrackpadSample::Scroll { .. }) if data.focused => {
-                if let TrackpadSample::Scroll {
-                    position, delta, ..
-                } = sample
-                    && logical_position(position, height).is_some()
-                    && delta.into_iter().all(f64::is_finite)
-                {
-                    frame.native_precise_wheels.push(NativePreciseWheel {
-                        window,
-                        delta: [
-                            (delta[0] * f64::from(physical_scale)) as f32,
-                            (delta[1] * f64::from(physical_scale)) as f32,
-                        ],
-                    });
-                }
                 frame.push_scroll(sample, window, height, now, &mut queue);
             }
             MacInputKind::Trackpad(sample) if data.focused => {
@@ -695,23 +659,6 @@ mod tests {
                 UiGesturePhase::Started
             ]
         );
-    }
-
-    #[test]
-    fn native_scroll_deduplicates_only_matching_pixel_events() {
-        let primary = Entity::from_bits(1);
-        let secondary = Entity::from_bits(2);
-        let mut frame = MacInputFrame {
-            native_precise_wheels: vec![NativePreciseWheel {
-                window: primary,
-                delta: [12.5, -4.0],
-            }],
-            ..Default::default()
-        };
-        assert!(!frame.take_matching_pixel_wheel(secondary, [12.5, -4.0]));
-        assert!(!frame.take_matching_pixel_wheel(primary, [3.0, -4.0]));
-        assert!(frame.take_matching_pixel_wheel(primary, [12.5, -4.0]));
-        assert!(!frame.take_matching_pixel_wheel(primary, [12.5, -4.0]));
     }
 
     #[test]
