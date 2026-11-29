@@ -25,6 +25,7 @@ pub enum TrackpadSample {
         ended: bool,
         cancelled: bool,
         momentum: bool,
+        momentum_began: bool,
         momentum_ended: bool,
         phased: bool,
         command: bool,
@@ -62,6 +63,7 @@ mod macos {
         token: Option<Retained<AnyObject>>,
         attempted: bool,
         target_window: Arc<AtomicIsize>,
+        waker: Option<Arc<dyn Fn() + Send + Sync>>,
     }
 
     impl TrackpadMonitor {
@@ -79,6 +81,14 @@ mod macos {
 
         pub fn available(&self) -> bool {
             self.receiver.is_some()
+        }
+
+        /// Wake a reactive host after a captured AppKit event. Set before the
+        /// first drain, which installs the local event monitor.
+        pub fn set_waker(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+            if !self.attempted {
+                self.waker = Some(Arc::new(wake));
+            }
         }
 
         /// Install on the main thread and drain samples in AppKit event order.
@@ -102,6 +112,7 @@ mod macos {
             self.attempted = true;
             let (sender, receiver) = channel();
             let target_window = Arc::clone(&self.target_window);
+            let waker = self.waker.clone();
             let block = block2::RcBlock::new(move |event: std::ptr::NonNull<NSEvent>| {
                 // SAFETY: AppKit invokes the monitor with a live NSEvent for the callback's duration.
                 let event = unsafe { event.as_ref() };
@@ -132,6 +143,8 @@ mod macos {
                                 ended,
                                 cancelled,
                                 momentum: momentum != NSEventPhase::None,
+                                momentum_began: momentum
+                                    .intersects(NSEventPhase::Began | NSEventPhase::MayBegin),
                                 momentum_ended,
                                 phased: phase != NSEventPhase::None
                                     || momentum != NSEventPhase::None,
@@ -144,21 +157,31 @@ mod macos {
                     // This window's precise scroll has one owner: BBUI's positioned
                     // AppKit input path. Suppress its duplicate Winit wheel event.
                     if captured {
+                        if let Some(wake) = &waker {
+                            wake();
+                        }
                         return std::ptr::null_mut();
                     }
                 } else if event.r#type() == NSEventType::Magnify {
                     let phase = event.phase();
-                    let _ = sender.send(MacInputSample {
-                        window_number,
-                        kind: MacInputKind::Trackpad(TrackpadSample::Magnify {
-                            position,
-                            delta: event.magnification(),
-                            began: phase.intersects(NSEventPhase::Began),
-                            ended: phase.intersects(NSEventPhase::Ended),
-                            cancelled: phase.intersects(NSEventPhase::Cancelled),
-                            phased: phase != NSEventPhase::None,
-                        }),
-                    });
+                    let captured = sender
+                        .send(MacInputSample {
+                            window_number,
+                            kind: MacInputKind::Trackpad(TrackpadSample::Magnify {
+                                position,
+                                delta: event.magnification(),
+                                began: phase.intersects(NSEventPhase::Began),
+                                ended: phase.intersects(NSEventPhase::Ended),
+                                cancelled: phase.intersects(NSEventPhase::Cancelled),
+                                phased: phase != NSEventPhase::None,
+                            }),
+                        })
+                        .is_ok();
+                    if captured {
+                        if let Some(wake) = &waker {
+                            wake();
+                        }
+                    }
                 } else if matches!(
                     event.r#type(),
                     NSEventType::LeftMouseDragged

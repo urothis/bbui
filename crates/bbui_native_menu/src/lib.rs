@@ -255,6 +255,19 @@ pub fn take_commands() -> Result<Vec<String>, NativeMenuError> {
     Ok(Vec::new())
 }
 
+/// Set the callback used to wake a reactive host after an AppKit menu action.
+/// The callback is replaced on each call and must be installed on the main
+/// thread. Hosts with continuous updates may omit it.
+#[cfg(target_os = "macos")]
+pub fn set_command_waker(wake: impl Fn() + 'static) -> Result<(), NativeMenuError> {
+    macos::set_command_waker(wake)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_command_waker(_wake: impl Fn() + 'static) -> Result<(), NativeMenuError> {
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 mod macos;
 

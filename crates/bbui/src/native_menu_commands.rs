@@ -9,6 +9,32 @@ use bbui_native_menu::{
     NativeMenuShortcut,
 };
 use bbui_widgets::{CommandRegistry, CommandShortcut};
+#[cfg(target_os = "macos")]
+use bevy::prelude::*;
+#[cfg(target_os = "macos")]
+use bevy::winit::{EventLoopProxyWrapper, WinitUserEvent};
+
+/// Wire AppKit menu actions into Bevy's reactive desktop event loop.
+#[cfg(target_os = "macos")]
+pub(crate) fn install_native_menu_waker(
+    proxy: Option<Res<EventLoopProxyWrapper>>,
+    mut installed: Local<bool>,
+) {
+    if *installed {
+        return;
+    }
+    let Some(proxy) = proxy else {
+        return;
+    };
+    let proxy = (**proxy).clone();
+    if bbui_native_menu::set_command_waker(move || {
+        let _ = proxy.send_event(WinitUserEvent::WakeUp);
+    })
+    .is_ok()
+    {
+        *installed = true;
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NativeCommandMenuError {

@@ -18,6 +18,7 @@ thread_local! {
     static INSTALLED: RefCell<Option<InstalledMenu>> = const { RefCell::new(None) };
     static COMMAND_IDS: RefCell<HashMap<isize, CommandBinding>> = RefCell::new(HashMap::new());
     static SELECTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static COMMAND_WAKER: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 struct CommandBinding {
@@ -43,11 +44,18 @@ define_class!(
     impl MenuTarget {
         #[unsafe(method(performBbuiNativeCommand:))]
         fn perform_command(&self, sender: &NSMenuItem) {
+            let mut queued = false;
             COMMAND_IDS.with_borrow(|ids| {
                 if let Some(command) = ids.get(&sender.tag()).filter(|command| command.enabled) {
                     SELECTED.with_borrow_mut(|selected| selected.push(command.id.clone()));
+                    queued = true;
                 }
             });
+            if queued {
+                COMMAND_WAKER.with_borrow(|wake| {
+                    if let Some(wake) = wake { wake(); }
+                });
+            }
         }
     }
 );
@@ -432,4 +440,10 @@ pub(super) fn sync(model: &NativeMenuBar) -> Result<bool, NativeMenuError> {
 pub(super) fn take_commands() -> Result<Vec<String>, NativeMenuError> {
     MainThreadMarker::new().ok_or(NativeMenuError::WrongThread)?;
     Ok(SELECTED.with_borrow_mut(std::mem::take))
+}
+
+pub(super) fn set_command_waker(wake: impl Fn() + 'static) -> Result<(), NativeMenuError> {
+    MainThreadMarker::new().ok_or(NativeMenuError::WrongThread)?;
+    COMMAND_WAKER.with_borrow_mut(|current| *current = Some(Box::new(wake)));
+    Ok(())
 }

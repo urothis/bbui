@@ -4,11 +4,15 @@ use bbui_core::{
     UiGesturePhase, UiInputEvent, UiInputQueue, UiPointerButton, UiTrackpadGesture, UiTrackpadKind,
 };
 use bbui_macos_input::{MacInputKind, MacInputSample, TrackpadMonitor, TrackpadSample};
+use bevy::ecs::message::MessageId;
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
-use bevy::input::mouse::{MouseButton, MouseButtonInput};
+use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseScrollUnit, MouseWheel};
+use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
 use bevy::window::{CursorMoved, PrimaryWindow, RawHandleWrapper, RequestRedraw, WindowEvent};
+use bevy::winit::{EventLoopProxyWrapper, WinitUserEvent};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use crate::cursor_bridge::CursorCaptureState;
@@ -16,6 +20,7 @@ use crate::world_input::WorldPointerState;
 
 #[derive(Resource, Default)]
 pub(crate) struct MacInputFrame {
+    native_wheel_ids: HashSet<usize>,
     pub(crate) recovered_drag_window: Option<Entity>,
     recovered_release_window: Option<Entity>,
     recovered_releases: [bool; 3],
@@ -30,6 +35,10 @@ struct PendingScrollEnd {
 }
 
 impl MacInputFrame {
+    pub(crate) fn take_native_wheel(&mut self, id: MessageId<MouseWheel>) -> bool {
+        self.native_wheel_ids.remove(&id.id)
+    }
+
     pub(crate) fn recovered_release(&self, window: Entity, button: MouseButton) -> bool {
         self.recovered_release_window == Some(window)
             && button_index(button).is_some_and(|index| self.recovered_releases[index])
@@ -174,6 +183,7 @@ type NativePrimaryWindow<'w, 's> =
 pub(crate) struct NativePointerMessages<'w, 's> {
     mouse_events: MessageReader<'w, 's, MouseButtonInput>,
     cursor_events: MessageReader<'w, 's, CursorMoved>,
+    wheel_events: Option<ResMut<'w, Messages<MouseWheel>>>,
     mouse_buttons: Option<ResMut<'w, ButtonInput<MouseButton>>>,
     window_events: Option<ResMut<'w, Messages<WindowEvent>>>,
     redraw_events: Option<ResMut<'w, Messages<RequestRedraw>>>,
@@ -186,6 +196,43 @@ fn logical_position(position: [f64; 2], window_height: f32) -> Option<[f32; 2]> 
     let [x, y] = position;
     (x.is_finite() && y.is_finite() && window_height.is_finite())
         .then_some([x as f32, window_height - y as f32])
+}
+
+fn host_wheel(sample: TrackpadSample, window: Entity, scale: f64) -> Option<MouseWheel> {
+    let TrackpadSample::Scroll {
+        delta,
+        began,
+        ended,
+        cancelled,
+        momentum_began,
+        momentum_ended,
+        ..
+    } = sample
+    else {
+        return None;
+    };
+    let [x, y] = delta.map(|value| (value * scale) as f32);
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    // Match Winit's macOS wheel phases so host consumers see the event they
+    // would have received before BBUI captured the positioned AppKit sample.
+    let phase = if momentum_began {
+        TouchPhase::Started
+    } else if momentum_ended || cancelled || ended {
+        TouchPhase::Ended
+    } else if began {
+        TouchPhase::Started
+    } else {
+        TouchPhase::Moved
+    };
+    Some(MouseWheel {
+        unit: MouseScrollUnit::Pixel,
+        x,
+        y,
+        window,
+        phase,
+    })
 }
 
 fn convert(sample: TrackpadSample, window: Entity, height: f32) -> Option<UiInputEvent> {
@@ -270,11 +317,19 @@ fn convert(sample: TrackpadSample, window: Entity, height: f32) -> Option<UiInpu
 pub(crate) fn bridge_native_macos_input(
     primary: NativePrimaryWindow,
     mut monitor: NonSendMut<TrackpadMonitor>,
+    proxy: Option<Res<EventLoopProxyWrapper>>,
     mut frame: ResMut<MacInputFrame>,
     mut pointer: ResMut<MacPointerState>,
     mut messages: NativePointerMessages,
     mut queue: ResMut<UiInputQueue>,
 ) {
+    if let Some(proxy) = proxy {
+        let proxy = (**proxy).clone();
+        monitor.set_waker(move || {
+            let _ = proxy.send_event(WinitUserEvent::WakeUp);
+        });
+    }
+    frame.native_wheel_ids.clear();
     frame.recovered_drag_window = None;
     frame.recovered_release_window = None;
     frame.recovered_releases = [false; 3];
@@ -351,6 +406,15 @@ pub(crate) fn bridge_native_macos_input(
         }
         match kind {
             MacInputKind::Trackpad(sample @ TrackpadSample::Scroll { .. }) if data.focused => {
+                if let Some(wheel) = messages.wheel_events.as_deref_mut()
+                    && let Some(event) = host_wheel(
+                        sample,
+                        window,
+                        f64::from(data.resolution.base_scale_factor()),
+                    )
+                {
+                    frame.native_wheel_ids.insert(wheel.write(event).id);
+                }
                 frame.push_scroll(sample, window, height, now, &mut queue);
             }
             MacInputKind::Trackpad(sample) if data.focused => {
@@ -481,6 +545,7 @@ mod tests {
             ended,
             cancelled,
             momentum,
+            momentum_began: false,
             momentum_ended,
             phased: true,
             command: false,
@@ -495,6 +560,31 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn captured_scroll_reaches_host_once_and_bbui_by_message_id() {
+        let window = Entity::PLACEHOLDER;
+        let sample = scroll_sample(true, false, false, false, false);
+        let wheel = host_wheel(sample, window, 2.0).unwrap();
+        assert_eq!(wheel.unit, MouseScrollUnit::Pixel);
+        assert_eq!([wheel.x, wheel.y], [0.0, 2.0]);
+        assert_eq!(wheel.phase, TouchPhase::Started);
+
+        let mut messages = Messages::<MouseWheel>::default();
+        let native = messages.write(wheel);
+        let unrelated = messages.write(MouseWheel {
+            unit: MouseScrollUnit::Pixel,
+            x: 0.0,
+            y: 2.0,
+            window,
+            phase: TouchPhase::Started,
+        });
+        let mut frame = MacInputFrame::default();
+        frame.native_wheel_ids.insert(native.id);
+        assert!(!frame.take_native_wheel(unrelated));
+        assert!(frame.take_native_wheel(native));
+        assert!(!frame.take_native_wheel(native));
     }
 
     #[test]

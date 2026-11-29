@@ -110,6 +110,38 @@ fn shortcut_printable_key(logical: &Key, unmodified: Option<&Key>) -> Option<UiK
     logical_printable_key(unmodified.unwrap_or(logical))
 }
 
+const MODIFIER_KEYS: [KeyCode; 8] = [
+    KeyCode::ShiftLeft,
+    KeyCode::ShiftRight,
+    KeyCode::ControlLeft,
+    KeyCode::ControlRight,
+    KeyCode::AltLeft,
+    KeyCode::AltRight,
+    KeyCode::SuperLeft,
+    KeyCode::SuperRight,
+];
+
+fn modifier_key_index(key: KeyCode) -> Option<usize> {
+    MODIFIER_KEYS.iter().position(|candidate| *candidate == key)
+}
+
+fn apply_modifier_key(held: &mut [bool; 8], event: &KeyboardInput, forward: bool) {
+    if !event.repeat
+        && let Some(index) = modifier_key_index(event.key_code)
+    {
+        held[index] = (event.state == ButtonState::Pressed) == forward;
+    }
+}
+
+fn key_modifiers(held: &[bool; 8]) -> UiModifiers {
+    UiModifiers {
+        shift: held[0] || held[1],
+        control: held[2] || held[3],
+        alt: held[4] || held[5],
+        super_key: held[6] || held[7],
+    }
+}
+
 fn other_logical_key(key: &Key) -> UiKeyCode {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     key.hash(&mut hasher);
@@ -322,7 +354,17 @@ pub fn bridge_bevy_input(
             modifiers,
         });
     }
-    for event in messages.wheels.read() {
+    for (event, id) in messages.wheels.read_with_id() {
+        #[cfg(target_os = "macos")]
+        if messages
+            .trackpad
+            .as_deref_mut()
+            .is_some_and(|trackpad| trackpad.take_native_wheel(id))
+        {
+            continue;
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = id;
         let Ok(window) = windows.get(event.window) else {
             continue;
         };
@@ -411,7 +453,16 @@ pub fn bridge_bevy_input(
                 ));
         }
     }
-    for event in messages.keys.read() {
+    let key_events: Vec<_> = messages.keys.read().collect();
+    // ButtonInput contains the state after this batch. Replay the modifier
+    // transitions backwards to recover the state before its first key event.
+    let mut held_modifiers = MODIFIER_KEYS.map(|key| key_state.pressed(key));
+    for event in key_events.iter().rev() {
+        apply_modifier_key(&mut held_modifiers, event, false);
+    }
+    for event in key_events {
+        apply_modifier_key(&mut held_modifiers, event, true);
+        let modifiers = key_modifiers(&held_modifiers);
         // AppKit menu equivalents use the unmodified character. On macOS,
         // Winit exposes that character even when Bevy's logical key is Dead.
         #[cfg(target_os = "macos")]
@@ -599,6 +650,49 @@ mod tests {
             shortcut_printable_key(&Key::Dead(Some('´')), Some(&Key::Character("e".into()))),
             Some(UiKeyCode::E)
         );
+    }
+
+    #[test]
+    fn modifier_chord_uses_the_state_at_each_key_event() {
+        let event = |key_code, state, repeat| KeyboardInput {
+            key_code,
+            logical_key: Key::Character("x".into()),
+            state,
+            text: None,
+            repeat,
+            window: Entity::PLACEHOLDER,
+        };
+        let events = [
+            event(KeyCode::SuperLeft, ButtonState::Pressed, false),
+            event(KeyCode::KeyK, ButtonState::Pressed, false),
+            event(KeyCode::SuperLeft, ButtonState::Released, false),
+        ];
+        let final_state = ButtonInput::<KeyCode>::default();
+        let mut held = MODIFIER_KEYS.map(|key| final_state.pressed(key));
+        for input in events.iter().rev() {
+            apply_modifier_key(&mut held, input, false);
+        }
+        assert!(!key_modifiers(&held).super_key);
+        let states: Vec<_> = events
+            .iter()
+            .map(|input| {
+                apply_modifier_key(&mut held, input, true);
+                key_modifiers(&held).super_key
+            })
+            .collect();
+        assert_eq!(states, [true, true, false]);
+
+        // A key repeat does not undo the original modifier press when
+        // reconstructing the beginning of a batch.
+        let repeated = [
+            event(KeyCode::ShiftLeft, ButtonState::Pressed, false),
+            event(KeyCode::ShiftLeft, ButtonState::Pressed, true),
+        ];
+        let mut held = MODIFIER_KEYS.map(|key| key == KeyCode::ShiftLeft);
+        for input in repeated.iter().rev() {
+            apply_modifier_key(&mut held, input, false);
+        }
+        assert!(!key_modifiers(&held).shift);
     }
 
     #[test]

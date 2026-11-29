@@ -93,6 +93,7 @@ impl Plugin for BbuiPlugin {
         app.init_resource::<input_bridge::TouchBridgeState>();
         #[cfg(target_os = "macos")]
         {
+            app.add_systems(Update, native_menu_commands::install_native_menu_waker);
             app.add_message::<bevy::winit::RawWinitWindowEvent>();
             app.insert_non_send(bbui_macos_input::TrackpadMonitor::default());
             app.init_resource::<native_macos_input::MacInputFrame>();
