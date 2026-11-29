@@ -17,7 +17,7 @@ let menu = NativeMenuBar {
     ..Default::default()
 };
 let _installed = bbui::native_menu::sync(&menu)?;
-for command_id in bbui::native_menu::take_commands() {
+for command_id in bbui::native_menu::take_commands()? {
     // Dispatch through the host's command registry.
 }
 # Ok::<(), bbui::native_menu::NativeMenuError>(())
