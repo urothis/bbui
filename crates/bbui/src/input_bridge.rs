@@ -7,16 +7,110 @@ use bbui_core::{
 };
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
-use bevy::input::keyboard::{KeyCode, KeyboardInput};
+use bevy::input::keyboard::{Key, KeyCode, KeyboardInput};
 use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{CursorLeft, CursorMoved, Ime, WindowFocused};
+#[cfg(target_os = "macos")]
+use bevy::winit::{RawWinitWindowEvent, WinitWindows, converters::convert_keyboard_input};
 use std::collections::HashMap;
 use std::collections::HashSet;
+#[cfg(target_os = "macos")]
+use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
+#[cfg(target_os = "macos")]
+use winit::{
+    event::WindowEvent as WinitWindowEvent,
+    platform::modifier_supplement::KeyEventExtModifierSupplement,
+};
 
 fn other_key_code(key: KeyCode) -> UiKeyCode {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut hasher);
+    UiKeyCode::Other(hasher.finish() as u32)
+}
+
+fn logical_printable_key(key: &Key) -> Option<UiKeyCode> {
+    let Key::Character(text) = key else {
+        return matches!(key, Key::Dead(_)).then(|| other_logical_key(key));
+    };
+    let mut characters = text.chars();
+    let Some(character) = characters.next() else {
+        return Some(other_logical_key(key));
+    };
+    if characters.next().is_some() {
+        return Some(other_logical_key(key));
+    }
+    let character = character.to_ascii_lowercase();
+    const LETTERS: [UiKeyCode; 26] = [
+        UiKeyCode::A,
+        UiKeyCode::B,
+        UiKeyCode::C,
+        UiKeyCode::D,
+        UiKeyCode::E,
+        UiKeyCode::F,
+        UiKeyCode::G,
+        UiKeyCode::H,
+        UiKeyCode::I,
+        UiKeyCode::J,
+        UiKeyCode::K,
+        UiKeyCode::L,
+        UiKeyCode::M,
+        UiKeyCode::N,
+        UiKeyCode::O,
+        UiKeyCode::P,
+        UiKeyCode::Q,
+        UiKeyCode::R,
+        UiKeyCode::S,
+        UiKeyCode::T,
+        UiKeyCode::U,
+        UiKeyCode::V,
+        UiKeyCode::W,
+        UiKeyCode::X,
+        UiKeyCode::Y,
+        UiKeyCode::Z,
+    ];
+    const DIGITS: [UiKeyCode; 10] = [
+        UiKeyCode::Digit0,
+        UiKeyCode::Digit1,
+        UiKeyCode::Digit2,
+        UiKeyCode::Digit3,
+        UiKeyCode::Digit4,
+        UiKeyCode::Digit5,
+        UiKeyCode::Digit6,
+        UiKeyCode::Digit7,
+        UiKeyCode::Digit8,
+        UiKeyCode::Digit9,
+    ];
+    if character.is_ascii_lowercase() {
+        return Some(LETTERS[(character as u8 - b'a') as usize]);
+    }
+    if character.is_ascii_digit() {
+        return Some(DIGITS[(character as u8 - b'0') as usize]);
+    }
+    Some(match character {
+        ',' => UiKeyCode::Comma,
+        '`' => UiKeyCode::Backquote,
+        '\\' => UiKeyCode::Backslash,
+        '[' => UiKeyCode::BracketLeft,
+        ']' => UiKeyCode::BracketRight,
+        '=' => UiKeyCode::Equal,
+        '-' => UiKeyCode::Minus,
+        '.' => UiKeyCode::Period,
+        '\'' => UiKeyCode::Quote,
+        ';' => UiKeyCode::Semicolon,
+        '/' => UiKeyCode::Slash,
+        ' ' => UiKeyCode::Space,
+        _ => other_logical_key(key),
+    })
+}
+
+fn shortcut_printable_key(logical: &Key, unmodified: Option<&Key>) -> Option<UiKeyCode> {
+    logical_printable_key(unmodified.unwrap_or(logical))
+}
+
+fn other_logical_key(key: &Key) -> UiKeyCode {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     key.hash(&mut hasher);
     UiKeyCode::Other(hasher.finish() as u32)
@@ -43,6 +137,10 @@ pub struct InputMessages<'w, 's> {
     #[cfg(target_os = "macos")]
     trackpad: Option<ResMut<'w, crate::native_macos_input::MacInputFrame>>,
     keys: MessageReader<'w, 's, KeyboardInput>,
+    #[cfg(target_os = "macos")]
+    raw_keys: Option<MessageReader<'w, 's, RawWinitWindowEvent>>,
+    #[cfg(target_os = "macos")]
+    winit_windows: Option<NonSend<'w, WinitWindows>>,
     ime: MessageReader<'w, 's, Ime>,
     focus: MessageReader<'w, 's, WindowFocused>,
     touches: MessageReader<'w, 's, TouchInput>,
@@ -290,32 +388,140 @@ pub fn bridge_bevy_input(
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    let mut unmodified_keys: HashMap<KeyboardInput, VecDeque<Key>> = HashMap::new();
+    #[cfg(target_os = "macos")]
+    if let Some(raw_keys) = messages.raw_keys.as_mut() {
+        for raw in raw_keys.read() {
+            let WinitWindowEvent::KeyboardInput { event, .. } = &raw.event else {
+                continue;
+            };
+            let Some(window) = messages
+                .winit_windows
+                .as_ref()
+                .and_then(|windows| windows.get_window_entity(raw.window_id))
+            else {
+                continue;
+            };
+            unmodified_keys
+                .entry(convert_keyboard_input(event, window))
+                .or_default()
+                .push_back(bevy::winit::converters::convert_logical_key(
+                    &event.key_without_modifiers(),
+                ));
+        }
+    }
     for event in messages.keys.read() {
-        let key = match event.key_code {
-            KeyCode::Tab => UiKeyCode::Tab,
-            KeyCode::Escape => UiKeyCode::Escape,
-            KeyCode::Enter | KeyCode::NumpadEnter => UiKeyCode::Enter,
-            KeyCode::Space => UiKeyCode::Space,
-            KeyCode::Backspace => UiKeyCode::Backspace,
-            KeyCode::Delete => UiKeyCode::Delete,
-            KeyCode::ArrowLeft => UiKeyCode::ArrowLeft,
-            KeyCode::ArrowRight => UiKeyCode::ArrowRight,
-            KeyCode::ArrowUp => UiKeyCode::ArrowUp,
-            KeyCode::ArrowDown => UiKeyCode::ArrowDown,
-            KeyCode::PageUp => UiKeyCode::PageUp,
-            KeyCode::PageDown => UiKeyCode::PageDown,
-            KeyCode::Home => UiKeyCode::Home,
-            KeyCode::End => UiKeyCode::End,
-            KeyCode::F2 => UiKeyCode::F2,
-            KeyCode::KeyA => UiKeyCode::A,
-            KeyCode::KeyC => UiKeyCode::C,
-            KeyCode::KeyN => UiKeyCode::N,
-            KeyCode::KeyV => UiKeyCode::V,
-            KeyCode::KeyX => UiKeyCode::X,
-            KeyCode::KeyY => UiKeyCode::Y,
-            KeyCode::KeyZ => UiKeyCode::Z,
-            _ => other_key_code(event.key_code),
-        };
+        // AppKit menu equivalents use the unmodified character. On macOS,
+        // Winit exposes that character even when Bevy's logical key is Dead.
+        #[cfg(target_os = "macos")]
+        let shortcut_key = unmodified_keys.get_mut(event).and_then(VecDeque::pop_front);
+        #[cfg(target_os = "macos")]
+        let shortcut_key = shortcut_key.as_ref();
+        #[cfg(not(target_os = "macos"))]
+        let shortcut_key = None;
+        let key =
+            shortcut_printable_key(&event.logical_key, shortcut_key).unwrap_or_else(|| match event
+                .key_code
+            {
+                KeyCode::Tab => UiKeyCode::Tab,
+                KeyCode::Escape => UiKeyCode::Escape,
+                KeyCode::Enter | KeyCode::NumpadEnter => UiKeyCode::Enter,
+                KeyCode::Space => UiKeyCode::Space,
+                KeyCode::Backspace => UiKeyCode::Backspace,
+                KeyCode::Delete => UiKeyCode::Delete,
+                KeyCode::ArrowLeft => UiKeyCode::ArrowLeft,
+                KeyCode::ArrowRight => UiKeyCode::ArrowRight,
+                KeyCode::ArrowUp => UiKeyCode::ArrowUp,
+                KeyCode::ArrowDown => UiKeyCode::ArrowDown,
+                KeyCode::PageUp => UiKeyCode::PageUp,
+                KeyCode::PageDown => UiKeyCode::PageDown,
+                KeyCode::Home => UiKeyCode::Home,
+                KeyCode::End => UiKeyCode::End,
+                KeyCode::F1 => UiKeyCode::F1,
+                KeyCode::F2 => UiKeyCode::F2,
+                KeyCode::F3 => UiKeyCode::F3,
+                KeyCode::F4 => UiKeyCode::F4,
+                KeyCode::F5 => UiKeyCode::F5,
+                KeyCode::F6 => UiKeyCode::F6,
+                KeyCode::F7 => UiKeyCode::F7,
+                KeyCode::F8 => UiKeyCode::F8,
+                KeyCode::F9 => UiKeyCode::F9,
+                KeyCode::F10 => UiKeyCode::F10,
+                KeyCode::F11 => UiKeyCode::F11,
+                KeyCode::F12 => UiKeyCode::F12,
+                KeyCode::F13 => UiKeyCode::F13,
+                KeyCode::F14 => UiKeyCode::F14,
+                KeyCode::F15 => UiKeyCode::F15,
+                KeyCode::F16 => UiKeyCode::F16,
+                KeyCode::F17 => UiKeyCode::F17,
+                KeyCode::F18 => UiKeyCode::F18,
+                KeyCode::F19 => UiKeyCode::F19,
+                KeyCode::F20 => UiKeyCode::F20,
+                KeyCode::F21 => UiKeyCode::F21,
+                KeyCode::F22 => UiKeyCode::F22,
+                KeyCode::F23 => UiKeyCode::F23,
+                KeyCode::F24 => UiKeyCode::F24,
+                KeyCode::F25 => UiKeyCode::F25,
+                KeyCode::F26 => UiKeyCode::F26,
+                KeyCode::F27 => UiKeyCode::F27,
+                KeyCode::F28 => UiKeyCode::F28,
+                KeyCode::F29 => UiKeyCode::F29,
+                KeyCode::F30 => UiKeyCode::F30,
+                KeyCode::F31 => UiKeyCode::F31,
+                KeyCode::F32 => UiKeyCode::F32,
+                KeyCode::F33 => UiKeyCode::F33,
+                KeyCode::F34 => UiKeyCode::F34,
+                KeyCode::F35 => UiKeyCode::F35,
+                KeyCode::KeyA => UiKeyCode::A,
+                KeyCode::KeyB => UiKeyCode::B,
+                KeyCode::KeyC => UiKeyCode::C,
+                KeyCode::KeyD => UiKeyCode::D,
+                KeyCode::KeyE => UiKeyCode::E,
+                KeyCode::KeyF => UiKeyCode::F,
+                KeyCode::KeyG => UiKeyCode::G,
+                KeyCode::KeyH => UiKeyCode::H,
+                KeyCode::KeyI => UiKeyCode::I,
+                KeyCode::KeyJ => UiKeyCode::J,
+                KeyCode::KeyK => UiKeyCode::K,
+                KeyCode::KeyL => UiKeyCode::L,
+                KeyCode::KeyM => UiKeyCode::M,
+                KeyCode::KeyN => UiKeyCode::N,
+                KeyCode::KeyO => UiKeyCode::O,
+                KeyCode::KeyP => UiKeyCode::P,
+                KeyCode::KeyQ => UiKeyCode::Q,
+                KeyCode::KeyR => UiKeyCode::R,
+                KeyCode::KeyS => UiKeyCode::S,
+                KeyCode::KeyT => UiKeyCode::T,
+                KeyCode::KeyU => UiKeyCode::U,
+                KeyCode::KeyV => UiKeyCode::V,
+                KeyCode::KeyW => UiKeyCode::W,
+                KeyCode::KeyX => UiKeyCode::X,
+                KeyCode::KeyY => UiKeyCode::Y,
+                KeyCode::KeyZ => UiKeyCode::Z,
+                KeyCode::Digit0 => UiKeyCode::Digit0,
+                KeyCode::Digit1 => UiKeyCode::Digit1,
+                KeyCode::Digit2 => UiKeyCode::Digit2,
+                KeyCode::Digit3 => UiKeyCode::Digit3,
+                KeyCode::Digit4 => UiKeyCode::Digit4,
+                KeyCode::Digit5 => UiKeyCode::Digit5,
+                KeyCode::Digit6 => UiKeyCode::Digit6,
+                KeyCode::Digit7 => UiKeyCode::Digit7,
+                KeyCode::Digit8 => UiKeyCode::Digit8,
+                KeyCode::Digit9 => UiKeyCode::Digit9,
+                KeyCode::Comma => UiKeyCode::Comma,
+                KeyCode::Backquote => UiKeyCode::Backquote,
+                KeyCode::Backslash => UiKeyCode::Backslash,
+                KeyCode::BracketLeft => UiKeyCode::BracketLeft,
+                KeyCode::BracketRight => UiKeyCode::BracketRight,
+                KeyCode::Equal => UiKeyCode::Equal,
+                KeyCode::Minus => UiKeyCode::Minus,
+                KeyCode::Period => UiKeyCode::Period,
+                KeyCode::Quote => UiKeyCode::Quote,
+                KeyCode::Semicolon => UiKeyCode::Semicolon,
+                KeyCode::Slash => UiKeyCode::Slash,
+                _ => other_key_code(event.key_code),
+            });
         let pressed = event.state == ButtonState::Pressed;
         let routed_window = messages
             .world_pointers
@@ -365,6 +571,35 @@ mod tests {
         CorePlugin, UiHitBox, UiNode, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems,
     };
     use bevy::window::CursorGrabMode;
+
+    #[test]
+    fn printable_shortcuts_follow_the_active_keyboard_layout() {
+        // On AZERTY the physical A position produces a logical Q.
+        assert_eq!(
+            logical_printable_key(&Key::Character("q".into())),
+            Some(UiKeyCode::Q)
+        );
+        assert_eq!(
+            logical_printable_key(&Key::Character("A".into())),
+            Some(UiKeyCode::A)
+        );
+        assert_eq!(
+            logical_printable_key(&Key::Character("/".into())),
+            Some(UiKeyCode::Slash)
+        );
+        assert!(matches!(
+            logical_printable_key(&Key::Character("é".into())),
+            Some(UiKeyCode::Other(_))
+        ));
+        assert!(matches!(
+            logical_printable_key(&Key::Dead(Some('´'))),
+            Some(UiKeyCode::Other(_))
+        ));
+        assert_eq!(
+            shortcut_printable_key(&Key::Dead(Some('´')), Some(&Key::Character("e".into()))),
+            Some(UiKeyCode::E)
+        );
+    }
 
     #[test]
     fn captured_raw_motion_uses_logical_pixels_when_dpi_changes() {
