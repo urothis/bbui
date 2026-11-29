@@ -1129,7 +1129,14 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                             ],
                             text: mark.to_owned(),
                         },
-                        with_opacity(theme.text, opacity),
+                        with_opacity(
+                            if !enabled || !menu_item.enabled {
+                                theme.color(ThemeColorToken::MenuDisabledText)
+                            } else {
+                                theme.text
+                            },
+                            opacity,
+                        ),
                         theme,
                         false,
                     ),
