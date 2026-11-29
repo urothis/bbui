@@ -396,6 +396,7 @@ pub(crate) fn bridge_native_macos_input(
     let height = data.resolution.height();
     let mut observed_up = [false; 3];
     let mut raw_drag_position = None;
+    let mut published_host_wheel = false;
     for MacInputSample {
         window_number,
         kind,
@@ -414,6 +415,7 @@ pub(crate) fn bridge_native_macos_input(
                     )
                 {
                     frame.native_wheel_ids.insert(wheel.write(event).id);
+                    published_host_wheel = true;
                 }
                 frame.push_scroll(sample, window, height, now, &mut queue);
             }
@@ -432,6 +434,11 @@ pub(crate) fn bridge_native_macos_input(
     }
     frame.expire_scroll_end(now, &mut queue);
     if let Some(redraw_events) = messages.redraw_events.as_deref_mut() {
+        if published_host_wheel && frame.pending_scroll_end.is_none() {
+            // Host systems can run before this bridge in Update. Give those
+            // message readers another frame in reactive applications.
+            redraw_events.write(RequestRedraw);
+        }
         frame.request_scroll_redraw(redraw_events);
     }
     // A Bevy cursor update from this frame is authoritative. Replaying an
