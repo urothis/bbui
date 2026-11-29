@@ -177,10 +177,8 @@ mod macos {
                             }),
                         })
                         .is_ok();
-                    if captured {
-                        if let Some(wake) = &waker {
-                            wake();
-                        }
+                    if captured && let Some(wake) = &waker {
+                        wake();
                     }
                 } else if matches!(
                     event.r#type(),
