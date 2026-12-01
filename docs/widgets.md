@@ -22,23 +22,28 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Switches, steppers, and sidebars
+
+`WidgetNode::switch(label, checked)` presents the existing checkbox
+interaction and value as an accessible switch. Its thumb and track animate with
+the theme's standard motion timing and snap when reduced motion is enabled.
+`WidgetNode::switch_square(label, checked)` uses the same behavior with a softly
+squared track and thumb.
+
+`WidgetNode::stepper` combines a bounded numeric field with decrement and
+increment buttons. Its buttons use the numeric field's normal actions and
+value-change events. `WidgetNode::sidebar_heading` and
+`WidgetNode::sidebar_label(label, selected)` align sidebar text and give the
+selected label a surface; the host handles navigation.
+
 ## Settings page patterns
 
 For roomy settings pages, `WidgetNode::settings_section` groups
 `WidgetNode::settings_row(title, description, control)` entries. Rows place the
 control at the trailing edge, paint a fine divider, and use muted helper text.
-`WidgetNode::settings_switch(label, checked)` presents the existing checkbox
-interaction and value as an accessible switch. Its thumb and track animate with
-the theme's standard motion timing and snap when reduced motion is enabled.
-`WidgetNode::settings_switch_square(label, checked)` uses the same behavior with
-a softly squared track and thumb.
-`WidgetNode::settings_stepper`
-combines a bounded numeric field with decrement and increment buttons; its
-buttons use the numeric field's normal actions and value-change events.
-`WidgetNode::settings_nav_heading` and `settings_nav_label(label, selected)`
-align sidebar text and give the selected label a surface; the host handles
-navigation. Use `property_row` for compact
-inspectors. See the [settings page example](../crates/bbui/examples/settings_page.rs).
+Use `property_row` for compact inspectors. See the
+[settings page example](../crates/bbui/examples/settings_page.rs) for both
+switch shapes, a stepper, and a sidebar.
 
 ## Editing families
 

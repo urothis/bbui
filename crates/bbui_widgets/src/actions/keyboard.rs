@@ -1,9 +1,9 @@
 use super::*;
 
-fn settings_stepper_target(world: &World, button: Entity) -> Option<(Entity, i32)> {
+fn stepper_target(world: &World, button: Entity) -> Option<(Entity, i32)> {
     let direction = match world.get::<UiRole>(button)?.0.as_str() {
-        "settings-stepper-decrease" => -1,
-        "settings-stepper-increase" => 1,
+        "stepper-decrease" => -1,
+        "stepper-increase" => 1,
         _ => return None,
     };
     let parent = world.get::<UiParent>(button)?.0;
@@ -68,7 +68,7 @@ pub(super) fn activate_target(
     } else if let Some(mut button) = world.get_mut::<Button>(target) {
         if button.activate() {
             emitted.push(WidgetEvent::Activated { target });
-            if let Some((field, direction)) = settings_stepper_target(world, target) {
+            if let Some((field, direction)) = stepper_target(world, target) {
                 apply_action(
                     world,
                     WidgetAction::new(field, WidgetActionKind::StepNumber(direction)),

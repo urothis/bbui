@@ -40,7 +40,7 @@ pub fn install_widget_systems(app: &mut App) {
             (
                 process_routed_widget_events,
                 advance_tooltips,
-                (apply_widget_actions, sync_settings_switch_animations).chain(),
+                (apply_widget_actions, sync_switch_animations).chain(),
                 sync_node_graph_socket_values,
                 sync_panel_animations,
                 crate::progress::advance_indeterminate_progress,

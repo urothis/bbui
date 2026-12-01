@@ -1,15 +1,12 @@
 use super::*;
 
 #[test]
-pub(super) fn settings_switch_shapes_keep_distinct_track_and_thumb_geometry() {
+pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
     let mut controls = Vec::new();
-    for (index, role) in ["settings-switch", "settings-switch-square"]
-        .into_iter()
-        .enumerate()
-    {
+    for (index, role) in ["switch", "switch-square"].into_iter().enumerate() {
         let entity = app
             .world_mut()
             .spawn((

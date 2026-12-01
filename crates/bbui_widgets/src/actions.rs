@@ -77,8 +77,8 @@ struct TextSnapshot {
 mod checkbox_paint;
 use checkbox_paint::*;
 
-mod settings_switch;
-use settings_switch::*;
+mod switches;
+use switches::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NumericScrubPhase {

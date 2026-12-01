@@ -51,11 +51,8 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
     if let Some(mut checkbox) = world.get::<Checkbox>(entity).cloned() {
         checkbox.enabled &= enabled;
         let switch_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(
-            switch_role,
-            Some("settings-switch" | "settings-switch-square")
-        ) {
-            let square = switch_role == Some("settings-switch-square");
+        if matches!(switch_role, Some("switch" | "switch-square")) {
+            let square = switch_role == Some("switch-square");
             let track_width = rect.width.min(42.0);
             let track_height = rect.height.min(22.0);
             let track = ClipRect {
@@ -65,7 +62,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 height: track_height,
             };
             let progress = world
-                .get::<SettingsSwitchAnimation>(entity)
+                .get::<SwitchAnimation>(entity)
                 .map_or(f32::from(checkbox.is_checked()), |state| state.progress);
             let off_color = base_theme.text_muted.mix(base_theme.surface, 0.5);
             camera_items.push(item(

@@ -29,7 +29,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if matches!(
             role.as_deref(),
-            Some("settings-stepper-decrease" | "settings-stepper-increase")
+            Some("stepper-decrease" | "stepper-increase")
         ) {
             let text_width = measured_text_width(world, entity, &button.label, theme);
             camera_items.push(item(

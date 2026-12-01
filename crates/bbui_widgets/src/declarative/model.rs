@@ -327,52 +327,46 @@ impl WidgetNode {
         .with_role("settings-section")
         .with_width(UiLength::Fill(1.0))
     }
-    /// A heading aligned with the labels and search text in a settings sidebar.
-    pub fn settings_nav_heading(label: impl Into<String>) -> Self {
+    /// A sidebar heading aligned with item labels and search text.
+    pub fn sidebar_heading(label: impl Into<String>) -> Self {
         Self::label(label)
-            .with_role("settings-nav-heading")
+            .with_role("sidebar-heading")
             .with_height(UiLength::Px(34.0))
     }
-    /// A sidebar label for a settings page, with an optional selected surface.
+    /// A sidebar label with an optional selected surface.
     /// Navigation behavior remains with the host application.
-    pub fn settings_nav_label(label: impl Into<String>, selected: bool) -> Self {
+    pub fn sidebar_label(label: impl Into<String>, selected: bool) -> Self {
         Self::label(label)
             .with_role(if selected {
-                "settings-nav-selected"
+                "sidebar-selected"
             } else {
-                "settings-nav-item"
+                "sidebar-item"
             })
             .with_height(UiLength::Px(31.0))
     }
-    /// A switch presentation of the existing checkbox interaction and value model.
-    pub fn settings_switch(label: impl Into<String>, checked: bool) -> Self {
+    /// A rounded switch presentation of the checkbox interaction and value model.
+    pub fn switch(label: impl Into<String>, checked: bool) -> Self {
         let label = label.into();
         Self::checkbox("", checked)
-            .with_role("settings-switch")
+            .with_role("switch")
             .with_accessible_name(label)
             .with_width(UiLength::Px(42.0))
             .with_height(UiLength::Px(24.0))
     }
-    /// A settings switch with a softly squared track and thumb.
+    /// A switch with a softly squared track and thumb.
     /// It shares the rounded switch's interaction, accessibility, and motion.
-    pub fn settings_switch_square(label: impl Into<String>, checked: bool) -> Self {
-        Self::settings_switch(label, checked).with_role("settings-switch-square")
+    pub fn switch_square(label: impl Into<String>, checked: bool) -> Self {
+        Self::switch(label, checked).with_role("switch-square")
     }
     /// A bounded numeric field with decrement and increment buttons.
     /// All three controls use the numeric field's normal action and event path.
-    pub fn settings_stepper(
-        label: impl Into<String>,
-        value: f64,
-        min: f64,
-        max: f64,
-        step: f64,
-    ) -> Self {
+    pub fn stepper(label: impl Into<String>, value: f64, min: f64, max: f64, step: f64) -> Self {
         let label = label.into();
         Self::row([
             Self::button("−")
                 .with_key("decrease")
                 .with_accessible_name(format!("Decrease {label}"))
-                .with_role("settings-stepper-decrease")
+                .with_role("stepper-decrease")
                 .with_width(UiLength::Px(30.0))
                 .with_height(UiLength::Px(27.0)),
             Self::number("", value, min, max, step)
@@ -383,7 +377,7 @@ impl WidgetNode {
             Self::button("+")
                 .with_key("increase")
                 .with_accessible_name(format!("Increase {label}"))
-                .with_role("settings-stepper-increase")
+                .with_role("stepper-increase")
                 .with_width(UiLength::Px(30.0))
                 .with_height(UiLength::Px(27.0)),
         ])

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Component, Debug, Clone, Copy)]
-pub(super) struct SettingsSwitchAnimation {
+pub(super) struct SwitchAnimation {
     pub progress: f32,
     from: f32,
     target: f32,
@@ -9,17 +9,12 @@ pub(super) struct SettingsSwitchAnimation {
 }
 
 /// Advance the thumb and track together after a switch's checked value changes.
-pub(super) fn sync_settings_switch_animations(world: &mut World) {
+pub(super) fn sync_switch_animations(world: &mut World) {
     let switches: Vec<_> = {
         let mut query = world.query::<(Entity, &Checkbox, &UiRole)>();
         query
             .iter(world)
-            .filter(|(_, _, role)| {
-                matches!(
-                    role.0.as_str(),
-                    "settings-switch" | "settings-switch-square"
-                )
-            })
+            .filter(|(_, _, role)| matches!(role.0.as_str(), "switch" | "switch-square"))
             .map(|(entity, checkbox, _)| (entity, f32::from(checkbox.is_checked())))
             .collect()
     };
@@ -39,8 +34,8 @@ pub(super) fn sync_settings_switch_animations(world: &mut World) {
         .unwrap_or(1.0 / 60.0);
     for (entity, target) in switches {
         let changed = {
-            let Some(mut state) = world.get_mut::<SettingsSwitchAnimation>(entity) else {
-                world.entity_mut(entity).insert(SettingsSwitchAnimation {
+            let Some(mut state) = world.get_mut::<SwitchAnimation>(entity) else {
+                world.entity_mut(entity).insert(SwitchAnimation {
                     progress: target,
                     from: target,
                     target,

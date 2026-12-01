@@ -1,13 +1,13 @@
 use super::*;
 
 #[test]
-pub(super) fn settings_switch_uses_switch_semantics_and_row_label() {
+pub(super) fn switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 
     let mut world = World::new();
     for control_node in [
-        WidgetNode::settings_switch("Line numbers", true),
-        WidgetNode::settings_switch_square("Line numbers", true),
+        WidgetNode::switch("Line numbers", true),
+        WidgetNode::switch_square("Line numbers", true),
     ] {
         let row = WidgetTree::new(WidgetNode::settings_row(
             "Line numbers",

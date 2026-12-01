@@ -45,19 +45,19 @@ fn install_ui(world: &mut World) {
         .id();
 
     let navigation = WidgetNode::boxed([
-        WidgetNode::settings_nav_heading("SETTINGS"),
+        WidgetNode::sidebar_heading("SETTINGS"),
         WidgetNode::row([WidgetNode::text_field("Search", "")
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Px(30.0))])
         .with_width(UiLength::Fill(1.0))
         .with_height(UiLength::Px(30.0))
         .with_padding(UiEdges::horizontal_vertical(1.0, 0.0)),
-        WidgetNode::settings_nav_heading("WORKSPACE"),
-        WidgetNode::settings_nav_label("General", false),
-        WidgetNode::settings_nav_label("Appearance", false),
-        WidgetNode::settings_nav_label("Panels & Tools", true),
-        WidgetNode::settings_nav_label("Editor", false),
-        WidgetNode::settings_nav_label("Keyboard", false),
+        WidgetNode::sidebar_heading("WORKSPACE"),
+        WidgetNode::sidebar_label("General", false),
+        WidgetNode::sidebar_label("Appearance", false),
+        WidgetNode::sidebar_label("Panels & Tools", true),
+        WidgetNode::sidebar_label("Editor", false),
+        WidgetNode::sidebar_label("Keyboard", false),
     ])
     .with_width(UiLength::Px(224.0))
     .with_height(UiLength::Fill(1.0))
@@ -82,7 +82,7 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Project panel button",
                     "Show the project panel shortcut in the status bar.",
-                    WidgetNode::settings_switch("Project panel button", true)
+                    WidgetNode::switch("Project panel button", true)
                         .with_key("project-panel-button"),
                 ),
                 WidgetNode::settings_row(
@@ -96,7 +96,7 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Default width",
                     "Width of the panel when it first opens.",
-                    WidgetNode::settings_stepper("Default width", 320.0, 180.0, 800.0, 10.0)
+                    WidgetNode::stepper("Default width", 320.0, 180.0, 800.0, 10.0)
                         .with_key("panel-width-stepper"),
                 ),
             ],
@@ -107,13 +107,12 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Line numbers",
                     "Show line numbers beside the text buffer.",
-                    WidgetNode::settings_switch_square("Line numbers", true)
-                        .with_key("line-numbers"),
+                    WidgetNode::switch_square("Line numbers", true).with_key("line-numbers"),
                 ),
                 WidgetNode::settings_row(
                     "Soft wrap",
                     "Wrap long lines at the edge of the editor.",
-                    WidgetNode::settings_switch("Soft wrap", false).with_key("soft-wrap"),
+                    WidgetNode::switch("Soft wrap", false).with_key("soft-wrap"),
                 ),
             ],
         ),
