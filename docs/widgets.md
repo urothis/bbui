@@ -33,8 +33,9 @@ the theme's standard motion timing and snap when reduced motion is enabled.
 `WidgetNode::settings_stepper`
 combines a bounded numeric field with decrement and increment buttons; its
 buttons use the numeric field's normal actions and value-change events.
-`WidgetNode::settings_nav_label(label, selected)` gives a sidebar label a
-selected surface; the host handles navigation. Use `property_row` for compact
+`WidgetNode::settings_nav_heading` and `settings_nav_label(label, selected)`
+align sidebar text and give the selected label a surface; the host handles
+navigation. Use `property_row` for compact
 inspectors. See the [settings page example](../crates/bbui/examples/settings_page.rs).
 
 ## Editing families

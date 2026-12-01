@@ -1,6 +1,7 @@
 //! Offscreen previews of the settings pattern in both themes.
 
 use super::*;
+use bbui::widgets::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bevy::{
     app::PluginGroup,
     camera::RenderTarget,
@@ -140,6 +141,63 @@ fn capture_settings_page() {
         save_png(
             &output.join(format!("settings-page-{name}.png")),
             &read_frame(&mut app, &target, index),
+        );
+    }
+
+    let Some(frames_dir) = std::env::var_os("BBUI_SETTINGS_CAPTURE_DIR") else {
+        return;
+    };
+    let frames_dir = std::path::PathBuf::from(frames_dir);
+    std::fs::create_dir_all(&frames_dir).expect("create settings motion frames directory");
+    let mut theme = Theme::new(ThemeKind::Dark);
+    theme.motion_scale = 2.5;
+    let background = theme.background;
+    *app.world_mut().resource_mut::<Theme>() = theme;
+    let mut roots = app
+        .world_mut()
+        .query_filtered::<&mut UiPaint, With<UiLayoutRoot>>();
+    for mut paint in roots.iter_mut(app.world_mut()) {
+        if let Primitive::RoundedRect { color, .. } = &mut paint.0 {
+            *color = background;
+        }
+    }
+    app.world_mut()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::ZERO,
+        ));
+    for _ in 0..3 {
+        app.update();
+    }
+    let switch_keys = ["project-panel-button", "line-numbers", "soft-wrap"];
+    let switches: Vec<_> = switch_keys
+        .iter()
+        .map(|key| {
+            let mut query = app.world_mut().query::<(Entity, &UiKey)>();
+            query
+                .iter(app.world())
+                .find_map(|(entity, candidate)| (candidate.0 == *key).then_some(entity))
+                .expect("settings switch mounted")
+        })
+        .collect();
+    for frame in 0..120 {
+        if frame % 20 == 0 {
+            let switch = switches[(frame / 20) % switches.len()];
+            app.world_mut()
+                .resource_mut::<WidgetActionQueue>()
+                .push(WidgetAction::new(switch, WidgetActionKind::Toggle));
+        }
+        app.world_mut()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_nanos(16_666_667),
+            ));
+        app.update();
+        app.world_mut()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::ZERO,
+            ));
+        save_png(
+            &frames_dir.join(format!("{frame:03}.png")),
+            &read_frame(&mut app, &target, frame + 2),
         );
     }
 }

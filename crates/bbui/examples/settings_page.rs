@@ -45,11 +45,14 @@ fn install_ui(world: &mut World) {
         .id();
 
     let navigation = WidgetNode::boxed([
-        WidgetNode::label("SETTINGS").with_height(UiLength::Px(35.0)),
-        WidgetNode::text_field("Search", "")
+        WidgetNode::settings_nav_heading("SETTINGS"),
+        WidgetNode::row([WidgetNode::text_field("Search", "")
             .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(30.0)),
-        WidgetNode::label("WORKSPACE").with_height(UiLength::Px(34.0)),
+            .with_height(UiLength::Px(30.0))])
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(30.0))
+        .with_padding(UiEdges::horizontal_vertical(1.0, 0.0)),
+        WidgetNode::settings_nav_heading("WORKSPACE"),
         WidgetNode::settings_nav_label("General", false),
         WidgetNode::settings_nav_label("Appearance", false),
         WidgetNode::settings_nav_label("Panels & Tools", true),

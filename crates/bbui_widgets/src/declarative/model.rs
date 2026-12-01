@@ -327,6 +327,12 @@ impl WidgetNode {
         .with_role("settings-section")
         .with_width(UiLength::Fill(1.0))
     }
+    /// A heading aligned with the labels and search text in a settings sidebar.
+    pub fn settings_nav_heading(label: impl Into<String>) -> Self {
+        Self::label(label)
+            .with_role("settings-nav-heading")
+            .with_height(UiLength::Px(34.0))
+    }
     /// A sidebar label for a settings page, with an optional selected surface.
     /// Navigation behavior remains with the host application.
     pub fn settings_nav_label(label: impl Into<String>, selected: bool) -> Self {

@@ -120,7 +120,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             let settings_nav_selected = settings_nav_role == Some("settings-nav-selected");
             let settings_nav_label = matches!(
                 settings_nav_role,
-                Some("settings-nav-selected" | "settings-nav-item")
+                Some("settings-nav-selected" | "settings-nav-item" | "settings-nav-heading")
             );
             if settings_nav_selected {
                 camera_items.push(item(
@@ -153,7 +153,10 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         origin: [
                             label_x,
                             rect.y
-                                + if property_label || centered_label {
+                                + if settings_nav_label {
+                                    ((rect.height - theme.font_size * theme.line_height) * 0.5)
+                                        .max(0.0)
+                                } else if property_label || centered_label {
                                     2.0
                                 } else {
                                     0.0
