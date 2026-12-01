@@ -439,9 +439,12 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         return Some(node);
     }
     if let Some(checkbox) = world.get::<Checkbox>(entity) {
-        let switch = world
-            .get::<bbui_style::UiRole>(entity)
-            .is_some_and(|role| role.0 == "settings-switch");
+        let switch = world.get::<bbui_style::UiRole>(entity).is_some_and(|role| {
+            matches!(
+                role.0.as_str(),
+                "settings-switch" | "settings-switch-square"
+            )
+        });
         let mut node = Node::new(if switch { Role::Switch } else { Role::CheckBox });
         node.set_label(checkbox.label.clone());
         node.set_toggled(match checkbox.value {

@@ -50,10 +50,12 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
 
     if let Some(mut checkbox) = world.get::<Checkbox>(entity).cloned() {
         checkbox.enabled &= enabled;
-        if world
-            .get::<UiRole>(entity)
-            .is_some_and(|role| role.0 == "settings-switch")
-        {
+        let switch_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(
+            switch_role,
+            Some("settings-switch" | "settings-switch-square")
+        ) {
+            let square = switch_role == Some("settings-switch-square");
             let track_width = rect.width.min(42.0);
             let track_height = rect.height.min(22.0);
             let track = ClipRect {
@@ -71,7 +73,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 z,
                 Primitive::RoundedRect {
                     rect: track,
-                    radius: track_height * 0.5,
+                    radius: if square { 4.0 } else { track_height * 0.5 },
                     color: if !checkbox.enabled {
                         theme.disabled_surface
                     } else {
@@ -80,21 +82,31 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 },
             ));
             let knob_size = track_height - 6.0;
+            let knob = ClipRect {
+                x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
+                y: track.y + 3.0,
+                width: knob_size,
+                height: knob_size,
+            };
+            let knob_color = if checkbox.enabled {
+                Rgba::new(1.0, 1.0, 1.0, 1.0)
+            } else {
+                base_theme.disabled
+            };
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),
-                Primitive::Ellipse {
-                    rect: ClipRect {
-                        x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
-                        y: track.y + 3.0,
-                        width: knob_size,
-                        height: knob_size,
-                    },
-                    color: if checkbox.enabled {
-                        Rgba::new(1.0, 1.0, 1.0, 1.0)
-                    } else {
-                        base_theme.disabled
-                    },
+                if square {
+                    Primitive::RoundedRect {
+                        rect: knob,
+                        radius: 2.0,
+                        color: knob_color,
+                    }
+                } else {
+                    Primitive::Ellipse {
+                        rect: knob,
+                        color: knob_color,
+                    }
                 },
             ));
             return true;

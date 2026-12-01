@@ -18,12 +18,12 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
-![Settings switches toggling with animated thumbs and tracks at 60 fps](docs/visuals/animations/settings-switches.webp)
+![Rounded and square settings switches toggling with animated thumbs and tracks at 60 fps](docs/visuals/animations/settings-switches.webp)
 
 The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
 roomy preference rows, helper text, trailing controls, aligned sidebar labels,
-and animated switches. The preview uses 120 frames from the offscreen renderer
-over two seconds. Run `cargo run -p bbui --example settings_page` to use it in
+and rounded and square animated switches. The preview uses 120 frames from the
+offscreen renderer over two seconds. Run `cargo run -p bbui --example settings_page` to use it in
 either theme.
 
 ## Dockable workspace

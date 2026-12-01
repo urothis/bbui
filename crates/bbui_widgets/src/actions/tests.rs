@@ -10,49 +10,51 @@ use bevy_app::App;
 
 #[test]
 fn settings_switch_animates_state_changes_and_snaps_for_reduced_motion() {
-    let mut world = World::new();
-    world.insert_resource(Theme::default());
-    world.init_resource::<UiDirty>();
-    let switch = world
-        .spawn((Checkbox::new("", true), UiRole("settings-switch".into())))
-        .id();
+    for role in ["settings-switch", "settings-switch-square"] {
+        let mut world = World::new();
+        world.insert_resource(Theme::default());
+        world.init_resource::<UiDirty>();
+        let switch = world
+            .spawn((Checkbox::new("", true), UiRole(role.into())))
+            .id();
 
-    sync_settings_switch_animations(&mut world);
-    assert_eq!(
-        world
+        sync_settings_switch_animations(&mut world);
+        assert_eq!(
+            world
+                .get::<SettingsSwitchAnimation>(switch)
+                .unwrap()
+                .progress,
+            1.0
+        );
+
+        world.get_mut::<Checkbox>(switch).unwrap().toggle();
+        sync_settings_switch_animations(&mut world);
+        let moving = world
             .get::<SettingsSwitchAnimation>(switch)
             .unwrap()
-            .progress,
-        1.0
-    );
+            .progress;
+        assert!(moving > 0.0 && moving < 1.0);
 
-    world.get_mut::<Checkbox>(switch).unwrap().toggle();
-    sync_settings_switch_animations(&mut world);
-    let moving = world
-        .get::<SettingsSwitchAnimation>(switch)
-        .unwrap()
-        .progress;
-    assert!(moving > 0.0 && moving < 1.0);
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        sync_settings_switch_animations(&mut world);
+        assert_eq!(
+            world
+                .get::<SettingsSwitchAnimation>(switch)
+                .unwrap()
+                .progress,
+            0.0
+        );
 
-    world.insert_resource(bbui_style::UiReducedMotion(true));
-    sync_settings_switch_animations(&mut world);
-    assert_eq!(
-        world
-            .get::<SettingsSwitchAnimation>(switch)
-            .unwrap()
-            .progress,
-        0.0
-    );
-
-    world.get_mut::<Checkbox>(switch).unwrap().toggle();
-    sync_settings_switch_animations(&mut world);
-    assert_eq!(
-        world
-            .get::<SettingsSwitchAnimation>(switch)
-            .unwrap()
-            .progress,
-        1.0
-    );
+        world.get_mut::<Checkbox>(switch).unwrap().toggle();
+        sync_settings_switch_animations(&mut world);
+        assert_eq!(
+            world
+                .get::<SettingsSwitchAnimation>(switch)
+                .unwrap()
+                .progress,
+            1.0
+        );
+    }
 }
 
 #[test]

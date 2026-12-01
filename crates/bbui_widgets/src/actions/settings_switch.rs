@@ -14,7 +14,12 @@ pub(super) fn sync_settings_switch_animations(world: &mut World) {
         let mut query = world.query::<(Entity, &Checkbox, &UiRole)>();
         query
             .iter(world)
-            .filter(|(_, _, role)| role.0 == "settings-switch")
+            .filter(|(_, _, role)| {
+                matches!(
+                    role.0.as_str(),
+                    "settings-switch" | "settings-switch-square"
+                )
+            })
             .map(|(entity, checkbox, _)| (entity, f32::from(checkbox.is_checked())))
             .collect()
     };

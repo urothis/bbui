@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+pub(super) fn settings_switch_shapes_keep_distinct_track_and_thumb_geometry() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut controls = Vec::new();
+    for (index, role) in ["settings-switch", "settings-switch-square"]
+        .into_iter()
+        .enumerate()
+    {
+        let entity = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiRole(role.into()),
+                Checkbox::new("", true),
+                UiLayoutResult {
+                    window,
+                    rect: UiRect::new(10.0, index as f32 * 30.0, 42.0, 24.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [42.0, 24.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        controls.push(entity);
+    }
+    app.update();
+    let fragments = app.world().resource::<DisplayList>();
+    let rounded = &fragments.widget_fragments()[&controls[0]].items;
+    let square = &fragments.widget_fragments()[&controls[1]].items;
+    assert!(matches!(
+        rounded[0].primitive,
+        Primitive::RoundedRect { radius: 11.0, .. }
+    ));
+    assert!(matches!(rounded[1].primitive, Primitive::Ellipse { .. }));
+    assert!(matches!(
+        square[0].primitive,
+        Primitive::RoundedRect { radius: 4.0, .. }
+    ));
+    assert!(matches!(
+        square[1].primitive,
+        Primitive::RoundedRect { radius: 2.0, .. }
+    ));
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

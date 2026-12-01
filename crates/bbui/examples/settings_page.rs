@@ -107,7 +107,8 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Line numbers",
                     "Show line numbers beside the text buffer.",
-                    WidgetNode::settings_switch("Line numbers", true).with_key("line-numbers"),
+                    WidgetNode::settings_switch_square("Line numbers", true)
+                        .with_key("line-numbers"),
                 ),
                 WidgetNode::settings_row(
                     "Soft wrap",

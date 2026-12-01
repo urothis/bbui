@@ -30,6 +30,8 @@ control at the trailing edge, paint a fine divider, and use muted helper text.
 `WidgetNode::settings_switch(label, checked)` presents the existing checkbox
 interaction and value as an accessible switch. Its thumb and track animate with
 the theme's standard motion timing and snap when reduced motion is enabled.
+`WidgetNode::settings_switch_square(label, checked)` uses the same behavior with
+a softly squared track and thumb.
 `WidgetNode::settings_stepper`
 combines a bounded numeric field with decrement and increment buttons; its
 buttons use the numeric field's normal actions and value-change events.

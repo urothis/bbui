@@ -353,6 +353,11 @@ impl WidgetNode {
             .with_width(UiLength::Px(42.0))
             .with_height(UiLength::Px(24.0))
     }
+    /// A settings switch with a softly squared track and thumb.
+    /// It shares the rounded switch's interaction, accessibility, and motion.
+    pub fn settings_switch_square(label: impl Into<String>, checked: bool) -> Self {
+        Self::settings_switch(label, checked).with_role("settings-switch-square")
+    }
     /// A bounded numeric field with decrement and increment buttons.
     /// All three controls use the numeric field's normal action and event path.
     pub fn settings_stepper(

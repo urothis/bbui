@@ -5,19 +5,24 @@ pub(super) fn settings_switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 
     let mut world = World::new();
-    let row = WidgetTree::new(WidgetNode::settings_row(
-        "Line numbers",
-        "Show line numbers in the editor.",
+    for control_node in [
         WidgetNode::settings_switch("Line numbers", true),
-    ))
-    .spawn(&mut world, None)
-    .unwrap();
-    let control = world.get::<UiChildren>(row).unwrap().0[1];
-    sync_accessibility(&mut world);
-    let node = &world.get::<AccessibilityNode>(control).unwrap().0;
-    assert_eq!(node.role(), Role::Switch);
-    assert_eq!(node.label(), Some("Line numbers"));
-    assert_eq!(node.toggled(), Some(Toggled::True));
+        WidgetNode::settings_switch_square("Line numbers", true),
+    ] {
+        let row = WidgetTree::new(WidgetNode::settings_row(
+            "Line numbers",
+            "Show line numbers in the editor.",
+            control_node,
+        ))
+        .spawn(&mut world, None)
+        .unwrap();
+        let control = world.get::<UiChildren>(row).unwrap().0[1];
+        sync_accessibility(&mut world);
+        let node = &world.get::<AccessibilityNode>(control).unwrap().0;
+        assert_eq!(node.role(), Role::Switch);
+        assert_eq!(node.label(), Some("Line numbers"));
+        assert_eq!(node.toggled(), Some(Toggled::True));
+    }
 }
 
 #[test]
