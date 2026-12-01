@@ -116,9 +116,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
-            let settings_nav_selected = world
-                .get::<UiRole>(entity)
-                .is_some_and(|role| role.0 == "settings-nav-selected");
+            let settings_nav_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+            let settings_nav_selected = settings_nav_role == Some("settings-nav-selected");
+            let settings_nav_label = matches!(
+                settings_nav_role,
+                Some("settings-nav-selected" | "settings-nav-item")
+            );
             if settings_nav_selected {
                 camera_items.push(item(
                     clip,
@@ -134,7 +137,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
                 rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
-            } else if settings_nav_selected {
+            } else if settings_nav_label {
                 rect.x + 8.0
             } else {
                 rect.x

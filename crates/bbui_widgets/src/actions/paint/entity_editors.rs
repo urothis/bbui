@@ -62,7 +62,10 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 width: track_width,
                 height: track_height,
             };
-            let on = checkbox.is_checked();
+            let progress = world
+                .get::<SettingsSwitchAnimation>(entity)
+                .map_or(f32::from(checkbox.is_checked()), |state| state.progress);
+            let off_color = base_theme.text_muted.mix(base_theme.surface, 0.5);
             camera_items.push(item(
                 clip,
                 z,
@@ -71,10 +74,8 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     radius: track_height * 0.5,
                     color: if !checkbox.enabled {
                         theme.disabled_surface
-                    } else if on {
-                        theme.accent
                     } else {
-                        base_theme.text_muted.mix(base_theme.surface, 0.5)
+                        off_color.mix(theme.accent, progress)
                     },
                 },
             ));
@@ -84,12 +85,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 z.saturating_add(1),
                 Primitive::Ellipse {
                     rect: ClipRect {
-                        x: track.x
-                            + if on {
-                                track.width - knob_size - 3.0
-                            } else {
-                                3.0
-                            },
+                        x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
                         y: track.y + 3.0,
                         width: knob_size,
                         height: knob_size,
