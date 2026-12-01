@@ -17,6 +17,28 @@ FRAMES = 120
 SIZE = (960, 620)
 SWITCH_CROP = (890, 132, 946, 507)
 OUTPUT = ROOT / "docs/visuals/animations/settings-switches.webp"
+FOCUSED = {
+    "rounded-outline": (876, 112, 960, 180),
+    "square-outline-glow": (876, 382, 960, 450),
+}
+
+
+def save_animation(frames: list[Image.Image], output: Path) -> None:
+    durations = [(17, 17, 16)[index % 3] for index in range(FRAMES)]
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(
+        output,
+        format="WEBP",
+        save_all=True,
+        append_images=frames[1:],
+        duration=durations,
+        loop=0,
+        lossless=True,
+        method=5,
+    )
+    stored = encoded_durations(output)
+    if len(stored) != FRAMES or sum(stored) != 2_000 or set(stored) != {16, 17}:
+        raise RuntimeError(f"{output}: incorrect 60 fps timing or frame count")
 
 
 def encoded_durations(path: Path) -> list[int]:
@@ -52,22 +74,19 @@ def encode(frames_dir: Path, output: Path) -> None:
     )
     if changes < 60:
         raise RuntimeError(f"settings switches: only {changes} of 119 frame transitions change")
-    durations = [(17, 17, 16)[index % 3] for index in range(FRAMES)]
-    output.parent.mkdir(parents=True, exist_ok=True)
-    frames[0].save(
-        output,
-        format="WEBP",
-        save_all=True,
-        append_images=frames[1:],
-        duration=durations,
-        loop=0,
-        lossless=True,
-        method=5,
-    )
-    stored = encoded_durations(output)
-    if len(stored) != FRAMES or sum(stored) != 2_000 or set(stored) != {16, 17}:
-        raise RuntimeError(f"{output}: incorrect 60 fps timing or frame count")
+    save_animation(frames, output)
     print(f"{output}: {FRAMES} frames, 2.000 s, {changes} changing transitions")
+    for name, crop in FOCUSED.items():
+        focused = [
+            frame.crop(crop).resize(
+                ((crop[2] - crop[0]) * 4, (crop[3] - crop[1]) * 4),
+                Image.Resampling.LANCZOS,
+            )
+            for frame in frames
+        ]
+        focused_output = output.with_name(f"settings-{name}.webp")
+        save_animation(focused, focused_output)
+        print(f"{focused_output}: {FRAMES} frames, 2.000 s")
 
 
 def capture(frames_dir: Path) -> None:

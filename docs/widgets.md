@@ -54,11 +54,11 @@ and leave its layout and hit area unchanged:
 let visuals = SwitchVisuals::default()
     .with_track_outline(SwitchOutline::new(
         SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
-        1.0,
+        2.0,
     ))
     .with_track_glow(
-        SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 8.0, 1.0)
-            .with_strength(0.18),
+        SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 10.0, 2.0)
+            .with_strength(0.7),
     );
 let control = WidgetNode::switch_square("Line numbers", true)
     .with_switch_visuals(visuals);

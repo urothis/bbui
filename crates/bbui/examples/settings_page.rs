@@ -66,20 +66,20 @@ fn install_ui(world: &mut World) {
 
     let outlined_switch = SwitchVisuals::default().with_track_outline(SwitchOutline::new(
         SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
-        1.0,
+        2.0,
     ));
     let luminous_switch = SwitchVisuals::default()
         .with_track_outline(SwitchOutline::new(
             SwitchStateColors::on(ThemeColorToken::Focus),
-            1.0,
+            2.0,
         ))
         .with_thumb_outline(SwitchOutline::new(
             SwitchStateColors::on(ThemeColorToken::Focus),
-            1.0,
+            1.5,
         ))
         .with_track_glow(
-            SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 8.0, 1.0)
-                .with_strength(0.18),
+            SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 10.0, 2.0)
+                .with_strength(0.7),
         );
     let content = WidgetNode::column([
         WidgetNode::row([

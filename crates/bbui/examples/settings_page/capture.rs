@@ -180,11 +180,12 @@ fn capture_settings_page() {
         })
         .collect();
     for frame in 0..120 {
-        if frame % 20 == 0 {
-            let switch = switches[(frame / 20) % switches.len()];
-            app.world_mut()
-                .resource_mut::<WidgetActionQueue>()
-                .push(WidgetAction::new(switch, WidgetActionKind::Toggle));
+        if frame % 24 == 0 {
+            for &switch in &switches {
+                app.world_mut()
+                    .resource_mut::<WidgetActionQueue>()
+                    .push(WidgetAction::new(switch, WidgetActionKind::Toggle));
+            }
         }
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(

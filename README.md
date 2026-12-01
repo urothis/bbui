@@ -18,7 +18,19 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
-![Rounded and square switches with animated thumbs, state-aware outlines, and track glow at 60 fps](docs/visuals/animations/settings-switches.webp)
+## Switch visual modifiers
+
+| Rounded track outline | Square track and thumb outlines with glow |
+| --- | --- |
+| ![Rounded switch cycling with a theme-colored track outline](docs/visuals/animations/settings-rounded-outline.webp) | ![Square switch cycling with outlined track and thumb and blue underglow](docs/visuals/animations/settings-square-outline-glow.webp) |
+
+These are 4× views of the actual rendered switches. Both previews animate at 60 fps.
+`SwitchVisuals` lets each switch combine a track outline, thumb outline, and
+track glow. Each modifier can use different off and on colors, including theme
+tokens, and fades with the switch transition. The square example uses all three;
+the rounded example uses only a track outline.
+
+![Full settings page with rounded and square switches toggling at 60 fps](docs/visuals/animations/settings-switches.webp)
 
 The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
 roomy preference rows, helper text, trailing controls, aligned sidebar labels,
