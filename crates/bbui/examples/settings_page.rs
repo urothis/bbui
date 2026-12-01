@@ -73,10 +73,6 @@ fn install_ui(world: &mut World) {
             SwitchStateColors::on(ThemeColorToken::Focus),
             2.0,
         ))
-        .with_thumb_outline(SwitchOutline::new(
-            SwitchStateColors::on(ThemeColorToken::Focus),
-            1.5,
-        ))
         .with_track_glow(
             SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 10.0, 2.0)
                 .with_strength(0.7),
