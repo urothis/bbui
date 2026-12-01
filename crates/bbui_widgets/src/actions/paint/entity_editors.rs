@@ -103,20 +103,32 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             {
                 paint_switch_glow(effects, camera_items);
             }
-            camera_items.push(item(
-                clip,
-                z,
-                Primitive::RoundedRect {
+            let track_color = if !checkbox.enabled {
+                switch_color(UiStyleProperty::SwitchDisabledTrackColor)
+                    .unwrap_or(theme.disabled_surface)
+            } else {
+                off_color.mix(theme.accent, progress)
+            };
+            let track_fill = checkbox
+                .enabled
+                .then_some(effects.as_ref())
+                .flatten()
+                .and_then(|effects| {
+                    switch_gradient_fill(
+                        effects,
+                        effects.visuals.track_gradient.as_ref()?,
+                        off_color,
+                        theme.accent,
+                        track,
+                        track_radius,
+                    )
+                })
+                .unwrap_or(Primitive::RoundedRect {
                     rect: track,
                     radius: track_radius,
-                    color: if !checkbox.enabled {
-                        switch_color(UiStyleProperty::SwitchDisabledTrackColor)
-                            .unwrap_or(theme.disabled_surface)
-                    } else {
-                        off_color.mix(theme.accent, progress)
-                    },
-                },
-            ));
+                    color: track_color,
+                });
+            camera_items.push(item(clip, z, track_fill));
             let knob_color = if checkbox.enabled {
                 switch_color(UiStyleProperty::SwitchThumbColor).unwrap_or(Rgba::new(
                     1.0,
@@ -127,22 +139,35 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             } else {
                 switch_color(UiStyleProperty::SwitchDisabledThumbColor).unwrap_or(theme.disabled)
             };
-            camera_items.push(item(
-                clip,
-                z.saturating_add(1),
-                if square {
-                    Primitive::RoundedRect {
-                        rect: knob,
-                        radius: 2.0,
-                        color: knob_color,
+            let thumb_fill = checkbox
+                .enabled
+                .then_some(effects.as_ref())
+                .flatten()
+                .and_then(|effects| {
+                    switch_gradient_fill(
+                        effects,
+                        effects.visuals.thumb_gradient.as_ref()?,
+                        knob_color,
+                        knob_color,
+                        knob,
+                        effects.thumb_radius,
+                    )
+                })
+                .unwrap_or_else(|| {
+                    if square {
+                        Primitive::RoundedRect {
+                            rect: knob,
+                            radius: 2.0,
+                            color: knob_color,
+                        }
+                    } else {
+                        Primitive::Ellipse {
+                            rect: knob,
+                            color: knob_color,
+                        }
                     }
-                } else {
-                    Primitive::Ellipse {
-                        rect: knob,
-                        color: knob_color,
-                    }
-                },
-            ));
+                });
+            camera_items.push(item(clip, z.saturating_add(1), thumb_fill));
             if checkbox.enabled
                 && let Some(effects) = &effects
             {

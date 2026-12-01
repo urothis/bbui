@@ -165,13 +165,13 @@ pub mod prelude {
         NodeGraph, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
         PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid, PreviewGridItem, Progress,
         ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, Slider, SplitAxis, SwitchGlow,
-        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn,
-        TableRow, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow,
+        SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions,
+        TableColumn, TableRow, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow,
         UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent,
         WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
         border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
         progress_border_phase_binding, progress_border_strength_binding,
         progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding,
+        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
     };
 }

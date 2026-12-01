@@ -18,7 +18,7 @@ SIZE = (960, 620)
 SWITCH_CROP = (890, 132, 946, 507)
 OUTPUT = ROOT / "docs/visuals/animations/settings-switches.webp"
 FOCUSED = {
-    "rounded-outline": (876, 112, 960, 180),
+    "rounded-gradient": (876, 112, 960, 180),
     "square-outline-glow": (876, 382, 960, 450),
 }
 

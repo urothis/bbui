@@ -7,6 +7,7 @@ use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
+use std::time::Duration;
 
 const WIDTH: f32 = 960.0;
 const HEIGHT: f32 = 620.0;
@@ -64,10 +65,16 @@ fn install_ui(world: &mut World) {
     .with_gap(3.0)
     .with_padding(UiEdges::all(14.0));
 
-    let outlined_switch = SwitchVisuals::default().with_track_outline(SwitchOutline::new(
-        SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
-        2.0,
-    ));
+    let outlined_switch = SwitchVisuals::default()
+        .with_track_gradient(SwitchGradient::on([
+            ThemeColorToken::Accent,
+            ThemeColorToken::EditorObjectAccent,
+            ThemeColorToken::Accent,
+        ]))
+        .with_track_outline(SwitchOutline::new(
+            SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
+            2.0,
+        ));
     let luminous_switch = SwitchVisuals::default()
         .with_track_outline(SwitchOutline::new(
             SwitchStateColors::on(ThemeColorToken::Focus),
@@ -145,6 +152,25 @@ fn install_ui(world: &mut World) {
     );
     if let Err(error) = tree.spawn(world, Some(root)) {
         eprintln!("settings page setup failed: {error:?}");
+        return;
+    }
+    let gradient_switch = world.iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == "project-panel-button")
+            .then_some(entry.id())
+    });
+    if let Some(entity) = gradient_switch
+        && let Ok(frames) = KeyframeTrack::new([
+            Keyframe::at(Duration::ZERO, 0.0),
+            Keyframe::at(Duration::from_secs(2), 1.0),
+        ])
+    {
+        let clip = MotionClip::new().track(switch_gradient_phase_binding(), frames);
+        let mut player = world.resource_mut::<MotionPlayer>();
+        if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
+            player.set_repeats(handle, None);
+        }
     }
 }
 

@@ -196,6 +196,75 @@ pub(super) fn switch_modifiers_follow_track_shape_and_state() {
 }
 
 #[test]
+pub(super) fn switch_gradients_paint_track_thumb_outline_and_glow() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let palette = crate::SwitchGradient::on([
+        ThemeColorToken::Accent,
+        ThemeColorToken::EditorObjectAccent,
+        ThemeColorToken::Accent,
+    ]);
+    let visuals = SwitchVisuals::default()
+        .with_track_gradient(palette.clone())
+        .with_thumb_gradient(palette.clone())
+        .with_track_outline(crate::SwitchOutline::gradient(palette.clone(), 2.0))
+        .with_track_glow(crate::SwitchGlow::gradient(palette, 8.0, 1.0))
+        .with_gradient_phase(0.25);
+    let mut controls = Vec::new();
+    for enabled in [true, false] {
+        let mut checkbox = Checkbox::new("", true);
+        checkbox.enabled = enabled;
+        controls.push(
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    UiRole("switch-square".into()),
+                    checkbox,
+                    visuals.clone(),
+                    UiLayoutResult {
+                        window,
+                        rect: UiRect::new(10.0, if enabled { 0.0 } else { 30.0 }, 42.0, 24.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [42.0, 24.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id(),
+        );
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    let enabled = &display.widget_fragments()[&controls[0]].items;
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedLinearGradient { rect, radius: 4.0, stops }
+            if rect.width == 42.0 && stops.len() >= 3
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedLinearGradient { rect, radius: 2.0, .. }
+            if rect.width == 16.0
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::GradientBorder { width: 2.0, phase, .. }
+            if *phase == 0.25
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::GradientBorder { width, phase, .. }
+            if *width != 2.0 && *phase == 0.25
+    )));
+    let disabled = &display.widget_fragments()[&controls[1]].items;
+    assert!(matches!(
+        disabled[0].primitive,
+        Primitive::RoundedRect { .. }
+    ));
+    assert!(disabled.iter().all(|item| !matches!(
+        item.primitive,
+        Primitive::RoundedLinearGradient { .. } | Primitive::GradientBorder { .. }
+    )));
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

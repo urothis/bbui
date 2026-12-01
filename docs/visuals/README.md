@@ -11,7 +11,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Browser/WebGPU | [Properties editor](examples/properties_editor_web.png) · [Geometry Nodes](examples/properties_editor_web_nodes.png) |
 | Full showcase | [Showcase](examples/showcase.png) · [layout gallery](examples/layout_gallery.png) |
 | Live themes | [Theme gallery](examples/theme_gallery.png) |
-| Settings page | [Rounded outline](animations/settings-rounded-outline.webp) · [Square outline and glow](animations/settings-square-outline-glow.webp) · [Full 60 fps animation](animations/settings-switches.webp) · [Dark](examples/settings-page-dark.png) · [Light](examples/settings-page-light.png) |
+| Settings page | [Animated rounded gradient](animations/settings-rounded-gradient.webp) · [Square outline and glow](animations/settings-square-outline-glow.webp) · [Full 60 fps animation](animations/settings-switches.webp) · [Dark](examples/settings-page-dark.png) · [Light](examples/settings-page-light.png) |
 | Docking workspace | [Dark](examples/workspace-dark.png) · [Light](examples/workspace-light.png) · [edge drop preview](examples/workspace-drop.png) |
 | Docked 3D scene | [Dark](examples/docked-scene-dark.png) · [Light](examples/docked-scene-light.png) · [Modal overlay](examples/docked-scene-overlay.png) |
 | Editor workspace composition | [Dark](examples/editor-workspace-dark.png) · [Light](examples/editor-workspace-light.png) |
@@ -46,7 +46,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Panel expansion](animations/panel_expand.webp) · [Transform collapse](animations/properties_transform.webp) · [Visibility collapse](animations/properties_visibility.webp) | Layout and paint moving together |
 | [Menu opening](animations/menu_open.webp) · [properties Render menu](animations/properties_render_menu.webp) | Popup animation |
 | [Theme switch](animations/theme_switch.webp) | Smooth Dark/Light transition in the theme gallery |
-| [Switch styles](animations/settings-switches.webp) | Rounded and square thumb and track animation, with [outline](animations/settings-rounded-outline.webp) and [glow](animations/settings-square-outline-glow.webp) closeups, at 60 fps |
+| [Switch styles](animations/settings-switches.webp) | Rounded and square switch animation, with [moving gradient](animations/settings-rounded-gradient.webp) and [glow](animations/settings-square-outline-glow.webp) closeups, at 60 fps |
 | [Workspace docking](animations/workspace_dock.webp) · [splitter resize](animations/workspace_resize.webp) | Tab drag and continuous split resizing in the dockable workspace |
 | [Floating toasts](animations/toasts.webp) | Separately curved fade and travel on entry and exit at 60 fps |
 | [Gradient border](animations/gradient-border.webp) · [edge glow](animations/edge-glow.webp) · [combined](animations/border-edge-glow.webp) · [full composition](animations/visual-effects.webp) | Rotating border and pulsing glow, captured at 60 fps |

@@ -67,6 +67,29 @@ let control = WidgetNode::switch_square("Line numbers", true)
 The same `SwitchVisuals` component can be attached to an ECS-managed switch.
 Visual effects are suppressed while the switch is disabled.
 
+Use `SwitchGradient` for a theme-aware gradient on the track or thumb, or pass
+it to `SwitchOutline::gradient` or `SwitchGlow::gradient` for a gradient
+perimeter. The on and off palettes interpolate during the normal switch
+transition. A missing track palette uses the switch's regular solid color in
+that state; a missing outline or glow palette fades to transparent.
+
+```rust
+let visuals = SwitchVisuals::default().with_track_gradient(SwitchGradient::on([
+    ThemeColorToken::Accent,
+    ThemeColorToken::EditorObjectAccent,
+    ThemeColorToken::Accent,
+]));
+let control = WidgetNode::switch("Project panel", true)
+    .with_key("project-panel")
+    .with_switch_visuals(visuals);
+```
+
+To rotate a switch's gradient palettes, play a repeating `MotionClip` using
+`switch_gradient_phase_binding()` and keyframe phase from `0.0` to `1.0`.
+This uses the same palette motion as progress bars and respects reduced motion.
+The [settings page example](../crates/bbui/examples/settings_page.rs) shows the
+complete binding.
+
 `WidgetNode::stepper` combines a bounded numeric field with decrement and
 increment buttons. Its buttons use the numeric field's normal actions and
 value-change events. `WidgetNode::sidebar_heading` and
