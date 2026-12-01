@@ -52,6 +52,59 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
         checkbox.enabled &= enabled;
         if world
             .get::<UiRole>(entity)
+            .is_some_and(|role| role.0 == "settings-switch")
+        {
+            let track_width = rect.width.min(42.0);
+            let track_height = rect.height.min(22.0);
+            let track = ClipRect {
+                x: rect.x + (rect.width - track_width) * 0.5,
+                y: rect.y + (rect.height - track_height) * 0.5,
+                width: track_width,
+                height: track_height,
+            };
+            let on = checkbox.is_checked();
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: track,
+                    radius: track_height * 0.5,
+                    color: if !checkbox.enabled {
+                        theme.disabled_surface
+                    } else if on {
+                        theme.accent
+                    } else {
+                        base_theme.text_muted.mix(base_theme.surface, 0.5)
+                    },
+                },
+            ));
+            let knob_size = track_height - 6.0;
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::Ellipse {
+                    rect: ClipRect {
+                        x: track.x
+                            + if on {
+                                track.width - knob_size - 3.0
+                            } else {
+                                3.0
+                            },
+                        y: track.y + 3.0,
+                        width: knob_size,
+                        height: knob_size,
+                    },
+                    color: if checkbox.enabled {
+                        Rgba::new(1.0, 1.0, 1.0, 1.0)
+                    } else {
+                        base_theme.disabled
+                    },
+                },
+            ));
+            return true;
+        }
+        if world
+            .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "property-decorator")
         {
             let size = if checkbox.is_checked() { 6.0 } else { 3.0 };

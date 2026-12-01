@@ -11,6 +11,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Browser/WebGPU | [Properties editor](examples/properties_editor_web.png) · [Geometry Nodes](examples/properties_editor_web_nodes.png) |
 | Full showcase | [Showcase](examples/showcase.png) · [layout gallery](examples/layout_gallery.png) |
 | Live themes | [Theme gallery](examples/theme_gallery.png) |
+| Settings page | [Dark](examples/settings-page-dark.png) · [Light](examples/settings-page-light.png) |
 | Docking workspace | [Dark](examples/workspace-dark.png) · [Light](examples/workspace-light.png) · [edge drop preview](examples/workspace-drop.png) |
 | Docked 3D scene | [Dark](examples/docked-scene-dark.png) · [Light](examples/docked-scene-light.png) · [Modal overlay](examples/docked-scene-overlay.png) |
 | Editor workspace composition | [Dark](examples/editor-workspace-dark.png) · [Light](examples/editor-workspace-light.png) |
@@ -88,6 +89,8 @@ The modal dialog captures come from `cargo test -p bbui --example modal_dialog -
 The command palette captures come from `cargo test -p bbui --example command_palette --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The exact integer captures come from `cargo test -p bbui --example exact_numbers --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+The settings page captures come from `cargo test -p bbui --example settings_page --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The window chrome captures come from `cargo test -p bbui --example chrome_shell --locked -- --ignored`; the capture test writes desktop and compact views in both themes directly to `docs/visuals/examples/`.
 

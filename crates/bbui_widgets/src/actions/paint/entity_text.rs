@@ -116,10 +116,26 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
+            let settings_nav_selected = world
+                .get::<UiRole>(entity)
+                .is_some_and(|role| role.0 == "settings-nav-selected");
+            if settings_nav_selected {
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        color: base_theme.surface_hover,
+                    },
+                ));
+            }
             let label_x = if property_label {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
                 rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
+            } else if settings_nav_selected {
+                rect.x + 8.0
             } else {
                 rect.x
             };
@@ -142,7 +158,16 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         ],
                         text: label_text,
                     },
-                    theme.text,
+                    if world.get::<UiRole>(entity).is_some_and(|role| {
+                        matches!(
+                            role.0.as_str(),
+                            "settings-description" | "settings-section-title"
+                        )
+                    }) {
+                        theme.text_muted
+                    } else {
+                        theme.text
+                    },
                     theme,
                     false,
                 ),

@@ -280,6 +280,62 @@ impl WidgetNode {
         .with_role("property-row")
         .with_width(UiLength::Fill(1.0))
     }
+    /// A roomy preference row with a title, supporting text, and a trailing control.
+    /// The control keeps its requested width; controls without one use 176 logical pixels.
+    pub fn settings_row(
+        title: impl Into<String>,
+        description: impl Into<String>,
+        mut control: Self,
+    ) -> Self {
+        let title = title.into();
+        if control
+            .layout
+            .unwrap_or_else(|| layout_for(&control.spec))
+            .size
+            .width
+            == UiLength::Auto
+        {
+            control = control.with_width(UiLength::Px(176.0));
+        }
+        Self::row([
+            Self::column([
+                Self::label(title.clone()).with_height(UiLength::Px(23.0)),
+                Self::label(description)
+                    .with_role("settings-description")
+                    .with_height(UiLength::Px(22.0)),
+            ])
+            .with_width(UiLength::Fill(1.0)),
+            control.with_property_accessible_name(&title, false),
+        ])
+        .with_role("settings-row")
+        .with_gap(16.0)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(68.0))
+        .with_padding(UiEdges::horizontal_vertical(0.0, 10.0))
+    }
+    /// A titled group of preference rows with restrained spacing.
+    pub fn settings_section(
+        title: impl Into<String>,
+        rows: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::column([
+            Self::label(title)
+                .with_role("settings-section-title")
+                .with_height(UiLength::Px(31.0)),
+            Self::column(rows).with_width(UiLength::Fill(1.0)),
+        ])
+        .with_role("settings-section")
+        .with_width(UiLength::Fill(1.0))
+    }
+    /// A switch presentation of the existing checkbox interaction and value model.
+    pub fn settings_switch(label: impl Into<String>, checked: bool) -> Self {
+        let label = label.into();
+        Self::checkbox("", checked)
+            .with_role("settings-switch")
+            .with_accessible_name(label)
+            .with_width(UiLength::Px(42.0))
+            .with_height(UiLength::Px(24.0))
+    }
     /// Blender-style property split with a trailing keyframe decorator toggle.
     pub fn property_row_with_decorator(label: impl Into<String>, control: Self) -> Self {
         let label = label.into();
