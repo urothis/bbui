@@ -64,7 +64,18 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             let progress = world
                 .get::<SwitchAnimation>(entity)
                 .map_or(f32::from(checkbox.is_checked()), |state| state.progress);
-            let off_color = base_theme.text_muted.mix(base_theme.surface, 0.5);
+            let switch_style = world.get::<UiComputedStyle>(entity);
+            let opacity = switch_style
+                .and_then(|style| style.scalar(UiStyleProperty::Opacity))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let switch_color = |property| {
+                switch_style
+                    .and_then(|style| style.color(property))
+                    .map(|color| color.with_alpha(color.3 * opacity))
+            };
+            let off_color = switch_color(UiStyleProperty::SwitchOffTrackColor)
+                .unwrap_or_else(|| theme.text_muted.mix(theme.surface, 0.5));
             camera_items.push(item(
                 clip,
                 z,
@@ -72,7 +83,8 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     rect: track,
                     radius: if square { 4.0 } else { track_height * 0.5 },
                     color: if !checkbox.enabled {
-                        theme.disabled_surface
+                        switch_color(UiStyleProperty::SwitchDisabledTrackColor)
+                            .unwrap_or(theme.disabled_surface)
                     } else {
                         off_color.mix(theme.accent, progress)
                     },
@@ -86,9 +98,14 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 height: knob_size,
             };
             let knob_color = if checkbox.enabled {
-                Rgba::new(1.0, 1.0, 1.0, 1.0)
+                switch_color(UiStyleProperty::SwitchThumbColor).unwrap_or(Rgba::new(
+                    1.0,
+                    1.0,
+                    1.0,
+                    theme.text.3,
+                ))
             } else {
-                base_theme.disabled
+                switch_color(UiStyleProperty::SwitchDisabledThumbColor).unwrap_or(theme.disabled)
             };
             camera_items.push(item(
                 clip,

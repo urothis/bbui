@@ -30,6 +30,20 @@ the theme's standard motion timing and snap when reduced motion is enabled.
 `WidgetNode::switch_square(label, checked)` uses the same behavior with a softly
 squared track and thumb.
 
+Both switch shapes use the active theme's accent for the on track. Set
+`UiStyleProperty::AccentColor` on one switch to recolor that track. The optional
+`SwitchOffTrackColor`, `SwitchThumbColor`, `SwitchDisabledTrackColor`, and
+`SwitchDisabledThumbColor` properties set its other colors. These properties
+accept fixed colors or theme tokens in an inline style or style rule:
+
+```rust
+let mut colors = UiInlineStyle::default();
+colors.set_color_token(UiStyleProperty::AccentColor, ThemeColorToken::EditorObjectAccent);
+colors.set_color_token(UiStyleProperty::SwitchOffTrackColor, ThemeColorToken::MutedText);
+colors.set(UiStyleProperty::SwitchThumbColor, UiStyleValue::Color(Rgba(1.0, 1.0, 1.0, 1.0)));
+let control = WidgetNode::switch_square("Line numbers", true).with_style(colors);
+```
+
 `WidgetNode::stepper` combines a bounded numeric field with decrement and
 increment buttons. Its buttons use the numeric field's normal actions and
 value-change events. `WidgetNode::sidebar_heading` and

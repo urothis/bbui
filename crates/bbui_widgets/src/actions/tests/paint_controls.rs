@@ -45,6 +45,80 @@ pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
 }
 
 #[test]
+pub(super) fn switch_styles_recolor_each_state_for_both_shapes() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let on = Rgba(0.7, 0.2, 0.1, 1.0);
+    let off = Rgba(0.1, 0.3, 0.5, 1.0);
+    let thumb = Rgba(0.9, 0.8, 0.2, 1.0);
+    let disabled_track = Rgba(0.3, 0.2, 0.1, 1.0);
+    let disabled_thumb = Rgba(0.6, 0.5, 0.4, 1.0);
+    let mut style = UiComputedStyle::default();
+    for (property, color) in [
+        (UiStyleProperty::AccentColor, on),
+        (UiStyleProperty::SwitchOffTrackColor, off),
+        (UiStyleProperty::SwitchThumbColor, thumb),
+        (UiStyleProperty::SwitchDisabledTrackColor, disabled_track),
+        (UiStyleProperty::SwitchDisabledThumbColor, disabled_thumb),
+    ] {
+        style
+            .properties
+            .insert(property, UiStyleValue::Color(color));
+    }
+    let mut controls = Vec::new();
+    for (shape, role) in ["switch", "switch-square"].into_iter().enumerate() {
+        for state in 0..3 {
+            let mut checkbox = Checkbox::new("", state != 1);
+            checkbox.enabled = state != 2;
+            let entity = app
+                .world_mut()
+                .spawn((
+                    UiNode,
+                    UiRole(role.into()),
+                    checkbox,
+                    style.clone(),
+                    UiLayoutResult {
+                        window,
+                        rect: UiRect::new(10.0, (shape * 3 + state) as f32 * 30.0, 42.0, 24.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [42.0, 24.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id();
+            controls.push(entity);
+        }
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    let close = |a: Rgba, b: Rgba| {
+        [a.0 - b.0, a.1 - b.1, a.2 - b.2, a.3 - b.3]
+            .into_iter()
+            .all(|difference| difference.abs() < 1e-6)
+    };
+    for (index, entity) in controls.into_iter().enumerate() {
+        let items = &display.widget_fragments()[&entity].items;
+        let expected_track = [on, off, disabled_track][index % 3];
+        let expected_thumb = if index % 3 == 2 {
+            disabled_thumb
+        } else {
+            thumb
+        };
+        assert!(matches!(
+            items[0].primitive,
+            Primitive::RoundedRect { color, .. } if close(color, expected_track)
+        ));
+        assert!(matches!(
+            items[1].primitive,
+            Primitive::RoundedRect { color, .. } | Primitive::Ellipse { color, .. }
+                if close(color, expected_thumb)
+        ));
+    }
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
