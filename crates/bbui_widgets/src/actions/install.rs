@@ -72,6 +72,7 @@ pub fn install_widget_systems(app: &mut App) {
         UiLayoutResult,
         UiComputedStyle,
         UiVisualEffects,
+        SwitchVisuals,
         UiRole,
         UiTextLayout,
         TextBuffer,

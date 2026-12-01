@@ -46,7 +46,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Panel expansion](animations/panel_expand.webp) · [Transform collapse](animations/properties_transform.webp) · [Visibility collapse](animations/properties_visibility.webp) | Layout and paint moving together |
 | [Menu opening](animations/menu_open.webp) · [properties Render menu](animations/properties_render_menu.webp) | Popup animation |
 | [Theme switch](animations/theme_switch.webp) | Smooth Dark/Light transition in the theme gallery |
-| [Switch styles](animations/settings-switches.webp) | Rounded and square thumb and track animation at 60 fps |
+| [Switch styles](animations/settings-switches.webp) | Rounded and square thumb and track animation, with state-aware outline and glow, at 60 fps |
 | [Workspace docking](animations/workspace_dock.webp) · [splitter resize](animations/workspace_resize.webp) | Tab drag and continuous split resizing in the dockable workspace |
 | [Floating toasts](animations/toasts.webp) | Separately curved fade and travel on entry and exit at 60 fps |
 | [Gradient border](animations/gradient-border.webp) · [edge glow](animations/edge-glow.webp) · [combined](animations/border-edge-glow.webp) · [full composition](animations/visual-effects.webp) | Rotating border and pulsing glow, captured at 60 fps |

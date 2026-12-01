@@ -119,6 +119,83 @@ pub(super) fn switch_styles_recolor_each_state_for_both_shapes() {
 }
 
 #[test]
+pub(super) fn switch_modifiers_follow_track_shape_and_state() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let visuals = SwitchVisuals::default()
+        .with_track_outline(crate::SwitchOutline::new(
+            crate::SwitchStateColors::both(Rgba(0.1, 0.2, 0.3, 1.0), Rgba(0.7, 0.8, 0.9, 1.0)),
+            1.5,
+        ))
+        .with_thumb_outline(crate::SwitchOutline::new(
+            crate::SwitchStateColors::on(Rgba(1.0, 0.5, 0.2, 1.0)),
+            1.0,
+        ))
+        .with_track_glow(crate::SwitchGlow::new(
+            crate::SwitchStateColors::on(Rgba(0.4, 0.6, 1.0, 1.0)),
+            8.0,
+            1.0,
+        ));
+    let mut controls = Vec::new();
+    for (shape, role) in ["switch", "switch-square"].into_iter().enumerate() {
+        for checked in [false, true] {
+            controls.push(
+                app.world_mut()
+                    .spawn((
+                        UiNode,
+                        UiRole(role.into()),
+                        Checkbox::new("", checked),
+                        visuals.clone(),
+                        UiLayoutResult {
+                            window,
+                            rect: UiRect::new(
+                                10.0,
+                                (shape * 2 + checked as usize) as f32 * 30.0,
+                                42.0,
+                                24.0,
+                            ),
+                            clip: None,
+                            z: 1,
+                            content_size: [42.0, 24.0],
+                            dpi_scale: 1.0,
+                        },
+                    ))
+                    .id(),
+            );
+        }
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    for (index, entity) in controls.into_iter().enumerate() {
+        let items = &display.widget_fragments()[&entity].items;
+        let on = index % 2 == 1;
+        let radius = if index < 2 { 11.0 } else { 4.0 };
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::Shadow { .. }))
+                .count(),
+            usize::from(on)
+        );
+        assert!(items.iter().any(|item| matches!(item.primitive,
+            Primitive::RoundedBorder { rect, radius: border_radius, width: 1.5, color }
+                if rect.width == 42.0 && border_radius == radius && color == if on { Rgba(0.7, 0.8, 0.9, 1.0) } else { Rgba(0.1, 0.2, 0.3, 1.0) }
+        )));
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| matches!(
+                    item.primitive,
+                    Primitive::RoundedBorder { width: 1.0, .. }
+                ))
+                .count(),
+            usize::from(on)
+        );
+    }
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

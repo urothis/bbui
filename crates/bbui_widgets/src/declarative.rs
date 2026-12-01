@@ -20,7 +20,7 @@ use crate::{
     Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, Dropdown, FileBrowser,
     HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState, Label, ListModel,
     MenuControl, MenuDisplay, MenuItemControl, MenuTree, NodeGraph, NumericField, NumericFieldKind,
-    Panel, PreviewGrid, Progress, RadioGroup, Slider, TextArea, TextField,
+    Panel, PreviewGrid, Progress, RadioGroup, Slider, SwitchVisuals, TextArea, TextField,
     Tooltip as TooltipControl, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     menus::{MenuEntry, PopupState},

@@ -44,6 +44,29 @@ colors.set(UiStyleProperty::SwitchThumbColor, UiStyleValue::Color(Rgba(1.0, 1.0,
 let control = WidgetNode::switch_square("Line numbers", true).with_style(colors);
 ```
 
+Switch-specific visual modifiers add outlines to the track or thumb and a glow
+behind the track. Each effect can use separate off and on colors; omit one side
+to fade the effect in or out with the switch animation. Colors can be fixed or
+resolved from the active theme. The modifiers follow the chosen switch shape
+and leave its layout and hit area unchanged:
+
+```rust
+let visuals = SwitchVisuals::default()
+    .with_track_outline(SwitchOutline::new(
+        SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
+        1.0,
+    ))
+    .with_track_glow(
+        SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 8.0, 1.0)
+            .with_strength(0.18),
+    );
+let control = WidgetNode::switch_square("Line numbers", true)
+    .with_switch_visuals(visuals);
+```
+
+The same `SwitchVisuals` component can be attached to an ECS-managed switch.
+Visual effects are suppressed while the switch is disabled.
+
 `WidgetNode::stepper` combines a bounded numeric field with decrement and
 increment buttons. Its buttons use the numeric field's normal actions and
 value-change events. `WidgetNode::sidebar_heading` and

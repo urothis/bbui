@@ -76,12 +76,39 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             };
             let off_color = switch_color(UiStyleProperty::SwitchOffTrackColor)
                 .unwrap_or_else(|| theme.text_muted.mix(theme.surface, 0.5));
+            let track_radius = if square { 4.0 } else { track_height * 0.5 };
+            let knob_size = track_height - 6.0;
+            let knob = ClipRect {
+                x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
+                y: track.y + 3.0,
+                width: knob_size,
+                height: knob_size,
+            };
+            let effects = world
+                .get::<SwitchVisuals>(entity)
+                .map(|visuals| SwitchPaintEffects {
+                    visuals,
+                    track,
+                    thumb: knob,
+                    track_radius,
+                    thumb_radius: if square { 2.0 } else { knob_size * 0.5 },
+                    progress,
+                    opacity,
+                    parent_clip: layout.clip,
+                    z,
+                    theme,
+                });
+            if checkbox.enabled
+                && let Some(effects) = &effects
+            {
+                paint_switch_glow(effects, camera_items);
+            }
             camera_items.push(item(
                 clip,
                 z,
                 Primitive::RoundedRect {
                     rect: track,
-                    radius: if square { 4.0 } else { track_height * 0.5 },
+                    radius: track_radius,
                     color: if !checkbox.enabled {
                         switch_color(UiStyleProperty::SwitchDisabledTrackColor)
                             .unwrap_or(theme.disabled_surface)
@@ -90,13 +117,6 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     },
                 },
             ));
-            let knob_size = track_height - 6.0;
-            let knob = ClipRect {
-                x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
-                y: track.y + 3.0,
-                width: knob_size,
-                height: knob_size,
-            };
             let knob_color = if checkbox.enabled {
                 switch_color(UiStyleProperty::SwitchThumbColor).unwrap_or(Rgba::new(
                     1.0,
@@ -123,6 +143,11 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     }
                 },
             ));
+            if checkbox.enabled
+                && let Some(effects) = &effects
+            {
+                paint_switch_outlines(effects, camera_items);
+            }
             return true;
         }
         if world

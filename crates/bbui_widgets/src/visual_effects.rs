@@ -136,6 +136,121 @@ impl UiVisualEffects {
     }
 }
 
+/// Colors for an off/on switch effect. A missing side fades to transparent.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SwitchStateColors {
+    pub off: Option<UiEffectColor>,
+    pub on: Option<UiEffectColor>,
+}
+
+impl SwitchStateColors {
+    pub fn on(color: impl Into<UiEffectColor>) -> Self {
+        Self {
+            on: Some(color.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn off(color: impl Into<UiEffectColor>) -> Self {
+        Self {
+            off: Some(color.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn both(off: impl Into<UiEffectColor>, on: impl Into<UiEffectColor>) -> Self {
+        Self {
+            off: Some(off.into()),
+            on: Some(on.into()),
+        }
+    }
+
+    pub(crate) fn resolve(self, theme: &Theme, progress: f32, opacity: f32) -> Option<Rgba> {
+        let resolve = |color: UiEffectColor| match color {
+            UiEffectColor::Fixed(value) => value.with_alpha(value.3 * opacity),
+            UiEffectColor::Theme(token) => theme.color(token),
+        };
+        let (off, on) = match (self.off, self.on) {
+            (Some(off), Some(on)) => (resolve(off), resolve(on)),
+            (Some(off), None) => {
+                let off = resolve(off);
+                (off, off.with_alpha(0.0))
+            }
+            (None, Some(on)) => {
+                let on = resolve(on);
+                (on.with_alpha(0.0), on)
+            }
+            (None, None) => return None,
+        };
+        let color = off.mix(on, progress);
+        (color.is_finite() && color.3 > 0.0).then_some(color)
+    }
+}
+
+/// An outline painted on a switch track or thumb, following its exact shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchOutline {
+    pub colors: SwitchStateColors,
+    pub width: f32,
+}
+
+impl SwitchOutline {
+    pub fn new(colors: SwitchStateColors, width: f32) -> Self {
+        Self { colors, width }
+    }
+}
+
+/// A glow beneath the switch track, varying with its off/on state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchGlow {
+    pub colors: SwitchStateColors,
+    pub blur: f32,
+    pub spread: f32,
+    pub strength: f32,
+}
+
+impl SwitchGlow {
+    pub fn new(colors: SwitchStateColors, blur: f32, spread: f32) -> Self {
+        Self {
+            colors,
+            blur,
+            spread,
+            strength: 1.0,
+        }
+    }
+
+    pub fn with_strength(mut self, strength: f32) -> Self {
+        self.strength = strength;
+        self
+    }
+}
+
+/// Optional switch effects; each can be configured independently for off and on.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[component(summary_tick)]
+pub struct SwitchVisuals {
+    pub track_outline: Option<SwitchOutline>,
+    pub thumb_outline: Option<SwitchOutline>,
+    pub track_glow: Option<SwitchGlow>,
+}
+
+impl SwitchVisuals {
+    pub fn with_track_outline(mut self, outline: SwitchOutline) -> Self {
+        self.track_outline = Some(outline);
+        self
+    }
+
+    pub fn with_thumb_outline(mut self, outline: SwitchOutline) -> Self {
+        self.thumb_outline = Some(outline);
+        self
+    }
+
+    pub fn with_track_glow(mut self, glow: SwitchGlow) -> Self {
+        self.track_glow = Some(glow);
+        self
+    }
+}
+
 /// Bind a `MotionClip` to a multicolor border's rotation.
 pub fn border_phase_binding() -> MotionBinding<f32> {
     MotionBinding::with_id(

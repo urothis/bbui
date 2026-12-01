@@ -18,7 +18,7 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
-![Rounded and square switches toggling with animated thumbs and tracks at 60 fps](docs/visuals/animations/settings-switches.webp)
+![Rounded and square switches with animated thumbs, state-aware outlines, and track glow at 60 fps](docs/visuals/animations/settings-switches.webp)
 
 The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
 roomy preference rows, helper text, trailing controls, aligned sidebar labels,

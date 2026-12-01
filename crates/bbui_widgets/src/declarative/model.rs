@@ -164,6 +164,7 @@ pub struct WidgetNode {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub tab_selected: Option<bool>,
@@ -179,6 +180,7 @@ pub(crate) struct WidgetProps {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub tab_selected: Option<bool>,
@@ -195,6 +197,7 @@ impl From<&WidgetNode> for WidgetProps {
             style: node.style.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
+            switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
             tab_selected: node.tab_selected,
@@ -216,6 +219,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -458,6 +462,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -490,6 +495,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -623,6 +629,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -850,6 +857,11 @@ impl WidgetNode {
     }
     pub fn with_visual_effects(mut self, effects: UiVisualEffects) -> Self {
         self.visual_effects = Some(effects);
+        self
+    }
+    /// Attach state-aware track and thumb effects to either switch shape.
+    pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
+        self.switch_visuals = Some(visuals);
         self
     }
 

@@ -64,6 +64,23 @@ fn install_ui(world: &mut World) {
     .with_gap(3.0)
     .with_padding(UiEdges::all(14.0));
 
+    let outlined_switch = SwitchVisuals::default().with_track_outline(SwitchOutline::new(
+        SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
+        1.0,
+    ));
+    let luminous_switch = SwitchVisuals::default()
+        .with_track_outline(SwitchOutline::new(
+            SwitchStateColors::on(ThemeColorToken::Focus),
+            1.0,
+        ))
+        .with_thumb_outline(SwitchOutline::new(
+            SwitchStateColors::on(ThemeColorToken::Focus),
+            1.0,
+        ))
+        .with_track_glow(
+            SwitchGlow::new(SwitchStateColors::on(ThemeColorToken::Accent), 8.0, 1.0)
+                .with_strength(0.18),
+        );
     let content = WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("Panels & Tools")
@@ -83,6 +100,7 @@ fn install_ui(world: &mut World) {
                     "Project panel button",
                     "Show the project panel shortcut in the status bar.",
                     WidgetNode::switch("Project panel button", true)
+                        .with_switch_visuals(outlined_switch)
                         .with_key("project-panel-button"),
                 ),
                 WidgetNode::settings_row(
@@ -107,7 +125,9 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Line numbers",
                     "Show line numbers beside the text buffer.",
-                    WidgetNode::switch_square("Line numbers", true).with_key("line-numbers"),
+                    WidgetNode::switch_square("Line numbers", true)
+                        .with_switch_visuals(luminous_switch)
+                        .with_key("line-numbers"),
                 ),
                 WidgetNode::settings_row(
                     "Soft wrap",
