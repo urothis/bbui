@@ -2,7 +2,7 @@
 //! Run with `cargo run -p bbui --example settings_page`; press F6 to change theme.
 
 use bbui::prelude::*;
-use bbui::widgets::{WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent};
+use bbui::widgets::WidgetEvent;
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -14,32 +14,6 @@ const HEIGHT: f32 = 620.0;
 #[cfg(test)]
 #[path = "settings_page/capture.rs"]
 mod capture;
-
-fn stepper(label: &str, value: f64, min: f64, max: f64, step: f64) -> WidgetNode {
-    WidgetNode::row([
-        WidgetNode::button("−")
-            .with_key("decrease")
-            .with_accessible_name(format!("Decrease {label}"))
-            .with_role("settings-stepper-button")
-            .with_width(UiLength::Px(30.0))
-            .with_height(UiLength::Px(27.0)),
-        WidgetNode::number("", value, min, max, step)
-            .with_key("value")
-            .with_accessible_name(label)
-            .with_width(UiLength::Px(104.0))
-            .with_height(UiLength::Px(27.0)),
-        WidgetNode::button("+")
-            .with_key("increase")
-            .with_accessible_name(format!("Increase {label}"))
-            .with_role("settings-stepper-button")
-            .with_width(UiLength::Px(30.0))
-            .with_height(UiLength::Px(27.0)),
-    ])
-    .with_key("panel-width-stepper")
-    .with_gap(3.0)
-    .with_width(UiLength::Px(170.0))
-    .with_height(UiLength::Px(28.0))
-}
 
 fn install_ui(world: &mut World) {
     let Ok(window) = world
@@ -76,13 +50,11 @@ fn install_ui(world: &mut World) {
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Px(30.0)),
         WidgetNode::label("WORKSPACE").with_height(UiLength::Px(34.0)),
-        WidgetNode::label("General").with_height(UiLength::Px(31.0)),
-        WidgetNode::label("Appearance").with_height(UiLength::Px(31.0)),
-        WidgetNode::label("Panels & Tools")
-            .with_role("settings-nav-selected")
-            .with_height(UiLength::Px(31.0)),
-        WidgetNode::label("Editor").with_height(UiLength::Px(31.0)),
-        WidgetNode::label("Keyboard").with_height(UiLength::Px(31.0)),
+        WidgetNode::settings_nav_label("General", false),
+        WidgetNode::settings_nav_label("Appearance", false),
+        WidgetNode::settings_nav_label("Panels & Tools", true),
+        WidgetNode::settings_nav_label("Editor", false),
+        WidgetNode::settings_nav_label("Keyboard", false),
     ])
     .with_width(UiLength::Px(224.0))
     .with_height(UiLength::Fill(1.0))
@@ -121,7 +93,8 @@ fn install_ui(world: &mut World) {
                 WidgetNode::settings_row(
                     "Default width",
                     "Width of the panel when it first opens.",
-                    stepper("Default width", 320.0, 180.0, 800.0, 10.0),
+                    WidgetNode::settings_stepper("Default width", 320.0, 180.0, 800.0, 10.0)
+                        .with_key("panel-width-stepper"),
                 ),
             ],
         ),
@@ -166,45 +139,16 @@ fn handle_events(world: &mut World) {
         .resource_mut::<bbui::widgets::WidgetEventQueue>()
         .take();
     let mut theme_switch = false;
-    let mut steps = Vec::new();
     for event in events {
         let WidgetEvent::Activated { target } = event else {
             continue;
         };
-        let key = world.get::<UiKey>(target).map(|key| key.0.clone());
-        match key.as_deref() {
-            Some("theme-switch") => theme_switch = true,
-            Some("decrease" | "increase") => {
-                let parent = world
-                    .get::<bbui_core::UiParent>(target)
-                    .map(|parent| parent.0);
-                if let Some(parent) = parent {
-                    let mut query = world.query::<(Entity, &UiKey, &bbui_core::UiParent)>();
-                    if let Some((field, _, _)) = query
-                        .iter(world)
-                        .find(|(_, key, p)| p.0 == parent && key.0 == "value")
-                    {
-                        steps.push((
-                            field,
-                            if key.as_deref() == Some("increase") {
-                                1
-                            } else {
-                                -1
-                            },
-                        ));
-                    }
-                }
-            }
-            _ => {}
+        if world
+            .get::<UiKey>(target)
+            .is_some_and(|key| key.0 == "theme-switch")
+        {
+            theme_switch = true;
         }
-    }
-    for (field, direction) in steps {
-        world
-            .resource_mut::<WidgetActionQueue>()
-            .push(WidgetAction::new(
-                field,
-                WidgetActionKind::StepNumber(direction),
-            ));
     }
     if theme_switch
         || world

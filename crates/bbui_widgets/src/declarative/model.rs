@@ -327,6 +327,17 @@ impl WidgetNode {
         .with_role("settings-section")
         .with_width(UiLength::Fill(1.0))
     }
+    /// A sidebar label for a settings page, with an optional selected surface.
+    /// Navigation behavior remains with the host application.
+    pub fn settings_nav_label(label: impl Into<String>, selected: bool) -> Self {
+        Self::label(label)
+            .with_role(if selected {
+                "settings-nav-selected"
+            } else {
+                "settings-nav-item"
+            })
+            .with_height(UiLength::Px(31.0))
+    }
     /// A switch presentation of the existing checkbox interaction and value model.
     pub fn settings_switch(label: impl Into<String>, checked: bool) -> Self {
         let label = label.into();
@@ -335,6 +346,39 @@ impl WidgetNode {
             .with_accessible_name(label)
             .with_width(UiLength::Px(42.0))
             .with_height(UiLength::Px(24.0))
+    }
+    /// A bounded numeric field with decrement and increment buttons.
+    /// All three controls use the numeric field's normal action and event path.
+    pub fn settings_stepper(
+        label: impl Into<String>,
+        value: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+    ) -> Self {
+        let label = label.into();
+        Self::row([
+            Self::button("−")
+                .with_key("decrease")
+                .with_accessible_name(format!("Decrease {label}"))
+                .with_role("settings-stepper-decrease")
+                .with_width(UiLength::Px(30.0))
+                .with_height(UiLength::Px(27.0)),
+            Self::number("", value, min, max, step)
+                .with_key("value")
+                .with_accessible_name(label.clone())
+                .with_width(UiLength::Px(104.0))
+                .with_height(UiLength::Px(27.0)),
+            Self::button("+")
+                .with_key("increase")
+                .with_accessible_name(format!("Increase {label}"))
+                .with_role("settings-stepper-increase")
+                .with_width(UiLength::Px(30.0))
+                .with_height(UiLength::Px(27.0)),
+        ])
+        .with_gap(3.0)
+        .with_width(UiLength::Px(170.0))
+        .with_height(UiLength::Px(28.0))
     }
     /// Blender-style property split with a trailing keyframe decorator toggle.
     pub fn property_row_with_decorator(label: impl Into<String>, control: Self) -> Self {

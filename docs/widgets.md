@@ -28,9 +28,12 @@ For roomy settings pages, `WidgetNode::settings_section` groups
 `WidgetNode::settings_row(title, description, control)` entries. Rows place the
 control at the trailing edge, paint a fine divider, and use muted helper text.
 `WidgetNode::settings_switch(label, checked)` presents the existing checkbox
-interaction and value as an accessible switch. Use `property_row` for compact
-inspectors. The [settings page example](../crates/bbui/examples/settings_page.rs)
-also composes a numeric field with decrement and increment buttons.
+interaction and value as an accessible switch. `WidgetNode::settings_stepper`
+combines a bounded numeric field with decrement and increment buttons; its
+buttons use the numeric field's normal actions and value-change events.
+`WidgetNode::settings_nav_label(label, selected)` gives a sidebar label a
+selected surface; the host handles navigation. Use `property_row` for compact
+inspectors. See the [settings page example](../crates/bbui/examples/settings_page.rs).
 
 ## Editing families
 

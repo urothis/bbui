@@ -8,6 +8,60 @@ use bbui_core::{
 use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
 
+#[test]
+fn settings_stepper_buttons_use_numeric_action_and_emit_value_changes() {
+    let mut world = World::new();
+    let stepper = WidgetTree::new(WidgetNode::settings_stepper(
+        "Panel width",
+        320.0,
+        300.0,
+        330.0,
+        10.0,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    let children = world.get::<UiChildren>(stepper).unwrap().0.clone();
+    let (decrease, field, increase) = (children[0], children[1], children[2]);
+    let mut events = Vec::new();
+
+    apply_action(
+        &mut world,
+        WidgetAction::new(increase, WidgetActionKind::Activate),
+        &mut events,
+    );
+    assert_eq!(
+        world.get::<NumericField>(field).unwrap().value_projection(),
+        330.0
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        WidgetEvent::ValueChanged {
+            target,
+            before: WidgetValue::Number(320.0),
+            after: WidgetValue::Number(330.0),
+        } if *target == field
+    )));
+
+    events.clear();
+    activate_target(&mut world, increase, 1, &mut events);
+    assert_eq!(
+        world.get::<NumericField>(field).unwrap().value_projection(),
+        330.0
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, WidgetEvent::ValueChanged { .. }))
+    );
+
+    events.clear();
+    activate_target(&mut world, decrease, 1, &mut events);
+    assert_eq!(
+        world.get::<NumericField>(field).unwrap().value_projection(),
+        320.0
+    );
+}
+
 fn browser_items(world: &mut World, owner: Entity) -> Vec<(Entity, FileBrowserItem)> {
     let mut query = world.query::<(Entity, &FileBrowserItem)>();
     query
