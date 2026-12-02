@@ -160,18 +160,25 @@ fn install_ui(world: &mut World) {
             .is_some_and(|key| key.0 == "project-panel-button")
             .then_some(entry.id())
     });
-    if let Some(entity) = gradient_switch
-        && let Ok(frames) = KeyframeTrack::new([
-            Keyframe::at(Duration::ZERO, 0.0),
-            Keyframe::at(Duration::from_secs(2), 1.0),
-        ])
-    {
-        let clip = MotionClip::new().track(switch_gradient_phase_binding(), frames);
-        let mut player = world.resource_mut::<MotionPlayer>();
-        if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
-            player.set_repeats(handle, None);
-        }
+    if let Some(entity) = gradient_switch {
+        let _ = start_gradient_motion(world, entity);
     }
+}
+
+fn start_gradient_motion(world: &mut World, entity: Entity) -> Option<MotionHandle> {
+    let Ok(frames) = KeyframeTrack::new([
+        Keyframe::at(Duration::ZERO, 0.0),
+        Keyframe::at(Duration::from_secs(2), 1.0),
+    ]) else {
+        return None;
+    };
+    let binding = switch_gradient_phase_binding();
+    let mut player = world.resource_mut::<MotionPlayer>();
+    player.cancel_binding(entity, binding.id());
+    let clip = MotionClip::new().track(binding, frames);
+    let handle = player.play(entity, clip, MotionPriority::Explicit)?;
+    player.set_repeats(handle, None);
+    Some(handle)
 }
 
 fn setup(world: &mut World) {

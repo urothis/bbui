@@ -179,9 +179,17 @@ fn capture_settings_page() {
                 .expect("settings switch mounted")
         })
         .collect();
+    let gradient_motion = start_gradient_motion(app.world_mut(), switches[0])
+        .expect("start gradient palette rotation");
+    let motion_scale = app.world().resource::<Theme>().motion_scale;
+    app.world_mut()
+        .resource_mut::<MotionPlayer>()
+        .set_speed(gradient_motion, motion_scale)
+        .expect("compensate capture motion scale");
+    let mut gradient_phases = Vec::with_capacity(120);
     for frame in 0..120 {
         if frame % 24 == 0 {
-            for &switch in &switches {
+            for &switch in &switches[1..] {
                 app.world_mut()
                     .resource_mut::<WidgetActionQueue>()
                     .push(WidgetAction::new(switch, WidgetActionKind::Toggle));
@@ -192,6 +200,17 @@ fn capture_settings_page() {
                 Duration::from_nanos(16_666_667),
             ));
         app.update();
+        assert!(
+            app.world()
+                .get::<Checkbox>(switches[0])
+                .is_some_and(Checkbox::is_checked)
+        );
+        gradient_phases.push(
+            app.world()
+                .get::<SwitchVisuals>(switches[0])
+                .expect("gradient switch visuals")
+                .gradient_phase,
+        );
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::ZERO,
@@ -201,4 +220,15 @@ fn capture_settings_page() {
             &read_frame(&mut app, &target, frame + 2),
         );
     }
+    assert!(gradient_phases[0] < 0.05);
+    assert!(
+        (0.45..0.55).contains(&gradient_phases[60]),
+        "halfway phase: {}",
+        gradient_phases[60]
+    );
+    assert!(
+        gradient_phases[118] > 0.95,
+        "final phase: {}",
+        gradient_phases[118]
+    );
 }

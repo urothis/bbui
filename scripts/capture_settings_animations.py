@@ -18,7 +18,7 @@ SIZE = (960, 620)
 SWITCH_CROP = (890, 132, 946, 507)
 OUTPUT = ROOT / "docs/visuals/animations/settings-switches.webp"
 FOCUSED = {
-    "rounded-gradient": (876, 112, 960, 180),
+    "rounded-gradient-cycle": (884, 120, 954, 174),
     "square-outline-glow": (876, 382, 960, 450),
 }
 
@@ -77,9 +77,10 @@ def encode(frames_dir: Path, output: Path) -> None:
     save_animation(frames, output)
     print(f"{output}: {FRAMES} frames, 2.000 s, {changes} changing transitions")
     for name, crop in FOCUSED.items():
+        scale = 8 if name == "rounded-gradient-cycle" else 4
         focused = [
             frame.crop(crop).resize(
-                ((crop[2] - crop[0]) * 4, (crop[3] - crop[1]) * 4),
+                ((crop[2] - crop[0]) * scale, (crop[3] - crop[1]) * scale),
                 Image.Resampling.LANCZOS,
             )
             for frame in frames
