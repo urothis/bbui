@@ -170,6 +170,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MenuItemControl>,
         )>,
     >,
+    indicators: Query<Entity, Or<(Changed<Tag>, Changed<Badge>, Changed<KeyboardHint>)>>,
     models_a: Query<
         Entity,
         Or<(
@@ -312,6 +313,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     }
     for entity in controls
         .iter()
+        .chain(&indicators)
         .chain(&models_a)
         .chain(&models_b)
         .chain(&states)
@@ -357,6 +359,9 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Checkbox,
                 IconButton,
                 Label,
+                Tag,
+                Badge,
+                KeyboardHint,
                 RadioGroup,
                 NumericField,
                 Slider,

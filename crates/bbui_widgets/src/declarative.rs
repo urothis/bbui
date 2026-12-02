@@ -17,10 +17,10 @@ use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, Wor
 use std::path::PathBuf;
 
 use crate::{
-    Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, Dropdown, FileBrowser,
-    HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState, Label, ListModel,
-    MenuControl, MenuDisplay, MenuItemControl, MenuTree, NodeGraph, NumericField, NumericFieldKind,
-    Panel, PreviewGrid, Progress, RadioGroup, Slider, TextArea, TextField,
+    Badge, Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, Dropdown, FileBrowser,
+    HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState, KeyboardHint, Label,
+    ListModel, MenuControl, MenuDisplay, MenuItemControl, MenuTree, NodeGraph, NumericField,
+    NumericFieldKind, Panel, PreviewGrid, Progress, RadioGroup, Slider, Tag, TextArea, TextField,
     Tooltip as TooltipControl, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     menus::{MenuEntry, PopupState},

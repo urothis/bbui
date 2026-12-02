@@ -55,7 +55,10 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_node_graph_views,
                 sync_node_graph_bodies,
                 sync_text_controls,
-                refresh_text_layouts_after_sync,
+                (
+                    refresh_text_layouts_after_sync,
+                    crate::indicators::sync_indicator_names,
+                ),
                 collect_widget_paint_changes,
                 collect_widget_paint,
             )
@@ -83,6 +86,9 @@ pub fn install_widget_systems(app: &mut App) {
         Checkbox,
         IconButton,
         Label,
+        Tag,
+        Badge,
+        KeyboardHint,
         RadioGroup,
         NumericField,
         Slider,

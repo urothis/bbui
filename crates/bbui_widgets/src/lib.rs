@@ -19,6 +19,7 @@ pub mod file_previews;
 pub mod gestures;
 pub mod history;
 pub mod icon_assets;
+pub mod indicators;
 pub mod menus;
 pub mod numeric;
 pub mod panels;
@@ -65,6 +66,7 @@ pub use editors::{
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
+pub use indicators::{Badge, BadgeContent, IndicatorTone, KeyboardHint, Tag, TagAppearance};
 pub use menus::{
     MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
     PieMenu, PopupState,

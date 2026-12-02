@@ -18,6 +18,14 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Tags, badges, and keyboard hints
+
+| Dark | Light |
+| --- | --- |
+| ![Filled and outlined tags, dot and count badges, and shortcut hints in the dark theme](docs/visuals/examples/indicators-dark.png) | ![The same indicators in the light theme](docs/visuals/examples/indicators-light.png) |
+
+`Tag`, `Badge`, and `KeyboardHint` are reusable display-only widgets. Tags use semantic or custom colors and filled or outlined styling. Badges show dots, counts, or icons; counts cap at `99+` by default. A `Mod` shortcut hint displays the host platform's primary modifier. Run `cargo run -p bbui --example indicators`, or see the [widget guide](docs/widgets.md).
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

@@ -25,3 +25,15 @@ The root must still be a mounted declarative node. For responsive sizing, use `U
 ## Editing families
 
 Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.
+
+## Small indicators
+
+Tags label a category or status; badges show a dot, icon, or count; keyboard hints show shortcuts. They are display-only nodes and do not enter the keyboard focus order. Use `IndicatorTone` for theme-aware colors or `.color(Rgba(...))` for a custom color. Tags can be filled or outlined. A zero count hides its badge, and higher counts use `99+` by default (change this with `.max_count`). `Mod` in a keyboard hint renders as Command on macOS and Control elsewhere.
+
+```rust
+let status = WidgetNode::tag(Tag::new("Ready").tone(IndicatorTone::Success));
+let count = WidgetNode::badge(Badge::count(128).max_count(99));
+let shortcut = WidgetNode::keyboard_hint(KeyboardHint::new("Mod+Shift+P"));
+```
+
+The [indicator example](../crates/bbui/examples/indicators.rs) displays the tones, outline variant, custom color, badge forms, and shortcut hints together.
