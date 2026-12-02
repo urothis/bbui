@@ -316,6 +316,10 @@ pub(super) fn text_field_placeholder_is_muted_and_replaced_by_input() {
     };
     let theme = app.world().resource::<Theme>().clone();
     assert_eq!(painted(&app), ("Search settings".into(), theme.text_muted));
+    let layout = app.world().get::<UiTextLayout>(field).unwrap();
+    let line_height = layout.layout().unwrap().bounds().height;
+    let expected_y = 10.0 + (30.0 - line_height) * 0.5;
+    assert!((layout.text_origin().unwrap()[1] - expected_y).abs() < 0.01);
 
     app.world_mut()
         .entity_mut(field)
