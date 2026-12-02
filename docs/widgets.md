@@ -74,11 +74,17 @@ transition. A missing track palette uses the switch's regular solid color in
 that state; a missing outline or glow palette fades to transparent.
 
 ```rust
-let visuals = SwitchVisuals::default().with_track_gradient(SwitchGradient::on([
+let palette = [
     ThemeColorToken::Accent,
     ThemeColorToken::EditorObjectAccent,
     ThemeColorToken::Accent,
-]));
+];
+let visuals = SwitchVisuals::default()
+    .with_track_gradient(SwitchGradient::on(palette))
+    .with_track_outline(SwitchOutline::gradient(
+        SwitchGradient::both([ThemeColorToken::Border; 3], palette),
+        2.0,
+    ));
 let control = WidgetNode::switch("Project panel", true)
     .with_key("project-panel")
     .with_switch_visuals(visuals);

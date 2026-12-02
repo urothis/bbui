@@ -65,14 +65,15 @@ fn install_ui(world: &mut World) {
     .with_gap(3.0)
     .with_padding(UiEdges::all(14.0));
 
+    let gradient_palette = [
+        ThemeColorToken::Accent,
+        ThemeColorToken::EditorObjectAccent,
+        ThemeColorToken::Accent,
+    ];
     let outlined_switch = SwitchVisuals::default()
-        .with_track_gradient(SwitchGradient::on([
-            ThemeColorToken::Accent,
-            ThemeColorToken::EditorObjectAccent,
-            ThemeColorToken::Accent,
-        ]))
-        .with_track_outline(SwitchOutline::new(
-            SwitchStateColors::both(ThemeColorToken::Border, ThemeColorToken::Focus),
+        .with_track_gradient(SwitchGradient::on(gradient_palette))
+        .with_track_outline(SwitchOutline::gradient(
+            SwitchGradient::both([ThemeColorToken::Border; 3], gradient_palette),
             2.0,
         ));
     let luminous_switch = SwitchVisuals::default()
