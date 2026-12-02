@@ -75,14 +75,15 @@ that state; a missing outline or glow palette fades to transparent.
 
 ```rust
 let palette = [
-    ThemeColorToken::Accent,
-    ThemeColorToken::EditorObjectAccent,
-    ThemeColorToken::Accent,
+    Rgba(0.28, 0.68, 1.0, 1.0),
+    Rgba(0.66, 0.42, 1.0, 1.0),
+    Rgba(1.0, 0.37, 0.7, 1.0),
+    Rgba(0.27, 0.91, 0.88, 1.0),
 ];
 let visuals = SwitchVisuals::default()
     .with_track_gradient(SwitchGradient::on(palette))
     .with_track_outline(SwitchOutline::gradient(
-        SwitchGradient::both([ThemeColorToken::Border; 3], palette),
+        SwitchGradient::both([ThemeColorToken::Border; 4], palette),
         2.0,
     ));
 let control = WidgetNode::switch("Project panel", true)

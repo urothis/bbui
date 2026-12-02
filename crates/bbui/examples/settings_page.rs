@@ -5,12 +5,20 @@ use bbui::prelude::*;
 use bbui::widgets::WidgetEvent;
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
+use bbui_style::Rgba;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 use std::time::Duration;
 
 const WIDTH: f32 = 960.0;
 const HEIGHT: f32 = 620.0;
+// Match the palette used by the visual_effects gradient border example.
+const SWITCH_GRADIENT: [Rgba; 4] = [
+    Rgba(0.28, 0.68, 1.0, 1.0),
+    Rgba(0.66, 0.42, 1.0, 1.0),
+    Rgba(1.0, 0.37, 0.7, 1.0),
+    Rgba(0.27, 0.91, 0.88, 1.0),
+];
 
 #[cfg(test)]
 #[path = "settings_page/capture.rs"]
@@ -65,15 +73,10 @@ fn install_ui(world: &mut World) {
     .with_gap(3.0)
     .with_padding(UiEdges::all(14.0));
 
-    let gradient_palette = [
-        ThemeColorToken::Accent,
-        ThemeColorToken::EditorObjectAccent,
-        ThemeColorToken::Accent,
-    ];
     let outlined_switch = SwitchVisuals::default()
-        .with_track_gradient(SwitchGradient::on(gradient_palette))
+        .with_track_gradient(SwitchGradient::on(SWITCH_GRADIENT))
         .with_track_outline(SwitchOutline::gradient(
-            SwitchGradient::both([ThemeColorToken::Border; 3], gradient_palette),
+            SwitchGradient::both([ThemeColorToken::Border; 4], SWITCH_GRADIENT),
             2.0,
         ));
     let luminous_switch = SwitchVisuals::default()

@@ -22,7 +22,7 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 | Fill and border rotate together, switch held on | Square track outline with glow |
 | --- | --- |
-| ![Rounded switch held on while its blue and orange fill and border gradients complete one full rotation](docs/visuals/animations/settings-rounded-gradient-cycle.webp) | ![Square switch cycling with a single track outline and blue underglow](docs/visuals/animations/settings-square-outline-glow.webp) |
+| ![Rounded switch held on while its four-color fill and border gradients complete one full rotation](docs/visuals/animations/settings-rounded-gradient-cycle.webp) | ![Square switch cycling with a single track outline and blue underglow](docs/visuals/animations/settings-square-outline-glow.webp) |
 
 The rounded closeup is an 8× view of one complete, two-second palette rotation
 with the switch held on. The square closeup is 4×. Both use actual renderer
@@ -30,9 +30,9 @@ frames at 60 fps. Its fill and border share the same palette phase.
 `SwitchVisuals` lets each switch combine track and thumb gradients, outlines,
 and a track glow. Each can use different off and on colors, including theme
 tokens, and fades with the switch transition. Gradient palettes can rotate with
-the existing motion system. The rounded example cycles fully through its blue
-and orange track and border gradients; the square example has a single track
-outline and glow.
+the existing motion system. The rounded example uses the same four-color palette
+as the existing animated gradient border demo for both its track and border;
+the square example has a single track outline and glow.
 
 ![Full settings page with rounded and square switches toggling at 60 fps](docs/visuals/animations/settings-switches.webp)
 
