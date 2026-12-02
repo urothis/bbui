@@ -265,6 +265,68 @@ pub(super) fn switch_gradients_paint_track_thumb_outline_and_glow() {
 }
 
 #[test]
+pub(super) fn text_field_placeholder_is_muted_and_replaced_by_input() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, bbui_text::TextPlugin, WidgetPlugin));
+    app.world_mut()
+        .resource_mut::<bevy_asset::Assets<bevy_text::Font>>()
+        .insert(
+            bevy_asset::AssetId::default(),
+            bevy_text::Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()),
+        )
+        .unwrap();
+    let window = app.world_mut().spawn_empty().id();
+    let field = WidgetTree::new(WidgetNode::text_field_with_placeholder(
+        "Search settings",
+        "",
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    assert_eq!(
+        app.world().get::<TextField>(field).unwrap().placeholder,
+        "Search settings"
+    );
+    assert_eq!(
+        app.world()
+            .get::<bbui_core::UiAccessibleName>(field)
+            .unwrap()
+            .0,
+        "Search settings"
+    );
+    app.world_mut().entity_mut(field).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 10.0, 194.0, 30.0),
+        clip: None,
+        z: 1,
+        content_size: [194.0, 30.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    bbui_text::update_text_layouts(app.world_mut());
+    collect_widget_paint(app.world_mut());
+    let painted = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&field]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { text, color, .. } => Some((text.clone(), *color)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let theme = app.world().resource::<Theme>().clone();
+    assert_eq!(painted(&app), ("Search settings".into(), theme.text_muted));
+
+    app.world_mut()
+        .entity_mut(field)
+        .insert(TextBuffer::new("typed"));
+    app.update();
+    bbui_text::update_text_layouts(app.world_mut());
+    collect_widget_paint(app.world_mut());
+    assert_eq!(painted(&app), ("typed".into(), theme.text));
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

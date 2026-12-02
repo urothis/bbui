@@ -82,6 +82,7 @@ pub enum WidgetSpec {
     TextField {
         label: String,
         value: String,
+        placeholder: String,
     },
     TextArea {
         label: String,
@@ -641,7 +642,22 @@ impl WidgetNode {
         Self::new(WidgetSpec::TextField {
             label: label.into(),
             value: value.into(),
+            placeholder: String::new(),
         })
+    }
+    /// A text field with hint text that disappears when the user types.
+    /// The hint also names the control for assistive technology.
+    pub fn text_field_with_placeholder(
+        placeholder: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        let placeholder = placeholder.into();
+        Self::new(WidgetSpec::TextField {
+            label: String::new(),
+            value: value.into(),
+            placeholder: placeholder.clone(),
+        })
+        .with_accessible_name(placeholder)
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(WidgetSpec::TextArea {

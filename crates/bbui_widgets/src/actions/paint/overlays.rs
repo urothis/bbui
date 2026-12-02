@@ -206,13 +206,21 @@ pub(in crate::actions) fn paint_text_editor(
             }
         }
     }
+    let text_color = if world
+        .get::<TextBuffer>(target)
+        .is_some_and(|buffer| buffer.is_empty() && !text_layout.placeholder.is_empty())
+    {
+        theme.text_muted
+    } else {
+        theme.text
+    };
     output.push(item(
         clip,
         z.saturating_add(1),
         Primitive::TextWrapped {
             origin,
             text,
-            color: theme.text,
+            color: text_color,
             max_width,
             wrap: text_layout.multiline && text_layout.wrap,
             style: Some(TextRenderStyle {

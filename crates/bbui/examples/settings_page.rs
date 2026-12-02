@@ -55,9 +55,11 @@ fn install_ui(world: &mut World) {
 
     let navigation = WidgetNode::boxed([
         WidgetNode::sidebar_heading("SETTINGS"),
-        WidgetNode::row([WidgetNode::text_field("Search", "")
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(30.0))])
+        WidgetNode::row([
+            WidgetNode::text_field_with_placeholder("Search settings", "")
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Px(30.0)),
+        ])
         .with_width(UiLength::Fill(1.0))
         .with_height(UiLength::Px(30.0))
         .with_padding(UiEdges::horizontal_vertical(1.0, 0.0)),

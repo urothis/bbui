@@ -6,6 +6,17 @@
 
 BBUI owns transient interaction state: focus, text caret, popup state, drag capture, and local undo. Read `WidgetEventQueue` after `UiSystems::Widgets` to update your application model. Events include activation, value changes, committed edits, selection, and operation failures. Use `WidgetActionQueue` when the application needs to drive an existing control through its normal validation and history path. Avoid rebuilding the whole tree for a single value edit.
 
+For a search input or any field with hint text inside it, use the existing text
+field with a placeholder:
+
+```rust
+WidgetNode::text_field_with_placeholder("Search settings", "")
+```
+
+The hint is muted, disappears when text is entered, and names the control for
+accessibility. `WidgetNode::text_field(label, value)` paints a persistent label
+before the editable value; use it when that label is part of the field.
+
 ## Update a declared tree
 
 Give siblings stable, unique keys with `.with_key("object-name")`. Reconcile a replacement declaration with `new_tree.reconcile(world, root_entity)`. Unchanged keyed nodes retain their entities and live widget state even when siblings move. Changed declarations intentionally replace that control's declared value and configuration. New nodes mount; removed nodes cancel active interactions and despawn. Duplicate sibling keys reject the update before any entity changes.

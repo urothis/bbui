@@ -38,8 +38,9 @@ the square example has a single track outline and glow.
 
 The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
 roomy preference rows, helper text, trailing controls, aligned sidebar labels,
-and rounded and square animated switches. The preview uses 120 frames from the
-offscreen renderer over two seconds. Run `cargo run -p bbui --example settings_page` to use it in
+an in-field search hint, and rounded and square animated switches. The preview
+uses 120 frames from the offscreen renderer over two seconds. Run
+`cargo run -p bbui --example settings_page` to use it in
 either theme. Both switch shapes accept [theme-token or fixed-color overrides](docs/widgets.md#switches-steppers-and-sidebars).
 
 ## Dockable workspace
