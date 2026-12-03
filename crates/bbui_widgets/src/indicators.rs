@@ -10,6 +10,10 @@ use bevy_ecs::prelude::{Component, Query, With};
 #[derive(Component)]
 pub(crate) struct IndicatorAutoName;
 
+#[expect(
+    clippy::type_complexity,
+    reason = "the query observes three optional indicator components and their shared accessible name"
+)]
 pub(crate) fn sync_indicator_names(
     mut indicators: Query<
         (
