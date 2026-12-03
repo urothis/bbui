@@ -141,6 +141,20 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 ),
             ));
         }
+        let focused = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| focus.state(layout.window))
+            .is_some_and(|state| state.focused == Some(entity));
+        if focused {
+            push_rounded_outline(
+                rect,
+                radius,
+                theme.focus,
+                clip,
+                z.saturating_add(4),
+                camera_items,
+            );
+        }
         return true;
     }
 
