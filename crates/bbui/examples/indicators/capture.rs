@@ -12,6 +12,7 @@ use bevy::{
         render_resource::{TextureFormat, TextureUsages},
         settings::{RenderCreation, WgpuSettings},
     },
+    time::TimeUpdateStrategy,
     ui::IsDefaultUiCamera,
     window::{ExitCondition, WindowPlugin},
     winit::WinitPlugin,
@@ -43,11 +44,10 @@ fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) -> Vec<u8> {
         thread::sleep(Duration::from_millis(5));
     }
     let bytes = app
-        .world()
-        .resource::<Frames>()
+        .world_mut()
+        .resource_mut::<Frames>()
         .0
-        .get(&index)
-        .cloned()
+        .remove(&index)
         .expect("indicator GPU capture timed out");
     app.world_mut().despawn(readback);
     bytes
@@ -75,42 +75,7 @@ fn save_png(path: &std::path::Path, padded: &[u8]) {
 #[ignore = "run explicitly to write docs/visuals/examples/indicators-{dark,light}.png"]
 #[allow(clippy::expect_used)]
 fn capture_indicators_dark_and_light() {
-    let mut app = App::new();
-    app.add_plugins(
-        DefaultPlugins
-            .set(WindowPlugin {
-                primary_window: None,
-                exit_condition: ExitCondition::DontExit,
-                ..default()
-            })
-            .set(RenderPlugin {
-                render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
-                    force_fallback_adapter: true,
-                    ..default()
-                })),
-                ..default()
-            })
-            .disable::<WinitPlugin>()
-            .disable::<bevy::pbr::PbrPlugin>(),
-    )
-    .add_plugins(BbuiPlugin)
-    .init_resource::<Frames>();
-    app.finish();
-    app.cleanup();
-    let mut target = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
-    target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
-    let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
-    app.world_mut().spawn((
-        Camera2d,
-        RenderTarget::Image(target.clone().into()),
-        IsDefaultUiCamera,
-        Window {
-            resolution: WindowResolution::new(WIDTH, HEIGHT),
-            ..default()
-        },
-        PrimaryWindow,
-    ));
-    install_gallery(app.world_mut());
+    let (mut app, target) = new_app();
     let output =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
     std::fs::create_dir_all(&output).expect("create gallery directory");
@@ -133,5 +98,72 @@ fn capture_indicators_dark_and_light() {
             "indicators-light.png"
         };
         save_png(&output.join(filename), &bytes);
+    }
+}
+
+fn new_app() -> (App, Handle<Image>) {
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                    force_fallback_adapter: true,
+                    ..default()
+                })),
+                ..default()
+            })
+            .disable::<WinitPlugin>()
+            .disable::<bevy::pbr::PbrPlugin>(),
+    )
+    .add_plugins(BbuiPlugin)
+    .init_resource::<Frames>();
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+    app.finish();
+    app.cleanup();
+    let mut target = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
+    target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
+    app.world_mut().spawn((
+        Camera2d,
+        RenderTarget::Image(target.clone().into()),
+        IsDefaultUiCamera,
+        Window {
+            resolution: WindowResolution::new(WIDTH, HEIGHT),
+            ..default()
+        },
+        PrimaryWindow,
+    ));
+    install_gallery(app.world_mut());
+    (app, target)
+}
+
+#[test]
+#[ignore = "run explicitly to write 120 indicator animation frames"]
+#[allow(clippy::expect_used)]
+fn capture_indicators_gradient_animation() {
+    let (mut app, target) = new_app();
+    for _ in 0..5 {
+        app.update();
+    }
+    let output = std::env::var_os("BBUI_INDICATOR_FRAMES_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/indicator-frames")
+        });
+    std::fs::create_dir_all(&output).expect("create animation frame directory");
+    for index in 0..120 {
+        *app.world_mut().resource_mut::<TimeUpdateStrategy>() =
+            TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0));
+        app.update();
+        *app.world_mut().resource_mut::<TimeUpdateStrategy>() =
+            TimeUpdateStrategy::ManualDuration(Duration::ZERO);
+        let bytes = read_frame(&mut app, &target, index);
+        save_png(&output.join(format!("{index:03}.png")), &bytes);
     }
 }

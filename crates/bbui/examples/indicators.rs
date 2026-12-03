@@ -1,18 +1,38 @@
 //! Run with `cargo run -p bbui --example indicators`.
 
 use bbui::prelude::*;
+use bbui::widgets::{
+    UiBorderEffect, UiEdgeGlow, UiVisualEffects, border_phase_binding, edge_glow_phase_binding,
+};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Rgba;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
+use std::time::Duration;
 
 #[cfg(test)]
 #[path = "indicators/capture.rs"]
 mod capture;
 
 const WIDTH: u32 = 850;
-const HEIGHT: u32 = 360;
+const HEIGHT: u32 = 410;
+const GRADIENT: [Rgba; 4] = [
+    Rgba(0.28, 0.68, 1.0, 1.0),
+    Rgba(0.66, 0.42, 1.0, 1.0),
+    Rgba(1.0, 0.37, 0.7, 1.0),
+    Rgba(0.27, 0.91, 0.88, 1.0),
+];
+
+fn animated_effects(radius: f32) -> UiVisualEffects {
+    UiVisualEffects::default()
+        .with_border(UiBorderEffect::gradient(GRADIENT, 2.0, radius))
+        .with_edge_glow(UiEdgeGlow::gradient(
+            GRADIENT.map(|color| color.with_alpha(0.18)),
+            5.0,
+            0.0,
+        ))
+}
 
 fn install_gallery(world: &mut World) {
     let Ok(window) = world
@@ -98,6 +118,20 @@ fn install_gallery(world: &mut World) {
                     WidgetNode::keyboard_hint(KeyboardHint::new("Esc")),
                 ],
             ),
+            row(
+                "Animated effects",
+                vec![
+                    WidgetNode::tag(Tag::new("Gradient"))
+                        .with_key("animated-tag")
+                        .with_visual_effects(animated_effects(4.0)),
+                    WidgetNode::badge(Badge::count(8))
+                        .with_key("animated-badge")
+                        .with_visual_effects(animated_effects(9.0)),
+                    WidgetNode::keyboard_hint(KeyboardHint::new("Mod+K"))
+                        .with_key("animated-hint")
+                        .with_visual_effects(animated_effects(5.0)),
+                ],
+            ),
             WidgetNode::label(
                 "Compose these beside controls or in overlays; none take keyboard focus.",
             ),
@@ -106,6 +140,29 @@ fn install_gallery(world: &mut World) {
     );
     if let Err(error) = tree.spawn(world, Some(root)) {
         eprintln!("indicator gallery: {error:?}");
+        return;
+    }
+    for key in ["animated-tag", "animated-badge", "animated-hint"] {
+        let entity = world.iter_entities().find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|value| value.0 == key)
+                .then_some(entry.id())
+        });
+        let Some(entity) = entity else { continue };
+        let Ok(frames) = KeyframeTrack::new([
+            Keyframe::at(Duration::ZERO, 0.0),
+            Keyframe::at(Duration::from_secs(2), 1.0),
+        ]) else {
+            continue;
+        };
+        let clip = MotionClip::new()
+            .track(border_phase_binding(), frames.clone())
+            .track(edge_glow_phase_binding(), frames);
+        let mut player = world.resource_mut::<MotionPlayer>();
+        if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
+            player.set_repeats(handle, None);
+        }
     }
 }
 

@@ -37,3 +37,5 @@ let shortcut = WidgetNode::keyboard_hint(KeyboardHint::new("Mod+Shift+P"));
 ```
 
 The [indicator example](../crates/bbui/examples/indicators.rs) displays the tones, outline variant, custom color, badge forms, and shortcut hints together.
+
+Use `WidgetNode::with_visual_effects` to add an animated gradient border or edge glow to any of the three indicators. The existing `border_phase_binding` and `edge_glow_phase_binding` animate the effect on the indicator entity. Set the border radius to match the indicator shape: tags follow the theme corner radius, badges use half their height, and keyboard hints use a small radius. The [two-second clip](visuals/animations/indicators-gradient.webp) shows a full palette cycle at 60 fps. Indicator fills currently use solid theme or custom colors.

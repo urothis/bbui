@@ -22,7 +22,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Toast gradient borders | [60 fps animation](animations/toast-gradient-borders.webp) · [Dark](examples/toast-gradient-borders-dark.png) |
 | Visual effects | [Gradient border and edge glow](examples/visual-effects-dark.png) · [rotated border](examples/visual-effects-rotated.png) · [eight variants](examples/visual-effect-variants.png) |
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
-| Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) |
+| Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) · [animated gradient effects](animations/indicators-gradient.webp) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -52,6 +52,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Toast gradient borders](animations/toast-gradient-borders.webp) | Separate rotating palettes for Info, Success, Warning, and Error |
 | [Eight effect variants](animations/visual-effect-variants.webp) | Solid and multicolor borders and glows, static and animated |
 | [Progress gallery](animations/progress-gallery.webp) · [gradient](animations/progress-gradient.webp) · [segmented](animations/progress-segmented.webp) · [glow](animations/progress-glow.webp) · [indeterminate](animations/progress-indeterminate.webp) | Filled-region effects and determinate/indeterminate motion at 60 fps |
+| [Indicator gradient effects](animations/indicators-gradient.webp) | Border and glow completing a palette cycle in two seconds at 60 fps |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
@@ -103,5 +104,7 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 `capture_visual_effect_variants.py` writes the eight-case overview and one WebP per variant. Animated variants sample 120 frames over two seconds; static variants are single-frame WebPs. Set `BBUI_VISUAL_VARIANTS=1` when running the `visual_effects` example to inspect the gallery live.
 
 The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
+
+Run `python3 scripts/capture_indicator_animations.py` to recapture and encode the 120-frame indicator gradient clip from the offscreen renderer.
 
 `capture_progress_animations.py` writes the progress gallery screenshot and five WebP clips from offscreen GPU readback. Each clip has 120 frames over two seconds at 60 fps. Pass `--frames-dir` to encode an existing capture.
