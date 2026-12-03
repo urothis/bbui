@@ -69,6 +69,14 @@ let busy = WidgetNode::indeterminate_progress();
 
 Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segmented](docs/visuals/animations/progress-segmented.webp), [glowing](docs/visuals/animations/progress-glow.webp), and [indeterminate](docs/visuals/animations/progress-indeterminate.webp) clips, or run `cargo run -p bbui --example progress_gallery`.
 
+## Empty states
+
+| Dark | Light |
+| --- | --- |
+| ![Empty search, file, and compact views](docs/visuals/examples/empty-state-dark.png) | ![The same empty views in the light theme](docs/visuals/examples/empty-state-light.png) |
+
+`EmptyState` composes a media slot, title, description, and existing action control. Choose plain, filled, or outlined surfaces and center or leading alignment. Run `cargo run -p bbui --example empty_state` to inspect the live gallery.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:
