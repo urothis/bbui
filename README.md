@@ -69,6 +69,14 @@ let busy = WidgetNode::indeterminate_progress();
 
 Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segmented](docs/visuals/animations/progress-segmented.webp), [glowing](docs/visuals/animations/progress-glow.webp), and [indeterminate](docs/visuals/animations/progress-indeterminate.webp) clips, or run `cargo run -p bbui --example progress_gallery`.
 
+## Attachments
+
+| Dark | Light |
+| --- | --- |
+| ![Attachment cards with upload and failure states](docs/visuals/examples/attachments-dark.png) | ![Attachment cards in the light theme](docs/visuals/examples/attachments-light.png) |
+
+`Attachment` composes a media preview, file metadata, status, optional progress, and existing action buttons. Horizontal cards and vertical preview tiles share the same API. The host owns upload, retry, and removal; the card accepts BBUI border and glow effects. Run `cargo run -p bbui --example attachments`.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:
