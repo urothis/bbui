@@ -69,6 +69,12 @@ let busy = WidgetNode::indeterminate_progress();
 
 Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segmented](docs/visuals/animations/progress-segmented.webp), [glowing](docs/visuals/animations/progress-glow.webp), and [indeterminate](docs/visuals/animations/progress-indeterminate.webp) clips, or run `cargo run -p bbui --example progress_gallery`.
 
+## Skeleton placeholders
+
+![Text, avatar, card, and list placeholders pulsing at 60 fps](docs/visuals/animations/skeleton-pulse.webp)
+
+`Skeleton` supplies themed rectangles, circles, and text lines for loading layouts. `Skeleton::pulse_clip()` runs one two-second opacity cycle through BBUI's motion player; repeat it while content loads. Reduced motion settles at full opacity. Compare [dark](docs/visuals/examples/skeleton-gallery-dark.png) and [light](docs/visuals/examples/skeleton-gallery-light.png), or run `cargo run -p bbui --example skeleton_gallery`.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:

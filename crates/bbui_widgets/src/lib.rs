@@ -23,6 +23,7 @@ pub mod menus;
 pub mod numeric;
 pub mod panels;
 pub mod progress;
+pub mod skeleton;
 pub mod sliders;
 pub mod visual_effects;
 pub mod workspace;
@@ -78,6 +79,7 @@ pub use progress::{
     progress_border_strength_binding, progress_glow_phase_binding, progress_glow_strength_binding,
     progress_palette_phase_binding, progress_value_binding,
 };
+pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::Slider;
 pub use visual_effects::{
     UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, border_phase_binding,

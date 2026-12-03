@@ -22,6 +22,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Toast gradient borders | [60 fps animation](animations/toast-gradient-borders.webp) · [Dark](examples/toast-gradient-borders-dark.png) |
 | Visual effects | [Gradient border and edge glow](examples/visual-effects-dark.png) · [rotated border](examples/visual-effects-rotated.png) · [eight variants](examples/visual-effect-variants.png) |
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
+| Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -51,6 +52,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Toast gradient borders](animations/toast-gradient-borders.webp) | Separate rotating palettes for Info, Success, Warning, and Error |
 | [Eight effect variants](animations/visual-effect-variants.webp) | Solid and multicolor borders and glows, static and animated |
 | [Progress gallery](animations/progress-gallery.webp) · [gradient](animations/progress-gradient.webp) · [segmented](animations/progress-segmented.webp) · [glow](animations/progress-glow.webp) · [indeterminate](animations/progress-indeterminate.webp) | Filled-region effects and determinate/indeterminate motion at 60 fps |
+| [Skeleton pulse](animations/skeleton-pulse.webp) | Reusable placeholders sampled at 60 fps over a full two-second cycle |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
