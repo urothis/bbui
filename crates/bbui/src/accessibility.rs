@@ -18,14 +18,14 @@ use bbui_render::UiWorldSurface;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::{
-    Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, CollectionItemControl,
-    CollectionItemKind, ColorRamp, CurveEditor, DataTable, DataTableCellControl,
-    DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser, FileBrowserItem,
-    HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState, IconButtonAssetStatus, Label,
-    ListModel, MenuControl, MenuItemControl, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, NumericExpressionVariables, NumericField, NumericValue, Panel,
-    PanelGroup, PreviewGrid, Progress, RadioGroup, RadioOptionControl, Slider, SocketDirection,
-    TextArea, TextField, Tooltip, TreeModel,
+    Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
+    CollectionItemControl, CollectionItemKind, ColorRamp, CurveEditor, DataTable,
+    DataTableCellControl, DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser,
+    FileBrowserItem, HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState,
+    IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, NodeGraph,
+    NodeGraphLinkControl, NodeGraphNodeControl, NodeGraphSocketControl, NumericExpressionVariables,
+    NumericField, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup,
+    RadioOptionControl, Slider, SocketDirection, TextArea, TextField, Tooltip, TreeModel,
 };
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
@@ -425,6 +425,7 @@ pub(crate) struct AccessibilityLinkSelection(Option<(Entity, NodeGraphSocketCont
 pub struct AccessControlQueries<'w, 's> {
     accessible: Query<'w, 's, &'static AccessibilityNode>,
     radios: Query<'w, 's, &'static RadioGroup>,
+    choice_tabs: Query<'w, 's, &'static ChoiceTabs>,
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
@@ -695,6 +696,16 @@ pub fn route_accessibility_actions(
                                 id: stop.id,
                                 position: (stop.position + step as f32 * 0.01).clamp(0.0, 1.0),
                             },
+                        ));
+                    }
+                } else if let Ok(tabs) = controls.choice_tabs.get(target) {
+                    if tabs.enabled && !tabs.options.is_empty() {
+                        let next = (tabs.selected as i64 + step as i64)
+                            .clamp(0, tabs.options.len() as i64 - 1)
+                            as usize;
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::ChooseOption(next),
                         ));
                     }
                 } else if let Ok(radio) = controls.radios.get(target) {
