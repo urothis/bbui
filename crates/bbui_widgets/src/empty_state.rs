@@ -1,9 +1,9 @@
 //! Composable empty views for collections, searches, and workspaces.
 
-use bbui_layout::{UiAlign, UiEdges, UiLayoutNode, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
-use crate::WidgetNode;
+use crate::{WidgetNode, WidgetSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EmptyAlignment {
@@ -59,6 +59,25 @@ impl EmptyState {
         }
     }
 
+    fn text_aligned(&self, node: WidgetNode) -> WidgetNode {
+        if self.alignment == EmptyAlignment::Center {
+            node.with_role("centered-label")
+        } else {
+            node
+        }
+    }
+
+    fn slot_aligned(&self, child: WidgetNode) -> WidgetNode {
+        WidgetNode::row([child]).with_layout(UiLayoutNode {
+            justify_content: if self.alignment == EmptyAlignment::Center {
+                UiJustify::Center
+            } else {
+                UiJustify::Start
+            },
+            ..UiLayoutNode::row(0.0)
+        })
+    }
+
     pub fn media(mut self, media: WidgetNode) -> Self {
         self.media = Some(media);
         self
@@ -96,28 +115,31 @@ impl EmptyState {
         detail.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.5));
         let mut children = Vec::new();
         if let Some(media) = &self.media {
-            children.push(self.keyed(media.clone(), "media"));
+            let media = if matches!(media.spec, WidgetSpec::Label { .. }) {
+                self.text_aligned(media.clone())
+            } else {
+                self.slot_aligned(media.clone())
+            };
+            children.push(self.keyed(media, "media"));
         }
         children.push(
             self.keyed(
-                WidgetNode::label(&self.title)
-                    .with_height(UiLength::Px(if self.compact { 24.0 } else { 30.0 }))
-                    .with_style(heading),
+                self.text_aligned(WidgetNode::label(&self.title).with_style(heading))
+                    .with_height(UiLength::Px(if self.compact { 24.0 } else { 30.0 })),
                 "title",
             ),
         );
         if !self.description.is_empty() {
             children.push(
                 self.keyed(
-                    WidgetNode::label(&self.description)
-                        .with_height(UiLength::Px(27.0))
-                        .with_style(detail),
+                    self.text_aligned(WidgetNode::label(&self.description).with_style(detail))
+                        .with_height(UiLength::Px(27.0)),
                     "description",
                 ),
             );
         }
         if let Some(action) = &self.action {
-            children.push(self.keyed(action.clone(), "action"));
+            children.push(self.keyed(self.slot_aligned(action.clone()), "action"));
         }
         let mut style = UiInlineStyle::default();
         match self.surface {
@@ -140,10 +162,7 @@ impl EmptyState {
             .with_role("box")
             .with_accessible_name(&self.title)
             .with_layout(UiLayoutNode {
-                align_items: match self.alignment {
-                    EmptyAlignment::Center => UiAlign::Center,
-                    EmptyAlignment::Leading => UiAlign::Start,
-                },
+                align_items: UiAlign::Stretch,
                 ..UiLayoutNode::column(0.0)
             })
             .with_style(style)
@@ -182,5 +201,18 @@ mod tests {
             Some("empty:no-matches:action")
         );
         assert_eq!(node.accessible_name.as_deref(), Some("No matches"));
+        for child in &node.children[..3] {
+            assert_eq!(child.role.as_deref(), Some("centered-label"));
+        }
+        assert_eq!(node.layout.unwrap().align_items, UiAlign::Stretch);
+        assert_eq!(
+            node.children[3].layout.unwrap().justify_content,
+            UiJustify::Center
+        );
+        let leading = EmptyState::new("No items", "Add one")
+            .alignment(EmptyAlignment::Leading)
+            .view();
+        assert_ne!(leading.children[0].role.as_deref(), Some("centered-label"));
+        assert_eq!(leading.layout.unwrap().align_items, UiAlign::Stretch);
     }
 }

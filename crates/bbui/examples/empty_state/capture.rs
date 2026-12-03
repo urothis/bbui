@@ -69,6 +69,35 @@ fn save_png(path: &std::path::Path, padded: &[u8]) {
     .expect("save gallery capture");
 }
 
+fn assert_text_alignment(world: &World) {
+    let rect = |key: &str| {
+        world
+            .iter_entities()
+            .find_map(|entity| {
+                entity
+                    .get::<UiKey>()
+                    .filter(|node_key| node_key.0 == key)
+                    .and_then(|_| {
+                        entity
+                            .get::<bbui_layout::UiLayoutResult>()
+                            .map(|layout| layout.rect)
+                    })
+            })
+            .expect("empty-state node layout")
+    };
+    for id in ["search", "files"] {
+        let card = rect(&format!("empty:{id}:state"));
+        for part in ["media", "title", "description"] {
+            let label = rect(&format!("empty:{id}:{part}"));
+            assert!((label.x - card.x - 28.0).abs() < 1.0);
+            assert!((label.width - card.width + 56.0).abs() < 1.0);
+        }
+    }
+    let card = rect("empty:recent:state");
+    let title = rect("empty:recent:title");
+    assert!((title.x - card.x - 16.0).abs() < 1.0);
+}
+
 fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     let mut app = App::new();
     app.add_plugins(
@@ -127,6 +156,7 @@ fn capture_gallery() {
         for _ in 0..8 {
             app.update();
         }
+        assert_text_alignment(app.world());
         let bytes = read_frame(&mut app, &target, index);
         save_png(&output.join(format!("{CAPTURE_STEM}-{label}.png")), &bytes);
     }
