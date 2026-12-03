@@ -7,6 +7,7 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use std::collections::HashMap;
 
 pub mod actions;
+pub mod alert;
 pub mod canvas;
 pub mod collections;
 pub mod commands;
@@ -32,6 +33,7 @@ pub use actions::{
     WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
     WidgetInteractionState, WidgetValue,
 };
+pub use alert::{Alert, AlertAppearance, AlertSeverity};
 pub use canvas::CanvasObjectControl;
 pub use canvas::{Canvas, CanvasObject, CanvasShape};
 pub use collections::{
