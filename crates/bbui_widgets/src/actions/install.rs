@@ -61,6 +61,13 @@ pub fn install_widget_systems(app: &mut App) {
             )
                 .chain()
                 .in_set(UiSystems::Widgets),
+        )
+        .add_systems(
+            Update,
+            crate::combobox::sync_combobox
+                .in_set(UiSystems::Widgets)
+                .after(process_routed_widget_events)
+                .before(sync_control_option_views),
         );
     macro_rules! register_paint_removals {
         ($($component:ty),+ $(,)?) => {
@@ -89,6 +96,7 @@ pub fn install_widget_systems(app: &mut App) {
         TextField,
         TextArea,
         Dropdown,
+        Combobox,
         Panel,
         Progress,
         MenuControl,

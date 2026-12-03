@@ -168,6 +168,55 @@ pub(super) fn handle_key(
     modifiers: UiModifiers,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if world.get::<Combobox>(target).is_some() {
+        let mut choose = None;
+        if let Some(mut dropdown) = world.get_mut::<Dropdown>(target) {
+            match key {
+                UiKeyCode::ArrowDown => {
+                    if dropdown.open {
+                        dropdown.move_highlight(1);
+                    } else {
+                        dropdown.open();
+                    }
+                    return;
+                }
+                UiKeyCode::ArrowUp => {
+                    if dropdown.open {
+                        dropdown.move_highlight(-1);
+                    } else {
+                        dropdown.open();
+                    }
+                    return;
+                }
+                UiKeyCode::Home if dropdown.open => {
+                    dropdown.highlighted = Some(0);
+                    return;
+                }
+                UiKeyCode::End if dropdown.open => {
+                    dropdown.highlighted = Some(dropdown.options.len().saturating_sub(1));
+                    return;
+                }
+                UiKeyCode::Escape => {
+                    dropdown.close();
+                    return;
+                }
+                UiKeyCode::Enter => {
+                    if dropdown.open {
+                        choose = dropdown.highlighted;
+                    } else {
+                        dropdown.open();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if key == UiKeyCode::Enter {
+            if let Some(index) = choose {
+                select_dropdown_option(world, target, index, emitted);
+            }
+            return;
+        }
+    }
     if world.get::<Panel>(target).is_some()
         && (modifiers.control || modifiers.super_key)
         && matches!(key, UiKeyCode::ArrowUp | UiKeyCode::ArrowDown)

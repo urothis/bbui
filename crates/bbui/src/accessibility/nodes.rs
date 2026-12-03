@@ -505,6 +505,32 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(combo) = world.get::<Combobox>(entity) {
+        let dropdown = world.get::<Dropdown>(entity);
+        let mut node = Node::new(Role::ComboBox);
+        if let Some(label) = label {
+            node.set_label(label);
+        }
+        node.set_value(if dropdown.is_some_and(|dropdown| dropdown.open) {
+            combo.query.clone()
+        } else {
+            combo.selection_label()
+        });
+        node.set_placeholder(combo.placeholder.clone());
+        node.set_has_popup(HasPopup::Listbox);
+        node.set_size_of_set(combo.filtered_indices.len());
+        node.set_expanded(dropdown.is_some_and(|dropdown| dropdown.open));
+        if combo.multiple {
+            node.set_multiselectable();
+        }
+        if dropdown.is_some_and(|dropdown| dropdown.enabled) {
+            node.add_action(Action::Click);
+            node.add_action(Action::ReplaceSelectedText);
+        } else {
+            node.set_disabled();
+        }
+        return Some(node);
+    }
     if let Some(field) = world.get::<TextField>(entity) {
         let mut node = Node::new(Role::TextInput);
         let read_only = field.read_only || world.get::<UiReadOnly>(entity).is_some();

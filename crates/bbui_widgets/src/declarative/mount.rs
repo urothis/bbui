@@ -236,6 +236,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::TextField { .. }
             | WidgetSpec::TextArea { .. }
             | WidgetSpec::Dropdown { .. }
+            | WidgetSpec::Combobox { .. }
             | WidgetSpec::Menu { .. }
             | WidgetSpec::FileBrowser { .. }
             | WidgetSpec::ColorRamp { .. }
@@ -362,6 +363,7 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Px(32.0), UiLength::Px(28.0))
         }
         WidgetSpec::TextArea { .. } => UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(96.0)),
+        WidgetSpec::Combobox { .. } => UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(36.0)),
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
@@ -523,6 +525,21 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 Dropdown::new(options.clone(), *selected),
+                UiWheelHandled,
+            ));
+        }
+        WidgetSpec::Combobox { combo } => {
+            let mut field = TextField::new("");
+            field.placeholder = combo.placeholder.clone();
+            let mut layout = UiTextLayout::text_field("");
+            layout.inset = [12.0, 7.0];
+            world.entity_mut(entity).insert((
+                combo.clone(),
+                Dropdown::new(combo.options.clone(), None),
+                field,
+                TextBuffer::new(""),
+                UiExternalClipboard,
+                layout,
                 UiWheelHandled,
             ));
         }

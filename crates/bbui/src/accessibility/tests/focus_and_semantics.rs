@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+pub(super) fn searchable_combobox_exposes_selection_and_popup() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let combo = WidgetTree::new(
+        WidgetNode::combobox(
+            Combobox::new(["Rust", "Bevy", "WebGPU"])
+                .multiple()
+                .with_selected([0, 1]),
+        )
+        .with_accessible_name("Targets"),
+    )
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(combo).unwrap().0;
+    assert_eq!(node.role(), Role::ComboBox);
+    assert_eq!(node.label(), Some("Targets"));
+    assert_eq!(node.value(), Some("Rust, Bevy"));
+    assert_eq!(node.has_popup(), Some(HasPopup::Listbox));
+    assert_eq!(node.is_expanded(), Some(false));
+}
+
+#[test]
 pub(super) fn property_rows_and_tabs_keep_accessible_names_and_selection() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

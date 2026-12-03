@@ -5,11 +5,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use crate::{
-    Button, Canvas, Checkbox, CheckboxValue, ColorChannel, ColorRamp, CurveEditor, DataTable,
-    Dropdown, DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView,
-    HsvColorEditor, HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, Interpolation,
-    Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl, NodeCategory,
-    NodeGraph, NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeSocket,
+    Button, Canvas, Checkbox, CheckboxValue, ColorChannel, ColorRamp, Combobox, CurveEditor,
+    DataTable, Dropdown, DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort,
+    FileView, HsvColorEditor, HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset,
+    Interpolation, Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl,
+    NodeCategory, NodeGraph, NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeSocket,
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
     PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement,
     SocketType, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,

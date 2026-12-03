@@ -458,6 +458,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 if pressed
                     && key == UiKeyCode::Enter
                     && world.get::<TextField>(target).is_some()
+                    && world.get::<Combobox>(target).is_none()
                     && world.get::<TextArea>(target).is_none()
                 {
                     finish_text_edit_on_focus_departure(world, target, &mut emitted);

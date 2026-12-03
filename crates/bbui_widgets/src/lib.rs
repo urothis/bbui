@@ -9,6 +9,7 @@ use std::collections::HashMap;
 pub mod actions;
 pub mod canvas;
 pub mod collections;
+pub mod combobox;
 pub mod commands;
 pub mod controls;
 pub mod declarative;
@@ -38,6 +39,7 @@ pub use collections::{
     DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
     TableRow, TreeModel, TreeNode,
 };
+pub use combobox::Combobox;
 pub use commands::{
     Command, CommandError, CommandPalette, CommandPaletteAppearance, CommandPaletteFooterHint,
     CommandPaletteSession, CommandPaletteSlots, CommandRegistry, CommandShortcut,
@@ -90,7 +92,7 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, DockNode, Dropdown,
+        Button, Canvas, Checkbox, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
         DropdownOptionControl, DropdownPopupState, HsvColorEditor, HsvColorField, IconButton,
         IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, LinkEndpoint, ListModel,
         MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl,

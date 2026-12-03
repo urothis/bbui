@@ -19,7 +19,7 @@ use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, CollectionItemControl,
-    CollectionItemKind, ColorRamp, CurveEditor, DataTable, DataTableCellControl,
+    CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable, DataTableCellControl,
     DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser, FileBrowserItem,
     HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState, IconButtonAssetStatus, Label,
     ListModel, MenuControl, MenuItemControl, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl,

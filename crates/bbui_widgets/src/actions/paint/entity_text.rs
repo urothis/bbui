@@ -359,7 +359,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         }
         return true;
     }
-    if let Some(field) = world.get::<TextField>(entity) {
+    if world.get::<Combobox>(entity).is_none()
+        && let Some(field) = world.get::<TextField>(entity)
+    {
         let focused = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))

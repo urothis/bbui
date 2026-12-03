@@ -159,7 +159,7 @@ pub mod prelude {
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::{
-        Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, DockNode, Dropdown,
+        Button, Canvas, Checkbox, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
         FileBrowser, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
         IconButtonAssetState, IconButtonAssetStatus, Label, ListItem, ListModel, NodeCategory,
         NodeGraph, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
