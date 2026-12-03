@@ -83,6 +83,11 @@ pub enum WidgetSpec {
         label: String,
         value: String,
     },
+    InputGroup {
+        value: String,
+        placeholder: String,
+        group: InputGroup,
+    },
     TextArea {
         label: String,
         value: String,
@@ -529,6 +534,17 @@ impl WidgetNode {
         Self::new(WidgetSpec::TextField {
             label: label.into(),
             value: value.into(),
+        })
+    }
+    pub fn input_group(
+        value: impl Into<String>,
+        placeholder: impl Into<String>,
+        group: InputGroup,
+    ) -> Self {
+        Self::new(WidgetSpec::InputGroup {
+            value: value.into(),
+            placeholder: placeholder.into(),
+            group,
         })
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {

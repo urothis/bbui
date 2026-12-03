@@ -18,6 +18,12 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Input groups
+
+![Search and plain input groups in the dark theme](docs/visuals/examples/input-group-dark.png)
+
+`WidgetNode::input_group` adds a leading icon, clear action and optional shortcut hint to the existing text field. The edit buffer, caret and focus border belong to one control. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

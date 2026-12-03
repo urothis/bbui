@@ -352,7 +352,32 @@ pub fn process_routed_widget_events(world: &mut World) {
                     continue;
                 }
                 close_dropdowns_outside(world, window, target);
-                if let Some(header) = world.get::<DataTableHeaderControl>(target).cloned() {
+                if let Some(group) = world.get::<InputGroup>(target).cloned()
+                    && group.clearable
+                    && world
+                        .get::<TextField>(target)
+                        .is_some_and(|field| field.enabled && !field.read_only)
+                    && world
+                        .get::<TextBuffer>(target)
+                        .is_some_and(|buffer| !buffer.is_empty())
+                    && world.get::<UiLayoutResult>(target).is_some_and(|layout| {
+                        let theme = world.resource::<Theme>();
+                        let hint_width = group.shortcut_hint.as_ref().map_or(0.0, |hint| {
+                            hint.chars().count() as f32 * theme.font_size * 0.6 + 24.0
+                        });
+                        position[0] >= layout.rect.x + layout.rect.width - 34.0 - hint_width
+                            && position[0] < layout.rect.x + layout.rect.width - 10.0 - hint_width
+                    })
+                {
+                    if let Some(mut buffer) = world.get_mut::<TextBuffer>(target) {
+                        buffer.select_all();
+                        buffer.insert_text("");
+                    }
+                    emitted.push(WidgetEvent::TextChanged {
+                        target,
+                        text: String::new(),
+                    });
+                } else if let Some(header) = world.get::<DataTableHeaderControl>(target).cloned() {
                     edit_data_table(world, header.owner, &mut emitted, |table| {
                         let column_changed = table.set_active_column(header.column);
                         let sorted = table.toggle_sort(header.column);

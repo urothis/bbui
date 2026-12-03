@@ -481,6 +481,31 @@ pub struct TextField {
     pub max_chars: Option<usize>,
 }
 
+/// Adornments painted inside a text field's single shared frame.
+/// The field retains its normal text buffer, selection, IME and focus behavior.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct InputGroup {
+    pub leading_icon: Option<String>,
+    pub clearable: bool,
+    pub shortcut_hint: Option<String>,
+}
+
+impl InputGroup {
+    pub fn search() -> Self {
+        Self {
+            leading_icon: Some("search".into()),
+            clearable: true,
+            shortcut_hint: None,
+        }
+    }
+
+    pub fn with_shortcut(mut self, hint: impl Into<String>) -> Self {
+        self.shortcut_hint = Some(hint.into());
+        self
+    }
+}
+
 impl TextField {
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();

@@ -360,6 +360,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(field) = world.get::<TextField>(entity) {
+        let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
@@ -394,6 +395,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(field.text.as_str(), TextBuffer::as_str);
+        let has_text = !live_text.is_empty();
         let content = if live_text.is_empty() {
             field.placeholder.clone()
         } else {
@@ -419,6 +421,123 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             },
             camera_items,
         );
+        if let Some(group) = group {
+            let center_y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+            if let Some(icon) = group.leading_icon {
+                if icon == "search" {
+                    let x = rect.x + 12.0;
+                    let y = rect.y + (rect.height - 16.0) * 0.5;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(4),
+                        Primitive::Ellipse {
+                            rect: ClipRect {
+                                x,
+                                y,
+                                width: 11.0,
+                                height: 11.0,
+                            },
+                            color: theme.text_muted,
+                        },
+                    ));
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(5),
+                        Primitive::Ellipse {
+                            rect: ClipRect {
+                                x: x + 1.5,
+                                y: y + 1.5,
+                                width: 8.0,
+                                height: 8.0,
+                            },
+                            color: theme.background.mix(base_theme.background, 0.65),
+                        },
+                    ));
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(5),
+                        Primitive::Line {
+                            from: [x + 9.0, y + 9.0],
+                            to: [x + 15.0, y + 15.0],
+                            width: 1.5,
+                            color: theme.text_muted,
+                        },
+                    ));
+                } else {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(4),
+                        styled_text_primitive_for_entity(
+                            world,
+                            entity,
+                            clip,
+                            TextPlacement {
+                                origin: [rect.x + 12.0, center_y],
+                                text: icon,
+                            },
+                            theme.text_muted,
+                            theme,
+                            false,
+                        ),
+                    ));
+                }
+            }
+            let mut right = rect.x + rect.width - 10.0;
+            if let Some(hint) = group.shortcut_hint {
+                let width = measured_text_width(world, entity, &hint, theme) + 16.0;
+                right -= width;
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: right,
+                            y: rect.y + 7.0,
+                            width,
+                            height: rect.height - 14.0,
+                        },
+                        radius: (theme.corner_radius - 2.0).max(0.0),
+                        color: theme.surface,
+                    },
+                ));
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(4),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [right + 8.0, center_y],
+                            text: hint,
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+                right -= 8.0;
+            }
+            if group.clearable && has_text {
+                let clear_x = right - 20.0;
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(4),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [clear_x + 4.0, center_y],
+                            text: "×".into(),
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+        }
         return true;
     }
     if let Some(area) = world.get::<TextArea>(entity) {

@@ -18,9 +18,9 @@ use std::path::PathBuf;
 
 use crate::{
     Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, Dropdown, FileBrowser,
-    HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState, Label, ListModel,
-    MenuControl, MenuDisplay, MenuItemControl, MenuTree, NodeGraph, NumericField, NumericFieldKind,
-    Panel, PreviewGrid, Progress, RadioGroup, Slider, TextArea, TextField,
+    HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState, InputGroup, Label,
+    ListModel, MenuControl, MenuDisplay, MenuItemControl, MenuTree, NodeGraph, NumericField,
+    NumericFieldKind, Panel, PreviewGrid, Progress, RadioGroup, Slider, TextArea, TextField,
     Tooltip as TooltipControl, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     menus::{MenuEntry, PopupState},
