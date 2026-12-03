@@ -228,6 +228,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::IconButtonAsset { .. }
             | WidgetSpec::Checkbox { .. }
             | WidgetSpec::RadioGroup { .. }
+            | WidgetSpec::ChoiceTabs { .. }
             | WidgetSpec::Number { .. }
             | WidgetSpec::ExactNumber { .. }
             | WidgetSpec::Slider { .. }
@@ -351,6 +352,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLength::Px(220.0),
             UiLength::Px(24.0 * (group.options.len().max(1) as f32 + 1.0)),
         ),
+        WidgetSpec::ChoiceTabs { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
+        }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
         }
@@ -446,6 +450,9 @@ pub(super) fn insert_control(
                 group.clone(),
                 UiRole::new("radio-group"),
             ));
+        }
+        WidgetSpec::ChoiceTabs { tabs } => {
+            world.entity_mut(entity).insert(tabs.clone());
         }
         WidgetSpec::Number {
             label,

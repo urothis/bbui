@@ -24,4 +24,9 @@ The root must still be a mounted declarative node. For responsive sizing, use `U
 
 ## Editing families
 
+### Compact choice tabs
+
+Use `WidgetNode::choice_tabs(ChoiceTabs::new(["Grid", "List"], 0))` for a small exclusive choice. `.with_variant(ChoiceTabsVariant::Outline)` or `Underline` changes the presentation; `.with_corners(ChoiceTabsCorners::Square)` removes rounding. Arrow keys, Home and End change the selection and emit `WidgetEvent::ValueChanged`. The selected surface moves toward the new option over a short transition. See [dark](visuals/examples/choice-tabs-dark.png) and [light](visuals/examples/choice-tabs-light.png) captures.
+
+
 Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.

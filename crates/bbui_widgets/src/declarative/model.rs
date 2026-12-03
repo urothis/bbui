@@ -51,6 +51,9 @@ pub enum WidgetSpec {
         label: String,
         group: RadioGroup,
     },
+    ChoiceTabs {
+        tabs: ChoiceTabs,
+    },
     Number {
         label: String,
         value: f64,
@@ -530,6 +533,9 @@ impl WidgetNode {
             label: label.into(),
             value: value.into(),
         })
+    }
+    pub fn choice_tabs(tabs: ChoiceTabs) -> Self {
+        Self::new(WidgetSpec::ChoiceTabs { tabs })
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(WidgetSpec::TextArea {

@@ -159,17 +159,17 @@ pub mod prelude {
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::{
-        Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, DockNode, Dropdown,
-        FileBrowser, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
-        IconButtonAssetState, IconButtonAssetStatus, Label, ListItem, ListModel, NodeCategory,
-        NodeGraph, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
-        PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid, PreviewGridItem, Progress,
-        ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, Slider, SplitAxis, TabGroup,
-        TabGroupOptions, TableColumn, TableRow, TextArea, TextField, Tooltip, TreeModel,
-        UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode,
-        WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
-        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
-        edge_glow_strength_binding, progress_border_phase_binding,
+        Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp,
+        CurveEditor, DataTable, DockNode, Dropdown, FileBrowser, HsvColorEditor, HsvColorField,
+        IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, Label, ListItem,
+        ListModel, NodeCategory, NodeGraph, NumberField, NumericExpressionVariables, NumericField,
+        PaneId, Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid,
+        PreviewGridItem, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
+        Slider, SplitAxis, TabGroup, TabGroupOptions, TableColumn, TableRow, TextArea, TextField,
+        Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
+        WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent, WorkspaceLayout,
+        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
+        edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
     };
