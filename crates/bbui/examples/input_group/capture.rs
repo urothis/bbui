@@ -120,7 +120,9 @@ fn capture_input_group_dark_and_light() {
     for (index, kind) in [ThemeKind::Dark, ThemeKind::Light].into_iter().enumerate() {
         *app.world_mut().resource_mut::<Theme>() = Theme::new(kind);
         let background = app.world().resource::<Theme>().background;
-        let mut roots = app.world_mut().query_filtered::<&mut UiPaint, With<UiLayoutRoot>>();
+        let mut roots = app
+            .world_mut()
+            .query_filtered::<&mut UiPaint, With<UiLayoutRoot>>();
         for mut paint in roots.iter_mut(app.world_mut()) {
             if let Primitive::RoundedRect { color, .. } = &mut paint.0 {
                 *color = background;
