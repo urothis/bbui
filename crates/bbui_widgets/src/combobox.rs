@@ -138,23 +138,22 @@ pub(crate) fn sync_combobox(world: &mut World) {
                     .position(|index| index == selected)
             })
         };
-        if let Some(mut dropdown) = world.get_mut::<Dropdown>(entity) {
-            if dropdown.options != labels
+        if let Some(mut dropdown) = world.get_mut::<Dropdown>(entity)
+            && (dropdown.options != labels
                 || dropdown.selected != selected
                 || query_changed
                 || filter_changed
-                || selected_changed
-            {
-                dropdown.options = labels;
-                dropdown.selected = selected;
-                dropdown.highlighted = if dropdown.options.is_empty() {
-                    None
-                } else {
-                    Some(0)
-                };
-                if query_changed && !combo.query.is_empty() {
-                    dropdown.open();
-                }
+                || selected_changed)
+        {
+            dropdown.options = labels;
+            dropdown.selected = selected;
+            dropdown.highlighted = if dropdown.options.is_empty() {
+                None
+            } else {
+                Some(0)
+            };
+            if query_changed && !combo.query.is_empty() {
+                dropdown.open();
             }
         }
     }

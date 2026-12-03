@@ -60,11 +60,11 @@ pub(super) fn select_dropdown_option(
                 after,
             });
         }
-        if let Some(mut buffer) = world.get_mut::<TextBuffer>(owner) {
-            if !buffer.is_empty() {
-                buffer.select_all();
-                buffer.insert_text("");
-            }
+        if let Some(mut buffer) = world.get_mut::<TextBuffer>(owner)
+            && !buffer.is_empty()
+        {
+            buffer.select_all();
+            buffer.insert_text("");
         }
         if let Some(mut dropdown) = world.get_mut::<Dropdown>(owner) {
             if multiple {
