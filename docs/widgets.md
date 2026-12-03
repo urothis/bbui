@@ -38,4 +38,16 @@ let shortcut = WidgetNode::keyboard_hint(KeyboardHint::new("Mod+Shift+P"));
 
 The [indicator example](../crates/bbui/examples/indicators.rs) displays the tones, outline variant, custom color, badge forms, and shortcut hints together.
 
-Use `WidgetNode::with_visual_effects` to add an animated gradient border or edge glow to any of the three indicators. The existing `border_phase_binding` and `edge_glow_phase_binding` animate the effect on the indicator entity. Set the border radius to match the indicator shape: tags follow the theme corner radius, badges use half their height, and keyboard hints use a small radius. The [two-second clip](visuals/animations/indicators-gradient.webp) shows a full palette cycle at 60 fps. Indicator fills currently use solid theme or custom colors.
+Use `WidgetNode::with_visual_effects` to add an animated gradient border or edge glow to any of the three indicators. The existing `border_phase_binding` and `edge_glow_phase_binding` animate the effect on the indicator entity. Set the border radius to match the indicator shape: tags follow the theme corner radius, badges use half their height, and keyboard hints use a small radius.
+
+Add `.with_fill_gradient(colors)` to `Tag`, `Badge`, or `KeyboardHint` to shade their rounded fill with theme tokens or custom colors. Animate the fill with `indicator_fill_phase_binding()` on the same entity. An empty or one-color palette falls back to the widget's solid fill. Disabled indicators also use their solid disabled appearance. The [two-second clip](visuals/animations/indicators-gradient.webp) shows border, glow, and fill palettes completing a full cycle at 60 fps.
+
+```rust
+let tag = WidgetNode::tag(Tag::new("Processing").with_fill_gradient([
+    Rgba(0.28, 0.68, 1.0, 1.0),
+    Rgba(0.66, 0.42, 1.0, 1.0),
+    Rgba(1.0, 0.37, 0.7, 1.0),
+    Rgba(0.27, 0.91, 0.88, 1.0),
+]));
+// Bind a MotionClip to the mounted tag entity with indicator_fill_phase_binding().
+```

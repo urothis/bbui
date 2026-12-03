@@ -1,6 +1,8 @@
 //! Small, non-interactive indicators that share BBUI's theme and style cascade.
 
-use bbui_core::UiAccessibleName;
+use crate::UiEffectColor;
+use bbui_core::{UiAccessibleName, UiDirtyDomain};
+use bbui_motion::MotionBinding;
 use bbui_style::Rgba;
 use bevy_ecs::change_detection::{DetectChanges, Ref};
 use bevy_ecs::prelude::{Component, Query, With};
@@ -53,6 +55,27 @@ pub enum TagAppearance {
     Outline,
 }
 
+/// A theme-aware palette for an indicator's rounded fill. `phase` is measured in turns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndicatorGradient {
+    pub colors: Vec<UiEffectColor>,
+    pub phase: f32,
+}
+
+impl IndicatorGradient {
+    pub fn new(colors: impl IntoIterator<Item = impl Into<UiEffectColor>>) -> Self {
+        Self {
+            colors: colors.into_iter().map(Into::into).collect(),
+            phase: 0.0,
+        }
+    }
+
+    pub fn with_phase(mut self, phase: f32) -> Self {
+        self.phase = phase;
+        self
+    }
+}
+
 /// A compact label for a category or state. Inline styles can override its colors.
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
@@ -61,6 +84,7 @@ pub struct Tag {
     pub tone: IndicatorTone,
     pub appearance: TagAppearance,
     pub color: Option<Rgba>,
+    pub fill_gradient: Option<IndicatorGradient>,
 }
 
 impl Tag {
@@ -70,6 +94,7 @@ impl Tag {
             tone: IndicatorTone::Neutral,
             appearance: TagAppearance::Filled,
             color: None,
+            fill_gradient: None,
         }
     }
 
@@ -83,6 +108,13 @@ impl Tag {
     }
     pub fn color(mut self, color: Rgba) -> Self {
         self.color = Some(color);
+        self
+    }
+    pub fn with_fill_gradient(
+        mut self,
+        colors: impl IntoIterator<Item = impl Into<UiEffectColor>>,
+    ) -> Self {
+        self.fill_gradient = Some(IndicatorGradient::new(colors));
         self
     }
 }
@@ -101,6 +133,7 @@ pub struct Badge {
     pub content: BadgeContent,
     pub tone: IndicatorTone,
     pub color: Option<Rgba>,
+    pub fill_gradient: Option<IndicatorGradient>,
     pub max_count: u32,
 }
 
@@ -110,6 +143,7 @@ impl Badge {
             content: BadgeContent::Dot,
             tone: IndicatorTone::Accent,
             color: None,
+            fill_gradient: None,
             max_count: 99,
         }
     }
@@ -131,6 +165,13 @@ impl Badge {
     }
     pub fn color(mut self, color: Rgba) -> Self {
         self.color = Some(color);
+        self
+    }
+    pub fn with_fill_gradient(
+        mut self,
+        colors: impl IntoIterator<Item = impl Into<UiEffectColor>>,
+    ) -> Self {
+        self.fill_gradient = Some(IndicatorGradient::new(colors));
         self
     }
     pub fn max_count(mut self, max: u32) -> Self {
@@ -157,17 +198,27 @@ impl Badge {
 }
 
 /// A visible shortcut hint. `Mod` uses the host platform's primary modifier.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct KeyboardHint {
     pub shortcut: String,
+    pub fill_gradient: Option<IndicatorGradient>,
 }
 
 impl KeyboardHint {
     pub fn new(shortcut: impl Into<String>) -> Self {
         Self {
             shortcut: shortcut.into(),
+            fill_gradient: None,
         }
+    }
+
+    pub fn with_fill_gradient(
+        mut self,
+        colors: impl IntoIterator<Item = impl Into<UiEffectColor>>,
+    ) -> Self {
+        self.fill_gradient = Some(IndicatorGradient::new(colors));
+        self
     }
 
     pub fn display(&self) -> String {
@@ -196,6 +247,48 @@ impl KeyboardHint {
             .collect::<Vec<_>>()
             .join(if cfg!(target_os = "macos") { "" } else { "+" })
     }
+}
+
+/// Bind a `MotionClip` to the fill palette on a tag, badge, or keyboard hint.
+pub fn indicator_fill_phase_binding() -> MotionBinding<f32> {
+    MotionBinding::with_id(
+        0x4242_5549_000D,
+        |world, entity| {
+            world
+                .get::<Tag>(entity)
+                .and_then(|tag| tag.fill_gradient.as_ref())
+                .or_else(|| {
+                    world
+                        .get::<Badge>(entity)
+                        .and_then(|badge| badge.fill_gradient.as_ref())
+                })
+                .or_else(|| {
+                    world
+                        .get::<KeyboardHint>(entity)
+                        .and_then(|hint| hint.fill_gradient.as_ref())
+                })
+                .map(|gradient| gradient.phase)
+        },
+        |world, entity, phase| {
+            if !phase.is_finite() {
+                return;
+            }
+            if let Some(mut tag) = world.get_mut::<Tag>(entity) {
+                if let Some(gradient) = &mut tag.fill_gradient {
+                    gradient.phase = phase;
+                }
+            } else if let Some(mut badge) = world.get_mut::<Badge>(entity) {
+                if let Some(gradient) = &mut badge.fill_gradient {
+                    gradient.phase = phase;
+                }
+            } else if let Some(mut hint) = world.get_mut::<KeyboardHint>(entity)
+                && let Some(gradient) = &mut hint.fill_gradient
+            {
+                gradient.phase = phase;
+            }
+        },
+    )
+    .dirty_domains([UiDirtyDomain::Paint])
 }
 
 #[cfg(test)]

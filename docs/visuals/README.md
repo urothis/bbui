@@ -52,7 +52,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Toast gradient borders](animations/toast-gradient-borders.webp) | Separate rotating palettes for Info, Success, Warning, and Error |
 | [Eight effect variants](animations/visual-effect-variants.webp) | Solid and multicolor borders and glows, static and animated |
 | [Progress gallery](animations/progress-gallery.webp) · [gradient](animations/progress-gradient.webp) · [segmented](animations/progress-segmented.webp) · [glow](animations/progress-glow.webp) · [indeterminate](animations/progress-indeterminate.webp) | Filled-region effects and determinate/indeterminate motion at 60 fps |
-| [Indicator gradient effects](animations/indicators-gradient.webp) | Border and glow completing a palette cycle in two seconds at 60 fps |
+| [Indicator gradients](animations/indicators-gradient.webp) | Border, glow, and fill palettes completing a cycle in two seconds at 60 fps |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 

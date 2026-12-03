@@ -66,7 +66,10 @@ pub use editors::{
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
-pub use indicators::{Badge, BadgeContent, IndicatorTone, KeyboardHint, Tag, TagAppearance};
+pub use indicators::{
+    Badge, BadgeContent, IndicatorGradient, IndicatorTone, KeyboardHint, Tag, TagAppearance,
+    indicator_fill_phase_binding,
+};
 pub use menus::{
     MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
     PieMenu, PopupState,

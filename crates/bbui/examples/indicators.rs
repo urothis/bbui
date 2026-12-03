@@ -16,7 +16,7 @@ use std::time::Duration;
 mod capture;
 
 const WIDTH: u32 = 850;
-const HEIGHT: u32 = 410;
+const HEIGHT: u32 = 460;
 const GRADIENT: [Rgba; 4] = [
     Rgba(0.28, 0.68, 1.0, 1.0),
     Rgba(0.66, 0.42, 1.0, 1.0),
@@ -132,6 +132,22 @@ fn install_gallery(world: &mut World) {
                         .with_visual_effects(animated_effects(5.0)),
                 ],
             ),
+            row(
+                "Animated fills",
+                vec![
+                    WidgetNode::tag(Tag::new("Gradient fill").with_fill_gradient(GRADIENT))
+                        .with_key("fill-tag")
+                        .with_visual_effects(animated_effects(4.0)),
+                    WidgetNode::badge(Badge::count(8).with_fill_gradient(GRADIENT))
+                        .with_key("fill-badge")
+                        .with_visual_effects(animated_effects(9.0)),
+                    WidgetNode::keyboard_hint(
+                        KeyboardHint::new("Mod+K").with_fill_gradient(GRADIENT),
+                    )
+                    .with_key("fill-hint")
+                    .with_visual_effects(animated_effects(5.0)),
+                ],
+            ),
             WidgetNode::label(
                 "Compose these beside controls or in overlays; none take keyboard focus.",
             ),
@@ -142,7 +158,14 @@ fn install_gallery(world: &mut World) {
         eprintln!("indicator gallery: {error:?}");
         return;
     }
-    for key in ["animated-tag", "animated-badge", "animated-hint"] {
+    for key in [
+        "animated-tag",
+        "animated-badge",
+        "animated-hint",
+        "fill-tag",
+        "fill-badge",
+        "fill-hint",
+    ] {
         let entity = world.iter_entities().find_map(|entry| {
             entry
                 .get::<UiKey>()
@@ -156,9 +179,12 @@ fn install_gallery(world: &mut World) {
         ]) else {
             continue;
         };
-        let clip = MotionClip::new()
+        let mut clip = MotionClip::new()
             .track(border_phase_binding(), frames.clone())
-            .track(edge_glow_phase_binding(), frames);
+            .track(edge_glow_phase_binding(), frames.clone());
+        if key.starts_with("fill-") {
+            clip = clip.track(indicator_fill_phase_binding(), frames);
+        }
         let mut player = world.resource_mut::<MotionPlayer>();
         if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
             player.set_repeats(handle, None);

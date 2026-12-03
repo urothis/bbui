@@ -26,9 +26,9 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 `Tag`, `Badge`, and `KeyboardHint` are reusable display-only widgets. Tags use semantic or custom colors and filled or outlined styling. Badges show dots, counts, or icons; counts cap at `99+` by default. A `Mod` shortcut hint displays the host platform's primary modifier. Run `cargo run -p bbui --example indicators`, or see the [widget guide](docs/widgets.md).
 
-![A gradient border and glow rotating around a tag, badge, and keyboard hint](docs/visuals/animations/indicators-gradient.webp)
+![Animated gradient borders, glows, and fills on tags, badges, and keyboard hints](docs/visuals/animations/indicators-gradient.webp)
 
-All three indicators accept `UiVisualEffects`, so the existing border and glow motion bindings work on them. The clip shows one complete palette rotation in two seconds at 60 fps. Their fills remain solid colors.
+All three indicators accept `UiVisualEffects` for animated borders and glows, and `.with_fill_gradient(...)` for a moving fill. `indicator_fill_phase_binding()` drives the fill with the same `MotionClip` pattern used by progress bars. The clip shows one complete palette rotation in two seconds at 60 fps.
 
 ## Dockable workspace
 

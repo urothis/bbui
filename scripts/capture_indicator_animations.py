@@ -14,8 +14,9 @@ from PIL import Image, ImageChops
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "docs/visuals/animations/indicators-gradient.webp"
 FRAME_COUNT = 120
-SIZE = (850, 410)
-CROP = (184, 292, 540, 340)
+SIZE = (850, 460)
+CROP = (184, 292, 590, 390)
+FILL_POINTS = {"tag": (21, 63), "badge": (146, 63), "hint": (181, 63)}
 
 
 def encoded_durations(path: Path) -> list[int]:
@@ -49,6 +50,13 @@ def encode(frames_dir: Path) -> None:
     )
     if changed < 110:
         raise RuntimeError(f"only {changed} of 119 frame transitions changed")
+    for label, point in FILL_POINTS.items():
+        fill_changes = sum(
+            previous.getpixel(point) != current.getpixel(point)
+            for previous, current in zip(frames, frames[1:])
+        )
+        if fill_changes < 110:
+            raise RuntimeError(f"{label} fill changed on only {fill_changes} of 119 transitions")
     durations = [(17, 17, 16)[index % 3] for index in range(FRAME_COUNT)]
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     frames[0].save(
