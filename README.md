@@ -24,6 +24,8 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 `WidgetNode::input_group` adds a leading icon, clear action and optional shortcut hint to the existing text field. The edit buffer, caret and focus border belong to one control. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
 
+[Focused search field](docs/visuals/examples/input-group-focus-dark.png)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

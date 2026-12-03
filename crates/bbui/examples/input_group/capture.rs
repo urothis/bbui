@@ -139,4 +139,35 @@ fn capture_input_group_dark_and_light() {
         };
         save_png(&output.join(format!("input-group-{name}.png")), &bytes);
     }
+    *app.world_mut().resource_mut::<Theme>() = Theme::new(ThemeKind::Dark);
+    let background = app.world().resource::<Theme>().background;
+    let mut roots = app
+        .world_mut()
+        .query_filtered::<&mut UiPaint, With<UiLayoutRoot>>();
+    for mut paint in roots.iter_mut(app.world_mut()) {
+        if let Primitive::RoundedRect { color, .. } = &mut paint.0 {
+            *color = background;
+        }
+    }
+    let window = app
+        .world_mut()
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(app.world())
+        .expect("capture window");
+    let field = app
+        .world_mut()
+        .query::<(Entity, &InputGroup)>()
+        .iter(app.world())
+        .find_map(|(entity, group)| group.shortcut_hint.is_some().then_some(entity))
+        .expect("search input group");
+    let mut focus = app.world_mut().resource_mut::<bbui_core::UiFocus>();
+    focus.state_mut(window).focused = Some(field);
+    focus.set_active(window);
+    for _ in 0..5 {
+        app.update();
+    }
+    save_png(
+        &output.join("input-group-focus-dark.png"),
+        &read_frame(&mut app, &target, 2),
+    );
 }
