@@ -90,6 +90,32 @@ fn scrollback_changes_visible_rows() -> Result<(), TerminalSizeError> {
 }
 
 #[test]
+fn scrollback_hides_live_cursor_and_repaints_on_offset_change() -> Result<(), TerminalSizeError> {
+    let mut terminal = Terminal::new(12, 3)?;
+    terminal.feed(b"one\r\ntwo\r\nthree\r\nfour\r\n");
+    let bounds = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 60.0,
+    };
+    let metrics = CellMetrics {
+        width: 10.0,
+        height: 20.0,
+    };
+    terminal.paint_delta(bounds, metrics, 0, None, false);
+    terminal.scroll_lines(2);
+    let delta = terminal.paint_delta(bounds, metrics, 0, None, false);
+    assert_eq!(delta.rows.len(), 3);
+    assert!(delta.rows.iter().all(|row| {
+        !row.items.iter().any(
+            |item| matches!(item.primitive, Primitive::RoundedBorder { width, .. } if width == 1.5),
+        )
+    }));
+    Ok(())
+}
+
+#[test]
 fn wide_and_combining_text_survives_snapshot() -> Result<(), TerminalSizeError> {
     let mut terminal = Terminal::new(24, 5)?;
     terminal.feed("A界e\u{301}".as_bytes());

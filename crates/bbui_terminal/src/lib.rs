@@ -144,6 +144,7 @@ pub struct Terminal {
     row_styles: Vec<Vec<Style>>,
     extras: FxHashMap<u16, rio_vt::crosswords::square::Extras>,
     last_cursor: Option<Pos>,
+    last_display_offset: Option<usize>,
 }
 
 impl Terminal {
@@ -163,6 +164,7 @@ impl Terminal {
             row_styles: Vec::new(),
             extras: FxHashMap::default(),
             last_cursor: None,
+            last_display_offset: None,
         })
     }
 
@@ -384,10 +386,14 @@ impl Terminal {
                 },
             );
         }
-        let damage = self
-            .core
-            .peek_damage_event()
-            .unwrap_or(TerminalDamage::Noop);
+        let offset = self.core.display_offset();
+        let damage = if self.last_display_offset != Some(offset) {
+            TerminalDamage::Full
+        } else {
+            self.core
+                .peek_damage_event()
+                .unwrap_or(TerminalDamage::Noop)
+        };
         self.core.snapshot_visible(
             &damage,
             &mut self.rows,
@@ -408,7 +414,7 @@ impl Terminal {
             self.paint_row(row, bounds, metrics, z + 1, text_style, &mut items);
         }
         let cursor = self.core.cursor();
-        if cursor.pos.row.0 >= 0 && (cursor.pos.row.0 as usize) < self.rows.len() {
+        if offset == 0 && cursor.pos.row.0 >= 0 && (cursor.pos.row.0 as usize) < self.rows.len() {
             self.paint_cursor(
                 cursor.pos,
                 cursor.content,
@@ -418,7 +424,8 @@ impl Terminal {
                 &mut items,
             );
         }
-        self.last_cursor = Some(cursor.pos);
+        self.last_cursor = (offset == 0).then_some(cursor.pos);
+        self.last_display_offset = Some(offset);
         self.core.reset_damage();
         let stats = PaintStats {
             damage,
@@ -451,12 +458,16 @@ impl Terminal {
                 rows: Vec::new(),
             };
         }
-        let damage = self
-            .core
-            .peek_damage_event()
-            .unwrap_or(TerminalDamage::Noop);
+        let display_offset = self.core.display_offset();
+        let damage = if self.last_display_offset != Some(display_offset) {
+            TerminalDamage::Full
+        } else {
+            self.core
+                .peek_damage_event()
+                .unwrap_or(TerminalDamage::Noop)
+        };
         let rows = self.core.screen_lines();
-        let offset = self.core.display_offset() as i32;
+        let offset = display_offset as i32;
         let mut dirty = vec![force_full || damage == TerminalDamage::Full; rows];
         if !force_full && damage != TerminalDamage::Full {
             for (row, changed) in dirty.iter_mut().enumerate() {
@@ -464,8 +475,9 @@ impl Terminal {
             }
         }
         let cursor = self.core.cursor();
-        if self.last_cursor != Some(cursor.pos) || damage == TerminalDamage::CursorOnly {
-            for pos in [self.last_cursor, Some(cursor.pos)].into_iter().flatten() {
+        let visible_cursor = (display_offset == 0).then_some(cursor.pos);
+        if self.last_cursor != visible_cursor || damage == TerminalDamage::CursorOnly {
+            for pos in [self.last_cursor, visible_cursor].into_iter().flatten() {
                 if pos.row.0 >= 0
                     && let Some(changed) = dirty.get_mut(pos.row.0 as usize)
                 {
@@ -501,7 +513,7 @@ impl Terminal {
                 },
             }];
             self.paint_row(row, bounds, metrics, z + 1, text_style, &mut items);
-            if cursor.pos.row.0 == row as i32 {
+            if display_offset == 0 && cursor.pos.row.0 == row as i32 {
                 self.paint_cursor(
                     cursor.pos,
                     cursor.content,
@@ -513,7 +525,8 @@ impl Terminal {
             }
             changed_rows.push(RowPaint { row, items });
         }
-        self.last_cursor = Some(cursor.pos);
+        self.last_cursor = visible_cursor;
+        self.last_display_offset = Some(display_offset);
         self.core.reset_damage();
         PaintDelta {
             damage,

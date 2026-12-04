@@ -27,6 +27,7 @@ pub struct TerminalView {
     /// The host can provide a fallback list for scripts absent from DejaVu.
     pub font: FontSource,
     pressed_button: Option<MouseButton>,
+    wheel_remainder: f32,
 }
 
 impl TerminalView {
@@ -37,6 +38,7 @@ impl TerminalView {
             font_size,
             font: FontSource::Family(FONT_FAMILY.into()),
             pressed_button: None,
+            wheel_remainder: 0.0,
         }
     }
 }
@@ -242,7 +244,7 @@ fn route_terminal_input(
                 let Ok((mut view, layout)) = views.get_mut(*target) else {
                     continue;
                 };
-                if delta[1] == 0.0 {
+                if !delta[1].is_finite() || delta[1] == 0.0 {
                     continue;
                 }
                 let x = position[0] - layout.rect.x;
@@ -257,6 +259,7 @@ fn route_terminal_input(
                     .mode()
                     .intersects(rio_vt::crosswords::Mode::MOUSE_MODE)
                 {
+                    view.wheel_remainder = 0.0;
                     let button = if delta[1] > 0.0 {
                         MouseButton::WheelUp
                     } else {
@@ -269,22 +272,26 @@ fn route_terminal_input(
                         output.0.push_back((*target, bytes));
                     }
                 } else {
-                    let amount = match unit {
-                        bbui_core::UiWheelUnit::Lines => delta[1].round() as i32,
-                        bbui_core::UiWheelUnit::Pixels => {
-                            (delta[1] / view.metrics.height).round() as i32
-                        }
+                    let lines = match unit {
+                        bbui_core::UiWheelUnit::Lines => delta[1],
+                        bbui_core::UiWheelUnit::Pixels => delta[1] / view.metrics.height,
                     };
-                    view.terminal.scroll_lines(if amount == 0 {
-                        delta[1].signum() as i32
-                    } else {
-                        amount
-                    });
+                    let amount = accumulate_wheel_lines(&mut view.wheel_remainder, lines);
+                    if amount != 0 {
+                        view.terminal.scroll_lines(amount);
+                    }
                 }
             }
             _ => {}
         }
     }
+}
+
+fn accumulate_wheel_lines(remainder: &mut f32, lines: f32) -> i32 {
+    let total = *remainder + lines;
+    let whole = total.trunc() as i32;
+    *remainder = total - whole as f32;
+    whole
 }
 
 fn mouse_event(
@@ -463,6 +470,18 @@ fn remove_terminal_views(
 mod tests {
     use super::*;
     use bbui_layout::Rect;
+
+    #[test]
+    fn fractional_wheel_events_accumulate_before_scrolling() {
+        let mut remainder = 0.0;
+        for _ in 0..3 {
+            assert_eq!(accumulate_wheel_lines(&mut remainder, 0.25), 0);
+        }
+        assert_eq!(accumulate_wheel_lines(&mut remainder, 0.25), 1);
+        assert!(remainder.abs() < 0.0001);
+        assert_eq!(accumulate_wheel_lines(&mut remainder, -0.5), 0);
+        assert_eq!(accumulate_wheel_lines(&mut remainder, -0.5), -1);
+    }
 
     #[test]
     fn fragments_follow_camera_clip_and_invalid_layout() -> Result<(), String> {
