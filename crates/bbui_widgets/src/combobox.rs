@@ -16,6 +16,7 @@ pub struct Combobox {
     pub query: String,
     /// Indices into `options` for the current query, in source order.
     pub filtered_indices: Vec<usize>,
+    pending_multi_selection: Option<Vec<usize>>,
 }
 
 impl Combobox {
@@ -28,11 +29,15 @@ impl Combobox {
             multiple: false,
             placeholder: "Search options…".into(),
             query: String::new(),
+            pending_multi_selection: None,
         }
     }
 
     pub fn multiple(mut self) -> Self {
         self.multiple = true;
+        if let Some(selected) = self.pending_multi_selection.take() {
+            self.selected = selected;
+        }
         self
     }
 
@@ -44,6 +49,7 @@ impl Combobox {
         self.selected.sort_unstable();
         self.selected.dedup();
         if !self.multiple {
+            self.pending_multi_selection = (self.selected.len() > 1).then(|| self.selected.clone());
             self.selected.truncate(1);
         }
         self
@@ -182,5 +188,24 @@ mod tests {
         combo.filtered_indices = combo.filtered();
         assert!(combo.filtered_indices.is_empty());
         assert!(!combo.choose(0));
+    }
+
+    #[test]
+    fn initial_multi_selection_is_independent_of_builder_order() {
+        let options = ["Red", "Green", "Blue"];
+        assert_eq!(
+            Combobox::new(options)
+                .with_selected([0, 2])
+                .multiple()
+                .selected,
+            vec![0, 2]
+        );
+        assert_eq!(
+            Combobox::new(options)
+                .multiple()
+                .with_selected([0, 2])
+                .selected,
+            vec![0, 2]
+        );
     }
 }
