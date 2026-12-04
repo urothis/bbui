@@ -24,7 +24,7 @@ The root must still be a mounted declarative node. For responsive sizing, use `U
 
 ## Loading placeholders
 
-Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skeleton::text([widths])` and mount `.view()` in place of loading content. Apply `.secondary()` for a quieter shape. To pulse, play `Skeleton::pulse_clip()` on each placeholder entity with `MotionPlayer` and repeat the handle; the player uses a static full-opacity frame under reduced motion.
+Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skeleton::text([widths])` and mount `.view()` in place of loading content. Apply `.secondary()` for a quieter shape. To pulse a mounted view, call `Skeleton::start_pulse(world, entity)` on its root entity; it starts repeating clips on every painted block and returns handles to cancel when loading finishes. The player uses a static full-opacity frame under reduced motion.
 
 ## Editing families
 

@@ -73,7 +73,7 @@ Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segment
 
 ![Text, avatar, card, and list placeholders pulsing at 60 fps](docs/visuals/animations/skeleton-pulse.webp)
 
-`Skeleton` supplies themed rectangles, circles, and text lines for loading layouts. `Skeleton::pulse_clip()` runs one two-second opacity cycle through BBUI's motion player; repeat it while content loads. Reduced motion settles at full opacity. Compare [dark](docs/visuals/examples/skeleton-gallery-dark.png) and [light](docs/visuals/examples/skeleton-gallery-light.png), or run `cargo run -p bbui --example skeleton_gallery`.
+`Skeleton` supplies themed rectangles, circles, and text lines for loading layouts. `Skeleton::start_pulse(world, entity)` repeats a two-second opacity cycle on every painted block in a mounted skeleton, including multiline text. It returns handles to cancel when loading finishes. Reduced motion settles at full opacity. Compare [dark](docs/visuals/examples/skeleton-gallery-dark.png) and [light](docs/visuals/examples/skeleton-gallery-light.png), or run `cargo run -p bbui --example skeleton_gallery`.
 
 ## Try it
 

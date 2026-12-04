@@ -92,17 +92,21 @@ fn install_ui(world: &mut World, window: Entity) {
     let skeletons: Vec<_> = world
         .iter_entities()
         .filter_map(|entity| {
-            entity
-                .get::<UiRole>()
-                .and_then(|role| (role.0 == "skeleton").then_some(entity.id()))
+            let role = entity.get::<UiRole>()?;
+            if role.0 == "skeleton-text" {
+                return Some(entity.id());
+            }
+            (role.0 == "skeleton"
+                && !entity
+                    .get::<bbui_core::UiParent>()
+                    .and_then(|parent| world.get::<UiRole>(parent.0))
+                    .is_some_and(|parent| parent.0 == "skeleton-text"))
+            .then_some(entity.id())
         })
         .collect();
-    let mut player = world.resource_mut::<MotionPlayer>();
     for entity in skeletons {
-        if let Ok(clip) = Skeleton::pulse_clip()
-            && let Some(handle) = player.play(entity, clip, MotionPriority::Explicit)
-        {
-            player.set_repeats(handle, None);
+        if let Err(error) = Skeleton::start_pulse(world, entity) {
+            eprintln!("skeleton pulse: {error:?}");
         }
     }
 }

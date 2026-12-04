@@ -2,11 +2,15 @@
 
 use std::time::Duration;
 
+use bbui_core::UiChildren;
 use bbui_layout::{UiEdges, UiLength};
-use bbui_motion::{Keyframe, KeyframeTrack, MotionClip, MotionError};
-use bbui_style::{
-    ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue, style_motion_binding,
+use bbui_motion::{
+    Keyframe, KeyframeTrack, MotionClip, MotionError, MotionHandle, MotionPlayer, MotionPriority,
 };
+use bbui_style::{
+    ThemeColorToken, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue, style_motion_binding,
+};
+use bevy_ecs::{entity::Entity, world::World};
 
 use crate::WidgetNode;
 
@@ -17,7 +21,7 @@ pub enum SkeletonShape {
     Text { widths: Vec<f32>, line_height: f32 },
 }
 
-/// Presentational placeholder. Use `pulse_clip` on the returned node's entity for motion.
+/// Presentational placeholder. Use `start_pulse` on the returned node's entity for motion.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skeleton {
     pub shape: SkeletonShape,
@@ -114,5 +118,53 @@ impl Skeleton {
             Keyframe::at(Duration::from_secs(2), UiStyleValue::Scalar(1.0)),
         ])?;
         Ok(MotionClip::new().track(style_motion_binding(UiStyleProperty::Opacity), track))
+    }
+
+    /// Repeat the pulse on every painted block below a mounted skeleton view.
+    /// Returns handles so the host can cancel them when loading finishes.
+    pub fn start_pulse(world: &mut World, root: Entity) -> Result<Vec<MotionHandle>, MotionError> {
+        let mut targets = Vec::new();
+        let mut pending = vec![root];
+        while let Some(entity) = pending.pop() {
+            if world
+                .get::<UiRole>(entity)
+                .is_some_and(|role| role.0 == "skeleton")
+            {
+                targets.push(entity);
+            }
+            if let Some(children) = world.get::<UiChildren>(entity) {
+                pending.extend(children.0.iter().copied());
+            }
+        }
+        let mut player = world.resource_mut::<MotionPlayer>();
+        let mut handles = Vec::with_capacity(targets.len());
+        for entity in targets {
+            if let Some(handle) = player.play(entity, Self::pulse_clip()?, MotionPriority::Explicit)
+            {
+                player.set_repeats(handle, None);
+                handles.push(handle);
+            }
+        }
+        Ok(handles)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multiline_pulse_starts_on_every_painted_block() {
+        let mut world = World::new();
+        world.insert_resource(MotionPlayer::default());
+        let first = world.spawn(UiRole::new("skeleton")).id();
+        let second = world.spawn(UiRole::new("skeleton")).id();
+        let root = world
+            .spawn((
+                UiRole::new("skeleton-text"),
+                UiChildren(vec![first, second]),
+            ))
+            .id();
+        assert_eq!(Skeleton::start_pulse(&mut world, root).unwrap().len(), 2);
     }
 }
