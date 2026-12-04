@@ -395,7 +395,6 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(field.text.as_str(), TextBuffer::as_str);
-        let has_text = !live_text.is_empty();
         let content = if live_text.is_empty() {
             field.placeholder.clone()
         } else {
@@ -510,26 +509,6 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         TextPlacement {
                             origin: [right + 8.0, center_y],
                             text: hint,
-                        },
-                        theme.text_muted,
-                        theme,
-                        false,
-                    ),
-                ));
-                right -= 8.0;
-            }
-            if group.clearable && has_text {
-                let clear_x = right - 20.0;
-                camera_items.push(item(
-                    clip,
-                    z.saturating_add(4),
-                    styled_text_primitive_for_entity(
-                        world,
-                        entity,
-                        clip,
-                        TextPlacement {
-                            origin: [clear_x + 4.0, center_y],
-                            text: "×".into(),
                         },
                         theme.text_muted,
                         theme,

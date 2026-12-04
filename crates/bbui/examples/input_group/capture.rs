@@ -131,6 +131,32 @@ fn capture_input_group_dark_and_light() {
         for _ in 0..5 {
             app.update();
         }
+        let clear = app
+            .world()
+            .iter_entities()
+            .find(|entity| {
+                entity
+                    .get::<bbui_style::UiRole>()
+                    .is_some_and(|role| role.0 == "input-group-clear")
+                    && entity
+                        .get::<bbui_core::UiVisible>()
+                        .is_some_and(|visible| visible.0)
+            })
+            .expect("visible clear button");
+        let fragment = app
+            .world()
+            .resource::<bbui_render::DisplayList>()
+            .widget_fragments()
+            .get(&clear.id())
+            .expect("clear button render fragment");
+        assert_eq!(
+            fragment
+                .items
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::Line { .. }))
+                .count(),
+            2
+        );
         let bytes = read_frame(&mut app, &target, index);
         let name = if kind == ThemeKind::Dark {
             "dark"

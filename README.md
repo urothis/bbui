@@ -22,7 +22,7 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 ![Search and plain input groups in the dark theme](docs/visuals/examples/input-group-dark.png)
 
-`WidgetNode::input_group` adds a leading icon, clear action and optional shortcut hint to the existing text field. The edit buffer, caret and focus border belong to one control. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
+`WidgetNode::input_group` adds a leading icon, accessible clear button and optional shortcut hint to the existing text field. The text lane reserves space for those controls; the edit buffer, caret and focus border stay in one frame. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
 
 [Focused search field](docs/visuals/examples/input-group-focus-dark.png)
 

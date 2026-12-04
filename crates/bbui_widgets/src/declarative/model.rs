@@ -541,11 +541,25 @@ impl WidgetNode {
         placeholder: impl Into<String>,
         group: InputGroup,
     ) -> Self {
-        Self::new(WidgetSpec::InputGroup {
+        let clearable = group.clearable;
+        let mut node = Self::new(WidgetSpec::InputGroup {
             value: value.into(),
             placeholder: placeholder.into(),
             group,
-        })
+        });
+        if clearable {
+            node.children.push(
+                Self::button("Clear text")
+                    .with_key("clear")
+                    .with_role("input-group-clear")
+                    .with_accessible_name("Clear text")
+                    .with_layout(UiLayoutNode {
+                        z_index: 5,
+                        ..UiLayoutNode::leaf(UiLength::Px(20.0), UiLength::Px(28.0))
+                    }),
+            );
+        }
+        node
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(WidgetSpec::TextArea {

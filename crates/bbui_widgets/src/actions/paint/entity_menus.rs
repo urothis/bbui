@@ -27,6 +27,22 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
 
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
+        if role.as_deref() == Some("input-group-clear") {
+            let center = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
+            for slope in [-1.0, 1.0] {
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::Line {
+                        from: [center[0] - 4.0, center[1] - 4.0 * slope],
+                        to: [center[0] + 4.0, center[1] + 4.0 * slope],
+                        width: 1.5,
+                        color: theme.text_muted,
+                    },
+                ));
+            }
+            return true;
+        }
         let palette_action = role.as_deref() == Some("command-palette-action");
         if matches!(
             role.as_deref(),

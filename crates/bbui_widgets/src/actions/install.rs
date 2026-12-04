@@ -37,6 +37,12 @@ pub fn install_widget_systems(app: &mut App) {
         )
         .add_systems(
             Update,
+            sync_input_group_layout
+                .in_set(UiSystems::TextMeasure)
+                .before(bbui_text::measure_text_intrinsics),
+        )
+        .add_systems(
+            Update,
             (
                 process_routed_widget_events,
                 advance_tooltips,
@@ -61,6 +67,13 @@ pub fn install_widget_systems(app: &mut App) {
             )
                 .chain()
                 .in_set(UiSystems::Widgets),
+        )
+        .add_systems(
+            Update,
+            sync_input_group_layout
+                .in_set(UiSystems::Widgets)
+                .after(sync_text_controls)
+                .before(refresh_text_layouts_after_sync),
         );
     macro_rules! register_paint_removals {
         ($($component:ty),+ $(,)?) => {

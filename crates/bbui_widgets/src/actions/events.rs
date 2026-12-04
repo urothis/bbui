@@ -12,34 +12,6 @@ fn workspace_chrome(world: &World, entity: Entity) -> bool {
     })
 }
 
-fn input_group_clear_contains(world: &mut World, target: Entity, position: [f32; 2]) -> bool {
-    let Some(group) = world.get::<InputGroup>(target).cloned() else {
-        return false;
-    };
-    if !group.clearable
-        || !world
-            .get::<TextField>(target)
-            .is_some_and(|field| field.enabled && !field.read_only)
-        || !world
-            .get::<TextBuffer>(target)
-            .is_some_and(|buffer| !buffer.is_empty())
-    {
-        return false;
-    }
-    let Some(layout) = world.get::<UiLayoutResult>(target).copied() else {
-        return false;
-    };
-    let theme = world.resource::<Theme>().clone();
-    let hint_width = group.shortcut_hint.as_ref().map_or(0.0, |hint| {
-        measured_text_width(world, target, hint, &theme) + 24.0
-    });
-    let right = layout.rect.x + layout.rect.width - 10.0 - hint_width;
-    position[0] >= right - 20.0
-        && position[0] < right
-        && position[1] >= layout.rect.y
-        && position[1] < layout.rect.y + layout.rect.height
-}
-
 pub fn process_routed_widget_events(world: &mut World) {
     let events = world
         .get_resource::<UiRoutedEvents>()
@@ -380,16 +352,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                     continue;
                 }
                 close_dropdowns_outside(world, window, target);
-                if input_group_clear_contains(world, target, position) {
-                    if let Some(mut buffer) = world.get_mut::<TextBuffer>(target) {
-                        buffer.select_all();
-                        buffer.insert_text("");
-                    }
-                    emitted.push(WidgetEvent::TextChanged {
-                        target,
-                        text: String::new(),
-                    });
-                } else if let Some(header) = world.get::<DataTableHeaderControl>(target).cloned() {
+                if let Some(header) = world.get::<DataTableHeaderControl>(target).cloned() {
                     edit_data_table(world, header.owner, &mut emitted, |table| {
                         let column_changed = table.set_active_column(header.column);
                         let sorted = table.toggle_sort(header.column);

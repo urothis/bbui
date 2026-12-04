@@ -6,6 +6,9 @@ pub(super) fn activate_target(
     click_count: u32,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if clear_input_group(world, target, emitted) {
+        return;
+    }
     if let Some(cell) = world.get::<DataTableCellControl>(target).cloned() {
         select_data_table_cell(world, &cell, false, false, 1, emitted);
     } else if let Some(owner) = data_table_owner(world, target) {

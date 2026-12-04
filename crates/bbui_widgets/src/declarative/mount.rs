@@ -363,9 +363,15 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Px(32.0), UiLength::Px(28.0))
         }
         WidgetSpec::TextArea { .. } => UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(96.0)),
-        WidgetSpec::InputGroup { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(36.0))
-        }
+        WidgetSpec::InputGroup { .. } => UiLayoutNode {
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(300.0),
+                height: UiLength::Px(36.0),
+            },
+            justify_content: bbui_layout::UiJustify::End,
+            align_items: bbui_layout::UiAlign::Center,
+            ..UiLayoutNode::row(0.0)
+        },
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
