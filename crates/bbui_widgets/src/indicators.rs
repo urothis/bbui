@@ -226,11 +226,12 @@ impl KeyboardHint {
     }
 
     pub fn display(&self) -> String {
+        let mac_shortcuts = uses_mac_shortcuts();
         self.shortcut
             .split('+')
             .map(|part| {
                 let part = part.trim();
-                if cfg!(target_os = "macos") {
+                if mac_shortcuts {
                     if part.eq_ignore_ascii_case("mod") {
                         "⌘"
                     } else if part.eq_ignore_ascii_case("shift") {
@@ -249,8 +250,34 @@ impl KeyboardHint {
                 }
             })
             .collect::<Vec<_>>()
-            .join(if cfg!(target_os = "macos") { "" } else { "+" })
+            .join(if mac_shortcuts { "" } else { "+" })
     }
+}
+
+fn uses_mac_shortcuts() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        return web_sys::window()
+            .and_then(|window| {
+                let navigator = window.navigator();
+                navigator
+                    .platform()
+                    .ok()
+                    .filter(|platform| !platform.is_empty())
+                    .or_else(|| navigator.user_agent().ok())
+            })
+            .is_some_and(|platform| platform_uses_mac_shortcuts(&platform));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        cfg!(target_os = "macos")
+    }
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn platform_uses_mac_shortcuts(platform: &str) -> bool {
+    let platform = platform.to_ascii_lowercase();
+    platform.contains("mac") || platform.contains("iphone") || platform.contains("ipad")
 }
 
 /// Bind a `MotionClip` to the fill palette on a tag, badge, or keyboard hint.
@@ -314,5 +341,12 @@ mod tests {
     fn large_count_uses_configured_limit() {
         assert_eq!(Badge::count(128).label(), "99+");
         assert_eq!(Badge::count(128).max_count(999).label(), "128");
+    }
+
+    #[test]
+    fn browser_platforms_choose_the_primary_modifier() {
+        assert!(platform_uses_mac_shortcuts("MacIntel"));
+        assert!(platform_uses_mac_shortcuts("iPad"));
+        assert!(!platform_uses_mac_shortcuts("Win32"));
     }
 }
