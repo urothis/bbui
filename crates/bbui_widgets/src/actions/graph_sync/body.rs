@@ -40,6 +40,70 @@ fn clip_graph_widget_tree(world: &mut World, entity: Entity, clip: Rect) {
     }
 }
 
+fn graph_body_stamp(
+    world: &World,
+    entity: Entity,
+    control: &NodeGraphNodeControl,
+    layout: UiLayoutResult,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+) -> GraphBodySyncStamp {
+    GraphBodySyncStamp {
+        owner: control.owner,
+        node_id: control.node_id,
+        graph_changed: entity_component_changed_tick::<NodeGraph>(world, control.owner),
+        control_changed: entity_component_changed_tick::<NodeGraphNodeControl>(world, entity),
+        node_layout: layout,
+        owner_layout: world.get::<UiLayoutResult>(control.owner).copied(),
+        registry_changed,
+        theme_changed,
+    }
+}
+
+fn graph_bodies_need_sync(world: &mut World) -> bool {
+    let registry_changed = world
+        .get_resource_change_ticks::<NodeGraphTypeRegistry>()
+        .map(|ticks| ticks.changed.get());
+    let theme_changed = world
+        .get_resource_change_ticks::<Theme>()
+        .map(|ticks| ticks.changed.get());
+    let stale_roots = {
+        let cache = world.resource::<WidgetNodeGraphBodies>();
+        cache
+            .bodies
+            .values()
+            .chain(cache.editors.values())
+            .any(|root| world.get_entity(*root).is_err())
+    };
+    if stale_roots {
+        return true;
+    }
+    let mut query = world.query::<(Entity, &NodeGraphNodeControl, &UiLayoutResult)>();
+    let mut count = 0;
+    for (entity, control, layout) in query.iter(world) {
+        count += 1;
+        let stamp = graph_body_stamp(
+            world,
+            entity,
+            control,
+            *layout,
+            registry_changed,
+            theme_changed,
+        );
+        if world
+            .resource::<WidgetNodeGraphBodies>()
+            .stamps
+            .get(&entity)
+            != Some(&stamp)
+        {
+            return true;
+        }
+    }
+    let cache = world.resource::<WidgetNodeGraphBodies>();
+    cache.stamps.len() != count
+        || (count == 0 && (!cache.bodies.is_empty() || !cache.editors.is_empty()))
+}
+
 /// Copy edits from mounted socket controls into the graph model before declarations
 /// are reconciled. Custom editors supply their own event-to-value decoder.
 pub fn sync_node_graph_socket_values(world: &mut World) {
@@ -150,6 +214,9 @@ pub fn sync_node_graph_socket_values(world: &mut World) {
 /// viewport, so its controls retain normal layout, focus, and input behavior while
 /// the graph pans or nodes move.
 pub fn sync_node_graph_bodies(world: &mut World) {
+    if !graph_bodies_need_sync(world) {
+        return;
+    }
     let spacing = world
         .get_resource::<Theme>()
         .cloned()
@@ -378,4 +445,30 @@ pub fn sync_node_graph_bodies(world: &mut World) {
         mounted.remove(&key);
     }
     world.resource_mut::<WidgetNodeGraphBodies>().editors = mounted;
+
+    let registry_changed = world
+        .get_resource_change_ticks::<NodeGraphTypeRegistry>()
+        .map(|ticks| ticks.changed.get());
+    let theme_changed = world
+        .get_resource_change_ticks::<Theme>()
+        .map(|ticks| ticks.changed.get());
+    let mut query = world.query::<(Entity, &NodeGraphNodeControl, &UiLayoutResult)>();
+    let stamps = query
+        .iter(world)
+        .map(|(entity, control, layout)| {
+            (
+                entity,
+                graph_body_stamp(
+                    world,
+                    entity,
+                    control,
+                    *layout,
+                    registry_changed,
+                    theme_changed,
+                ),
+            )
+        })
+        .collect();
+    world.resource_mut::<WidgetNodeGraphBodies>().stamps = stamps;
+    world.increment_change_tick();
 }

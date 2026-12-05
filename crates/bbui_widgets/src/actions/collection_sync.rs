@@ -1,10 +1,62 @@
 use super::*;
 
+#[derive(Resource, Default)]
+pub(super) struct CollectionSyncGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+    initialized: bool,
+    pub(super) scans: u64,
+}
+
+fn collection_views_need_scan(world: &mut World) -> bool {
+    world.init_resource::<CollectionSyncGate>();
+    let changed = world.resource_scope(|world, mut gate: Mut<CollectionSyncGate>| {
+        if !gate.initialized {
+            gate.components = vec![
+                world.register_component::<ListModel<String>>(),
+                world.register_component::<TreeModel<String>>(),
+                world.register_component::<PreviewGrid>(),
+            ];
+            gate.initialized = true;
+            gate.last = world.read_change_tick();
+            return true;
+        }
+        let now = world.read_change_tick();
+        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || world
+                .get_resource_change_ticks::<Theme>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+        gate.last = now;
+        changed
+    });
+    let stale = {
+        let cache = world.resource::<WidgetCollectionItems>();
+        cache
+            .stamps
+            .iter()
+            .any(|(owner, stamp)| collection_virtual_stamp(world, *owner) != Some(*stamp))
+            || cache.items.keys().any(|owner| {
+                world.get::<ListModel<String>>(*owner).is_none()
+                    && world.get::<TreeModel<String>>(*owner).is_none()
+                    && world.get::<PreviewGrid>(*owner).is_none()
+            })
+    };
+    let needs_scan = changed || stale;
+    if needs_scan {
+        world.resource_mut::<CollectionSyncGate>().scans += 1;
+    }
+    world.increment_change_tick();
+    needs_scan
+}
+
 /// Mount real, clipped Bevy item entities for the rows and preview tiles that
 /// intersect each collection viewport. Model ids remain the stable item keys
 /// even when virtualization despawns an offscreen entity. Component ticks form
 /// the direct ECS bridge into a dirty-owner set, so unchanged models skip row enumeration.
 pub fn sync_collection_views(world: &mut World) {
+    if !collection_views_need_scan(world) {
+        return;
+    }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let collection_spacing = theme.spacing.collection;
     let list_spacing = theme.spacing.list;

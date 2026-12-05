@@ -609,8 +609,21 @@ struct WidgetNodeGraphItems {
 struct WidgetNodeGraphBodies {
     bodies: HashMap<Entity, Entity>,
     editors: HashMap<(Entity, SocketId), Entity>,
+    stamps: HashMap<Entity, GraphBodySyncStamp>,
     event_generation: u64,
     event_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GraphBodySyncStamp {
+    owner: Entity,
+    node_id: NodeId,
+    graph_changed: Option<u32>,
+    control_changed: Option<u32>,
+    node_layout: UiLayoutResult,
+    owner_layout: Option<UiLayoutResult>,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
 }
 
 #[derive(Component, Clone, Copy)]

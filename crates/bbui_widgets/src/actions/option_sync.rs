@@ -1,8 +1,100 @@
 use super::*;
 
+#[derive(Resource, Default)]
+pub(super) struct OptionSyncGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+    initialized: bool,
+    root_count: usize,
+    pub(super) scans: u64,
+}
+
+fn option_views_need_scan(world: &mut World) -> bool {
+    world.init_resource::<OptionSyncGate>();
+    let changed = world.resource_scope(|world, mut gate: Mut<OptionSyncGate>| {
+        let root_count = world
+            .query_filtered::<Entity, With<UiLayoutRoot>>()
+            .iter(world)
+            .count();
+        if !gate.initialized {
+            gate.components = vec![
+                world.register_component::<Dropdown>(),
+                world.register_component::<RadioGroup>(),
+                world.register_component::<ChoiceTabs>(),
+                world.register_component::<UiLayoutRoot>(),
+                world.register_component::<DropdownPopupState>(),
+                world.register_component::<UiEnabled>(),
+                world.register_component::<UiVisible>(),
+                world.register_component::<UiParent>(),
+            ];
+            gate.initialized = true;
+            gate.root_count = root_count;
+            gate.last = world.read_change_tick();
+            return true;
+        }
+        let now = world.read_change_tick();
+        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || gate.root_count != root_count
+            || world
+                .get_resource_change_ticks::<Theme>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+        gate.last = now;
+        gate.root_count = root_count;
+        changed
+    });
+    let stale = {
+        let cache = world.resource::<WidgetControlOptionItems>();
+        cache
+            .dropdowns
+            .keys()
+            .chain(cache.dropdown_stamps.keys())
+            .any(|owner| {
+                world.get::<Dropdown>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
+            || cache.dropdown_stamps.iter().any(|(owner, stamp)| {
+                entity_component_changed_tick::<UiLayoutResult>(world, *owner)
+                    != stamp.layout_changed
+            })
+            || cache
+                .radios
+                .keys()
+                .chain(cache.radio_stamps.keys())
+                .any(|owner| {
+                    world.get::<RadioGroup>(*owner).is_none()
+                        || world.get::<UiLayoutResult>(*owner).is_none()
+                })
+            || cache.radio_stamps.iter().any(|(owner, stamp)| {
+                entity_component_changed_tick::<UiLayoutResult>(world, *owner)
+                    != stamp.layout_changed
+            })
+            || cache
+                .choice_tabs
+                .keys()
+                .chain(cache.choice_tab_stamps.keys())
+                .any(|owner| {
+                    world.get::<ChoiceTabs>(*owner).is_none()
+                        || world.get::<UiLayoutResult>(*owner).is_none()
+                })
+            || cache
+                .choice_tab_stamps
+                .iter()
+                .any(|(owner, stamp)| world.get::<UiLayoutResult>(*owner) != Some(&stamp.layout))
+    };
+    let needs_scan = changed || stale;
+    if needs_scan {
+        world.resource_mut::<OptionSyncGate>().scans += 1;
+    }
+    world.increment_change_tick();
+    needs_scan
+}
+
 /// Materialize stable option rows for dropdowns, radio groups, and choice tabs.
 pub fn sync_control_option_views(world: &mut World) {
     world.init_resource::<WidgetControlOptionItems>();
+    if !option_views_need_scan(world) {
+        return;
+    }
     let (row_height, popup_margin, control_height) = world.get_resource::<Theme>().map_or_else(
         || {
             let theme = Theme::default();

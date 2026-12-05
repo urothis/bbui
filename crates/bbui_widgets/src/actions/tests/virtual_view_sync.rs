@@ -113,6 +113,9 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
     world.increment_change_tick();
     sync_collection_views(&mut world);
     sync_file_browser_items(&mut world);
+    let scans = world.resource::<CollectionSyncGate>().scans;
+    sync_collection_views(&mut world);
+    assert_eq!(world.resource::<CollectionSyncGate>().scans, scans);
     assert_eq!(
         world
             .get_resource_change_ticks::<WidgetCollectionItems>()
@@ -237,6 +240,18 @@ pub(super) fn data_table_sync_prunes_keys_for_a_wide_and_tall_viewport() {
         .len();
     assert_eq!(cached_count, cells.len() + headers.len());
     assert!(cells.len() > 1_000);
+    sync_data_table_views(app.world_mut());
+    let scans = app
+        .world()
+        .resource::<crate::actions::table_sync::TableSyncGate>()
+        .scans;
+    sync_data_table_views(app.world_mut());
+    assert_eq!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans,
+        scans
+    );
 }
 
 #[test]

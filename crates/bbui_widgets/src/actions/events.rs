@@ -711,12 +711,30 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
     if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
         return;
     }
+    let pending: Vec<_> = world
+        .resource::<WidgetTooltips>()
+        .0
+        .iter()
+        .filter_map(|(window, hover)| {
+            world
+                .get::<Tooltip>(hover.owner)
+                .is_some_and(|tooltip| !tooltip.visible)
+                .then_some(*window)
+        })
+        .collect();
+    if pending.is_empty() {
+        return;
+    }
     let hovers = {
         let mut tooltips = world.resource_mut::<WidgetTooltips>();
-        for hover in tooltips.0.values_mut() {
-            hover.elapsed_seconds += delta_seconds;
-        }
-        tooltips.0.values().copied().collect::<Vec<_>>()
+        pending
+            .into_iter()
+            .filter_map(|window| {
+                let hover = tooltips.0.get_mut(&window)?;
+                hover.elapsed_seconds += delta_seconds;
+                Some(*hover)
+            })
+            .collect::<Vec<_>>()
     };
     for hover in hovers {
         let should_show = world

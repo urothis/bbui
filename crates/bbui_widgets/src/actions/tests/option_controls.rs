@@ -250,7 +250,7 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
     world.init_resource::<WidgetControlOptionItems>();
     let window = world.spawn_empty().id();
     let viewport = Rect::new(0.0, 0.0, 500.0, 320.0);
-    world.spawn(UiLayoutRoot::new(window, viewport, 1.0));
+    let root = world.spawn(UiLayoutRoot::new(window, viewport, 1.0)).id();
     let dropdown_rect = Rect::new(20.0, 20.0, 180.0, 24.0);
     let mut dropdown = Dropdown::new(["First", "Second", "Third"], Some(0));
     dropdown.open();
@@ -342,6 +342,9 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
         radio_ticks,
         "idle radio sync must not rewrite option components"
     );
+    let scans = world.resource::<OptionSyncGate>().scans;
+    sync_control_option_views(&mut world);
+    assert_eq!(world.resource::<OptionSyncGate>().scans, scans);
 
     world.get_mut::<Dropdown>(dropdown_owner).unwrap().selected = Some(1);
     world.get_mut::<RadioGroup>(radio_owner).unwrap().selected = Some(1);
@@ -358,6 +361,10 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
             .unwrap()
             .selected
     );
+    let scans = world.resource::<OptionSyncGate>().scans;
+    world.despawn(root);
+    sync_control_option_views(&mut world);
+    assert!(world.resource::<OptionSyncGate>().scans > scans);
 }
 
 #[test]
