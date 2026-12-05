@@ -303,6 +303,7 @@ pub(super) fn menu_popup_and_tooltip_semantics_track_runtime_state() {
                 separator: false,
                 has_submenu: true,
                 shortcut: None,
+                check: Default::default(),
             },
         ))
         .id();
@@ -319,6 +320,7 @@ pub(super) fn menu_popup_and_tooltip_semantics_track_runtime_state() {
                 separator: true,
                 has_submenu: false,
                 shortcut: None,
+                check: Default::default(),
             },
         ))
         .id();
@@ -332,6 +334,12 @@ pub(super) fn menu_popup_and_tooltip_semantics_track_runtime_state() {
     assert_eq!(item_node.has_popup(), Some(HasPopup::Menu));
     assert_eq!(item_node.is_expanded(), Some(false));
     assert!(item_node.supports_action(Action::Click));
+    world.get_mut::<MenuItemControl>(item).unwrap().check = MenuCheckState::Mixed;
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(item).unwrap().0.toggled(),
+        Some(Toggled::Mixed)
+    );
     let separator_node = &world.get::<AccessibilityNode>(separator).unwrap().0;
     assert_eq!(separator_node.role(), Role::Splitter);
     assert!(!separator_node.supports_action(Action::Click));
@@ -496,6 +504,7 @@ pub(super) fn screen_reader_menu_item_click_emits_the_selected_command() {
                 separator: false,
                 has_submenu: false,
                 shortcut: None,
+                check: Default::default(),
             },
         ))
         .id();

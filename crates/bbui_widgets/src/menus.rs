@@ -12,6 +12,8 @@ pub struct MenuEntry {
     pub enabled: bool,
     pub separator: bool,
     pub shortcut: Option<String>,
+    /// Check state of a command, independent of keyboard selection.
+    pub check: MenuCheckState,
     pub children: Vec<MenuEntry>,
 }
 
@@ -23,6 +25,7 @@ impl MenuEntry {
             enabled: true,
             separator: false,
             shortcut: None,
+            check: MenuCheckState::Off,
             children: Vec::new(),
         }
     }
@@ -45,6 +48,7 @@ impl MenuEntry {
             enabled: false,
             separator: true,
             shortcut: None,
+            check: MenuCheckState::Off,
             children: Vec::new(),
         }
     }
@@ -54,9 +58,22 @@ impl MenuEntry {
         self
     }
 
+    pub fn with_check(mut self, check: MenuCheckState) -> Self {
+        self.check = check;
+        self
+    }
+
     fn selectable(&self) -> bool {
         self.enabled && !self.separator
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MenuCheckState {
+    #[default]
+    Off,
+    On,
+    Mixed,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -152,6 +169,7 @@ pub enum MenuDisplay {
 pub struct MenuControl {
     pub label: String,
     pub tree: MenuTree,
+    pub has_checks: bool,
     pub session: MenuSession,
     pub popup: PopupState,
     pub display: MenuDisplay,
@@ -172,9 +190,16 @@ pub struct MenuControl {
 
 impl MenuControl {
     pub fn new(label: impl Into<String>, tree: MenuTree, display: MenuDisplay) -> Self {
+        fn contains_checks(entries: &[MenuEntry]) -> bool {
+            entries
+                .iter()
+                .any(|entry| entry.check != MenuCheckState::Off || contains_checks(&entry.children))
+        }
+        let has_checks = contains_checks(&tree.entries);
         Self {
             label: label.into(),
             tree,
+            has_checks,
             session: MenuSession::default(),
             popup: PopupState::new(Rect::default()),
             display,
@@ -242,6 +267,7 @@ pub struct MenuItemControl {
     pub separator: bool,
     pub has_submenu: bool,
     pub shortcut: Option<String>,
+    pub check: MenuCheckState,
 }
 
 fn flatten_paths<'a>(

@@ -127,16 +127,91 @@ fn map_key(code: UiKeyCode) -> Option<Key> {
         UiKeyCode::Insert => Key::Insert,
         UiKeyCode::PageUp => Key::PageUp,
         UiKeyCode::PageDown => Key::PageDown,
+        UiKeyCode::F1 => Key::Function(1),
         UiKeyCode::F2 => Key::Function(2),
+        UiKeyCode::F3 => Key::Function(3),
+        UiKeyCode::F4 => Key::Function(4),
+        UiKeyCode::F5 => Key::Function(5),
+        UiKeyCode::F6 => Key::Function(6),
+        UiKeyCode::F7 => Key::Function(7),
+        UiKeyCode::F8 => Key::Function(8),
+        UiKeyCode::F9 => Key::Function(9),
+        UiKeyCode::F10 => Key::Function(10),
+        UiKeyCode::F11 => Key::Function(11),
+        UiKeyCode::F12 => Key::Function(12),
+        UiKeyCode::F13 => Key::Function(13),
+        UiKeyCode::F14 => Key::Function(14),
+        UiKeyCode::F15 => Key::Function(15),
+        UiKeyCode::F16 => Key::Function(16),
+        UiKeyCode::F17 => Key::Function(17),
+        UiKeyCode::F18 => Key::Function(18),
+        UiKeyCode::F19 => Key::Function(19),
+        UiKeyCode::F20 => Key::Function(20),
+        UiKeyCode::F21 => Key::Function(21),
+        UiKeyCode::F22 => Key::Function(22),
+        UiKeyCode::F23 => Key::Function(23),
+        UiKeyCode::F24 => Key::Function(24),
+        UiKeyCode::F25 => Key::Function(25),
+        UiKeyCode::F26 => Key::Function(26),
+        UiKeyCode::F27 => Key::Function(27),
+        UiKeyCode::F28 => Key::Function(28),
+        UiKeyCode::F29 => Key::Function(29),
+        UiKeyCode::F30 => Key::Function(30),
+        UiKeyCode::F31 => Key::Function(31),
+        UiKeyCode::F32 => Key::Function(32),
+        UiKeyCode::F33 => Key::Function(33),
+        UiKeyCode::F34 => Key::Function(34),
+        UiKeyCode::F35 => Key::Function(35),
         UiKeyCode::Function(number) => Key::Function(number),
         UiKeyCode::Character(c) => Key::Character(c),
         UiKeyCode::A => Key::Character('a'),
+        UiKeyCode::B => Key::Character('b'),
         UiKeyCode::C => Key::Character('c'),
+        UiKeyCode::D => Key::Character('d'),
+        UiKeyCode::E => Key::Character('e'),
+        UiKeyCode::F => Key::Character('f'),
+        UiKeyCode::G => Key::Character('g'),
+        UiKeyCode::H => Key::Character('h'),
+        UiKeyCode::I => Key::Character('i'),
+        UiKeyCode::J => Key::Character('j'),
+        UiKeyCode::K => Key::Character('k'),
+        UiKeyCode::L => Key::Character('l'),
+        UiKeyCode::M => Key::Character('m'),
         UiKeyCode::N => Key::Character('n'),
+        UiKeyCode::O => Key::Character('o'),
+        UiKeyCode::P => Key::Character('p'),
+        UiKeyCode::Q => Key::Character('q'),
+        UiKeyCode::R => Key::Character('r'),
+        UiKeyCode::S => Key::Character('s'),
+        UiKeyCode::T => Key::Character('t'),
+        UiKeyCode::U => Key::Character('u'),
         UiKeyCode::V => Key::Character('v'),
+        UiKeyCode::W => Key::Character('w'),
         UiKeyCode::X => Key::Character('x'),
         UiKeyCode::Y => Key::Character('y'),
         UiKeyCode::Z => Key::Character('z'),
+        UiKeyCode::Digit0 => Key::Character('0'),
+        UiKeyCode::Digit1 => Key::Character('1'),
+        UiKeyCode::Digit2 => Key::Character('2'),
+        UiKeyCode::Digit3 => Key::Character('3'),
+        UiKeyCode::Digit4 => Key::Character('4'),
+        UiKeyCode::Digit5 => Key::Character('5'),
+        UiKeyCode::Digit6 => Key::Character('6'),
+        UiKeyCode::Digit7 => Key::Character('7'),
+        UiKeyCode::Digit8 => Key::Character('8'),
+        UiKeyCode::Digit9 => Key::Character('9'),
+        UiKeyCode::Space => Key::Character(' '),
+        UiKeyCode::Comma => Key::Character(','),
+        UiKeyCode::Backquote => Key::Character('`'),
+        UiKeyCode::Backslash => Key::Character('\\'),
+        UiKeyCode::BracketLeft => Key::Character('['),
+        UiKeyCode::BracketRight => Key::Character(']'),
+        UiKeyCode::Equal => Key::Character('='),
+        UiKeyCode::Minus => Key::Character('-'),
+        UiKeyCode::Period => Key::Character('.'),
+        UiKeyCode::Quote => Key::Character('\''),
+        UiKeyCode::Semicolon => Key::Character(';'),
+        UiKeyCode::Slash => Key::Character('/'),
         _ => return None,
     })
 }
@@ -470,6 +545,21 @@ fn remove_terminal_views(
 mod tests {
     use super::*;
     use bbui_layout::Rect;
+
+    #[test]
+    fn native_named_shortcut_keys_reach_the_terminal() {
+        assert!(matches!(map_key(UiKeyCode::B), Some(Key::Character('b'))));
+        assert!(matches!(
+            map_key(UiKeyCode::Digit7),
+            Some(Key::Character('7'))
+        ));
+        assert!(matches!(
+            map_key(UiKeyCode::Slash),
+            Some(Key::Character('/'))
+        ));
+        assert!(matches!(map_key(UiKeyCode::F12), Some(Key::Function(12))));
+        assert!(matches!(map_key(UiKeyCode::Insert), Some(Key::Insert)));
+    }
 
     #[test]
     fn fractional_wheel_events_accumulate_before_scrolling() {

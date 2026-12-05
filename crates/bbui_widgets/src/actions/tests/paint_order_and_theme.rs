@@ -247,6 +247,7 @@ pub(super) fn ten_thousand_peers_only_repaint_for_inherited_state_and_active_men
                 separator: false,
                 has_submenu: false,
                 shortcut: None,
+                check: Default::default(),
             },
             UiLayoutResult {
                 window: Entity::PLACEHOLDER,

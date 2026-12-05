@@ -83,8 +83,8 @@ pub use indicators::{
     indicator_fill_phase_binding,
 };
 pub use menus::{
-    MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
-    PieMenu, PopupState,
+    MenuCheckState, MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession,
+    MenuTree, PieMenu, PopupState,
 };
 pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,
