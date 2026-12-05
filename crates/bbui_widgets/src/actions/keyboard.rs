@@ -1,5 +1,21 @@
 use super::*;
 
+fn stepper_target(world: &World, button: Entity) -> Option<(Entity, i32)> {
+    let direction = match world.get::<UiRole>(button)?.0.as_str() {
+        "stepper-decrease" => -1,
+        "stepper-increase" => 1,
+        _ => return None,
+    };
+    let parent = world.get::<UiParent>(button)?.0;
+    let field = world
+        .get::<UiChildren>(parent)?
+        .0
+        .iter()
+        .copied()
+        .find(|child| world.get::<NumericField>(*child).is_some())?;
+    Some((field, direction))
+}
+
 pub(super) fn activate_target(
     world: &mut World,
     target: Entity,
@@ -52,6 +68,13 @@ pub(super) fn activate_target(
     } else if let Some(mut button) = world.get_mut::<Button>(target) {
         if button.activate() {
             emitted.push(WidgetEvent::Activated { target });
+            if let Some((field, direction)) = stepper_target(world, target) {
+                apply_action(
+                    world,
+                    WidgetAction::new(field, WidgetActionKind::StepNumber(direction)),
+                    emitted,
+                );
+            }
         }
     } else if let Some(mut button) = world.get_mut::<IconButton>(target) {
         if button.activate() {

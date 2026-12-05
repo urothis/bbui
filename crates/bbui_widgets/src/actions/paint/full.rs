@@ -121,6 +121,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
                 role,
                 EditorRole::MENU_BAR
                     | EditorRole::TAB_RAIL
+                    | "settings-row"
                     | "workspace-tab-bar"
                     | "workspace-tab-pair"
                     | "workspace-tab-group"

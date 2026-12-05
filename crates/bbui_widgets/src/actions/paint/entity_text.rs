@@ -116,10 +116,29 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
+            let sidebar_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+            let sidebar_selected = sidebar_role == Some("sidebar-selected");
+            let sidebar_label = matches!(
+                sidebar_role,
+                Some("sidebar-selected" | "sidebar-item" | "sidebar-heading")
+            );
+            if sidebar_selected {
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        color: base_theme.surface_hover,
+                    },
+                ));
+            }
             let label_x = if property_label {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
                 rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
+            } else if sidebar_label {
+                rect.x + 8.0
             } else {
                 rect.x
             };
@@ -134,7 +153,10 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         origin: [
                             label_x,
                             rect.y
-                                + if property_label || centered_label {
+                                + if sidebar_label {
+                                    ((rect.height - theme.font_size * theme.line_height) * 0.5)
+                                        .max(0.0)
+                                } else if property_label || centered_label {
                                     2.0
                                 } else {
                                     0.0
@@ -142,7 +164,16 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         ],
                         text: label_text,
                     },
-                    theme.text,
+                    if world.get::<UiRole>(entity).is_some_and(|role| {
+                        matches!(
+                            role.0.as_str(),
+                            "settings-description" | "settings-section-title"
+                        )
+                    }) {
+                        theme.text_muted
+                    } else {
+                        theme.text
+                    },
                     theme,
                     false,
                 ),

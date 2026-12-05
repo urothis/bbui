@@ -2,7 +2,7 @@ use super::*;
 use crate::IconButtonAssetStatus;
 use bbui_core::UiLiveRegion;
 use bbui_core::{UiChildren, UiFocusable, UiParent};
-use bbui_style::UiAnimationSpec;
+use bbui_style::{ThemeColorToken, UiAnimationSpec};
 
 #[test]
 fn auto_animations_follow_declarative_reconcile() {
@@ -29,6 +29,38 @@ fn auto_animations_follow_declarative_reconcile() {
         .reconcile(&mut world, root)
         .unwrap();
     assert!(world.get::<UiAutoAnimations>(root).is_none());
+}
+
+#[test]
+fn switch_visuals_follow_declarative_reconcile() {
+    let mut world = World::new();
+    let first = crate::SwitchVisuals::default().with_track_outline(crate::SwitchOutline::new(
+        crate::SwitchStateColors::on(ThemeColorToken::Focus),
+        1.0,
+    ));
+    let root =
+        WidgetTree::new(WidgetNode::switch("Power", false).with_switch_visuals(first.clone()))
+            .spawn(&mut world, None)
+            .unwrap();
+    assert_eq!(world.get::<crate::SwitchVisuals>(root), Some(&first));
+
+    let second = crate::SwitchVisuals::default().with_track_glow(
+        crate::SwitchGlow::new(
+            crate::SwitchStateColors::on(ThemeColorToken::Accent),
+            8.0,
+            1.0,
+        )
+        .with_strength(0.3),
+    );
+    WidgetTree::new(WidgetNode::switch("Power", true).with_switch_visuals(second.clone()))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<crate::SwitchVisuals>(root), Some(&second));
+
+    WidgetTree::new(WidgetNode::switch("Power", true))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<crate::SwitchVisuals>(root).is_none());
 }
 
 #[test]

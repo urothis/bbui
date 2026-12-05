@@ -17,6 +17,9 @@ struct PaintEntityContext<'a> {
 mod entity_editors;
 use entity_editors::*;
 
+mod switches;
+use switches::*;
+
 mod entity_menus;
 use entity_menus::*;
 

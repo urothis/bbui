@@ -11,6 +11,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Browser/WebGPU | [Properties editor](examples/properties_editor_web.png) · [Geometry Nodes](examples/properties_editor_web_nodes.png) |
 | Full showcase | [Showcase](examples/showcase.png) · [layout gallery](examples/layout_gallery.png) |
 | Live themes | [Theme gallery](examples/theme_gallery.png) |
+| Settings page | [Full rounded gradient cycle](animations/settings-rounded-gradient-cycle.webp) · [Square outline and glow](animations/settings-square-outline-glow.webp) · [Full 60 fps animation](animations/settings-switches.webp) · [Dark](examples/settings-page-dark.png) · [Light](examples/settings-page-light.png) |
 | Docking workspace | [Dark](examples/workspace-dark.png) · [Light](examples/workspace-light.png) · [edge drop preview](examples/workspace-drop.png) |
 | Docked 3D scene | [Dark](examples/docked-scene-dark.png) · [Light](examples/docked-scene-light.png) · [Modal overlay](examples/docked-scene-overlay.png) |
 | Editor workspace composition | [Dark](examples/editor-workspace-dark.png) · [Light](examples/editor-workspace-light.png) |
@@ -45,6 +46,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Panel expansion](animations/panel_expand.webp) · [Transform collapse](animations/properties_transform.webp) · [Visibility collapse](animations/properties_visibility.webp) | Layout and paint moving together |
 | [Menu opening](animations/menu_open.webp) · [properties Render menu](animations/properties_render_menu.webp) | Popup animation |
 | [Theme switch](animations/theme_switch.webp) | Smooth Dark/Light transition in the theme gallery |
+| [Switch styles](animations/settings-switches.webp) | Rounded and square switch animation, with [full gradient rotation](animations/settings-rounded-gradient-cycle.webp) and [glow](animations/settings-square-outline-glow.webp) closeups, at 60 fps |
 | [Workspace docking](animations/workspace_dock.webp) · [splitter resize](animations/workspace_resize.webp) | Tab drag and continuous split resizing in the dockable workspace |
 | [Floating toasts](animations/toasts.webp) | Separately curved fade and travel on entry and exit at 60 fps |
 | [Gradient border](animations/gradient-border.webp) · [edge glow](animations/edge-glow.webp) · [combined](animations/border-edge-glow.webp) · [full composition](animations/visual-effects.webp) | Rotating border and pulsing glow, captured at 60 fps |
@@ -69,6 +71,7 @@ python3 scripts/capture_visual_effect_animations.py
 python3 scripts/capture_toast_animations.py
 python3 scripts/capture_toast_gradient_borders.py
 python3 scripts/capture_visual_effect_variants.py
+python3 scripts/capture_settings_animations.py
 ```
 
 `capture_examples.py` requires `xwininfo` and `xwd`; input captures also require `libXtst`. Animated WebP capture requires Pillow with WebP support. The scripts live in [`scripts/`](../../scripts/) and accept individual example names for a targeted recapture.
@@ -88,6 +91,10 @@ The modal dialog captures come from `cargo test -p bbui --example modal_dialog -
 The command palette captures come from `cargo test -p bbui --example command_palette --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The exact integer captures come from `cargo test -p bbui --example exact_numbers --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+The settings page captures come from `cargo test -p bbui --example settings_page --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+`capture_settings_animations.py` writes a 120-frame, two-second WebP, an 8× closeup of a complete gradient rotation with the switch held on, and a 4× square switch closeup from the same offscreen renderer. It also refreshes the dark and light stills.
 
 The window chrome captures come from `cargo test -p bbui --example chrome_shell --locked -- --ignored`; the capture test writes desktop and compact views in both themes directly to `docs/visuals/examples/`.
 

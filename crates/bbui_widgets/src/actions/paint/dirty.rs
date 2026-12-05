@@ -212,6 +212,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<ColorRampEditorState>,
             Changed<NodeGraphEditorState>,
             Changed<FileBrowserViewState>,
+            Changed<SwitchVisuals>,
         )>,
     >,
     accessibility: Query<
@@ -348,6 +349,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 UiLayoutRoot,
                 UiComputedStyle,
                 UiVisualEffects,
+                SwitchVisuals,
                 crate::commands::PaletteActionText,
                 UiRole,
                 UiTextLayout,
