@@ -203,11 +203,24 @@ pub(super) fn text_origin(
     result: UiLayoutResult,
     node: Option<UiLayoutNode>,
 ) -> [f32; 2] {
+    let padding_top = node.map_or(0.0, |node| node.padding.top);
+    let padding_bottom = node.map_or(0.0, |node| node.padding.bottom);
+    let inset_y = layout.inset[1].max(0.0);
+    let vertical_offset = if layout.multiline {
+        inset_y
+    } else {
+        layout
+            .layout()
+            .map(|shaped| shaped.bounds().height / layout.layout_scale_factor())
+            .filter(|height| height.is_finite() && *height > 0.0)
+            .map_or(inset_y, |height| {
+                ((result.rect.height - padding_top - padding_bottom - height) * 0.5).max(inset_y)
+            })
+    };
     [
         result.rect.x + node.map_or(0.0, |node| node.padding.left) + layout.inset[0].max(0.0)
             - layout.scroll_offset[0].max(0.0),
-        result.rect.y + node.map_or(0.0, |node| node.padding.top) + layout.inset[1].max(0.0)
-            - layout.scroll_offset[1].max(0.0),
+        result.rect.y + padding_top + vertical_offset - layout.scroll_offset[1].max(0.0),
     ]
 }
 

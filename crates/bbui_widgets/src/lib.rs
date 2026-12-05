@@ -19,6 +19,7 @@ pub mod file_previews;
 pub mod gestures;
 pub mod history;
 pub mod icon_assets;
+pub mod indicators;
 pub mod menus;
 pub mod numeric;
 pub mod panels;
@@ -66,6 +67,10 @@ pub use editors::{
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
+pub use indicators::{
+    Badge, BadgeContent, IndicatorGradient, IndicatorTone, KeyboardHint, Tag, TagAppearance,
+    indicator_fill_phase_binding,
+};
 pub use menus::{
     MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
     PieMenu, PopupState,
@@ -81,8 +86,9 @@ pub use progress::{
 };
 pub use sliders::Slider;
 pub use visual_effects::{
-    UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, border_phase_binding,
-    border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
+    SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect,
+    UiEdgeGlow, UiEffectColor, UiVisualEffects, border_phase_binding, border_strength_binding,
+    edge_glow_phase_binding, edge_glow_strength_binding, switch_gradient_phase_binding,
 };
 pub use workspace::{
     DockNode, PaneId, SplitAxis, TabGroup, TabGroupOptions, WorkspaceError, WorkspaceEvent,
@@ -100,13 +106,15 @@ pub mod prelude {
         PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,
         ProgressStyle, RadioGroup, RadioOptionControl, Slider, SocketDirection,
         SocketEditorDefinition, SocketId, SocketPlacement, SocketType, SocketTypeDefinition,
-        SplitAxis, TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect,
-        UiEdgeGlow, UiEffectColor, UiVisualEffects, WidgetActionQueue, WidgetEventQueue,
-        WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation,
-        WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
-        edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
+        SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals,
+        TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect, UiEdgeGlow,
+        UiEffectColor, UiVisualEffects, WidgetActionQueue, WidgetEventQueue, WidgetPlugin,
+        WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
+        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+        edge_glow_strength_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }
 
