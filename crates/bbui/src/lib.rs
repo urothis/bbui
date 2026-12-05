@@ -19,6 +19,8 @@ pub use bbui_macros::bbui;
 pub use bbui_media as media;
 pub use bbui_motion as motion;
 pub use bbui_render as render;
+#[cfg(feature = "terminal")]
+pub use bbui_terminal as terminal;
 pub use bbui_widgets as widgets;
 
 pub struct BbuiPlugin;
@@ -32,6 +34,8 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);
+        #[cfg(feature = "terminal")]
+        app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);
         app.add_plugins(modal::ModalPlugin);
         app.add_plugins(toasts::ToastsPlugin);
@@ -131,7 +135,7 @@ pub mod prelude {
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
     pub use bbui_core::{
         UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHistoryDelegate,
-        UiKey, UiLivePoliteness, UiLiveRegion, UiNode, UiSystems, UiVisible,
+        UiKey, UiLivePoliteness, UiLiveRegion, UiNode, UiRawKeyboard, UiSystems, UiVisible,
     };
     pub use bbui_layout::{
         Rect, UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiIntrinsicSize, UiJustify,
