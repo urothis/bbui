@@ -63,6 +63,14 @@ either theme. Both switch shapes accept [theme-token or fixed-color overrides](d
 
 [Focused search field](docs/visuals/examples/input-group-focus-dark.png)
 
+## Compact choice tabs
+
+| Dark | Light |
+| --- | --- |
+| ![Pill, outline, and underline choice tabs in the dark theme](docs/visuals/examples/choice-tabs-dark.png) | ![The same choice tabs in the light theme](docs/visuals/examples/choice-tabs-light.png) |
+
+`WidgetNode::choice_tabs` gives settings and view modes a small, keyboard-operated single-choice control. Pill, outline, and underline styles support square or rounded corners; the selection moves with a short transition. [Runnable example](crates/bbui/examples/choice_tabs.rs)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

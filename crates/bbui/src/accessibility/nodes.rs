@@ -569,6 +569,23 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(tabs) = world.get::<ChoiceTabs>(entity) {
+        let mut node = Node::new(Role::RadioGroup);
+        if let Some(label) = label {
+            node.set_label(label);
+        }
+        node.set_size_of_set(tabs.options.len());
+        if let Some(value) = tabs.options.get(tabs.selected) {
+            node.set_value(value.clone());
+        }
+        if !tabs.enabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        return Some(node);
+    }
     if let Some(radio) = world.get::<RadioGroup>(entity) {
         let mut node = Node::new(Role::RadioGroup);
         node.set_size_of_set(radio.options.len());

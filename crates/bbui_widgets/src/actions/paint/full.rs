@@ -137,6 +137,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Badge>(entity).is_none()
             && world.get::<KeyboardHint>(entity).is_none()
             && world.get::<RadioGroup>(entity).is_none()
+            && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()
             && world.get::<Slider>(entity).is_none()
             && world.get::<TextField>(entity).is_none()

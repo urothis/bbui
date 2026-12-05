@@ -26,6 +26,24 @@ pub(super) fn switch_uses_switch_semantics_and_row_label() {
 }
 
 #[test]
+pub(super) fn compact_choice_tabs_expose_current_choice() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let tabs = WidgetTree::new(
+        WidgetNode::choice_tabs(ChoiceTabs::new(["Grid", "List", "Compact"], 1))
+            .with_accessible_name("View mode"),
+    )
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(tabs).unwrap().0;
+    assert_eq!(node.role(), Role::RadioGroup);
+    assert_eq!(node.label(), Some("View mode"));
+    assert_eq!(node.value(), Some("List"));
+}
+
+#[test]
 pub(super) fn property_rows_and_tabs_keep_accessible_names_and_selection() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

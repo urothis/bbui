@@ -194,6 +194,22 @@ pub(super) fn handle_key(
     modifiers: UiModifiers,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if let Some(tabs) = world.get::<ChoiceTabs>(target) {
+        if tabs.options.is_empty() {
+            return;
+        }
+        let next = match key {
+            UiKeyCode::ArrowLeft | UiKeyCode::ArrowUp => tabs.selected.saturating_sub(1),
+            UiKeyCode::ArrowRight | UiKeyCode::ArrowDown => {
+                (tabs.selected + 1).min(tabs.options.len() - 1)
+            }
+            UiKeyCode::Home => 0,
+            UiKeyCode::End => tabs.options.len() - 1,
+            _ => return,
+        };
+        select_choice_tab(world, target, next, emitted);
+        return;
+    }
     if world.get::<Panel>(target).is_some()
         && (modifiers.control || modifiers.super_key)
         && matches!(key, UiKeyCode::ArrowUp | UiKeyCode::ArrowDown)

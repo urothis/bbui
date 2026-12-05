@@ -73,10 +73,16 @@ pub fn install_widget_systems(app: &mut App) {
         )
         .add_systems(
             Update,
-            sync_input_group_layout
-                .in_set(UiSystems::Widgets)
-                .after(sync_text_controls)
-                .before(refresh_text_layouts_after_sync),
+            (
+                sync_input_group_layout
+                    .in_set(UiSystems::Widgets)
+                    .after(sync_text_controls)
+                    .before(refresh_text_layouts_after_sync),
+                crate::choice_tabs::advance_choice_tabs
+                    .in_set(UiSystems::Widgets)
+                    .after(process_routed_widget_events)
+                    .before(collect_widget_paint_changes),
+            ),
         );
     macro_rules! register_paint_removals {
         ($($component:ty),+ $(,)?) => {
@@ -104,6 +110,7 @@ pub fn install_widget_systems(app: &mut App) {
         Badge,
         KeyboardHint,
         RadioGroup,
+        ChoiceTabs,
         NumericField,
         Slider,
         TextField,
