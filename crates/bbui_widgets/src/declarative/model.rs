@@ -91,6 +91,7 @@ pub enum WidgetSpec {
     TextField {
         label: String,
         value: String,
+        placeholder: String,
     },
     TextArea {
         label: String,
@@ -173,6 +174,7 @@ pub struct WidgetNode {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub tab_selected: Option<bool>,
@@ -188,6 +190,7 @@ pub(crate) struct WidgetProps {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub tab_selected: Option<bool>,
@@ -204,6 +207,7 @@ impl From<&WidgetNode> for WidgetProps {
             style: node.style.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
+            switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
             tab_selected: node.tab_selected,
@@ -225,6 +229,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -288,6 +293,111 @@ impl WidgetNode {
         )
         .with_role("property-row")
         .with_width(UiLength::Fill(1.0))
+    }
+    /// A roomy preference row with a title, supporting text, and a trailing control.
+    /// The control keeps its requested width; controls without one use 176 logical pixels.
+    pub fn settings_row(
+        title: impl Into<String>,
+        description: impl Into<String>,
+        mut control: Self,
+    ) -> Self {
+        let title = title.into();
+        if control
+            .layout
+            .unwrap_or_else(|| layout_for(&control.spec))
+            .size
+            .width
+            == UiLength::Auto
+        {
+            control = control.with_width(UiLength::Px(176.0));
+        }
+        Self::row([
+            Self::column([
+                Self::label(title.clone()).with_height(UiLength::Px(23.0)),
+                Self::label(description)
+                    .with_role("settings-description")
+                    .with_height(UiLength::Px(22.0)),
+            ])
+            .with_width(UiLength::Fill(1.0)),
+            control.with_property_accessible_name(&title, false),
+        ])
+        .with_role("settings-row")
+        .with_gap(16.0)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(68.0))
+        .with_padding(UiEdges::horizontal_vertical(0.0, 10.0))
+    }
+    /// A titled group of preference rows with restrained spacing.
+    pub fn settings_section(
+        title: impl Into<String>,
+        rows: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::column([
+            Self::label(title)
+                .with_role("settings-section-title")
+                .with_height(UiLength::Px(31.0)),
+            Self::column(rows).with_width(UiLength::Fill(1.0)),
+        ])
+        .with_role("settings-section")
+        .with_width(UiLength::Fill(1.0))
+    }
+    /// A sidebar heading aligned with item labels and search text.
+    pub fn sidebar_heading(label: impl Into<String>) -> Self {
+        Self::label(label)
+            .with_role("sidebar-heading")
+            .with_height(UiLength::Px(34.0))
+    }
+    /// A sidebar label with an optional selected surface.
+    /// Navigation behavior remains with the host application.
+    pub fn sidebar_label(label: impl Into<String>, selected: bool) -> Self {
+        Self::label(label)
+            .with_role(if selected {
+                "sidebar-selected"
+            } else {
+                "sidebar-item"
+            })
+            .with_height(UiLength::Px(31.0))
+    }
+    /// A rounded switch presentation of the checkbox interaction and value model.
+    pub fn switch(label: impl Into<String>, checked: bool) -> Self {
+        let label = label.into();
+        Self::checkbox("", checked)
+            .with_role("switch")
+            .with_accessible_name(label)
+            .with_width(UiLength::Px(42.0))
+            .with_height(UiLength::Px(24.0))
+    }
+    /// A switch with a softly squared track and thumb.
+    /// It shares the rounded switch's interaction, accessibility, and motion.
+    pub fn switch_square(label: impl Into<String>, checked: bool) -> Self {
+        Self::switch(label, checked).with_role("switch-square")
+    }
+    /// A bounded numeric field with decrement and increment buttons.
+    /// All three controls use the numeric field's normal action and event path.
+    pub fn stepper(label: impl Into<String>, value: f64, min: f64, max: f64, step: f64) -> Self {
+        let label = label.into();
+        Self::row([
+            Self::button("−")
+                .with_key("decrease")
+                .with_accessible_name(format!("Decrease {label}"))
+                .with_role("stepper-decrease")
+                .with_width(UiLength::Px(30.0))
+                .with_height(UiLength::Px(27.0)),
+            Self::number("", value, min, max, step)
+                .with_key("value")
+                .with_accessible_name(label.clone())
+                .with_width(UiLength::Px(104.0))
+                .with_height(UiLength::Px(27.0)),
+            Self::button("+")
+                .with_key("increase")
+                .with_accessible_name(format!("Increase {label}"))
+                .with_role("stepper-increase")
+                .with_width(UiLength::Px(30.0))
+                .with_height(UiLength::Px(27.0)),
+        ])
+        .with_gap(3.0)
+        .with_width(UiLength::Px(170.0))
+        .with_height(UiLength::Px(28.0))
     }
     /// Blender-style property split with a trailing keyframe decorator toggle.
     pub fn property_row_with_decorator(label: impl Into<String>, control: Self) -> Self {
@@ -362,6 +472,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -394,6 +505,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -536,6 +648,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             tab_selected: None,
@@ -547,7 +660,22 @@ impl WidgetNode {
         Self::new(WidgetSpec::TextField {
             label: label.into(),
             value: value.into(),
+            placeholder: String::new(),
         })
+    }
+    /// A text field with hint text that disappears when the user types.
+    /// The hint also names the control for assistive technology.
+    pub fn text_field_with_placeholder(
+        placeholder: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        let placeholder = placeholder.into();
+        Self::new(WidgetSpec::TextField {
+            label: String::new(),
+            value: value.into(),
+            placeholder: placeholder.clone(),
+        })
+        .with_accessible_name(placeholder)
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(WidgetSpec::TextArea {
@@ -763,6 +891,11 @@ impl WidgetNode {
     }
     pub fn with_visual_effects(mut self, effects: UiVisualEffects) -> Self {
         self.visual_effects = Some(effects);
+        self
+    }
+    /// Attach state-aware track and thumb effects to either switch shape.
+    pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
+        self.switch_visuals = Some(visuals);
         self
     }
 

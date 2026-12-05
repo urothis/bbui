@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+pub(super) fn switch_uses_switch_semantics_and_row_label() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    for control_node in [
+        WidgetNode::switch("Line numbers", true),
+        WidgetNode::switch_square("Line numbers", true),
+    ] {
+        let row = WidgetTree::new(WidgetNode::settings_row(
+            "Line numbers",
+            "Show line numbers in the editor.",
+            control_node,
+        ))
+        .spawn(&mut world, None)
+        .unwrap();
+        let control = world.get::<UiChildren>(row).unwrap().0[1];
+        sync_accessibility(&mut world);
+        let node = &world.get::<AccessibilityNode>(control).unwrap().0;
+        assert_eq!(node.role(), Role::Switch);
+        assert_eq!(node.label(), Some("Line numbers"));
+        assert_eq!(node.toggled(), Some(Toggled::True));
+    }
+}
+
+#[test]
 pub(super) fn property_rows_and_tabs_keep_accessible_names_and_selection() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

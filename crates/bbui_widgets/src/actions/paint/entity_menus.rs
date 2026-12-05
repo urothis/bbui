@@ -27,6 +27,55 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
 
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
+        if matches!(
+            role.as_deref(),
+            Some("stepper-decrease" | "stepper-increase")
+        ) {
+            let text_width = measured_text_width(world, entity, &button.label, theme);
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: if !enabled || !button.enabled {
+                        theme.disabled_surface
+                    } else if button.status == crate::WidgetStatus::Hovered {
+                        theme.surface_hover
+                    } else {
+                        theme.surface
+                    },
+                },
+            ));
+            push_rect_outline_with_width(
+                rect,
+                theme.border,
+                clip,
+                z.saturating_add(1),
+                1.0,
+                camera_items,
+            );
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [
+                            rect.x + (rect.width - text_width) * 0.5,
+                            rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                        ],
+                        text: button.label,
+                    },
+                    if enabled { theme.text } else { theme.disabled },
+                    theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let palette_action = role.as_deref() == Some("command-palette-action");
         if matches!(
             role.as_deref(),

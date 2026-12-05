@@ -12,8 +12,9 @@ use crate::{
     LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph,
     NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeSocket, NumericExpressionVariables,
     NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress,
-    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, Tag, TagAppearance,
-    TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
+    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -76,6 +77,9 @@ struct TextSnapshot {
 
 mod checkbox_paint;
 use checkbox_paint::*;
+
+mod switches;
+use switches::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NumericScrubPhase {

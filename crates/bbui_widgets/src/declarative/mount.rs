@@ -218,6 +218,9 @@ pub(super) fn spawn_node(
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
+    if let Some(visuals) = &node.switch_visuals {
+        entity.insert(visuals.clone());
+    }
     if node.scrollable {
         entity.insert(UiScroll::new());
     }
@@ -544,13 +547,21 @@ pub(super) fn insert_control(
                 UiContentReveal::new(if *expanded { 1.0 } else { 0.0 }),
             ));
         }
-        WidgetSpec::TextField { label, value } => {
+        WidgetSpec::TextField {
+            label,
+            value,
+            placeholder,
+        } => {
+            let mut field = TextField::new(value.clone());
+            field.placeholder.clone_from(placeholder);
+            let mut text_layout = UiTextLayout::text_field(label.clone());
+            text_layout.placeholder.clone_from(placeholder);
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
-                TextField::new(value.clone()),
+                field,
                 TextBuffer::new(value.clone()),
                 UiExternalClipboard,
-                UiTextLayout::text_field(label.clone()),
+                text_layout,
             ));
         }
         WidgetSpec::TextArea { label, value } => {

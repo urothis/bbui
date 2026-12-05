@@ -1,6 +1,336 @@
 use super::*;
 
 #[test]
+pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut controls = Vec::new();
+    for (index, role) in ["switch", "switch-square"].into_iter().enumerate() {
+        let entity = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiRole(role.into()),
+                Checkbox::new("", true),
+                UiLayoutResult {
+                    window,
+                    rect: UiRect::new(10.0, index as f32 * 30.0, 42.0, 24.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [42.0, 24.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        controls.push(entity);
+    }
+    app.update();
+    let fragments = app.world().resource::<DisplayList>();
+    let rounded = &fragments.widget_fragments()[&controls[0]].items;
+    let square = &fragments.widget_fragments()[&controls[1]].items;
+    assert!(matches!(
+        rounded[0].primitive,
+        Primitive::RoundedRect { radius: 11.0, .. }
+    ));
+    assert!(matches!(rounded[1].primitive, Primitive::Ellipse { .. }));
+    assert!(matches!(
+        square[0].primitive,
+        Primitive::RoundedRect { radius: 4.0, .. }
+    ));
+    assert!(matches!(
+        square[1].primitive,
+        Primitive::RoundedRect { radius: 2.0, .. }
+    ));
+}
+
+#[test]
+pub(super) fn switch_styles_recolor_each_state_for_both_shapes() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let on = Rgba(0.7, 0.2, 0.1, 1.0);
+    let off = Rgba(0.1, 0.3, 0.5, 1.0);
+    let thumb = Rgba(0.9, 0.8, 0.2, 1.0);
+    let disabled_track = Rgba(0.3, 0.2, 0.1, 1.0);
+    let disabled_thumb = Rgba(0.6, 0.5, 0.4, 1.0);
+    let mut style = UiComputedStyle::default();
+    for (property, color) in [
+        (UiStyleProperty::AccentColor, on),
+        (UiStyleProperty::SwitchOffTrackColor, off),
+        (UiStyleProperty::SwitchThumbColor, thumb),
+        (UiStyleProperty::SwitchDisabledTrackColor, disabled_track),
+        (UiStyleProperty::SwitchDisabledThumbColor, disabled_thumb),
+    ] {
+        style
+            .properties
+            .insert(property, UiStyleValue::Color(color));
+    }
+    let mut controls = Vec::new();
+    for (shape, role) in ["switch", "switch-square"].into_iter().enumerate() {
+        for state in 0..3 {
+            let mut checkbox = Checkbox::new("", state != 1);
+            checkbox.enabled = state != 2;
+            let entity = app
+                .world_mut()
+                .spawn((
+                    UiNode,
+                    UiRole(role.into()),
+                    checkbox,
+                    style.clone(),
+                    UiLayoutResult {
+                        window,
+                        rect: UiRect::new(10.0, (shape * 3 + state) as f32 * 30.0, 42.0, 24.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [42.0, 24.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id();
+            controls.push(entity);
+        }
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    let close = |a: Rgba, b: Rgba| {
+        [a.0 - b.0, a.1 - b.1, a.2 - b.2, a.3 - b.3]
+            .into_iter()
+            .all(|difference| difference.abs() < 1e-6)
+    };
+    for (index, entity) in controls.into_iter().enumerate() {
+        let items = &display.widget_fragments()[&entity].items;
+        let expected_track = [on, off, disabled_track][index % 3];
+        let expected_thumb = if index % 3 == 2 {
+            disabled_thumb
+        } else {
+            thumb
+        };
+        assert!(matches!(
+            items[0].primitive,
+            Primitive::RoundedRect { color, .. } if close(color, expected_track)
+        ));
+        assert!(matches!(
+            items[1].primitive,
+            Primitive::RoundedRect { color, .. } | Primitive::Ellipse { color, .. }
+                if close(color, expected_thumb)
+        ));
+    }
+}
+
+#[test]
+pub(super) fn switch_modifiers_follow_track_shape_and_state() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let visuals = SwitchVisuals::default()
+        .with_track_outline(crate::SwitchOutline::new(
+            crate::SwitchStateColors::both(Rgba(0.1, 0.2, 0.3, 1.0), Rgba(0.7, 0.8, 0.9, 1.0)),
+            1.5,
+        ))
+        .with_thumb_outline(crate::SwitchOutline::new(
+            crate::SwitchStateColors::on(Rgba(1.0, 0.5, 0.2, 1.0)),
+            1.0,
+        ))
+        .with_track_glow(crate::SwitchGlow::new(
+            crate::SwitchStateColors::on(Rgba(0.4, 0.6, 1.0, 1.0)),
+            8.0,
+            1.0,
+        ));
+    let mut controls = Vec::new();
+    for (shape, role) in ["switch", "switch-square"].into_iter().enumerate() {
+        for checked in [false, true] {
+            controls.push(
+                app.world_mut()
+                    .spawn((
+                        UiNode,
+                        UiRole(role.into()),
+                        Checkbox::new("", checked),
+                        visuals.clone(),
+                        UiLayoutResult {
+                            window,
+                            rect: UiRect::new(
+                                10.0,
+                                (shape * 2 + checked as usize) as f32 * 30.0,
+                                42.0,
+                                24.0,
+                            ),
+                            clip: None,
+                            z: 1,
+                            content_size: [42.0, 24.0],
+                            dpi_scale: 1.0,
+                        },
+                    ))
+                    .id(),
+            );
+        }
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    for (index, entity) in controls.into_iter().enumerate() {
+        let items = &display.widget_fragments()[&entity].items;
+        let on = index % 2 == 1;
+        let radius = if index < 2 { 11.0 } else { 4.0 };
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::Shadow { .. }))
+                .count(),
+            usize::from(on)
+        );
+        assert!(items.iter().any(|item| matches!(item.primitive,
+            Primitive::RoundedBorder { rect, radius: border_radius, width: 1.5, color }
+                if rect.width == 42.0 && border_radius == radius && color == if on { Rgba(0.7, 0.8, 0.9, 1.0) } else { Rgba(0.1, 0.2, 0.3, 1.0) }
+        )));
+        assert_eq!(
+            items
+                .iter()
+                .filter(|item| matches!(
+                    item.primitive,
+                    Primitive::RoundedBorder { width: 1.0, .. }
+                ))
+                .count(),
+            usize::from(on)
+        );
+    }
+}
+
+#[test]
+pub(super) fn switch_gradients_paint_track_thumb_outline_and_glow() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let palette = crate::SwitchGradient::on([
+        ThemeColorToken::Accent,
+        ThemeColorToken::EditorObjectAccent,
+        ThemeColorToken::Accent,
+    ]);
+    let visuals = SwitchVisuals::default()
+        .with_track_gradient(palette.clone())
+        .with_thumb_gradient(palette.clone())
+        .with_track_outline(crate::SwitchOutline::gradient(palette.clone(), 2.0))
+        .with_track_glow(crate::SwitchGlow::gradient(palette, 8.0, 1.0))
+        .with_gradient_phase(0.25);
+    let mut controls = Vec::new();
+    for enabled in [true, false] {
+        let mut checkbox = Checkbox::new("", true);
+        checkbox.enabled = enabled;
+        controls.push(
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    UiRole("switch-square".into()),
+                    checkbox,
+                    visuals.clone(),
+                    UiLayoutResult {
+                        window,
+                        rect: UiRect::new(10.0, if enabled { 0.0 } else { 30.0 }, 42.0, 24.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [42.0, 24.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id(),
+        );
+    }
+    app.update();
+    let display = app.world().resource::<DisplayList>();
+    let enabled = &display.widget_fragments()[&controls[0]].items;
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedLinearGradient { rect, radius: 4.0, stops }
+            if rect.width == 42.0 && stops.len() >= 3
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedLinearGradient { rect, radius: 2.0, .. }
+            if rect.width == 16.0
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::GradientBorder { width: 2.0, phase, .. }
+            if *phase == 0.25
+    )));
+    assert!(enabled.iter().any(|item| matches!(&item.primitive,
+        Primitive::GradientBorder { width, phase, .. }
+            if *width != 2.0 && *phase == 0.25
+    )));
+    let disabled = &display.widget_fragments()[&controls[1]].items;
+    assert!(matches!(
+        disabled[0].primitive,
+        Primitive::RoundedRect { .. }
+    ));
+    assert!(disabled.iter().all(|item| !matches!(
+        item.primitive,
+        Primitive::RoundedLinearGradient { .. } | Primitive::GradientBorder { .. }
+    )));
+}
+
+#[test]
+pub(super) fn text_field_placeholder_is_muted_and_replaced_by_input() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, bbui_text::TextPlugin, WidgetPlugin));
+    app.world_mut()
+        .resource_mut::<bevy_asset::Assets<bevy_text::Font>>()
+        .insert(
+            bevy_asset::AssetId::default(),
+            bevy_text::Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()),
+        )
+        .unwrap();
+    let window = app.world_mut().spawn_empty().id();
+    let field = WidgetTree::new(WidgetNode::text_field_with_placeholder(
+        "Search settings",
+        "",
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    assert_eq!(
+        app.world().get::<TextField>(field).unwrap().placeholder,
+        "Search settings"
+    );
+    assert_eq!(
+        app.world()
+            .get::<bbui_core::UiAccessibleName>(field)
+            .unwrap()
+            .0,
+        "Search settings"
+    );
+    app.world_mut().entity_mut(field).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 10.0, 194.0, 30.0),
+        clip: None,
+        z: 1,
+        content_size: [194.0, 30.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    bbui_text::update_text_layouts(app.world_mut());
+    collect_widget_paint(app.world_mut());
+    let painted = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&field]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { text, color, .. } => Some((text.clone(), *color)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let theme = app.world().resource::<Theme>().clone();
+    assert_eq!(painted(&app), ("Search settings".into(), theme.text_muted));
+    let layout = app.world().get::<UiTextLayout>(field).unwrap();
+    let line_height = layout.layout().unwrap().bounds().height;
+    let expected_y = 10.0 + (30.0 - line_height) * 0.5;
+    assert!((layout.text_origin().unwrap()[1] - expected_y).abs() < 0.01);
+
+    app.world_mut()
+        .entity_mut(field)
+        .insert(TextBuffer::new("typed"));
+    app.update();
+    bbui_text::update_text_layouts(app.world_mut());
+    collect_widget_paint(app.world_mut());
+    assert_eq!(painted(&app), ("typed".into(), theme.text));
+}
+
+#[test]
 pub(super) fn command_palette_action_text_is_centered_inside_its_row() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
