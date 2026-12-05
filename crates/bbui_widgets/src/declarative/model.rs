@@ -32,6 +32,15 @@ pub enum WidgetSpec {
     Label {
         text: String,
     },
+    Tag {
+        tag: Tag,
+    },
+    Badge {
+        badge: Badge,
+    },
+    KeyboardHint {
+        hint: KeyboardHint,
+    },
     Button {
         label: String,
     },
@@ -506,6 +515,15 @@ impl WidgetNode {
     }
     pub fn label(text: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Label { text: text.into() })
+    }
+    pub fn tag(tag: Tag) -> Self {
+        Self::new(WidgetSpec::Tag { tag })
+    }
+    pub fn badge(badge: Badge) -> Self {
+        Self::new(WidgetSpec::Badge { badge })
+    }
+    pub fn keyboard_hint(hint: KeyboardHint) -> Self {
+        Self::new(WidgetSpec::KeyboardHint { hint })
     }
     pub fn button(label: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Button {

@@ -167,6 +167,41 @@ fn explicit_roles_override_control_defaults_when_mounted() {
 }
 
 #[test]
+fn indicators_mount_with_readable_names_without_entering_focus_order() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::row([
+        WidgetNode::tag(Tag::new("Ready").tone(crate::IndicatorTone::Success)),
+        WidgetNode::badge(Badge::count(120)),
+        WidgetNode::keyboard_hint(KeyboardHint::new("Mod+K")),
+    ]))
+    .spawn(&mut world, None)
+    .unwrap();
+    let children = world.get::<UiChildren>(root).unwrap().0.clone();
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[0]).unwrap().0,
+        "Ready"
+    );
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[1]).unwrap().0,
+        "Count: 120"
+    );
+    assert!(world.get::<UiAccessibleName>(children[2]).is_some());
+    assert!(
+        children
+            .iter()
+            .all(|child| world.get::<UiFocusable>(*child).is_none())
+    );
+    world.get_mut::<Badge>(children[1]).unwrap().content = crate::BadgeContent::Count(7);
+    let mut schedule = bevy_ecs::schedule::Schedule::default();
+    schedule.add_systems(crate::indicators::sync_indicator_names);
+    schedule.run(&mut world);
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[1]).unwrap().0,
+        "Count: 7"
+    );
+}
+
+#[test]
 fn reconcile_reorders_keyed_controls_without_losing_live_edits() {
     let mut world = World::new();
     let original = WidgetTree::new(WidgetNode::column([

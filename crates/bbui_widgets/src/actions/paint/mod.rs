@@ -29,6 +29,9 @@ use entity_text::*;
 mod entity_misc;
 use entity_misc::*;
 
+mod entity_indicators;
+use entity_indicators::*;
+
 mod progress;
 use progress::*;
 

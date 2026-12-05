@@ -650,6 +650,7 @@ dependencies = [
  "serde",
  "serde_json",
  "stats_alloc",
+ "web-sys",
 ]
 
 [[package]]

@@ -338,6 +338,22 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             ..UiLayoutNode::default()
         },
         WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
+        WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
+            UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
+            UiLength::Px(22.0),
+        ),
+        WidgetSpec::Badge { badge } => UiLayoutNode::leaf(
+            UiLength::Px(if matches!(badge.content, crate::BadgeContent::Count(0)) {
+                0.0
+            } else {
+                (badge.label().chars().count() as f32 * 8.0 + 12.0).max(18.0)
+            }),
+            UiLength::Px(18.0),
+        ),
+        WidgetSpec::KeyboardHint { hint } => UiLayoutNode::leaf(
+            UiLength::Px((hint.display().chars().count() as f32 * 8.0 + 16.0).max(24.0)),
+            UiLength::Px(22.0),
+        ),
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
         WidgetSpec::Panel { .. } => UiLayoutNode {
             mode: UiLayoutMode::Column,
@@ -414,6 +430,39 @@ pub(super) fn insert_control(
                 text_layout,
                 IntrinsicLabelText,
             ));
+        }
+        WidgetSpec::Tag { tag } => {
+            world
+                .entity_mut(entity)
+                .insert((tag.clone(), UiRole::new("tag")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(tag.text.clone()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
+        }
+        WidgetSpec::Badge { badge } => {
+            world
+                .entity_mut(entity)
+                .insert((badge.clone(), UiRole::new("badge")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(badge.accessible_name()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
+        }
+        WidgetSpec::KeyboardHint { hint } => {
+            world
+                .entity_mut(entity)
+                .insert((hint.clone(), UiRole::new("keyboard-hint")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(hint.display()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
         }
         WidgetSpec::Button { label } => {
             world.entity_mut(entity).insert(Button::new(label.clone()));
