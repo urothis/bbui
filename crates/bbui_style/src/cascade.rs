@@ -37,6 +37,14 @@ pub enum UiStyleProperty {
     JustifyContent,
     ClipContents,
     ZIndex,
+    /// Switch track while off; defaults to the theme's muted track blend.
+    SwitchOffTrackColor,
+    /// Switch thumb in either state; defaults to white.
+    SwitchThumbColor,
+    /// Disabled switch track; defaults to the theme's disabled surface.
+    SwitchDisabledTrackColor,
+    /// Disabled switch thumb; defaults to the theme's disabled text.
+    SwitchDisabledThumbColor,
 }
 
 #[derive(Debug, Clone, PartialEq)]

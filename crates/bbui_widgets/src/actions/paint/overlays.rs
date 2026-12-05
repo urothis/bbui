@@ -182,8 +182,31 @@ pub(in crate::actions) fn paint_text_editor(
     let horizontal_padding = world
         .get::<UiLayoutNode>(target)
         .map_or(0.0, |node| node.padding.left + node.padding.right);
-    let max_width =
-        (widget_rect.width - horizontal_padding - text_layout.inset[0].max(0.0) * 2.0).max(0.0);
+    let max_width = (widget_rect.width
+        - horizontal_padding
+        - text_layout.inset[0].max(0.0)
+        - text_layout.right_inset())
+    .max(0.0);
+    let text_clip = if world.get::<InputGroup>(target).is_some() {
+        let left_padding = world
+            .get::<UiLayoutNode>(target)
+            .map_or(0.0, |node| node.padding.left);
+        let lane = Rect::new(
+            widget_rect.x + left_padding + text_layout.inset[0].max(0.0),
+            widget_rect.y,
+            max_width,
+            widget_rect.height,
+        );
+        lane.intersection(Rect::new(clip.x, clip.y, clip.width, clip.height))
+            .map(ClipRect::from)
+            .unwrap_or(ClipRect {
+                width: 0.0,
+                height: 0.0,
+                ..clip
+            })
+    } else {
+        clip
+    };
     if let Some(buffer) = world.get::<TextBuffer>(target) {
         let selection_color = theme.color(ThemeColorToken::TextSelectionOverlay);
         for selection in text_layout.selection_rects(buffer) {
@@ -195,7 +218,7 @@ pub(in crate::actions) fn paint_text_editor(
             };
             if let Some(selection) = selection.intersection(widget_rect) {
                 output.push(item(
-                    clip,
+                    text_clip,
                     z,
                     Primitive::RoundedRect {
                         rect: ClipRect::from(selection),
@@ -206,13 +229,21 @@ pub(in crate::actions) fn paint_text_editor(
             }
         }
     }
+    let text_color = if world
+        .get::<TextBuffer>(target)
+        .is_some_and(|buffer| buffer.is_empty() && !text_layout.placeholder.is_empty())
+    {
+        theme.text_muted
+    } else {
+        theme.text
+    };
     output.push(item(
-        clip,
+        text_clip,
         z.saturating_add(1),
         Primitive::TextWrapped {
             origin,
             text,
-            color: theme.text,
+            color: text_color,
             max_width,
             wrap: text_layout.multiline && text_layout.wrap,
             style: Some(TextRenderStyle {
@@ -242,7 +273,7 @@ pub(in crate::actions) fn paint_text_editor(
     for preedit in text_layout.preedit_rects() {
         let y = preedit.y + preedit.height.max(1.0) - 1.0;
         output.push(item(
-            clip,
+            text_clip,
             z.saturating_add(2),
             Primitive::Line {
                 from: [preedit.x, y],
@@ -261,7 +292,7 @@ pub(in crate::actions) fn paint_text_editor(
         && let Some(caret) = text_layout.caret_rect(buffer)
     {
         output.push(item(
-            clip,
+            text_clip,
             z.saturating_add(3),
             Primitive::Line {
                 from: [caret.x, caret.y],

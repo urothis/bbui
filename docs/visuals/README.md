@@ -11,17 +11,25 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Browser/WebGPU | [Properties editor](examples/properties_editor_web.png) · [Geometry Nodes](examples/properties_editor_web_nodes.png) |
 | Full showcase | [Showcase](examples/showcase.png) · [layout gallery](examples/layout_gallery.png) |
 | Live themes | [Theme gallery](examples/theme_gallery.png) |
+| Settings page | [Full rounded gradient cycle](animations/settings-rounded-gradient-cycle.webp) · [Square outline and glow](animations/settings-square-outline-glow.webp) · [Full 60 fps animation](animations/settings-switches.webp) · [Dark](examples/settings-page-dark.png) · [Light](examples/settings-page-light.png) |
 | Docking workspace | [Dark](examples/workspace-dark.png) · [Light](examples/workspace-light.png) · [edge drop preview](examples/workspace-drop.png) |
 | Docked 3D scene | [Dark](examples/docked-scene-dark.png) · [Light](examples/docked-scene-light.png) · [Modal overlay](examples/docked-scene-overlay.png) |
 | Editor workspace composition | [Dark](examples/editor-workspace-dark.png) · [Light](examples/editor-workspace-light.png) |
 | Workspace shell | [Dark](examples/workspace-shell-dark.png) · [Light](examples/workspace-shell-light.png) |
 | Modal dialog | [Dark](examples/modal-dialog-dark.png) · [Light](examples/modal-dialog-light.png) |
+| Input groups | [Dark](examples/input-group-dark.png) · [Light](examples/input-group-light.png) · [focused](examples/input-group-focus-dark.png) |
+| Compact choice tabs | [Dark](examples/choice-tabs-dark.png) · [Light](examples/choice-tabs-light.png) |
+| Searchable combobox | [Dark](examples/combobox-dark.png) · [Light](examples/combobox-light.png) · [multiple selection](examples/combobox-multiple-dark.png) · [no matches](examples/combobox-empty-dark.png) |
 | Command palette | [Dark](examples/command-palette-dark.png) · [Light](examples/command-palette-light.png) · [Hover](examples/command-palette-hover-dark.png) · [Focus](examples/command-palette-focus-dark.png) |
 | Window chrome | [Desktop dark](examples/chrome-desktop-dark.png) · [desktop light](examples/chrome-desktop-light.png) · [overlay sheet](examples/chrome-mobile-dark.png) · [sheet closed](examples/chrome-mobile-closed-dark.png) · [safe insets](examples/chrome-mobile-insets-dark.png) · [inset sheet](examples/chrome-mobile-insets-open-dark.png) · [long labels](examples/chrome-mobile-long-dark.png) · [compact light](examples/chrome-mobile-light.png) · [window controls](examples/chrome-controls-dark.png) · [control hover](examples/chrome-desktop-hover-dark.png) · [navigation hover](examples/chrome-mobile-hover-dark.png) |
 | Floating toasts | [60 fps animation](animations/toasts.webp) · [Dark](examples/toasts-dark.png) · [Light](examples/toasts-light.png) · [long error](examples/toasts-long-dark.png) · [empty](examples/toasts-empty-dark.png) · [dismiss hover](examples/toasts-hover-dark.png) · [text dismiss](examples/toasts-dismiss-copy-dark.png) · [entering](examples/toasts-enter-dark.png) · [exiting](examples/toasts-exit-dark.png) |
 | Toast gradient borders | [60 fps animation](animations/toast-gradient-borders.webp) · [Dark](examples/toast-gradient-borders-dark.png) |
 | Visual effects | [Gradient border and edge glow](examples/visual-effects-dark.png) · [rotated border](examples/visual-effects-rotated.png) · [eight variants](examples/visual-effect-variants.png) |
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
+| Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) · [animated gradient effects](animations/indicators-gradient.webp) |
+| Alerts | [Dark](examples/alert-gallery-dark.png) · [Light](examples/alert-gallery-light.png) |
+| Empty states | [Dark](examples/empty-state-dark.png) · [Light](examples/empty-state-light.png) |
+| Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 | Attachments | [Dark](examples/attachments-dark.png) · [Light](examples/attachments-light.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
@@ -46,12 +54,15 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Panel expansion](animations/panel_expand.webp) · [Transform collapse](animations/properties_transform.webp) · [Visibility collapse](animations/properties_visibility.webp) | Layout and paint moving together |
 | [Menu opening](animations/menu_open.webp) · [properties Render menu](animations/properties_render_menu.webp) | Popup animation |
 | [Theme switch](animations/theme_switch.webp) | Smooth Dark/Light transition in the theme gallery |
+| [Switch styles](animations/settings-switches.webp) | Rounded and square switch animation, with [full gradient rotation](animations/settings-rounded-gradient-cycle.webp) and [glow](animations/settings-square-outline-glow.webp) closeups, at 60 fps |
 | [Workspace docking](animations/workspace_dock.webp) · [splitter resize](animations/workspace_resize.webp) | Tab drag and continuous split resizing in the dockable workspace |
 | [Floating toasts](animations/toasts.webp) | Separately curved fade and travel on entry and exit at 60 fps |
 | [Gradient border](animations/gradient-border.webp) · [edge glow](animations/edge-glow.webp) · [combined](animations/border-edge-glow.webp) · [full composition](animations/visual-effects.webp) | Rotating border and pulsing glow, captured at 60 fps |
 | [Toast gradient borders](animations/toast-gradient-borders.webp) | Separate rotating palettes for Info, Success, Warning, and Error |
 | [Eight effect variants](animations/visual-effect-variants.webp) | Solid and multicolor borders and glows, static and animated |
 | [Progress gallery](animations/progress-gallery.webp) · [gradient](animations/progress-gradient.webp) · [segmented](animations/progress-segmented.webp) · [glow](animations/progress-glow.webp) · [indeterminate](animations/progress-indeterminate.webp) | Filled-region effects and determinate/indeterminate motion at 60 fps |
+| [Indicator gradients](animations/indicators-gradient.webp) | Border, glow, and fill palettes completing a cycle in two seconds at 60 fps |
+| [Skeleton pulse](animations/skeleton-pulse.webp) | Reusable placeholders sampled at 60 fps over a full two-second cycle |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
@@ -70,6 +81,7 @@ python3 scripts/capture_visual_effect_animations.py
 python3 scripts/capture_toast_animations.py
 python3 scripts/capture_toast_gradient_borders.py
 python3 scripts/capture_visual_effect_variants.py
+python3 scripts/capture_settings_animations.py
 ```
 
 `capture_examples.py` requires `xwininfo` and `xwd`; input captures also require `libXtst`. Animated WebP capture requires Pillow with WebP support. The scripts live in [`scripts/`](../../scripts/) and accept individual example names for a targeted recapture.
@@ -90,6 +102,10 @@ The command palette captures come from `cargo test -p bbui --example command_pal
 
 The exact integer captures come from `cargo test -p bbui --example exact_numbers --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
+The settings page captures come from `cargo test -p bbui --example settings_page --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+`capture_settings_animations.py` writes a 120-frame, two-second WebP, an 8× closeup of a complete gradient rotation with the switch held on, and a 4× square switch closeup from the same offscreen renderer. It also refreshes the dark and light stills.
+
 The window chrome captures come from `cargo test -p bbui --example chrome_shell --locked -- --ignored`; the capture test writes desktop and compact views in both themes directly to `docs/visuals/examples/`.
 
 The toast captures come from `cargo test -p bbui --example toasts --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
@@ -101,5 +117,9 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 `capture_toast_gradient_borders.py` captures the toast gradient example through offscreen GPU readback and writes a full-size still plus a 120-frame, 60 fps WebP clip. Pass `--frames-dir` to encode an existing set of capture frames.
 
 `capture_visual_effect_variants.py` writes the eight-case overview and one WebP per variant. Animated variants sample 120 frames over two seconds; static variants are single-frame WebPs. Set `BBUI_VISUAL_VARIANTS=1` when running the `visual_effects` example to inspect the gallery live.
+
+The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
+
+Run `python3 scripts/capture_indicator_animations.py` to recapture and encode the 120-frame indicator gradient clip from the offscreen renderer.
 
 `capture_progress_animations.py` writes the progress gallery screenshot and five WebP clips from offscreen GPU readback. Each clip has 120 frames over two seconds at 60 fps. Pass `--frames-dir` to encode an existing capture.

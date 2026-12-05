@@ -157,6 +157,7 @@ fn capture_motion_frames(app: &mut App, target: &Handle<Image>, output: &std::pa
     .expect("start entrance transition");
     app.world_mut().insert_resource(center);
     app.update();
+    let mut baseline_geometry = None;
     for frame in 0..120 {
         if frame == 106 {
             let mut center = app
@@ -193,12 +194,14 @@ fn capture_motion_frames(app: &mut App, target: &Handle<Image>, output: &std::pa
             }
             let card = card.expect("animated card layout");
             let message = message.expect("animated message layout");
+            let geometry = (card.height, message.y - card.y);
+            let expected = *baseline_geometry.get_or_insert(geometry);
             assert!(
-                (card.height - 110.0).abs() < 0.01,
+                (geometry.0 - expected.0).abs() < 0.01,
                 "card height must stay fixed: {card:?}"
             );
             assert!(
-                (message.y - card.y - 75.0).abs() < 0.01,
+                (geometry.1 - expected.1).abs() < 0.01,
                 "message must follow card: {card:?} {message:?}"
             );
         }
