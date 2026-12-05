@@ -55,6 +55,14 @@ uses 120 frames from the offscreen renderer over two seconds. Run
 `cargo run -p bbui --example settings_page` to use it in
 either theme. Both switch shapes accept [theme-token or fixed-color overrides](docs/widgets.md#switches-steppers-and-sidebars).
 
+## Input groups
+
+![Search and plain input groups in the dark theme](docs/visuals/examples/input-group-dark.png)
+
+`WidgetNode::input_group` adds a leading icon, accessible clear button and optional shortcut hint to the existing text field. The text lane reserves space for those controls; the edit buffer, caret and focus border stay in one frame. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
+
+[Focused search field](docs/visuals/examples/input-group-focus-dark.png)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

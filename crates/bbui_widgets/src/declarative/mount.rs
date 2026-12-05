@@ -237,6 +237,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::SliderRange { .. }
             | WidgetSpec::Panel { .. }
             | WidgetSpec::TextField { .. }
+            | WidgetSpec::InputGroup { .. }
             | WidgetSpec::TextArea { .. }
             | WidgetSpec::Dropdown { .. }
             | WidgetSpec::Menu { .. }
@@ -381,6 +382,15 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Px(32.0), UiLength::Px(28.0))
         }
         WidgetSpec::TextArea { .. } => UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(96.0)),
+        WidgetSpec::InputGroup { .. } => UiLayoutNode {
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(300.0),
+                height: UiLength::Px(36.0),
+            },
+            justify_content: bbui_layout::UiJustify::End,
+            align_items: bbui_layout::UiAlign::Center,
+            ..UiLayoutNode::row(0.0)
+        },
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
@@ -559,6 +569,30 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 field,
+                TextBuffer::new(value.clone()),
+                UiExternalClipboard,
+                text_layout,
+            ));
+        }
+        WidgetSpec::InputGroup {
+            value,
+            placeholder,
+            group,
+        } => {
+            let mut field = TextField::new(value.clone());
+            field.placeholder = placeholder.clone();
+            let mut text_layout = UiTextLayout::text_field("");
+            text_layout.inset = [
+                if group.leading_icon.is_some() {
+                    34.0
+                } else {
+                    12.0
+                },
+                7.0,
+            ];
+            world.entity_mut(entity).insert((
+                field,
+                group.clone(),
                 TextBuffer::new(value.clone()),
                 UiExternalClipboard,
                 text_layout,

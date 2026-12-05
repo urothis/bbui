@@ -55,10 +55,12 @@ pub(super) fn intrinsic_width(layout: &UiTextLayout, node: Option<UiLayoutNode>)
         return f32::INFINITY;
     };
     match node.size.width {
-        UiLength::Px(width) if layout.multiline && layout.wrap => {
-            (width - node.padding.left - node.padding.right - layout.inset[0].max(0.0) * 2.0)
-                .max(0.0)
-        }
+        UiLength::Px(width) if layout.multiline && layout.wrap => (width
+            - node.padding.left
+            - node.padding.right
+            - layout.inset[0].max(0.0)
+            - layout.right_inset())
+        .max(0.0),
         _ => f32::INFINITY,
     }
 }
@@ -77,7 +79,7 @@ pub(super) fn intrinsic_size(
         ]
     });
     [
-        bounds.width / scale_factor + padding[0] + layout.inset[0].max(0.0) * 2.0,
+        bounds.width / scale_factor + padding[0] + layout.inset[0].max(0.0) + layout.right_inset(),
         bounds.height / scale_factor + padding[1] + layout.inset[1].max(0.0) * 2.0,
     ]
 }

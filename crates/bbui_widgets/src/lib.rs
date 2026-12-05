@@ -46,7 +46,8 @@ pub use commands::{
 };
 pub use controls::{
     Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
-    IconButtonAssetStatus, Label, RadioGroup, TextArea, TextField, Tooltip, WidgetStatus,
+    IconButtonAssetStatus, InputGroup, Label, RadioGroup, TextArea, TextField, Tooltip,
+    WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -98,21 +99,22 @@ pub mod prelude {
     pub use crate::{
         Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, DockNode, Dropdown,
         DropdownOptionControl, DropdownPopupState, HsvColorEditor, HsvColorField, IconButton,
-        IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, LinkEndpoint, ListModel,
-        MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl,
-        NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket, NodeTypeDefinition,
-        NumberField, NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup,
-        PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle,
-        RadioGroup, RadioOptionControl, Slider, SocketDirection, SocketEditorDefinition, SocketId,
-        SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow, SwitchGradient,
-        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea,
-        TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
-        WidgetActionQueue, WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent,
-        WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
-        border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
-        progress_border_phase_binding, progress_border_strength_binding,
-        progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
+        IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint,
+        ListModel, MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl,
+        NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket,
+        NodeTypeDefinition, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
+        PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,
+        ProgressStyle, RadioGroup, RadioOptionControl, Slider, SocketDirection,
+        SocketEditorDefinition, SocketId, SocketPlacement, SocketType, SocketTypeDefinition,
+        SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals,
+        TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect, UiEdgeGlow,
+        UiEffectColor, UiVisualEffects, WidgetActionQueue, WidgetEventQueue, WidgetPlugin,
+        WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
+        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+        edge_glow_strength_binding, progress_border_phase_binding,
+        progress_border_strength_binding, progress_glow_phase_binding,
+        progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }
 
