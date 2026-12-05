@@ -154,6 +154,14 @@ Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segment
 
 `Skeleton` supplies themed rectangles, circles, and text lines for loading layouts. `Skeleton::start_pulse(world, entity)` repeats a two-second opacity cycle on every painted block in a mounted skeleton, including multiline text. It returns handles to cancel when loading finishes. Reduced motion settles at full opacity. Compare [dark](docs/visuals/examples/skeleton-gallery-dark.png) and [light](docs/visuals/examples/skeleton-gallery-light.png), or run `cargo run -p bbui --example skeleton_gallery`.
 
+## Attachments
+
+| Dark | Light |
+| --- | --- |
+| ![Attachment cards with upload and failure states](docs/visuals/examples/attachments-dark.png) | ![Attachment cards in the light theme](docs/visuals/examples/attachments-light.png) |
+
+`Attachment` composes a media preview, file metadata, status, optional progress, and existing action buttons. Horizontal cards and vertical preview tiles share the same API. The host owns upload, retry, and removal; the card accepts BBUI border and glow effects. Run `cargo run -p bbui --example attachments`.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:

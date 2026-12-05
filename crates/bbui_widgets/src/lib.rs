@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 pub mod actions;
 pub mod alert;
+pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;
 pub mod collections;
@@ -39,6 +40,7 @@ pub use actions::{
     WidgetInteractionState, WidgetValue,
 };
 pub use alert::{Alert, AlertAppearance, AlertSeverity};
+pub use attachment::{Attachment, AttachmentAxis, AttachmentStatus};
 pub use canvas::CanvasObjectControl;
 pub use canvas::{Canvas, CanvasObject, CanvasShape};
 pub use choice_tabs::{ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant};

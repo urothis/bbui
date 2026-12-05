@@ -139,6 +139,10 @@ Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout no
 
 Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skeleton::text([widths])` and mount `.view()` in place of loading content. Apply `.secondary()` for a quieter shape. To pulse a mounted view, call `Skeleton::start_pulse(world, entity)` on its root entity; it starts repeating clips on every painted block and returns handles to cancel when loading finishes. The player uses a static full-opacity frame under reduced motion.
 
+## Attachments
+
+`Attachment::new(name, description)` accepts `.media(WidgetNode)` and any number of `.action(WidgetNode)` slots. Set `.status(AttachmentStatus::Uploading).progress(0.62)` to show the existing progress widget; use `AttachmentAxis::Vertical` for a media tile. Effects, event handling, and upload state remain with the host. Set `.id(stable_id)` when reconciling multiple attachments.
+
 ## Editing families
 
 Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.
