@@ -140,6 +140,14 @@ Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segment
 
 `Alert` presents info, success, warning, or error feedback with optional action and dismiss controls. Floating toasts use the same card presentation while `ToastCenter` keeps its timed queue and entrance and exit motion. Inspect the [60 fps toast animation](docs/visuals/animations/toasts.webp), or run `cargo run -p bbui --example alert_gallery`.
 
+## Empty states
+
+| Dark | Light |
+| --- | --- |
+| ![Empty search, file, and compact views](docs/visuals/examples/empty-state-dark.png) | ![The same empty views in the light theme](docs/visuals/examples/empty-state-light.png) |
+
+`EmptyState` composes a media slot, title, description, and existing action control. Choose plain, filled, or outlined surfaces and center or leading alignment. Run `cargo run -p bbui --example empty_state` to inspect the live gallery.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:

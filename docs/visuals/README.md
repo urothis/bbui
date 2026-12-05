@@ -28,6 +28,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
 | Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) · [animated gradient effects](animations/indicators-gradient.webp) |
 | Alerts | [Dark](examples/alert-gallery-dark.png) · [Light](examples/alert-gallery-light.png) |
+| Empty states | [Dark](examples/empty-state-dark.png) · [Light](examples/empty-state-light.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 

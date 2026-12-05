@@ -17,6 +17,7 @@ pub mod controls;
 pub mod declarative;
 pub mod editor_chrome;
 pub mod editors;
+pub mod empty_state;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;
@@ -70,6 +71,7 @@ pub use editors::{
     NodeTypeDefinition, SocketDirection, SocketEditorDefinition, SocketId, SocketPlacement,
     SocketType, SocketTypeDefinition, hsv_to_rgb, parse_hex_color, rgb_to_hsv,
 };
+pub use empty_state::{EmptyAlignment, EmptyState, EmptySurface};
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
