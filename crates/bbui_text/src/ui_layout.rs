@@ -270,6 +270,8 @@ pub struct UiTextLayout {
     pub scale_factor: Option<f32>,
     /// Insets from the widget's content box to the rendered text origin.
     pub inset: [f32; 2],
+    /// Optional right inset for controls with trailing content. Defaults to the left inset.
+    pub trailing_inset: Option<f32>,
     pub multiline: bool,
     pub wrap: bool,
     pub prefix: String,
@@ -306,6 +308,7 @@ impl Default for UiTextLayout {
             justify: Justify::default(),
             scale_factor: None,
             inset: [6.0, 3.0],
+            trailing_inset: None,
             multiline: false,
             wrap: false,
             prefix: String::new(),
@@ -333,6 +336,10 @@ impl Default for UiTextLayout {
 }
 
 impl UiTextLayout {
+    pub fn right_inset(&self) -> f32 {
+        self.trailing_inset.unwrap_or(self.inset[0]).max(0.0)
+    }
+
     pub fn text_field(label: impl Into<String>) -> Self {
         let label = label.into();
         Self {

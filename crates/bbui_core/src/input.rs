@@ -20,8 +20,9 @@ type HitTestStructuralChanged<'w, 's> = Query<
 
 use crate::{
     UiChildren, UiClickRecord, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
-    UiLifecycleEvents, UiNode, UiParent, UiRect, UiTabIndex, UiVisible, has_visible_focus_geometry,
-    has_window_assignment, is_interactable_in_window, ui_components_changed_since,
+    UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard, UiRect, UiTabIndex, UiVisible,
+    has_visible_focus_geometry, has_window_assignment, is_interactable_in_window,
+    ui_components_changed_since,
 };
 
 const DOUBLE_CLICK_SECONDS: f64 = 0.35;
@@ -147,6 +148,10 @@ pub enum UiKeyCode {
     X,
     Y,
     Z,
+    /// A physical printable key for terminal shortcuts with modifiers.
+    Character(char),
+    Function(u8),
+    Insert,
     Other(u32),
 }
 

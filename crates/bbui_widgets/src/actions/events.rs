@@ -408,6 +408,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                     click_hsv_color_editor(world, target, position);
                 } else if world.get::<RadioGroup>(target).is_some() {
                     click_radio_group(world, target, position, &mut emitted);
+                } else if world.get::<ChoiceTabs>(target).is_some() {
+                    click_choice_tabs(world, target, position, &mut emitted);
                 } else {
                     close_menus_outside(world, window, target);
                     if world.get::<Panel>(target).is_some() {
@@ -458,6 +460,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 if pressed
                     && key == UiKeyCode::Enter
                     && world.get::<TextField>(target).is_some()
+                    && world.get::<Combobox>(target).is_none()
                     && world.get::<TextArea>(target).is_none()
                 {
                     finish_text_edit_on_focus_departure(world, target, &mut emitted);
