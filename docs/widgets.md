@@ -22,6 +22,10 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Terminal viewport
+
+Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout node. `TerminalView` handles grid painting and routed keyboard, pointer, and wheel input. The host feeds output bytes and drains input and resize queues for its PTY. See the [terminal prototype guide](terminal.md) for the API, native screenshot, compatibility fixtures, measurements, and current limits.
+
 ## Editing families
 
 Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.
