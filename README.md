@@ -132,6 +132,14 @@ let busy = WidgetNode::indeterminate_progress();
 
 Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segmented](docs/visuals/animations/progress-segmented.webp), [glowing](docs/visuals/animations/progress-glow.webp), and [indeterminate](docs/visuals/animations/progress-indeterminate.webp) clips, or run `cargo run -p bbui --example progress_gallery`.
 
+## Alerts
+
+| Dark | Light |
+| --- | --- |
+| ![Inline alerts and a floating toast](docs/visuals/examples/alert-gallery-dark.png) | ![Alerts in the light theme](docs/visuals/examples/alert-gallery-light.png) |
+
+`Alert` presents info, success, warning, or error feedback with optional action and dismiss controls. Floating toasts use the same card presentation while `ToastCenter` keeps its timed queue and entrance and exit motion. Inspect the [60 fps toast animation](docs/visuals/animations/toasts.webp), or run `cargo run -p bbui --example alert_gallery`.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:

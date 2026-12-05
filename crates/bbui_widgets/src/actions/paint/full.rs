@@ -115,7 +115,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             continue;
         };
         let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let is_box = role == Some("box");
+        let is_box = matches!(role, Some("box" | "alert"));
         let editor_frame = role.is_some_and(|role| {
             matches!(
                 role,

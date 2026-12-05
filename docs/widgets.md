@@ -127,14 +127,17 @@ switch shapes, a stepper, and a sidebar.
 
 Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout node. `TerminalView` handles grid painting and routed keyboard, pointer, and wheel input. The host feeds output bytes and drains input and resize queues for its PTY. See the [terminal prototype guide](terminal.md) for the API, native screenshot, compatibility fixtures, measurements, and current limits.
 
+## Alerts
+
+`Alert::new(AlertSeverity::Warning, message)` creates an inline feedback card. Add `.title(text)`, `.action(WidgetNode)`, or `.dismiss(WidgetNode)`, then mount `.view()` or `.view_with(&AlertAppearance)`. Use `.identity(prefix, stable_id)` for keyed reconciliation. `ToastCenter` renders through the same Alert card while retaining its existing post, dismiss, queue, and floating overlay API.
+
 ## Editing families
+
+Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.
 
 ### Searchable combobox
 
 Use `WidgetNode::combobox(Combobox::new(["Red", "Green", "Blue"]))` for a searchable single choice. Add `.multiple()` for multi-selection and `.with_selected([0, 2])` for an initial value. Type to filter options, use arrows and Enter to choose, and Escape to close. Multi-selection keeps the popup open; selections are indices into the original options and emit `WidgetEvent::ComboboxSelectionChanged { before, after, .. }`. See [dark](visuals/examples/combobox-dark.png) and [light](visuals/examples/combobox-light.png) captures.
-
-
-Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.
 
 ### Input groups
 
