@@ -394,8 +394,20 @@ struct WidgetCollectionItems {
 struct WidgetControlOptionItems {
     dropdowns: HashMap<Entity, Vec<Entity>>,
     radios: HashMap<Entity, Vec<Entity>>,
+    choice_tabs: HashMap<Entity, Vec<Entity>>,
     dropdown_stamps: HashMap<Entity, ControlOptionStamp>,
     radio_stamps: HashMap<Entity, ControlOptionStamp>,
+    choice_tab_stamps: HashMap<Entity, ChoiceTabOptionStamp>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ChoiceTabOptionStamp {
+    options: Vec<String>,
+    selected: usize,
+    enabled: bool,
+    owner_enabled: bool,
+    owner_visible: bool,
+    layout: UiLayoutResult,
 }
 
 #[derive(Resource, Debug, Default)]

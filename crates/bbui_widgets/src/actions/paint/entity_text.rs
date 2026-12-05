@@ -116,6 +116,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
+            let wrapped_label = world
+                .get::<UiTextLayout>(entity)
+                .is_some_and(|layout| layout.multiline && layout.wrap);
             let sidebar_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
             let sidebar_selected = sidebar_role == Some("sidebar-selected");
             let sidebar_label = matches!(
@@ -133,7 +136,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     },
                 ));
             }
-            let label_x = if property_label {
+            let label_x = if wrapped_label {
+                rect.x
+            } else if property_label {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
                 rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
@@ -142,42 +147,50 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             } else {
                 rect.x
             };
-            camera_items.push(item(
+            let mut primitive = styled_text_primitive_for_entity(
+                world,
+                entity,
                 clip,
-                z,
-                styled_text_primitive_for_entity(
-                    world,
-                    entity,
-                    clip,
-                    TextPlacement {
-                        origin: [
-                            label_x,
-                            rect.y
-                                + if sidebar_label {
-                                    ((rect.height - theme.font_size * theme.line_height) * 0.5)
-                                        .max(0.0)
-                                } else if property_label || centered_label {
-                                    2.0
-                                } else {
-                                    0.0
-                                },
-                        ],
-                        text: label_text,
-                    },
-                    if world.get::<UiRole>(entity).is_some_and(|role| {
-                        matches!(
-                            role.0.as_str(),
-                            "settings-description" | "settings-section-title"
-                        )
-                    }) {
-                        theme.text_muted
-                    } else {
-                        theme.text
-                    },
-                    theme,
-                    false,
-                ),
-            ));
+                TextPlacement {
+                    origin: [
+                        label_x,
+                        rect.y
+                            + if sidebar_label {
+                                ((rect.height - theme.font_size * theme.line_height) * 0.5).max(0.0)
+                            } else if property_label || centered_label {
+                                2.0
+                            } else {
+                                0.0
+                            },
+                    ],
+                    text: label_text,
+                },
+                if world.get::<UiRole>(entity).is_some_and(|role| {
+                    matches!(
+                        role.0.as_str(),
+                        "settings-description" | "settings-section-title"
+                    )
+                }) {
+                    theme.text_muted
+                } else {
+                    theme.text
+                },
+                theme,
+                wrapped_label,
+            );
+            if wrapped_label
+                && let Primitive::TextWrapped {
+                    max_width,
+                    style: Some(style),
+                    ..
+                } = &mut primitive
+            {
+                *max_width = rect.width.max(1.0);
+                if centered_label {
+                    style.justify = bevy_text::Justify::Center;
+                }
+            }
+            camera_items.push(item(clip, z, primitive));
             return true;
         }
     }

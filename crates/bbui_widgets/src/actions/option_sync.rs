@@ -1,6 +1,6 @@
 use super::*;
 
-/// Materialize stable option rows for Dropdown and RadioGroup owners.
+/// Materialize stable option rows for dropdowns, radio groups, and choice tabs.
 pub fn sync_control_option_views(world: &mut World) {
     world.init_resource::<WidgetControlOptionItems>();
     let (row_height, popup_margin, control_height) = world.get_resource::<Theme>().map_or_else(
@@ -119,6 +119,32 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
 
+    let mut tab_query = world.query::<(Entity, &ChoiceTabs, &UiLayoutResult)>();
+    let mut current_tabs = HashSet::new();
+    let mut tab_views = Vec::new();
+    for (owner, tabs, layout) in tab_query.iter(world) {
+        current_tabs.insert(owner);
+        let owner_enabled = world
+            .get::<UiEnabled>(owner)
+            .is_none_or(|enabled| enabled.0);
+        let owner_visible = is_visible(world, owner);
+        let dirty = world
+            .resource::<WidgetControlOptionItems>()
+            .choice_tab_stamps
+            .get(&owner)
+            .is_none_or(|stamp| {
+                stamp.options != tabs.options
+                    || stamp.selected != tabs.selected
+                    || stamp.enabled != tabs.enabled
+                    || stamp.owner_enabled != owner_enabled
+                    || stamp.owner_visible != owner_visible
+                    || stamp.layout != *layout
+            });
+        if dirty {
+            tab_views.push((owner, tabs.clone(), *layout, owner_enabled, owner_visible));
+        }
+    }
+
     let stale_dropdowns: Vec<_> = {
         let cache = world.resource::<WidgetControlOptionItems>();
         cache
@@ -143,10 +169,24 @@ pub fn sync_control_option_views(world: &mut World) {
             .filter(|owner| !current_radios.contains(owner))
             .collect()
     };
+    let stale_tabs: Vec<_> = {
+        let cache = world.resource::<WidgetControlOptionItems>();
+        cache
+            .choice_tabs
+            .keys()
+            .chain(cache.choice_tab_stamps.keys())
+            .copied()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .filter(|owner| !current_tabs.contains(owner))
+            .collect()
+    };
     if dropdown_views.is_empty()
         && radio_views.is_empty()
+        && tab_views.is_empty()
         && stale_dropdowns.is_empty()
         && stale_radios.is_empty()
+        && stale_tabs.is_empty()
     {
         return;
     }
@@ -167,6 +207,12 @@ pub fn sync_control_option_views(world: &mut World) {
             despawn_option_entities(world, owner, entities);
         }
         items.radio_stamps.remove(&owner);
+    }
+    for owner in stale_tabs {
+        if let Some(entities) = items.choice_tabs.remove(&owner) {
+            despawn_option_entities(world, owner, entities);
+        }
+        items.choice_tab_stamps.remove(&owner);
     }
 
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
@@ -395,6 +441,74 @@ pub fn sync_control_option_views(world: &mut World) {
         ) {
             items.radio_stamps.insert(owner, stamp);
         }
+    }
+    for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
+        let entities = items.choice_tabs.entry(owner).or_default();
+        resize_radio_option_entities(world, owner, entities, tabs.options.len());
+        let clip = layout
+            .clip
+            .and_then(|parent| layout.rect.intersection(parent))
+            .unwrap_or(layout.rect);
+        let cell_width = layout.rect.width / tabs.options.len().max(1) as f32;
+        for (index, entity) in entities.iter().copied().enumerate() {
+            let enabled = owner_enabled && tabs.enabled;
+            set_radio_option_control(
+                world,
+                entity,
+                RadioOptionControl {
+                    owner,
+                    index,
+                    label: tabs.options[index].clone(),
+                    enabled,
+                    selected: tabs.selected == index,
+                },
+            );
+            let rect = Rect {
+                x: layout.rect.x + cell_width * index as f32,
+                y: layout.rect.y,
+                width: cell_width,
+                height: layout.rect.height,
+            };
+            let visible = owner_visible && rect.intersection(clip).is_some();
+            set_visible(world, entity, visible);
+            set_enabled(world, entity, enabled);
+            if visible {
+                let z = layout.z.saturating_add(1);
+                set_layout_result(
+                    world,
+                    entity,
+                    UiLayoutResult {
+                        window: layout.window,
+                        rect,
+                        clip: Some(clip),
+                        z,
+                        content_size: [rect.width, rect.height],
+                        dpi_scale: layout.dpi_scale,
+                    },
+                );
+                set_hitbox(
+                    world,
+                    entity,
+                    UiHitBox {
+                        window: Some(layout.window),
+                        rect: to_ui_rect(rect),
+                        clip: Some(to_ui_rect(clip)),
+                        z_index: z,
+                    },
+                );
+            }
+        }
+        items.choice_tab_stamps.insert(
+            owner,
+            ChoiceTabOptionStamp {
+                options: tabs.options,
+                selected: tabs.selected,
+                enabled: tabs.enabled,
+                owner_enabled,
+                owner_visible,
+                layout,
+            },
+        );
     }
     world.insert_resource(items);
 }

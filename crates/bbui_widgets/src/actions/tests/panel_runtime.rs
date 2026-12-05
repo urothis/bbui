@@ -485,6 +485,7 @@ pub(super) fn panel_clip_sync_is_idle_safe_and_restores_clips_after_reopen_or_re
                 key: None,
                 spec: crate::declarative::WidgetSpec::Label {
                     text: "Child".into(),
+                    wrap: false,
                 },
             },
             UiLayoutResult {
