@@ -116,10 +116,29 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
+            let sidebar_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+            let sidebar_selected = sidebar_role == Some("sidebar-selected");
+            let sidebar_label = matches!(
+                sidebar_role,
+                Some("sidebar-selected" | "sidebar-item" | "sidebar-heading")
+            );
+            if sidebar_selected {
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        color: base_theme.surface_hover,
+                    },
+                ));
+            }
             let label_x = if property_label {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
                 rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
+            } else if sidebar_label {
+                rect.x + 8.0
             } else {
                 rect.x
             };
@@ -134,7 +153,10 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         origin: [
                             label_x,
                             rect.y
-                                + if property_label || centered_label {
+                                + if sidebar_label {
+                                    ((rect.height - theme.font_size * theme.line_height) * 0.5)
+                                        .max(0.0)
+                                } else if property_label || centered_label {
                                     2.0
                                 } else {
                                     0.0
@@ -142,7 +164,16 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         ],
                         text: label_text,
                     },
-                    theme.text,
+                    if world.get::<UiRole>(entity).is_some_and(|role| {
+                        matches!(
+                            role.0.as_str(),
+                            "settings-description" | "settings-section-title"
+                        )
+                    }) {
+                        theme.text_muted
+                    } else {
+                        theme.text
+                    },
                     theme,
                     false,
                 ),
@@ -360,6 +391,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(field) = world.get::<TextField>(entity) {
+        let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
@@ -419,6 +451,103 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             },
             camera_items,
         );
+        if let Some(group) = group {
+            let center_y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+            if let Some(icon) = group.leading_icon {
+                if icon == "search" {
+                    let x = rect.x + 12.0;
+                    let y = rect.y + (rect.height - 16.0) * 0.5;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(4),
+                        Primitive::Ellipse {
+                            rect: ClipRect {
+                                x,
+                                y,
+                                width: 11.0,
+                                height: 11.0,
+                            },
+                            color: theme.text_muted,
+                        },
+                    ));
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(5),
+                        Primitive::Ellipse {
+                            rect: ClipRect {
+                                x: x + 1.5,
+                                y: y + 1.5,
+                                width: 8.0,
+                                height: 8.0,
+                            },
+                            color: theme.background.mix(base_theme.background, 0.65),
+                        },
+                    ));
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(5),
+                        Primitive::Line {
+                            from: [x + 9.0, y + 9.0],
+                            to: [x + 15.0, y + 15.0],
+                            width: 1.5,
+                            color: theme.text_muted,
+                        },
+                    ));
+                } else {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(4),
+                        styled_text_primitive_for_entity(
+                            world,
+                            entity,
+                            clip,
+                            TextPlacement {
+                                origin: [rect.x + 12.0, center_y],
+                                text: icon,
+                            },
+                            theme.text_muted,
+                            theme,
+                            false,
+                        ),
+                    ));
+                }
+            }
+            let mut right = rect.x + rect.width - 10.0;
+            if let Some(hint) = group.shortcut_hint {
+                let width = measured_text_width(world, entity, &hint, theme) + 16.0;
+                right -= width;
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: right,
+                            y: rect.y + 7.0,
+                            width,
+                            height: rect.height - 14.0,
+                        },
+                        radius: (theme.corner_radius - 2.0).max(0.0),
+                        color: theme.surface,
+                    },
+                ));
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(4),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [right + 8.0, center_y],
+                            text: hint,
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+        }
         return true;
     }
     if let Some(area) = world.get::<TextArea>(entity) {

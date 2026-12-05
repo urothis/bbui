@@ -218,6 +218,9 @@ pub(super) fn spawn_node(
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
+    if let Some(visuals) = &node.switch_visuals {
+        entity.insert(visuals.clone());
+    }
     if node.scrollable {
         entity.insert(UiScroll::new());
     }
@@ -235,6 +238,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::SliderRange { .. }
             | WidgetSpec::Panel { .. }
             | WidgetSpec::TextField { .. }
+            | WidgetSpec::InputGroup { .. }
             | WidgetSpec::TextArea { .. }
             | WidgetSpec::Dropdown { .. }
             | WidgetSpec::Menu { .. }
@@ -336,6 +340,22 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             ..UiLayoutNode::default()
         },
         WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
+        WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
+            UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
+            UiLength::Px(22.0),
+        ),
+        WidgetSpec::Badge { badge } => UiLayoutNode::leaf(
+            UiLength::Px(if matches!(badge.content, crate::BadgeContent::Count(0)) {
+                0.0
+            } else {
+                (badge.label().chars().count() as f32 * 8.0 + 12.0).max(18.0)
+            }),
+            UiLength::Px(18.0),
+        ),
+        WidgetSpec::KeyboardHint { hint } => UiLayoutNode::leaf(
+            UiLength::Px((hint.display().chars().count() as f32 * 8.0 + 16.0).max(24.0)),
+            UiLength::Px(22.0),
+        ),
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
         WidgetSpec::Panel { .. } => UiLayoutNode {
             mode: UiLayoutMode::Column,
@@ -366,6 +386,15 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Px(32.0), UiLength::Px(28.0))
         }
         WidgetSpec::TextArea { .. } => UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(96.0)),
+        WidgetSpec::InputGroup { .. } => UiLayoutNode {
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(300.0),
+                height: UiLength::Px(36.0),
+            },
+            justify_content: bbui_layout::UiJustify::End,
+            align_items: bbui_layout::UiAlign::Center,
+            ..UiLayoutNode::row(0.0)
+        },
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
@@ -415,6 +444,39 @@ pub(super) fn insert_control(
                 text_layout,
                 IntrinsicLabelText,
             ));
+        }
+        WidgetSpec::Tag { tag } => {
+            world
+                .entity_mut(entity)
+                .insert((tag.clone(), UiRole::new("tag")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(tag.text.clone()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
+        }
+        WidgetSpec::Badge { badge } => {
+            world
+                .entity_mut(entity)
+                .insert((badge.clone(), UiRole::new("badge")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(badge.accessible_name()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
+        }
+        WidgetSpec::KeyboardHint { hint } => {
+            world
+                .entity_mut(entity)
+                .insert((hint.clone(), UiRole::new("keyboard-hint")));
+            if world.get::<UiAccessibleName>(entity).is_none() {
+                world.entity_mut(entity).insert((
+                    UiAccessibleName(hint.display()),
+                    crate::indicators::IndicatorAutoName,
+                ));
+            }
         }
         WidgetSpec::Button { label } => {
             world.entity_mut(entity).insert(Button::new(label.clone()));
@@ -502,13 +564,45 @@ pub(super) fn insert_control(
                 UiContentReveal::new(if *expanded { 1.0 } else { 0.0 }),
             ));
         }
-        WidgetSpec::TextField { label, value } => {
+        WidgetSpec::TextField {
+            label,
+            value,
+            placeholder,
+        } => {
+            let mut field = TextField::new(value.clone());
+            field.placeholder.clone_from(placeholder);
+            let mut text_layout = UiTextLayout::text_field(label.clone());
+            text_layout.placeholder.clone_from(placeholder);
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
-                TextField::new(value.clone()),
+                field,
                 TextBuffer::new(value.clone()),
                 UiExternalClipboard,
-                UiTextLayout::text_field(label.clone()),
+                text_layout,
+            ));
+        }
+        WidgetSpec::InputGroup {
+            value,
+            placeholder,
+            group,
+        } => {
+            let mut field = TextField::new(value.clone());
+            field.placeholder = placeholder.clone();
+            let mut text_layout = UiTextLayout::text_field("");
+            text_layout.inset = [
+                if group.leading_icon.is_some() {
+                    34.0
+                } else {
+                    12.0
+                },
+                7.0,
+            ];
+            world.entity_mut(entity).insert((
+                field,
+                group.clone(),
+                TextBuffer::new(value.clone()),
+                UiExternalClipboard,
+                text_layout,
             ));
         }
         WidgetSpec::TextArea { label, value } => {

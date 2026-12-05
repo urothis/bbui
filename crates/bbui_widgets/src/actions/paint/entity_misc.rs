@@ -158,6 +158,23 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
 
+    if world
+        .get::<UiRole>(entity)
+        .is_some_and(|role| role.0 == "settings-row")
+    {
+        camera_items.push(item(
+            clip,
+            z,
+            Primitive::Line {
+                from: [rect.x, rect.y + rect.height - 1.0],
+                to: [rect.x + rect.width, rect.y + rect.height - 1.0],
+                width: 1.0,
+                color: base_theme.border.with_alpha(0.65),
+            },
+        ));
+        return true;
+    }
+
     if let Some(role) = world.get::<UiRole>(entity).map(|role| role.0.as_str())
         && matches!(
             role,

@@ -210,7 +210,7 @@ fn palette_color(colors: &[Rgba], coordinate: f32) -> Rgba {
     colors[index].mix(colors[next], coordinate.fract())
 }
 
-fn palette_stops(colors: &[Rgba], start: f32, end: f32, phase: f32) -> Vec<(f32, Rgba)> {
+pub(super) fn palette_stops(colors: &[Rgba], start: f32, end: f32, phase: f32) -> Vec<(f32, Rgba)> {
     let span = colors.len() as f32;
     let phase = if phase.is_finite() {
         phase.rem_euclid(1.0)
