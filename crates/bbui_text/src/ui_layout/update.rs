@@ -40,9 +40,11 @@ pub fn update_text_layouts(world: &mut World) {
                                 node.padding.top + node.padding.bottom,
                             ]
                         });
-                        let content_width =
-                            (result.rect.width - padding[0] - text_layout.inset[0].max(0.0) * 2.0)
-                                .max(0.0);
+                        let content_width = (result.rect.width
+                            - padding[0]
+                            - text_layout.inset[0].max(0.0)
+                            - text_layout.right_inset())
+                        .max(0.0);
                         let content_height =
                             (result.rect.height - padding[1] - text_layout.inset[1].max(0.0) * 2.0)
                                 .max(0.0);

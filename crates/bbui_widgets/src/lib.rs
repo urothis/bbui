@@ -7,8 +7,11 @@ use bevy_ecs::schedule::IntoScheduleConfigs;
 use std::collections::HashMap;
 
 pub mod actions;
+pub mod alert;
 pub mod canvas;
+pub mod choice_tabs;
 pub mod collections;
+pub mod combobox;
 pub mod commands;
 pub mod controls;
 pub mod declarative;
@@ -20,6 +23,7 @@ pub mod file_previews;
 pub mod gestures;
 pub mod history;
 pub mod icon_assets;
+pub mod indicators;
 pub mod menus;
 pub mod numeric;
 pub mod panels;
@@ -33,12 +37,15 @@ pub use actions::{
     WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
     WidgetInteractionState, WidgetValue,
 };
+pub use alert::{Alert, AlertAppearance, AlertSeverity};
 pub use canvas::CanvasObjectControl;
 pub use canvas::{Canvas, CanvasObject, CanvasShape};
+pub use choice_tabs::{ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant};
 pub use collections::{
     DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
     TableRow, TreeModel, TreeNode,
 };
+pub use combobox::Combobox;
 pub use commands::{
     Command, CommandError, CommandPalette, CommandPaletteAppearance, CommandPaletteFooterHint,
     CommandPaletteSession, CommandPaletteSlots, CommandRegistry, CommandShortcut,
@@ -46,7 +53,8 @@ pub use commands::{
 };
 pub use controls::{
     Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
-    IconButtonAssetStatus, Label, RadioGroup, TextArea, TextField, Tooltip, WidgetStatus,
+    IconButtonAssetStatus, InputGroup, Label, RadioGroup, TextArea, TextField, Tooltip,
+    WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -67,6 +75,10 @@ pub use empty_state::{EmptyAlignment, EmptyState, EmptySurface};
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
+pub use indicators::{
+    Badge, BadgeContent, IndicatorGradient, IndicatorTone, KeyboardHint, Tag, TagAppearance,
+    indicator_fill_phase_binding,
+};
 pub use menus::{
     MenuControl, MenuDisplay, MenuEntry, MenuGesture, MenuItemControl, MenuSession, MenuTree,
     PieMenu, PopupState,
@@ -82,8 +94,9 @@ pub use progress::{
 };
 pub use sliders::Slider;
 pub use visual_effects::{
-    UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, border_phase_binding,
-    border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
+    SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect,
+    UiEdgeGlow, UiEffectColor, UiVisualEffects, border_phase_binding, border_strength_binding,
+    edge_glow_phase_binding, edge_glow_strength_binding, switch_gradient_phase_binding,
 };
 pub use workspace::{
     DockNode, PaneId, SplitAxis, TabGroup, TabGroupOptions, WorkspaceError, WorkspaceEvent,
@@ -92,22 +105,24 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, Checkbox, ColorRamp, CurveEditor, DataTable, DockNode, Dropdown,
-        DropdownOptionControl, DropdownPopupState, HsvColorEditor, HsvColorField, IconButton,
-        IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, LinkEndpoint, ListModel,
+        Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp,
+        Combobox, CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl,
+        DropdownPopupState, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
+        IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint, ListModel,
         MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl,
         NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket, NodeTypeDefinition,
         NumberField, NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup,
         PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle,
         RadioGroup, RadioOptionControl, Slider, SocketDirection, SocketEditorDefinition, SocketId,
-        SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, TabGroup, TabGroupOptions,
-        TextArea, TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
+        SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow, SwitchGradient,
+        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea,
+        TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
         WidgetActionQueue, WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent,
         WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
         border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
         progress_border_phase_binding, progress_border_strength_binding,
         progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding,
+        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
     };
 }
 

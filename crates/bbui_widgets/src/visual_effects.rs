@@ -136,6 +136,270 @@ impl UiVisualEffects {
     }
 }
 
+/// Colors for an off/on switch effect. A missing side fades to transparent.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SwitchStateColors {
+    pub off: Option<UiEffectColor>,
+    pub on: Option<UiEffectColor>,
+}
+
+impl SwitchStateColors {
+    pub fn on(color: impl Into<UiEffectColor>) -> Self {
+        Self {
+            on: Some(color.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn off(color: impl Into<UiEffectColor>) -> Self {
+        Self {
+            off: Some(color.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn both(off: impl Into<UiEffectColor>, on: impl Into<UiEffectColor>) -> Self {
+        Self {
+            off: Some(off.into()),
+            on: Some(on.into()),
+        }
+    }
+
+    pub(crate) fn resolve(self, theme: &Theme, progress: f32, opacity: f32) -> Option<Rgba> {
+        let resolve = |color: UiEffectColor| match color {
+            UiEffectColor::Fixed(value) => value.with_alpha(value.3 * opacity),
+            UiEffectColor::Theme(token) => theme.color(token),
+        };
+        let (off, on) = match (self.off, self.on) {
+            (Some(off), Some(on)) => (resolve(off), resolve(on)),
+            (Some(off), None) => {
+                let off = resolve(off);
+                (off, off.with_alpha(0.0))
+            }
+            (None, Some(on)) => {
+                let on = resolve(on);
+                (on.with_alpha(0.0), on)
+            }
+            (None, None) => return None,
+        };
+        let color = off.mix(on, progress);
+        (color.is_finite() && color.3 > 0.0).then_some(color)
+    }
+}
+
+/// A switch palette for a horizontal fill or a perimeter outline/glow.
+/// A missing state fades an outline or glow, or uses the switch's normal fill.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SwitchGradient {
+    pub off: Vec<UiEffectColor>,
+    pub on: Vec<UiEffectColor>,
+}
+
+impl SwitchGradient {
+    pub fn on(colors: impl IntoIterator<Item = impl Into<UiEffectColor>>) -> Self {
+        Self {
+            on: colors.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
+    }
+
+    pub fn off(colors: impl IntoIterator<Item = impl Into<UiEffectColor>>) -> Self {
+        Self {
+            off: colors.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
+    }
+
+    pub fn both(
+        off: impl IntoIterator<Item = impl Into<UiEffectColor>>,
+        on: impl IntoIterator<Item = impl Into<UiEffectColor>>,
+    ) -> Self {
+        Self {
+            off: off.into_iter().map(Into::into).collect(),
+            on: on.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        theme: &Theme,
+        progress: f32,
+        opacity: f32,
+        fallback_off: Option<Rgba>,
+        fallback_on: Option<Rgba>,
+    ) -> Option<Vec<Rgba>> {
+        if self.off.is_empty() && self.on.is_empty() {
+            return None;
+        }
+        let resolve = |palette: &[UiEffectColor]| {
+            palette
+                .iter()
+                .map(|color| {
+                    let color = color.resolve(theme);
+                    color.with_alpha(color.3 * opacity)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut off = resolve(&self.off);
+        let mut on = resolve(&self.on);
+        if off.is_empty() {
+            off = fallback_off.map_or_else(
+                || on.iter().map(|color| color.with_alpha(0.0)).collect(),
+                |color| vec![color],
+            );
+        }
+        if on.is_empty() {
+            on = fallback_on.map_or_else(
+                || off.iter().map(|color| color.with_alpha(0.0)).collect(),
+                |color| vec![color],
+            );
+        }
+        let count = off.len().max(on.len()).max(2);
+        let colors = (0..count)
+            .map(|index| {
+                let position = index as f32 / (count - 1) as f32;
+                sample_switch_palette(&off, position)
+                    .mix(sample_switch_palette(&on, position), progress)
+            })
+            .collect::<Vec<_>>();
+        (colors.iter().all(|color| color.is_finite()) && colors.iter().any(|color| color.3 > 0.0))
+            .then_some(colors)
+    }
+}
+
+fn sample_switch_palette(colors: &[Rgba], position: f32) -> Rgba {
+    if colors.len() == 1 {
+        return colors[0];
+    }
+    let coordinate = position.clamp(0.0, 1.0) * (colors.len() - 1) as f32;
+    let index = (coordinate.floor() as usize).min(colors.len() - 2);
+    colors[index].mix(colors[index + 1], coordinate - index as f32)
+}
+
+/// An outline painted on a switch track or thumb, following its exact shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchOutline {
+    pub colors: SwitchStateColors,
+    pub gradient: Option<SwitchGradient>,
+    pub width: f32,
+}
+
+impl SwitchOutline {
+    pub fn new(colors: SwitchStateColors, width: f32) -> Self {
+        Self {
+            colors,
+            gradient: None,
+            width,
+        }
+    }
+
+    pub fn gradient(gradient: SwitchGradient, width: f32) -> Self {
+        Self {
+            colors: SwitchStateColors::default(),
+            gradient: Some(gradient),
+            width,
+        }
+    }
+}
+
+/// A glow beneath the switch track, varying with its off/on state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwitchGlow {
+    pub colors: SwitchStateColors,
+    pub gradient: Option<SwitchGradient>,
+    pub blur: f32,
+    pub spread: f32,
+    pub strength: f32,
+}
+
+impl SwitchGlow {
+    pub fn new(colors: SwitchStateColors, blur: f32, spread: f32) -> Self {
+        Self {
+            colors,
+            gradient: None,
+            blur,
+            spread,
+            strength: 1.0,
+        }
+    }
+
+    pub fn gradient(gradient: SwitchGradient, blur: f32, spread: f32) -> Self {
+        Self {
+            colors: SwitchStateColors::default(),
+            gradient: Some(gradient),
+            blur,
+            spread,
+            strength: 1.0,
+        }
+    }
+
+    pub fn with_strength(mut self, strength: f32) -> Self {
+        self.strength = strength;
+        self
+    }
+}
+
+/// Optional switch effects; each can be configured independently for off and on.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+#[component(summary_tick)]
+pub struct SwitchVisuals {
+    pub track_gradient: Option<SwitchGradient>,
+    pub thumb_gradient: Option<SwitchGradient>,
+    pub track_outline: Option<SwitchOutline>,
+    pub thumb_outline: Option<SwitchOutline>,
+    pub track_glow: Option<SwitchGlow>,
+    /// Palette rotation in turns; animate with `switch_gradient_phase_binding`.
+    pub gradient_phase: f32,
+}
+
+impl SwitchVisuals {
+    pub fn with_track_gradient(mut self, gradient: SwitchGradient) -> Self {
+        self.track_gradient = Some(gradient);
+        self
+    }
+
+    pub fn with_thumb_gradient(mut self, gradient: SwitchGradient) -> Self {
+        self.thumb_gradient = Some(gradient);
+        self
+    }
+
+    pub fn with_track_outline(mut self, outline: SwitchOutline) -> Self {
+        self.track_outline = Some(outline);
+        self
+    }
+
+    pub fn with_thumb_outline(mut self, outline: SwitchOutline) -> Self {
+        self.thumb_outline = Some(outline);
+        self
+    }
+
+    pub fn with_track_glow(mut self, glow: SwitchGlow) -> Self {
+        self.track_glow = Some(glow);
+        self
+    }
+
+    pub fn with_gradient_phase(mut self, phase: f32) -> Self {
+        self.gradient_phase = phase;
+        self
+    }
+}
+
+/// Bind a `MotionClip` to all gradient palettes on a switch.
+pub fn switch_gradient_phase_binding() -> MotionBinding<f32> {
+    MotionBinding::with_id(
+        0x4242_5549_0011,
+        |world, entity| Some(world.get::<SwitchVisuals>(entity)?.gradient_phase),
+        |world: &mut World, entity, phase| {
+            if phase.is_finite()
+                && let Some(mut visuals) = world.get_mut::<SwitchVisuals>(entity)
+            {
+                visuals.gradient_phase = phase;
+            }
+        },
+    )
+    .dirty_domains([UiDirtyDomain::Paint])
+}
+
 /// Bind a `MotionClip` to a multicolor border's rotation.
 pub fn border_phase_binding() -> MotionBinding<f32> {
     MotionBinding::with_id(
@@ -222,4 +486,40 @@ pub fn edge_glow_phase_binding() -> MotionBinding<f32> {
         },
     )
     .dirty_domains([UiDirtyDomain::Paint])
+}
+
+#[cfg(test)]
+mod switch_gradient_tests {
+    use super::*;
+    use bbui_style::ThemeKind;
+
+    #[test]
+    fn palettes_interpolate_states_and_resolve_theme_tokens() {
+        let theme = Theme::new(ThemeKind::Dark);
+        let gradient = SwitchGradient::both(
+            [Rgba(1.0, 0.0, 0.0, 1.0), Rgba(0.0, 1.0, 0.0, 1.0)],
+            [Rgba(0.0, 0.0, 1.0, 1.0), Rgba(1.0, 1.0, 0.0, 1.0)],
+        );
+        let middle = gradient.resolve(&theme, 0.5, 1.0, None, None).unwrap();
+        assert_eq!(middle[0], Rgba(0.5, 0.0, 0.5, 1.0));
+        assert_eq!(middle[1], Rgba(0.5, 1.0, 0.0, 1.0));
+
+        let themed =
+            SwitchGradient::on([ThemeColorToken::Accent, ThemeColorToken::EditorObjectAccent]);
+        let on = themed.resolve(&theme, 1.0, 1.0, None, None).unwrap();
+        for (actual, expected) in on.into_iter().zip([
+            theme.color(ThemeColorToken::Accent),
+            theme.color(ThemeColorToken::EditorObjectAccent),
+        ]) {
+            assert!((actual.0 - expected.0).abs() < 1e-6);
+            assert!((actual.1 - expected.1).abs() < 1e-6);
+            assert!((actual.2 - expected.2).abs() < 1e-6);
+            assert!((actual.3 - expected.3).abs() < 1e-6);
+        }
+        let off_color = Rgba(0.2, 0.2, 0.2, 1.0);
+        let off = themed
+            .resolve(&theme, 0.0, 1.0, Some(off_color), None)
+            .unwrap();
+        assert_eq!(off, vec![off_color, off_color]);
+    }
 }

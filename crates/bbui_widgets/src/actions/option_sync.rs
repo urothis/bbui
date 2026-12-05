@@ -256,12 +256,22 @@ pub fn sync_control_option_views(world: &mut World) {
             },
         );
         for (index, entity) in entities.iter().copied().enumerate() {
-            let enabled = owner_enabled && dropdown.enabled;
+            let enabled = owner_enabled
+                && dropdown.enabled
+                && !world
+                    .get::<Combobox>(owner)
+                    .is_some_and(|combo| combo.filtered_indices.is_empty());
             let control = DropdownOptionControl {
                 owner,
                 index,
                 label: dropdown.options[index].clone(),
-                selected: dropdown.selected == Some(index),
+                selected: dropdown.selected == Some(index)
+                    || world.get::<Combobox>(owner).is_some_and(|combo| {
+                        combo
+                            .filtered_indices
+                            .get(index)
+                            .is_some_and(|source| combo.selected.contains(source))
+                    }),
                 highlighted: dropdown.highlighted == Some(index),
                 enabled,
             };

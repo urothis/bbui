@@ -115,12 +115,13 @@ pub(in crate::actions) fn collect_widget_paint_full(
             continue;
         };
         let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let is_box = role == Some("box");
+        let is_box = matches!(role, Some("box" | "alert"));
         let editor_frame = role.is_some_and(|role| {
             matches!(
                 role,
                 EditorRole::MENU_BAR
                     | EditorRole::TAB_RAIL
+                    | "settings-row"
                     | "workspace-tab-bar"
                     | "workspace-tab-pair"
                     | "workspace-tab-group"
@@ -132,7 +133,11 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Button>(entity).is_none()
             && world.get::<IconButton>(entity).is_none()
             && world.get::<Label>(entity).is_none()
+            && world.get::<Tag>(entity).is_none()
+            && world.get::<Badge>(entity).is_none()
+            && world.get::<KeyboardHint>(entity).is_none()
             && world.get::<RadioGroup>(entity).is_none()
+            && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()
             && world.get::<Slider>(entity).is_none()
             && world.get::<TextField>(entity).is_none()
@@ -284,6 +289,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
         };
         paint_edge_glow(&mut paint);
         let painted = paint_editor_widgets(&mut paint)
+            || paint_indicators(&mut paint)
             || paint_buttons_and_menus(&mut paint)
             || paint_text_controls(&mut paint)
             || paint_misc_controls(&mut paint);

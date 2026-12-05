@@ -1,0 +1,211 @@
+//! A searchable selector built from BBUI's dropdown popup and text buffer.
+
+use crate::Dropdown;
+use bbui_text::TextBuffer;
+use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Entity, World};
+
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct Combobox {
+    pub options: Vec<String>,
+    /// Indices into `options`; single-selection instances contain at most one.
+    pub selected: Vec<usize>,
+    pub multiple: bool,
+    pub placeholder: String,
+    pub query: String,
+    /// Indices into `options` for the current query, in source order.
+    pub filtered_indices: Vec<usize>,
+    pending_multi_selection: Option<Vec<usize>>,
+}
+
+impl Combobox {
+    pub fn new(options: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        let options: Vec<String> = options.into_iter().map(Into::into).collect();
+        Self {
+            filtered_indices: (0..options.len()).collect(),
+            options,
+            selected: Vec::new(),
+            multiple: false,
+            placeholder: "Search options…".into(),
+            query: String::new(),
+            pending_multi_selection: None,
+        }
+    }
+
+    pub fn multiple(mut self) -> Self {
+        self.multiple = true;
+        if let Some(selected) = self.pending_multi_selection.take() {
+            self.selected = selected;
+        }
+        self
+    }
+
+    pub fn with_selected(mut self, selected: impl IntoIterator<Item = usize>) -> Self {
+        self.selected = selected
+            .into_iter()
+            .filter(|index| *index < self.options.len())
+            .collect();
+        self.selected.sort_unstable();
+        self.selected.dedup();
+        if !self.multiple {
+            self.pending_multi_selection = (self.selected.len() > 1).then(|| self.selected.clone());
+            self.selected.truncate(1);
+        }
+        self
+    }
+
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn filtered(&self) -> Vec<usize> {
+        let query = self.query.trim().to_lowercase();
+        self.options
+            .iter()
+            .enumerate()
+            .filter_map(|(index, option)| option.to_lowercase().contains(&query).then_some(index))
+            .collect()
+    }
+
+    pub fn choose(&mut self, filtered_index: usize) -> bool {
+        let Some(&index) = self.filtered_indices.get(filtered_index) else {
+            return false;
+        };
+        if self.multiple {
+            if let Some(at) = self.selected.iter().position(|selected| *selected == index) {
+                self.selected.remove(at);
+            } else {
+                self.selected.push(index);
+                self.selected.sort_unstable();
+            }
+            true
+        } else if self.selected.as_slice() != [index] {
+            self.selected = vec![index];
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn selection_label(&self) -> String {
+        if self.selected.is_empty() {
+            return self.placeholder.clone();
+        }
+        if self.multiple && self.selected.len() > 2 {
+            return format!("{} selected", self.selected.len());
+        }
+        self.selected
+            .iter()
+            .filter_map(|index| self.options.get(*index))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+pub(crate) fn sync_combobox(world: &mut World) {
+    let mut query = world.query::<(Entity, &Combobox, &TextBuffer)>();
+    let states: Vec<_> = query
+        .iter(world)
+        .map(|(entity, combo, buffer)| (entity, combo.clone(), buffer.as_str().to_owned()))
+        .collect();
+    for (entity, mut combo, text) in states {
+        let query_changed = combo.query != text;
+        if query_changed {
+            combo.query = text;
+        }
+        let selected_before = combo.selected.clone();
+        combo.selected.retain(|index| *index < combo.options.len());
+        let selected_changed = combo.selected != selected_before;
+        let filtered = combo.filtered();
+        let filter_changed = combo.filtered_indices != filtered;
+        if filter_changed || query_changed || selected_changed {
+            combo.filtered_indices = filtered;
+            world.entity_mut(entity).insert(combo.clone());
+        }
+        let labels: Vec<String> = if combo.filtered_indices.is_empty() {
+            vec!["No matches".into()]
+        } else {
+            combo
+                .filtered_indices
+                .iter()
+                .filter_map(|index| combo.options.get(*index).cloned())
+                .collect()
+        };
+        let selected = if combo.multiple {
+            None
+        } else {
+            combo.selected.first().and_then(|selected| {
+                combo
+                    .filtered_indices
+                    .iter()
+                    .position(|index| index == selected)
+            })
+        };
+        if let Some(mut dropdown) = world.get_mut::<Dropdown>(entity)
+            && (dropdown.options != labels
+                || dropdown.selected != selected
+                || query_changed
+                || filter_changed
+                || selected_changed)
+        {
+            dropdown.options = labels;
+            dropdown.selected = selected;
+            dropdown.highlighted = if dropdown.options.is_empty() {
+                None
+            } else {
+                Some(0)
+            };
+            if query_changed && !combo.query.is_empty() {
+                dropdown.open();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filtering_preserves_source_indices_for_selection() {
+        let mut combo = Combobox::new(["Red", "Green", "Blue"]).multiple();
+        combo.query = "re".into();
+        combo.filtered_indices = combo.filtered();
+        assert_eq!(combo.filtered_indices, vec![0, 1]);
+        assert!(combo.choose(1));
+        assert_eq!(combo.selected, vec![1]);
+        assert!(combo.choose(1));
+        assert!(combo.selected.is_empty());
+    }
+
+    #[test]
+    fn a_missing_query_has_no_selectable_result() {
+        let mut combo = Combobox::new(["Red", "Blue"]);
+        combo.query = "violet".into();
+        combo.filtered_indices = combo.filtered();
+        assert!(combo.filtered_indices.is_empty());
+        assert!(!combo.choose(0));
+    }
+
+    #[test]
+    fn initial_multi_selection_is_independent_of_builder_order() {
+        let options = ["Red", "Green", "Blue"];
+        assert_eq!(
+            Combobox::new(options)
+                .with_selected([0, 2])
+                .multiple()
+                .selected,
+            vec![0, 2]
+        );
+        assert_eq!(
+            Combobox::new(options)
+                .multiple()
+                .with_selected([0, 2])
+                .selected,
+            vec![0, 2]
+        );
+    }
+}

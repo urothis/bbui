@@ -5,15 +5,16 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use crate::{
-    Button, Canvas, Checkbox, CheckboxValue, ColorChannel, ColorRamp, CurveEditor, DataTable,
-    Dropdown, DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView,
-    HsvColorEditor, HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, Interpolation,
-    Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl, NodeCategory,
-    NodeGraph, NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeSocket,
-    NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
-    PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement,
-    SocketType, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
-    WidgetTree,
+    Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxValue, ChoiceTabs, ChoiceTabsCorners,
+    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, CurveEditor, DataTable, Dropdown,
+    DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView, HsvColorEditor,
+    HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
+    IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
+    MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
+    NodeGraphTypeRegistry, NodeId, NodeSocket, NumericExpressionVariables, NumericField,
+    NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
+    SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
+    TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -76,6 +77,11 @@ struct TextSnapshot {
 
 mod checkbox_paint;
 use checkbox_paint::*;
+mod input_group;
+use input_group::*;
+
+mod switches;
+use switches::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NumericScrubPhase {
