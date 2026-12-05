@@ -359,3 +359,97 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
             .selected
     );
 }
+
+#[test]
+pub(super) fn choice_tab_motion_does_not_rebuild_accessible_options() {
+    let mut app = App::new();
+    app.init_resource::<Theme>()
+        .init_resource::<UiDirty>()
+        .insert_resource(bbui_style::UiReducedMotion(true))
+        .add_systems(Update, crate::choice_tabs::advance_choice_tabs);
+    let window = app.world_mut().spawn_empty().id();
+    let rect = Rect::new(0.0, 0.0, 180.0, 32.0);
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            ChoiceTabs::new(["Grid", "List"], 0),
+            UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    sync_control_option_views(app.world_mut());
+    app.world_mut()
+        .get_mut::<ChoiceTabs>(owner)
+        .unwrap()
+        .select(1);
+    sync_control_option_views(app.world_mut());
+    let option = app
+        .world()
+        .resource::<WidgetControlOptionItems>()
+        .choice_tabs[&owner][1];
+    let option_tick = entity_component_changed_tick::<RadioOptionControl>(app.world(), option);
+    let model_tick = entity_component_changed_tick::<ChoiceTabs>(app.world(), owner);
+    app.update();
+    assert_eq!(
+        app.world().get::<ChoiceTabs>(owner).unwrap().visual_index,
+        1.0
+    );
+    assert_eq!(
+        entity_component_changed_tick::<ChoiceTabs>(app.world(), owner),
+        model_tick
+    );
+    sync_control_option_views(app.world_mut());
+    assert_eq!(
+        entity_component_changed_tick::<RadioOptionControl>(app.world(), option),
+        option_tick
+    );
+
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = false;
+    app.world_mut()
+        .insert_resource(bevy_time::Time::<()>::default());
+    app.world_mut()
+        .get_mut::<ChoiceTabs>(owner)
+        .unwrap()
+        .select(0);
+    sync_control_option_views(app.world_mut());
+    let model_tick = entity_component_changed_tick::<ChoiceTabs>(app.world(), owner);
+    let option_tick = entity_component_changed_tick::<RadioOptionControl>(app.world(), option);
+    for _ in 0..2 {
+        app.world_mut()
+            .resource_mut::<bevy_time::Time>()
+            .advance_by(std::time::Duration::from_millis(16));
+        app.update();
+        assert!(
+            app.world()
+                .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
+                .is_some()
+        );
+        assert_eq!(
+            entity_component_changed_tick::<ChoiceTabs>(app.world(), owner),
+            model_tick
+        );
+        sync_control_option_views(app.world_mut());
+        assert_eq!(
+            entity_component_changed_tick::<RadioOptionControl>(app.world(), option),
+            option_tick
+        );
+    }
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = true;
+    app.update();
+    assert!(
+        app.world()
+            .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
+            .is_none()
+    );
+}

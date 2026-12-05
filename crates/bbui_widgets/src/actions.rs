@@ -402,7 +402,8 @@ struct WidgetControlOptionItems {
 
 #[derive(Debug, Clone, PartialEq)]
 struct ChoiceTabOptionStamp {
-    options: Vec<String>,
+    model_changed: Option<u32>,
+    options_len: usize,
     selected: usize,
     enabled: bool,
     owner_enabled: bool,

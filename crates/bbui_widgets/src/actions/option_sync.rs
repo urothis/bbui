@@ -33,10 +33,8 @@ pub fn sync_control_option_views(world: &mut World) {
     }
 
     let mut dropdown_query = world.query::<(Entity, &Dropdown, &UiLayoutResult)>();
-    let mut current_dropdowns = HashSet::new();
     let mut dropdown_views = Vec::new();
     for (owner, dropdown, layout) in dropdown_query.iter(world) {
-        current_dropdowns.insert(owner);
         let (viewport, viewport_changed) = viewports.get(&layout.window).copied().unwrap_or((
             Rect {
                 x: 0.0,
@@ -76,10 +74,8 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     let mut radio_query = world.query::<(Entity, &RadioGroup, &UiLayoutResult)>();
-    let mut current_radios = HashSet::new();
     let mut radio_views = Vec::new();
     for (owner, group, layout) in radio_query.iter(world) {
-        current_radios.insert(owner);
         let (viewport, viewport_changed) = viewports.get(&layout.window).copied().unwrap_or((
             Rect {
                 x: 0.0,
@@ -120,10 +116,9 @@ pub fn sync_control_option_views(world: &mut World) {
     }
 
     let mut tab_query = world.query::<(Entity, &ChoiceTabs, &UiLayoutResult)>();
-    let mut current_tabs = HashSet::new();
     let mut tab_views = Vec::new();
     for (owner, tabs, layout) in tab_query.iter(world) {
-        current_tabs.insert(owner);
+        let model_changed = entity_component_changed_tick::<ChoiceTabs>(world, owner);
         let owner_enabled = world
             .get::<UiEnabled>(owner)
             .is_none_or(|enabled| enabled.0);
@@ -133,7 +128,8 @@ pub fn sync_control_option_views(world: &mut World) {
             .choice_tab_stamps
             .get(&owner)
             .is_none_or(|stamp| {
-                stamp.options != tabs.options
+                stamp.model_changed != model_changed
+                    || stamp.options_len != tabs.options.len()
                     || stamp.selected != tabs.selected
                     || stamp.enabled != tabs.enabled
                     || stamp.owner_enabled != owner_enabled
@@ -152,9 +148,10 @@ pub fn sync_control_option_views(world: &mut World) {
             .keys()
             .chain(cache.dropdown_stamps.keys())
             .copied()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|owner| !current_dropdowns.contains(owner))
+            .filter(|owner| {
+                world.get::<Dropdown>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
             .collect()
     };
     let stale_radios: Vec<_> = {
@@ -164,9 +161,10 @@ pub fn sync_control_option_views(world: &mut World) {
             .keys()
             .chain(cache.radio_stamps.keys())
             .copied()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|owner| !current_radios.contains(owner))
+            .filter(|owner| {
+                world.get::<RadioGroup>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
             .collect()
     };
     let stale_tabs: Vec<_> = {
@@ -176,9 +174,10 @@ pub fn sync_control_option_views(world: &mut World) {
             .keys()
             .chain(cache.choice_tab_stamps.keys())
             .copied()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|owner| !current_tabs.contains(owner))
+            .filter(|owner| {
+                world.get::<ChoiceTabs>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
             .collect()
     };
     if dropdown_views.is_empty()
@@ -501,7 +500,8 @@ pub fn sync_control_option_views(world: &mut World) {
         items.choice_tab_stamps.insert(
             owner,
             ChoiceTabOptionStamp {
-                options: tabs.options,
+                model_changed: entity_component_changed_tick::<ChoiceTabs>(world, owner),
+                options_len: tabs.options.len(),
                 selected: tabs.selected,
                 enabled: tabs.enabled,
                 owner_enabled,

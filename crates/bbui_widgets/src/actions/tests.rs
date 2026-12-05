@@ -37,6 +37,32 @@ fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
 }
 
 #[test]
+fn settled_switch_has_no_idle_work() {
+    let mut world = World::new();
+    world.insert_resource(Theme::default());
+    world.init_resource::<UiDirty>();
+    let switch = world
+        .spawn((Checkbox::new("", true), UiRole("switch".into())))
+        .id();
+    sync_switch_animations(&mut world);
+    world.clear_trackers();
+    assert!(switch_work_items(&mut world).is_empty());
+    world.get_mut::<Checkbox>(switch).unwrap().toggle();
+    sync_switch_animations(&mut world);
+    assert!(world.get::<SwitchAnimating>(switch).is_some());
+    let first = world.get::<SwitchAnimation>(switch).unwrap().progress;
+    world.clear_trackers();
+    sync_switch_animations(&mut world);
+    assert!(world.get::<SwitchAnimating>(switch).is_some());
+    assert!(world.get::<SwitchAnimation>(switch).unwrap().progress < first);
+    world.insert_resource(bbui_style::UiReducedMotion(true));
+    sync_switch_animations(&mut world);
+    assert!(world.get::<SwitchAnimating>(switch).is_none());
+    world.clear_trackers();
+    assert!(switch_work_items(&mut world).is_empty());
+}
+
+#[test]
 fn stepper_buttons_use_numeric_action_and_emit_value_changes() {
     let mut world = World::new();
     let stepper = WidgetTree::new(WidgetNode::stepper(
