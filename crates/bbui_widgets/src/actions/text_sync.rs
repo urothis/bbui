@@ -27,12 +27,23 @@ pub fn sync_text_controls(world: &mut World) {
             let Ok((_, buffer, label, field, area)) = query.get(world, entity) else {
                 return None;
             };
-            let label = label.map_or_else(String::new, |label| label.text.clone());
+            let wrap = area.map_or_else(
+                || {
+                    world
+                        .get::<UiTextLayout>(entity)
+                        .is_some_and(|layout| layout.multiline && layout.wrap)
+                },
+                |area| area.wrap,
+            );
+            let label = if wrap && field.is_none() && area.is_none() {
+                String::new()
+            } else {
+                label.map_or_else(String::new, |label| label.text.clone())
+            };
             let placeholder = field
                 .map(|field| field.placeholder.clone())
                 .or_else(|| area.map(|area| area.field.placeholder.clone()))
                 .unwrap_or_default();
-            let wrap = area.is_some_and(|area| area.wrap);
             let scroll_line = area.map_or(0, |area| area.scroll_line);
             Some((
                 entity,

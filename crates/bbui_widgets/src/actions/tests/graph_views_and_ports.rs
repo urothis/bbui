@@ -1,6 +1,146 @@
 use super::*;
 
 #[test]
+fn typed_graph_body_skips_idle_reconciliation() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let builds = Arc::new(AtomicUsize::new(0));
+    let counted = builds.clone();
+    let mut registry = NodeGraphTypeRegistry::default();
+    registry
+        .register_node(crate::NodeTypeDefinition::new(
+            "test:counted",
+            1,
+            NodeCategory::General,
+            vec![],
+            move |node| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                WidgetNode::label(node.data["label"].as_str().unwrap_or(""))
+            },
+        ))
+        .unwrap();
+    let mut graph = NodeGraph::default();
+    let node_id = graph
+        .add_defined_node(
+            &registry,
+            "test:counted",
+            "Counted",
+            [10.0, 10.0],
+            serde_json::json!({"label":"First"}),
+        )
+        .unwrap();
+    let other_id = graph
+        .add_defined_node(
+            &registry,
+            "test:counted",
+            "Other",
+            [210.0, 10.0],
+            serde_json::json!({"label":"Other"}),
+        )
+        .unwrap();
+    let mut world = World::new();
+    world.init_resource::<WidgetNodeGraphBodies>();
+    world.insert_resource(Theme::default());
+    world.insert_resource(registry);
+    let window = world.spawn_empty().id();
+    let graph_rect = Rect::new(0.0, 0.0, 500.0, 300.0);
+    let owner = world
+        .spawn((
+            graph,
+            UiLayoutResult {
+                window,
+                rect: graph_rect,
+                clip: None,
+                z: 1,
+                content_size: [graph_rect.width, graph_rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let node_rect = Rect::new(10.0, 10.0, 160.0, 90.0);
+    let node_entity = world
+        .spawn((
+            NodeGraphNodeControl {
+                owner,
+                node_id,
+                label: "Counted".into(),
+                selected: false,
+                collapsed: false,
+            },
+            UiLayoutResult {
+                window,
+                rect: node_rect,
+                clip: None,
+                z: 2,
+                content_size: [node_rect.width, node_rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let other_rect = Rect::new(210.0, 10.0, 160.0, 90.0);
+    let other_entity = world
+        .spawn((
+            NodeGraphNodeControl {
+                owner,
+                node_id: other_id,
+                label: "Other".into(),
+                selected: false,
+                collapsed: false,
+            },
+            UiLayoutResult {
+                window,
+                rect: other_rect,
+                clip: None,
+                z: 2,
+                content_size: [other_rect.width, other_rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(builds.load(Ordering::SeqCst), 2);
+    let root = world.resource::<WidgetNodeGraphBodies>().bodies[&node_entity];
+    let other_root = world.resource::<WidgetNodeGraphBodies>().bodies[&other_entity];
+    let root_tick = entity_component_changed_tick::<UiLayoutRoot>(&world, root);
+    let other_root_tick = entity_component_changed_tick::<UiLayoutRoot>(&world, other_root);
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(builds.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        entity_component_changed_tick::<UiLayoutRoot>(&world, root),
+        root_tick
+    );
+    world.get_mut::<NodeGraph>(owner).unwrap().nodes[0].data["label"] = "Second".into();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(builds.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        entity_component_changed_tick::<UiLayoutRoot>(&world, other_root),
+        other_root_tick
+    );
+    world.get_mut::<NodeGraph>(owner).unwrap().nodes[0].position = [30.0, 10.0];
+    world.get_mut::<UiLayoutResult>(node_entity).unwrap().rect.x = 30.0;
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(builds.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        entity_component_changed_tick::<UiLayoutRoot>(&world, other_root),
+        other_root_tick
+    );
+    world
+        .entity_mut(node_entity)
+        .remove::<NodeGraphNodeControl>();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(world.resource::<WidgetNodeGraphBodies>().bodies.len(), 1);
+    assert!(
+        world
+            .resource::<WidgetNodeGraphBodies>()
+            .bodies
+            .contains_key(&other_entity)
+    );
+}
+
+#[test]
 fn converted_node_links_shade_from_output_to_input_socket_color() {
     let mut registry = NodeGraphTypeRegistry::default();
     registry.allow_conversion(SocketType::Float, SocketType::Color);

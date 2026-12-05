@@ -2,7 +2,8 @@ use super::*;
 
 /// Shape text without a resolved rectangle and update `UiIntrinsicSize` before
 /// the layout pass. Explicit pixel widths are used for wrapped text areas;
-/// auto/fill widths use the unbounded preferred text width.
+/// fill/percent widths use their last resolved width when available; auto
+/// widths retain the unbounded preferred text width.
 pub fn measure_text_intrinsics(world: &mut World) {
     let batch = take_text_work(world, UiDirtyDomain::TextMeasure);
     if batch.as_ref().is_some_and(UiDirtyBatch::is_empty) {
@@ -31,7 +32,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
                         };
                         let visible_text = text_layout.visible_text(&target.buffer);
                         let display_text = visible_text.text;
-                        let max_width = intrinsic_width(&text_layout, target.node);
+                        let max_width = intrinsic_width(&text_layout, target.node, target.result);
                         let computed_style = world.get::<UiComputedStyle>(target.entity).cloned();
                         let (viewport, scale_factor) =
                             logical_viewport_metrics(world, target.entity, None);

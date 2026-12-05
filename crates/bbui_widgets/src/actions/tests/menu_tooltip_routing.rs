@@ -547,6 +547,18 @@ pub(super) fn tooltip_waits_for_pointer_dwell_then_paints_and_hides_on_leave() {
 
     advance_tooltips_by(app.world_mut(), 0.25);
     assert!(app.world().get::<Tooltip>(host).unwrap().visible);
+    let visible_tick = entity_component_changed_tick::<Tooltip>(app.world(), host);
+    let dwell = app.world().resource::<WidgetTooltips>().0[&window].elapsed_seconds;
+    app.world_mut().increment_change_tick();
+    advance_tooltips_by(app.world_mut(), 0.25);
+    assert_eq!(
+        entity_component_changed_tick::<Tooltip>(app.world(), host),
+        visible_tick
+    );
+    assert_eq!(
+        app.world().resource::<WidgetTooltips>().0[&window].elapsed_seconds,
+        dwell
+    );
     collect_widget_paint(app.world_mut());
     let painted = app.world().resource::<DisplayList>().widget_items();
     assert!(painted.iter().any(|item| matches!(

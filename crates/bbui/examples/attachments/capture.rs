@@ -69,6 +69,33 @@ fn save_png(path: &std::path::Path, padded: &[u8]) {
     .expect("save gallery capture");
 }
 
+fn assert_narrow_card_keeps_metadata(world: &World) {
+    let rect = |key: &str| {
+        world
+            .iter_entities()
+            .find_map(|entity| {
+                entity
+                    .get::<UiKey>()
+                    .filter(|node_key| node_key.0 == key)
+                    .and_then(|_| {
+                        entity
+                            .get::<bbui_layout::UiLayoutResult>()
+                            .map(|layout| layout.rect)
+                    })
+            })
+            .expect("attachment node layout")
+    };
+    let card = rect("attachment:narrow:card");
+    let name = rect("attachment:narrow:name");
+    let description = rect("attachment:narrow:description");
+    assert!(name.width > 80.0, "filename must retain usable width");
+    assert!(
+        description.width > 80.0,
+        "description must retain usable width"
+    );
+    assert!(name.x + name.width <= card.x + card.width);
+}
+
 fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     let mut app = App::new();
     app.add_plugins(
@@ -127,6 +154,7 @@ fn capture_gallery() {
         for _ in 0..8 {
             app.update();
         }
+        assert_narrow_card_keeps_metadata(app.world());
         let bytes = read_frame(&mut app, &target, index);
         save_png(&output.join(format!("{CAPTURE_STEM}-{label}.png")), &bytes);
     }

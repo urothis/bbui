@@ -8,16 +8,39 @@ pub(super) struct SwitchAnimation {
     elapsed: f32,
 }
 
+#[derive(Component)]
+pub(super) struct SwitchAnimating;
+
+pub(super) fn switch_work_items(world: &mut World) -> Vec<(Entity, f32)> {
+    let mut changed = world
+        .query_filtered::<Entity, (With<Checkbox>, Or<(Changed<Checkbox>, Changed<UiRole>)>)>();
+    let mut targets: Vec<_> = changed.iter(world).collect();
+    let mut animating = world.query_filtered::<Entity, With<SwitchAnimating>>();
+    for entity in animating.iter(world) {
+        if !targets.contains(&entity) {
+            targets.push(entity);
+        }
+    }
+    targets
+        .into_iter()
+        .filter_map(|entity| {
+            let is_switch = world
+                .get::<UiRole>(entity)
+                .is_some_and(|role| matches!(role.0.as_str(), "switch" | "switch-square"));
+            if !is_switch {
+                world.entity_mut(entity).remove::<SwitchAnimating>();
+                return None;
+            }
+            world
+                .get::<Checkbox>(entity)
+                .map(|checkbox| (entity, f32::from(checkbox.is_checked())))
+        })
+        .collect()
+}
+
 /// Advance the thumb and track together after a switch's checked value changes.
 pub(super) fn sync_switch_animations(world: &mut World) {
-    let switches: Vec<_> = {
-        let mut query = world.query::<(Entity, &Checkbox, &UiRole)>();
-        query
-            .iter(world)
-            .filter(|(_, _, role)| matches!(role.0.as_str(), "switch" | "switch-square"))
-            .map(|(entity, checkbox, _)| (entity, f32::from(checkbox.is_checked())))
-            .collect()
-    };
+    let switches = switch_work_items(world);
     if switches.is_empty() {
         return;
     }
@@ -33,7 +56,7 @@ pub(super) fn sync_switch_animations(world: &mut World) {
         .map(bevy_time::Time::delta_secs)
         .unwrap_or(1.0 / 60.0);
     for (entity, target) in switches {
-        let changed = {
+        let (changed, animating) = {
             let Some(mut state) = world.get_mut::<SwitchAnimation>(entity) else {
                 world.entity_mut(entity).insert(SwitchAnimation {
                     progress: target,
@@ -56,8 +79,15 @@ pub(super) fn sync_switch_animations(world: &mut World) {
                 let fraction = (state.elapsed / duration).clamp(0.0, 1.0);
                 state.progress = state.from + (target - state.from) * spec.curve.sample(fraction);
             }
-            before != state.progress
+            (before != state.progress, state.progress != target)
         };
+        if animating {
+            if world.get::<SwitchAnimating>(entity).is_none() {
+                world.entity_mut(entity).insert(SwitchAnimating);
+            }
+        } else if world.get::<SwitchAnimating>(entity).is_some() {
+            world.entity_mut(entity).remove::<SwitchAnimating>();
+        }
         if changed {
             world
                 .resource_mut::<UiDirty>()

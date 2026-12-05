@@ -68,6 +68,10 @@ pub(super) fn select_radio_option(
     index: usize,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if world.get::<ChoiceTabs>(target).is_some() {
+        select_choice_tab(world, target, index, emitted);
+        return;
+    }
     if let Some(mut group) = world.get_mut::<RadioGroup>(target) {
         let before = group.selected;
         if group.select(index) {
@@ -190,5 +194,27 @@ pub(super) fn scroll_dropdown_options(world: &mut World, owner: Entity, delta_y:
         } else {
             state.first_visible.saturating_add(3).min(max_first)
         };
+    }
+}
+
+#[cfg(test)]
+mod choice_tab_tests {
+    use super::*;
+
+    #[test]
+    fn virtual_radio_choice_selects_its_choice_tab_owner() {
+        let mut world = World::new();
+        let owner = world.spawn(ChoiceTabs::new(["Grid", "List"], 0)).id();
+        let mut events = Vec::new();
+        select_radio_option(&mut world, owner, 1, &mut events);
+        assert_eq!(world.get::<ChoiceTabs>(owner).unwrap().selected, 1);
+        assert!(matches!(
+            events.as_slice(),
+            [WidgetEvent::ValueChanged {
+                target,
+                before: WidgetValue::Option(Some(0)),
+                after: WidgetValue::Option(Some(1)),
+            }] if *target == owner
+        ));
     }
 }

@@ -133,7 +133,7 @@ Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout no
 
 ## Empty views
 
-`EmptyState::new(title, description)` builds a reusable empty search, collection, or file view. Add `.media(WidgetNode)` and `.action(WidgetNode)` slots, choose `.surface(EmptySurface::Outlined)` or `.compact()`, then mount `.view()`. Set `.id(stable_id)` when the subtree will be reconciled; supplied actions keep their normal BBUI events and keyboard behavior.
+`EmptyState::new(title, description)` builds a reusable empty search, collection, or file view. Add `.media(WidgetNode)` and `.action(WidgetNode)` slots, choose `.surface(EmptySurface::Outlined)` or `.compact()`, then mount `.view()`. Titles and descriptions wrap to the available width; the default plain surface is transparent so it can sit inside another panel. Set `.id(stable_id)` when the subtree will be reconciled; supplied actions keep their normal BBUI events and keyboard behavior.
 
 ## Loading placeholders
 
@@ -141,7 +141,7 @@ Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skel
 
 ## Attachments
 
-`Attachment::new(name, description)` accepts `.media(WidgetNode)` and any number of `.action(WidgetNode)` slots. Set `.status(AttachmentStatus::Uploading).progress(0.62)` to show the existing progress widget; use `AttachmentAxis::Vertical` for a media tile. Effects, event handling, and upload state remain with the host. Set `.id(stable_id)` when reconciling multiple attachments.
+`Attachment::new(name, description)` accepts `.media(WidgetNode)` and any number of `.action(WidgetNode)` slots. Cards fill their container, and long names and descriptions truncate visually while retaining their full accessible text. Set `.status(AttachmentStatus::Uploading).progress(0.62)` to show the existing progress widget; use `AttachmentAxis::Vertical` for a media tile. Effects, event handling, and upload state remain with the host. Set `.id(stable_id)` when reconciling multiple attachments.
 
 ## Editing families
 

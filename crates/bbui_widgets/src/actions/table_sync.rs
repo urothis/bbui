@@ -1,9 +1,61 @@
 use super::*;
 
+#[derive(Resource, Default)]
+pub(super) struct TableSyncGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+    initialized: bool,
+    pub(super) scans: u64,
+}
+
+fn table_views_need_scan(world: &mut World) -> bool {
+    world.init_resource::<TableSyncGate>();
+    let changed = world.resource_scope(|world, mut gate: Mut<TableSyncGate>| {
+        if !gate.initialized {
+            gate.components = vec![
+                world.register_component::<DataTable>(),
+                world.register_component::<UiLayoutResult>(),
+                world.register_component::<UiComputedStyle>(),
+                world.register_component::<UiKey>(),
+            ];
+            gate.initialized = true;
+            gate.last = world.read_change_tick();
+            return true;
+        }
+        let now = world.read_change_tick();
+        let removed_owner = {
+            // Row virtualization removes many child components; only an owner
+            // removal can invalidate this cache.
+            let cache = world.resource::<WidgetDataTableItems>();
+            gate.components.iter().any(|component| {
+                world.removed_with_id(*component).any(|entity| {
+                    cache.stamps.contains_key(&entity) || cache.items.contains_key(&entity)
+                })
+            })
+        };
+        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || removed_owner
+            || world
+                .get_resource_change_ticks::<Theme>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+        gate.last = now;
+        changed
+    });
+    let needs_scan = changed;
+    if needs_scan {
+        world.resource_mut::<TableSyncGate>().scans += 1;
+    }
+    world.increment_change_tick();
+    needs_scan
+}
+
 /// Materialize only table columns and rows intersecting the laid out viewport.
 /// Child entities remain keyed by column index and stable row ID as sorting and
 /// scrolling change their positions.
 pub fn sync_data_table_views(world: &mut World) {
+    if !table_views_need_scan(world) {
+        return;
+    }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let title_height = theme.control_height.max(1.0);
     let column_header_height = theme.spacing.table.header_height.max(1.0);

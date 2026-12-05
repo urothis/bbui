@@ -31,6 +31,7 @@ pub enum WidgetSpec {
     },
     Label {
         text: String,
+        wrap: bool,
     },
     Tag {
         tag: Tag,
@@ -525,7 +526,17 @@ impl WidgetNode {
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
-        Self::new(WidgetSpec::Label { text: text.into() })
+        Self::new(WidgetSpec::Label {
+            text: text.into(),
+            wrap: false,
+        })
+    }
+
+    pub fn wrapped_label(text: impl Into<String>) -> Self {
+        Self::new(WidgetSpec::Label {
+            text: text.into(),
+            wrap: true,
+        })
     }
     pub fn tag(tag: Tag) -> Self {
         Self::new(WidgetSpec::Tag { tag })

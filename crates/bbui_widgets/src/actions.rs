@@ -11,7 +11,7 @@ use crate::{
     HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
     MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
-    NodeGraphTypeRegistry, NodeId, NodeSocket, NumericExpressionVariables, NumericField,
+    NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
     NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
     SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
     TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
@@ -394,8 +394,21 @@ struct WidgetCollectionItems {
 struct WidgetControlOptionItems {
     dropdowns: HashMap<Entity, Vec<Entity>>,
     radios: HashMap<Entity, Vec<Entity>>,
+    choice_tabs: HashMap<Entity, Vec<Entity>>,
     dropdown_stamps: HashMap<Entity, ControlOptionStamp>,
     radio_stamps: HashMap<Entity, ControlOptionStamp>,
+    choice_tab_stamps: HashMap<Entity, ChoiceTabOptionStamp>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ChoiceTabOptionStamp {
+    model_changed: Option<u32>,
+    options_len: usize,
+    selected: usize,
+    enabled: bool,
+    owner_enabled: bool,
+    owner_visible: bool,
+    layout: UiLayoutResult,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -596,11 +609,31 @@ struct WidgetNodeGraphItems {
 struct WidgetNodeGraphBodies {
     bodies: HashMap<Entity, Entity>,
     editors: HashMap<(Entity, SocketId), Entity>,
+    stamps: HashMap<Entity, GraphBodySyncStamp>,
+    models: HashMap<Entity, NodeModel>,
+    socket_models: HashMap<(Entity, SocketId), NodeSocket>,
     event_generation: u64,
     event_count: usize,
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GraphBodySyncStamp {
+    node_clip: Option<Rect>,
+    node_z: i32,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+}
+
+#[derive(Resource, Default)]
+struct GraphBodySyncGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+    initialized: bool,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct NodeGraphSocketEditorBinding {
     owner: Entity,
     node_id: NodeId,

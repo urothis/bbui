@@ -42,8 +42,8 @@ fn install_ui(world: &mut World, window: Entity) {
         ))
         .id();
     let search = EmptyState::new(
-        "No matching files",
-        "Try a different name or clear the filters",
+        "No matching files in this folder or any of its subfolders right now",
+        "Try a different name, clear the filters, or browse another folder for matching files.",
     )
     .id("search")
     .media(WidgetNode::label("SEARCH").with_height(UiLength::Px(46.0)))
@@ -61,12 +61,15 @@ fn install_ui(world: &mut World, window: Entity) {
     .surface(EmptySurface::Filled)
     .view()
     .with_height(UiLength::Px(280.0));
-    let compact = EmptyState::new("No recent items", "Open a project to get started")
-        .id("recent")
-        .alignment(EmptyAlignment::Leading)
-        .compact()
-        .view()
-        .with_width(UiLength::Px(440.0));
+    let compact = EmptyState::new(
+        "No recent items",
+        "Open a project or import a workspace to see recently used items here.",
+    )
+    .id("recent")
+    .alignment(EmptyAlignment::Leading)
+    .compact()
+    .view()
+    .with_width(UiLength::Px(440.0));
     let tree = WidgetTree::new(
         WidgetNode::column([
             WidgetNode::label("EMPTY STATES  /  LIVE PREVIEW").with_height(UiLength::Px(32.0)),
@@ -78,7 +81,9 @@ fn install_ui(world: &mut World, window: Entity) {
             ])
             .with_gap(20.0)
             .with_height(UiLength::Px(300.0)),
-            compact,
+            WidgetNode::boxed([compact])
+                .with_width(UiLength::Px(440.0))
+                .with_padding(UiEdges::all(0.0)),
         ])
         .with_padding(UiEdges::all(25.0))
         .with_gap(14.0),

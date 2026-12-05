@@ -884,7 +884,7 @@ mod tests {
         );
         assert!(matches!(
             &by_key(&view, "command-palette:title").map(|node| &node.spec),
-            Some(crate::WidgetSpec::Label { text }) if text == "Actions"
+            Some(crate::WidgetSpec::Label { text, .. }) if text == "Actions"
         ));
         assert_eq!(
             by_key(&view, "command-palette:results").map(|node| node.children.len()),
