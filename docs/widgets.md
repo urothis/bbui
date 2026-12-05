@@ -135,6 +135,10 @@ Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout no
 
 `EmptyState::new(title, description)` builds a reusable empty search, collection, or file view. Add `.media(WidgetNode)` and `.action(WidgetNode)` slots, choose `.surface(EmptySurface::Outlined)` or `.compact()`, then mount `.view()`. Set `.id(stable_id)` when the subtree will be reconciled; supplied actions keep their normal BBUI events and keyboard behavior.
 
+## Loading placeholders
+
+Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skeleton::text([widths])` and mount `.view()` in place of loading content. Apply `.secondary()` for a quieter shape. To pulse a mounted view, call `Skeleton::start_pulse(world, entity)` on its root entity; it starts repeating clips on every painted block and returns handles to cancel when loading finishes. The player uses a static full-opacity frame under reduced motion.
+
 ## Editing families
 
 Number fields support expression input, precision scrubbing, snapping, units, and shared undo. Menus include fuzzy search and pie selection. Collections and tables virtualize visible rows. Canvas and node editors preserve model IDs through edits. File operations are external filesystem changes; ask for explicit confirmation before destructive actions in your host UI. `FileBrowser::confine_to(root)` restricts navigation and transfer destinations to a canonical subtree. The [file-browser example](../crates/bbui/examples/file_browser.rs) creates a disposable temp folder, confines itself there, confirms deletion, and removes the folder on normal exit.

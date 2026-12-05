@@ -148,6 +148,12 @@ Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segment
 
 `EmptyState` composes a media slot, title, description, and existing action control. Choose plain, filled, or outlined surfaces and center or leading alignment. Run `cargo run -p bbui --example empty_state` to inspect the live gallery.
 
+## Skeleton placeholders
+
+![Text, avatar, card, and list placeholders pulsing at 60 fps](docs/visuals/animations/skeleton-pulse.webp)
+
+`Skeleton` supplies themed rectangles, circles, and text lines for loading layouts. `Skeleton::start_pulse(world, entity)` repeats a two-second opacity cycle on every painted block in a mounted skeleton, including multiline text. It returns handles to cancel when loading finishes. Reduced motion settles at full opacity. Compare [dark](docs/visuals/examples/skeleton-gallery-dark.png) and [light](docs/visuals/examples/skeleton-gallery-light.png), or run `cargo run -p bbui --example skeleton_gallery`.
+
 ## Try it
 
 Requires Rust 1.99 and Bevy 0.20.1. From this repository:
