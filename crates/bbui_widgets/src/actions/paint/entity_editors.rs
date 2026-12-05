@@ -50,6 +50,131 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
 
     if let Some(mut checkbox) = world.get::<Checkbox>(entity).cloned() {
         checkbox.enabled &= enabled;
+        let switch_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(switch_role, Some("switch" | "switch-square")) {
+            let square = switch_role == Some("switch-square");
+            let track_width = rect.width.min(42.0);
+            let track_height = rect.height.min(22.0);
+            let track = ClipRect {
+                x: rect.x + (rect.width - track_width) * 0.5,
+                y: rect.y + (rect.height - track_height) * 0.5,
+                width: track_width,
+                height: track_height,
+            };
+            let progress = world
+                .get::<SwitchAnimation>(entity)
+                .map_or(f32::from(checkbox.is_checked()), |state| state.progress);
+            let switch_style = world.get::<UiComputedStyle>(entity);
+            let opacity = switch_style
+                .and_then(|style| style.scalar(UiStyleProperty::Opacity))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let switch_color = |property| {
+                switch_style
+                    .and_then(|style| style.color(property))
+                    .map(|color| color.with_alpha(color.3 * opacity))
+            };
+            let off_color = switch_color(UiStyleProperty::SwitchOffTrackColor)
+                .unwrap_or_else(|| theme.text_muted.mix(theme.surface, 0.5));
+            let track_radius = if square { 4.0 } else { track_height * 0.5 };
+            let knob_size = track_height - 6.0;
+            let knob = ClipRect {
+                x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
+                y: track.y + 3.0,
+                width: knob_size,
+                height: knob_size,
+            };
+            let effects = world
+                .get::<SwitchVisuals>(entity)
+                .map(|visuals| SwitchPaintEffects {
+                    visuals,
+                    track,
+                    thumb: knob,
+                    track_radius,
+                    thumb_radius: if square { 2.0 } else { knob_size * 0.5 },
+                    progress,
+                    opacity,
+                    parent_clip: layout.clip,
+                    z,
+                    theme,
+                });
+            if checkbox.enabled
+                && let Some(effects) = &effects
+            {
+                paint_switch_glow(effects, camera_items);
+            }
+            let track_color = if !checkbox.enabled {
+                switch_color(UiStyleProperty::SwitchDisabledTrackColor)
+                    .unwrap_or(theme.disabled_surface)
+            } else {
+                off_color.mix(theme.accent, progress)
+            };
+            let track_fill = checkbox
+                .enabled
+                .then_some(effects.as_ref())
+                .flatten()
+                .and_then(|effects| {
+                    switch_gradient_fill(
+                        effects,
+                        effects.visuals.track_gradient.as_ref()?,
+                        off_color,
+                        theme.accent,
+                        track,
+                        track_radius,
+                    )
+                })
+                .unwrap_or(Primitive::RoundedRect {
+                    rect: track,
+                    radius: track_radius,
+                    color: track_color,
+                });
+            camera_items.push(item(clip, z, track_fill));
+            let knob_color = if checkbox.enabled {
+                switch_color(UiStyleProperty::SwitchThumbColor).unwrap_or(Rgba::new(
+                    1.0,
+                    1.0,
+                    1.0,
+                    theme.text.3,
+                ))
+            } else {
+                switch_color(UiStyleProperty::SwitchDisabledThumbColor).unwrap_or(theme.disabled)
+            };
+            let thumb_fill = checkbox
+                .enabled
+                .then_some(effects.as_ref())
+                .flatten()
+                .and_then(|effects| {
+                    switch_gradient_fill(
+                        effects,
+                        effects.visuals.thumb_gradient.as_ref()?,
+                        knob_color,
+                        knob_color,
+                        knob,
+                        effects.thumb_radius,
+                    )
+                })
+                .unwrap_or_else(|| {
+                    if square {
+                        Primitive::RoundedRect {
+                            rect: knob,
+                            radius: 2.0,
+                            color: knob_color,
+                        }
+                    } else {
+                        Primitive::Ellipse {
+                            rect: knob,
+                            color: knob_color,
+                        }
+                    }
+                });
+            camera_items.push(item(clip, z.saturating_add(1), thumb_fill));
+            if checkbox.enabled
+                && let Some(effects) = &effects
+            {
+                paint_switch_outlines(effects, camera_items);
+            }
+            return true;
+        }
         if world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "property-decorator")

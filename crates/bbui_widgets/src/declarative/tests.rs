@@ -2,7 +2,7 @@ use super::*;
 use crate::IconButtonAssetStatus;
 use bbui_core::UiLiveRegion;
 use bbui_core::{UiChildren, UiFocusable, UiParent};
-use bbui_style::UiAnimationSpec;
+use bbui_style::{ThemeColorToken, UiAnimationSpec};
 
 #[test]
 fn auto_animations_follow_declarative_reconcile() {
@@ -29,6 +29,38 @@ fn auto_animations_follow_declarative_reconcile() {
         .reconcile(&mut world, root)
         .unwrap();
     assert!(world.get::<UiAutoAnimations>(root).is_none());
+}
+
+#[test]
+fn switch_visuals_follow_declarative_reconcile() {
+    let mut world = World::new();
+    let first = crate::SwitchVisuals::default().with_track_outline(crate::SwitchOutline::new(
+        crate::SwitchStateColors::on(ThemeColorToken::Focus),
+        1.0,
+    ));
+    let root =
+        WidgetTree::new(WidgetNode::switch("Power", false).with_switch_visuals(first.clone()))
+            .spawn(&mut world, None)
+            .unwrap();
+    assert_eq!(world.get::<crate::SwitchVisuals>(root), Some(&first));
+
+    let second = crate::SwitchVisuals::default().with_track_glow(
+        crate::SwitchGlow::new(
+            crate::SwitchStateColors::on(ThemeColorToken::Accent),
+            8.0,
+            1.0,
+        )
+        .with_strength(0.3),
+    );
+    WidgetTree::new(WidgetNode::switch("Power", true).with_switch_visuals(second.clone()))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<crate::SwitchVisuals>(root), Some(&second));
+
+    WidgetTree::new(WidgetNode::switch("Power", true))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<crate::SwitchVisuals>(root).is_none());
 }
 
 #[test]
@@ -132,6 +164,41 @@ fn explicit_roles_override_control_defaults_when_mounted() {
     {
         assert_eq!(world.get::<UiRole>(*entity).unwrap().0, expected);
     }
+}
+
+#[test]
+fn indicators_mount_with_readable_names_without_entering_focus_order() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::row([
+        WidgetNode::tag(Tag::new("Ready").tone(crate::IndicatorTone::Success)),
+        WidgetNode::badge(Badge::count(120)),
+        WidgetNode::keyboard_hint(KeyboardHint::new("Mod+K")),
+    ]))
+    .spawn(&mut world, None)
+    .unwrap();
+    let children = world.get::<UiChildren>(root).unwrap().0.clone();
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[0]).unwrap().0,
+        "Ready"
+    );
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[1]).unwrap().0,
+        "Count: 120"
+    );
+    assert!(world.get::<UiAccessibleName>(children[2]).is_some());
+    assert!(
+        children
+            .iter()
+            .all(|child| world.get::<UiFocusable>(*child).is_none())
+    );
+    world.get_mut::<Badge>(children[1]).unwrap().content = crate::BadgeContent::Count(7);
+    let mut schedule = bevy_ecs::schedule::Schedule::default();
+    schedule.add_systems(crate::indicators::sync_indicator_names);
+    schedule.run(&mut world);
+    assert_eq!(
+        world.get::<UiAccessibleName>(children[1]).unwrap().0,
+        "Count: 7"
+    );
 }
 
 #[test]

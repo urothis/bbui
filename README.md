@@ -18,6 +18,69 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Tags, badges, and keyboard hints
+
+| Dark | Light |
+| --- | --- |
+| ![Filled and outlined tags, dot and count badges, and shortcut hints in the dark theme](docs/visuals/examples/indicators-dark.png) | ![The same indicators in the light theme](docs/visuals/examples/indicators-light.png) |
+
+`Tag`, `Badge`, and `KeyboardHint` are reusable display-only widgets. Tags use semantic or custom colors and filled or outlined styling. Badges show dots, counts, or icons; counts cap at `99+` by default. A `Mod` shortcut hint displays the host platform's primary modifier. Run `cargo run -p bbui --example indicators`, or see the [widget guide](docs/widgets.md).
+
+![Animated gradient borders, glows, and fills on tags, badges, and keyboard hints](docs/visuals/animations/indicators-gradient.webp)
+
+All three indicators accept `UiVisualEffects` for animated borders and glows, and `.with_fill_gradient(...)` for a moving fill. `indicator_fill_phase_binding()` drives the fill with the same `MotionClip` pattern used by progress bars. The clip shows one complete palette rotation in two seconds at 60 fps.
+
+## Switch visual modifiers
+
+| Fill and border rotate together, switch held on | Square track outline with glow |
+| --- | --- |
+| ![Rounded switch held on while its four-color fill and border gradients complete one full rotation](docs/visuals/animations/settings-rounded-gradient-cycle.webp) | ![Square switch cycling with a single track outline and blue underglow](docs/visuals/animations/settings-square-outline-glow.webp) |
+
+The rounded closeup is an 8× view of one complete, two-second palette rotation
+with the switch held on. The square closeup is 4×. Both use actual renderer
+frames at 60 fps. Its fill and border share the same palette phase.
+`SwitchVisuals` lets each switch combine track and thumb gradients, outlines,
+and a track glow. Each can use different off and on colors, including theme
+tokens, and fades with the switch transition. Gradient palettes can rotate with
+the existing motion system. The rounded example uses the same four-color palette
+as the existing animated gradient border demo for both its track and border;
+the square example has a single track outline and glow.
+
+![Full settings page with rounded and square switches toggling at 60 fps](docs/visuals/animations/settings-switches.webp)
+
+The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
+roomy preference rows, helper text, trailing controls, aligned sidebar labels,
+an in-field search hint, and rounded and square animated switches. The preview
+uses 120 frames from the offscreen renderer over two seconds. Run
+`cargo run -p bbui --example settings_page` to use it in
+either theme. Both switch shapes accept [theme-token or fixed-color overrides](docs/widgets.md#switches-steppers-and-sidebars).
+
+## Input groups
+
+![Search and plain input groups in the dark theme](docs/visuals/examples/input-group-dark.png)
+
+`WidgetNode::input_group` adds a leading icon, accessible clear button and optional shortcut hint to the existing text field. The text lane reserves space for those controls; the edit buffer, caret and focus border stay in one frame. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
+
+[Focused search field](docs/visuals/examples/input-group-focus-dark.png)
+
+## Compact choice tabs
+
+| Dark | Light |
+| --- | --- |
+| ![Pill, outline, and underline choice tabs in the dark theme](docs/visuals/examples/choice-tabs-dark.png) | ![The same choice tabs in the light theme](docs/visuals/examples/choice-tabs-light.png) |
+
+`WidgetNode::choice_tabs` gives settings and view modes a small, keyboard-operated single-choice control. Pill, outline, and underline styles support square or rounded corners; the selection moves with a short transition. [Runnable example](crates/bbui/examples/choice_tabs.rs)
+
+## Searchable combobox
+
+| Dark | Light |
+| --- | --- |
+| ![Searchable combobox with filtered options in the dark theme](docs/visuals/examples/combobox-dark.png) | ![The same combobox in the light theme](docs/visuals/examples/combobox-light.png) |
+
+`WidgetNode::combobox` combines text filtering with BBUI's dropdown popup. It supports single and multiple selection, keyboard navigation, and an empty result state. [Runnable example](crates/bbui/examples/combobox.rs)
+
+[Multiple selection open](docs/visuals/examples/combobox-multiple-dark.png) · [No matches](docs/visuals/examples/combobox-empty-dark.png)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)
@@ -68,6 +131,22 @@ let busy = WidgetNode::indeterminate_progress();
 ```
 
 Compare the [gradient](docs/visuals/animations/progress-gradient.webp), [segmented](docs/visuals/animations/progress-segmented.webp), [glowing](docs/visuals/animations/progress-glow.webp), and [indeterminate](docs/visuals/animations/progress-indeterminate.webp) clips, or run `cargo run -p bbui --example progress_gallery`.
+
+## Alerts
+
+| Dark | Light |
+| --- | --- |
+| ![Inline alerts and a floating toast](docs/visuals/examples/alert-gallery-dark.png) | ![Alerts in the light theme](docs/visuals/examples/alert-gallery-light.png) |
+
+`Alert` presents info, success, warning, or error feedback with optional action and dismiss controls. Floating toasts use the same card presentation while `ToastCenter` keeps its timed queue and entrance and exit motion. Inspect the [60 fps toast animation](docs/visuals/animations/toasts.webp), or run `cargo run -p bbui --example alert_gallery`.
+
+## Empty states
+
+| Dark | Light |
+| --- | --- |
+| ![Empty search, file, and compact views](docs/visuals/examples/empty-state-dark.png) | ![The same empty views in the light theme](docs/visuals/examples/empty-state-light.png) |
+
+`EmptyState` composes a media slot, title, description, and existing action control. Choose plain, filled, or outlined surfaces and center or leading alignment. Run `cargo run -p bbui --example empty_state` to inspect the live gallery.
 
 ## Skeleton placeholders
 
