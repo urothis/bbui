@@ -16,32 +16,35 @@ fn collection_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<ListModel<String>>(),
                 world.register_component::<TreeModel<String>>(),
                 world.register_component::<PreviewGrid>(),
+                world.register_component::<UiLayoutResult>(),
+                world.register_component::<UiComputedStyle>(),
+                world.register_component::<UiKey>(),
+                world.register_component::<UiVisible>(),
+                world.register_component::<UiEnabled>(),
             ];
             gate.initialized = true;
             gate.last = world.read_change_tick();
             return true;
         }
         let now = world.read_change_tick();
+        let removed_owner = {
+            // Ignore removed virtual children; only cached owners matter here.
+            let cache = world.resource::<WidgetCollectionItems>();
+            gate.components.iter().any(|component| {
+                world.removed_with_id(*component).any(|entity| {
+                    cache.stamps.contains_key(&entity) || cache.items.contains_key(&entity)
+                })
+            })
+        };
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || removed_owner
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now));
         gate.last = now;
         changed
     });
-    let stale = {
-        let cache = world.resource::<WidgetCollectionItems>();
-        cache
-            .stamps
-            .iter()
-            .any(|(owner, stamp)| collection_virtual_stamp(world, *owner) != Some(*stamp))
-            || cache.items.keys().any(|owner| {
-                world.get::<ListModel<String>>(*owner).is_none()
-                    && world.get::<TreeModel<String>>(*owner).is_none()
-                    && world.get::<PreviewGrid>(*owner).is_none()
-            })
-    };
-    let needs_scan = changed || stale;
+    let needs_scan = changed;
     if needs_scan {
         world.resource_mut::<CollectionSyncGate>().scans += 1;
     }

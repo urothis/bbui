@@ -32,6 +32,15 @@ fn typed_graph_body_skips_idle_reconciliation() {
             serde_json::json!({"label":"First"}),
         )
         .unwrap();
+    let other_id = graph
+        .add_defined_node(
+            &registry,
+            "test:counted",
+            "Other",
+            [210.0, 10.0],
+            serde_json::json!({"label":"Other"}),
+        )
+        .unwrap();
     let mut world = World::new();
     world.init_resource::<WidgetNodeGraphBodies>();
     world.insert_resource(Theme::default());
@@ -71,24 +80,64 @@ fn typed_graph_body_skips_idle_reconciliation() {
             },
         ))
         .id();
+    let other_rect = Rect::new(210.0, 10.0, 160.0, 90.0);
+    let other_entity = world
+        .spawn((
+            NodeGraphNodeControl {
+                owner,
+                node_id: other_id,
+                label: "Other".into(),
+                selected: false,
+                collapsed: false,
+            },
+            UiLayoutResult {
+                window,
+                rect: other_rect,
+                clip: None,
+                z: 2,
+                content_size: [other_rect.width, other_rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
     sync_node_graph_bodies(&mut world);
-    assert_eq!(builds.load(Ordering::SeqCst), 1);
+    assert_eq!(builds.load(Ordering::SeqCst), 2);
     let root = world.resource::<WidgetNodeGraphBodies>().bodies[&node_entity];
+    let other_root = world.resource::<WidgetNodeGraphBodies>().bodies[&other_entity];
     let root_tick = entity_component_changed_tick::<UiLayoutRoot>(&world, root);
+    let other_root_tick = entity_component_changed_tick::<UiLayoutRoot>(&world, other_root);
     sync_node_graph_bodies(&mut world);
-    assert_eq!(builds.load(Ordering::SeqCst), 1);
+    assert_eq!(builds.load(Ordering::SeqCst), 2);
     assert_eq!(
         entity_component_changed_tick::<UiLayoutRoot>(&world, root),
         root_tick
     );
     world.get_mut::<NodeGraph>(owner).unwrap().nodes[0].data["label"] = "Second".into();
     sync_node_graph_bodies(&mut world);
-    assert_eq!(builds.load(Ordering::SeqCst), 2);
+    assert_eq!(builds.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        entity_component_changed_tick::<UiLayoutRoot>(&world, other_root),
+        other_root_tick
+    );
+    world.get_mut::<NodeGraph>(owner).unwrap().nodes[0].position = [30.0, 10.0];
+    world.get_mut::<UiLayoutResult>(node_entity).unwrap().rect.x = 30.0;
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(builds.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        entity_component_changed_tick::<UiLayoutRoot>(&world, other_root),
+        other_root_tick
+    );
     world
         .entity_mut(node_entity)
         .remove::<NodeGraphNodeControl>();
     sync_node_graph_bodies(&mut world);
-    assert!(world.resource::<WidgetNodeGraphBodies>().bodies.is_empty());
+    assert_eq!(world.resource::<WidgetNodeGraphBodies>().bodies.len(), 1);
+    assert!(
+        world
+            .resource::<WidgetNodeGraphBodies>()
+            .bodies
+            .contains_key(&other_entity)
+    );
 }
 
 #[test]

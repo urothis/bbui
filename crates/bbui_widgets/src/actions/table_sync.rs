@@ -12,30 +12,36 @@ fn table_views_need_scan(world: &mut World) -> bool {
     world.init_resource::<TableSyncGate>();
     let changed = world.resource_scope(|world, mut gate: Mut<TableSyncGate>| {
         if !gate.initialized {
-            gate.components = vec![world.register_component::<DataTable>()];
+            gate.components = vec![
+                world.register_component::<DataTable>(),
+                world.register_component::<UiLayoutResult>(),
+                world.register_component::<UiComputedStyle>(),
+                world.register_component::<UiKey>(),
+            ];
             gate.initialized = true;
             gate.last = world.read_change_tick();
             return true;
         }
         let now = world.read_change_tick();
+        let removed_owner = {
+            // Row virtualization removes many child components; only an owner
+            // removal can invalidate this cache.
+            let cache = world.resource::<WidgetDataTableItems>();
+            gate.components.iter().any(|component| {
+                world.removed_with_id(*component).any(|entity| {
+                    cache.stamps.contains_key(&entity) || cache.items.contains_key(&entity)
+                })
+            })
+        };
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || removed_owner
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now));
         gate.last = now;
         changed
     });
-    let stale =
-        {
-            let cache = world.resource::<WidgetDataTableItems>();
-            cache.stamps.iter().any(|(owner, stamp)| {
-                virtual_view_stamp::<DataTable>(world, *owner) != Some(*stamp)
-            }) || cache
-                .items
-                .keys()
-                .any(|owner| world.get::<DataTable>(*owner).is_none())
-        };
-    let needs_scan = changed || stale;
+    let needs_scan = changed;
     if needs_scan {
         world.resource_mut::<TableSyncGate>().scans += 1;
     }

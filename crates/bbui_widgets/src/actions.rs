@@ -11,7 +11,7 @@ use crate::{
     HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
     MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
-    NodeGraphTypeRegistry, NodeId, NodeSocket, NumericExpressionVariables, NumericField,
+    NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
     NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
     SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
     TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
@@ -610,23 +610,30 @@ struct WidgetNodeGraphBodies {
     bodies: HashMap<Entity, Entity>,
     editors: HashMap<(Entity, SocketId), Entity>,
     stamps: HashMap<Entity, GraphBodySyncStamp>,
+    models: HashMap<Entity, NodeModel>,
+    socket_models: HashMap<(Entity, SocketId), NodeSocket>,
     event_generation: u64,
     event_count: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct GraphBodySyncStamp {
-    owner: Entity,
-    node_id: NodeId,
-    graph_changed: Option<u32>,
-    control_changed: Option<u32>,
-    node_layout: UiLayoutResult,
-    owner_layout: Option<UiLayoutResult>,
+    node_clip: Option<Rect>,
+    node_z: i32,
     registry_changed: Option<u32>,
     theme_changed: Option<u32>,
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Resource, Default)]
+struct GraphBodySyncGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+    initialized: bool,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct NodeGraphSocketEditorBinding {
     owner: Entity,
     node_id: NodeId,

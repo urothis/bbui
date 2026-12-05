@@ -184,6 +184,25 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
         .collect::<Vec<_>>();
     assert_eq!(changed_browser_rows, [selected_path]);
 
+    let scans = world.resource::<CollectionSyncGate>().scans;
+    world
+        .get_mut::<UiLayoutResult>(collection_owner)
+        .unwrap()
+        .rect
+        .height = 180.0;
+    sync_collection_views(&mut world);
+    assert!(world.resource::<CollectionSyncGate>().scans > scans);
+    world
+        .entity_mut(collection_owner)
+        .remove::<ListModel<String>>();
+    sync_collection_views(&mut world);
+    assert!(
+        !world
+            .resource::<WidgetCollectionItems>()
+            .items
+            .contains_key(&collection_owner)
+    );
+
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -251,6 +270,26 @@ pub(super) fn data_table_sync_prunes_keys_for_a_wide_and_tall_viewport() {
             .resource::<crate::actions::table_sync::TableSyncGate>()
             .scans,
         scans
+    );
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(owner)
+        .unwrap()
+        .rect
+        .width = 800.0;
+    sync_data_table_views(app.world_mut());
+    assert!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans
+            > scans
+    );
+    app.world_mut().entity_mut(owner).remove::<DataTable>();
+    sync_data_table_views(app.world_mut());
+    assert!(
+        !app.world()
+            .resource::<WidgetDataTableItems>()
+            .items
+            .contains_key(&owner)
     );
 }
 
