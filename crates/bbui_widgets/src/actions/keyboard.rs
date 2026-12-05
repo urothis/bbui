@@ -1,11 +1,30 @@
 use super::*;
 
+fn stepper_target(world: &World, button: Entity) -> Option<(Entity, i32)> {
+    let direction = match world.get::<UiRole>(button)?.0.as_str() {
+        "stepper-decrease" => -1,
+        "stepper-increase" => 1,
+        _ => return None,
+    };
+    let parent = world.get::<UiParent>(button)?.0;
+    let field = world
+        .get::<UiChildren>(parent)?
+        .0
+        .iter()
+        .copied()
+        .find(|child| world.get::<NumericField>(*child).is_some())?;
+    Some((field, direction))
+}
+
 pub(super) fn activate_target(
     world: &mut World,
     target: Entity,
     click_count: u32,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if clear_input_group(world, target, emitted) {
+        return;
+    }
     if let Some(cell) = world.get::<DataTableCellControl>(target).cloned() {
         select_data_table_cell(world, &cell, false, false, 1, emitted);
     } else if let Some(owner) = data_table_owner(world, target) {
@@ -52,6 +71,13 @@ pub(super) fn activate_target(
     } else if let Some(mut button) = world.get_mut::<Button>(target) {
         if button.activate() {
             emitted.push(WidgetEvent::Activated { target });
+            if let Some((field, direction)) = stepper_target(world, target) {
+                apply_action(
+                    world,
+                    WidgetAction::new(field, WidgetActionKind::StepNumber(direction)),
+                    emitted,
+                );
+            }
         }
     } else if let Some(mut button) = world.get_mut::<IconButton>(target) {
         if button.activate() {
@@ -168,6 +194,22 @@ pub(super) fn handle_key(
     modifiers: UiModifiers,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if let Some(tabs) = world.get::<ChoiceTabs>(target) {
+        if tabs.options.is_empty() {
+            return;
+        }
+        let next = match key {
+            UiKeyCode::ArrowLeft | UiKeyCode::ArrowUp => tabs.selected.saturating_sub(1),
+            UiKeyCode::ArrowRight | UiKeyCode::ArrowDown => {
+                (tabs.selected + 1).min(tabs.options.len() - 1)
+            }
+            UiKeyCode::Home => 0,
+            UiKeyCode::End => tabs.options.len() - 1,
+            _ => return,
+        };
+        select_choice_tab(world, target, next, emitted);
+        return;
+    }
     if world.get::<Combobox>(target).is_some() {
         let mut choose = None;
         if let Some(mut dropdown) = world.get_mut::<Dropdown>(target) {

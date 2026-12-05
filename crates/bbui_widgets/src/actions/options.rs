@@ -1,5 +1,46 @@
 use super::*;
 
+pub(super) fn select_choice_tab(
+    world: &mut World,
+    target: Entity,
+    index: usize,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    if let Some(mut tabs) = world.get_mut::<ChoiceTabs>(target) {
+        let before = tabs.selected;
+        if tabs.select(index) {
+            emitted.push(WidgetEvent::ValueChanged {
+                target,
+                before: WidgetValue::Option(Some(before)),
+                after: WidgetValue::Option(Some(index)),
+            });
+        }
+    }
+}
+
+pub(super) fn click_choice_tabs(
+    world: &mut World,
+    target: Entity,
+    position: [f32; 2],
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(layout) = world.get::<UiLayoutResult>(target) else {
+        return;
+    };
+    let Some(tabs) = world.get::<ChoiceTabs>(target) else {
+        return;
+    };
+    if tabs.options.is_empty() || layout.rect.width <= 0.0 {
+        return;
+    }
+    let offset = position[0] - layout.rect.x;
+    if !(0.0..layout.rect.width).contains(&offset) {
+        return;
+    }
+    let index = (offset / (layout.rect.width / tabs.options.len() as f32)).floor() as usize;
+    select_choice_tab(world, target, index, emitted);
+}
+
 pub(super) fn click_radio_group(
     world: &mut World,
     target: Entity,

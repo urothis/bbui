@@ -37,10 +37,16 @@ pub fn install_widget_systems(app: &mut App) {
         )
         .add_systems(
             Update,
+            sync_input_group_layout
+                .in_set(UiSystems::TextMeasure)
+                .before(bbui_text::measure_text_intrinsics),
+        )
+        .add_systems(
+            Update,
             (
                 process_routed_widget_events,
                 advance_tooltips,
-                apply_widget_actions,
+                (apply_widget_actions, sync_switch_animations).chain(),
                 sync_node_graph_socket_values,
                 sync_panel_animations,
                 crate::progress::advance_indeterminate_progress,
@@ -55,7 +61,10 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_node_graph_views,
                 sync_node_graph_bodies,
                 sync_text_controls,
-                refresh_text_layouts_after_sync,
+                (
+                    refresh_text_layouts_after_sync,
+                    crate::indicators::sync_indicator_names,
+                ),
                 collect_widget_paint_changes,
                 collect_widget_paint,
             )
@@ -64,10 +73,20 @@ pub fn install_widget_systems(app: &mut App) {
         )
         .add_systems(
             Update,
-            crate::combobox::sync_combobox
-                .in_set(UiSystems::Widgets)
-                .after(process_routed_widget_events)
-                .before(sync_control_option_views),
+            (
+                sync_input_group_layout
+                    .in_set(UiSystems::Widgets)
+                    .after(sync_text_controls)
+                    .before(refresh_text_layouts_after_sync),
+                crate::choice_tabs::advance_choice_tabs
+                    .in_set(UiSystems::Widgets)
+                    .after(process_routed_widget_events)
+                    .before(collect_widget_paint_changes),
+                crate::combobox::sync_combobox
+                    .in_set(UiSystems::Widgets)
+                    .after(process_routed_widget_events)
+                    .before(sync_control_option_views),
+            ),
         );
     macro_rules! register_paint_removals {
         ($($component:ty),+ $(,)?) => {
@@ -79,6 +98,7 @@ pub fn install_widget_systems(app: &mut App) {
         UiLayoutResult,
         UiComputedStyle,
         UiVisualEffects,
+        SwitchVisuals,
         UiRole,
         UiTextLayout,
         TextBuffer,
@@ -90,7 +110,11 @@ pub fn install_widget_systems(app: &mut App) {
         Checkbox,
         IconButton,
         Label,
+        Tag,
+        Badge,
+        KeyboardHint,
         RadioGroup,
+        ChoiceTabs,
         NumericField,
         Slider,
         TextField,

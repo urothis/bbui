@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+pub(super) fn switch_uses_switch_semantics_and_row_label() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    for control_node in [
+        WidgetNode::switch("Line numbers", true),
+        WidgetNode::switch_square("Line numbers", true),
+    ] {
+        let row = WidgetTree::new(WidgetNode::settings_row(
+            "Line numbers",
+            "Show line numbers in the editor.",
+            control_node,
+        ))
+        .spawn(&mut world, None)
+        .unwrap();
+        let control = world.get::<UiChildren>(row).unwrap().0[1];
+        sync_accessibility(&mut world);
+        let node = &world.get::<AccessibilityNode>(control).unwrap().0;
+        assert_eq!(node.role(), Role::Switch);
+        assert_eq!(node.label(), Some("Line numbers"));
+        assert_eq!(node.toggled(), Some(Toggled::True));
+    }
+}
+
+#[test]
+pub(super) fn compact_choice_tabs_expose_current_choice() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let tabs = WidgetTree::new(
+        WidgetNode::choice_tabs(ChoiceTabs::new(["Grid", "List", "Compact"], 1))
+            .with_accessible_name("View mode"),
+    )
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(tabs).unwrap().0;
+    assert_eq!(node.role(), Role::RadioGroup);
+    assert_eq!(node.label(), Some("View mode"));
+    assert_eq!(node.value(), Some("List"));
+}
+
+#[test]
 pub(super) fn searchable_combobox_exposes_selection_and_popup() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

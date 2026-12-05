@@ -439,7 +439,10 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         return Some(node);
     }
     if let Some(checkbox) = world.get::<Checkbox>(entity) {
-        let mut node = Node::new(Role::CheckBox);
+        let switch = world
+            .get::<bbui_style::UiRole>(entity)
+            .is_some_and(|role| matches!(role.0.as_str(), "switch" | "switch-square"));
+        let mut node = Node::new(if switch { Role::Switch } else { Role::CheckBox });
         node.set_label(checkbox.label.clone());
         node.set_toggled(match checkbox.value {
             CheckboxValue::Off => Toggled::False,
@@ -589,6 +592,23 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         node.set_expanded(dropdown.open);
         if dropdown.enabled {
             node.add_action(Action::Click);
+        }
+        return Some(node);
+    }
+    if let Some(tabs) = world.get::<ChoiceTabs>(entity) {
+        let mut node = Node::new(Role::RadioGroup);
+        if let Some(label) = label {
+            node.set_label(label);
+        }
+        node.set_size_of_set(tabs.options.len());
+        if let Some(value) = tabs.options.get(tabs.selected) {
+            node.set_value(value.clone());
+        }
+        if !tabs.enabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
         }
         return Some(node);
     }

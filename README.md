@@ -18,6 +18,59 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Tags, badges, and keyboard hints
+
+| Dark | Light |
+| --- | --- |
+| ![Filled and outlined tags, dot and count badges, and shortcut hints in the dark theme](docs/visuals/examples/indicators-dark.png) | ![The same indicators in the light theme](docs/visuals/examples/indicators-light.png) |
+
+`Tag`, `Badge`, and `KeyboardHint` are reusable display-only widgets. Tags use semantic or custom colors and filled or outlined styling. Badges show dots, counts, or icons; counts cap at `99+` by default. A `Mod` shortcut hint displays the host platform's primary modifier. Run `cargo run -p bbui --example indicators`, or see the [widget guide](docs/widgets.md).
+
+![Animated gradient borders, glows, and fills on tags, badges, and keyboard hints](docs/visuals/animations/indicators-gradient.webp)
+
+All three indicators accept `UiVisualEffects` for animated borders and glows, and `.with_fill_gradient(...)` for a moving fill. `indicator_fill_phase_binding()` drives the fill with the same `MotionClip` pattern used by progress bars. The clip shows one complete palette rotation in two seconds at 60 fps.
+
+## Switch visual modifiers
+
+| Fill and border rotate together, switch held on | Square track outline with glow |
+| --- | --- |
+| ![Rounded switch held on while its four-color fill and border gradients complete one full rotation](docs/visuals/animations/settings-rounded-gradient-cycle.webp) | ![Square switch cycling with a single track outline and blue underglow](docs/visuals/animations/settings-square-outline-glow.webp) |
+
+The rounded closeup is an 8× view of one complete, two-second palette rotation
+with the switch held on. The square closeup is 4×. Both use actual renderer
+frames at 60 fps. Its fill and border share the same palette phase.
+`SwitchVisuals` lets each switch combine track and thumb gradients, outlines,
+and a track glow. Each can use different off and on colors, including theme
+tokens, and fades with the switch transition. Gradient palettes can rotate with
+the existing motion system. The rounded example uses the same four-color palette
+as the existing animated gradient border demo for both its track and border;
+the square example has a single track outline and glow.
+
+![Full settings page with rounded and square switches toggling at 60 fps](docs/visuals/animations/settings-switches.webp)
+
+The [settings page](docs/visuals/examples/settings-page-dark.png) demonstrates
+roomy preference rows, helper text, trailing controls, aligned sidebar labels,
+an in-field search hint, and rounded and square animated switches. The preview
+uses 120 frames from the offscreen renderer over two seconds. Run
+`cargo run -p bbui --example settings_page` to use it in
+either theme. Both switch shapes accept [theme-token or fixed-color overrides](docs/widgets.md#switches-steppers-and-sidebars).
+
+## Input groups
+
+![Search and plain input groups in the dark theme](docs/visuals/examples/input-group-dark.png)
+
+`WidgetNode::input_group` adds a leading icon, accessible clear button and optional shortcut hint to the existing text field. The text lane reserves space for those controls; the edit buffer, caret and focus border stay in one frame. [Light theme](docs/visuals/examples/input-group-light.png) · [Runnable example](crates/bbui/examples/input_group.rs)
+
+[Focused search field](docs/visuals/examples/input-group-focus-dark.png)
+
+## Compact choice tabs
+
+| Dark | Light |
+| --- | --- |
+| ![Pill, outline, and underline choice tabs in the dark theme](docs/visuals/examples/choice-tabs-dark.png) | ![The same choice tabs in the light theme](docs/visuals/examples/choice-tabs-light.png) |
+
+`WidgetNode::choice_tabs` gives settings and view modes a small, keyboard-operated single-choice control. Pill, outline, and underline styles support square or rounded corners; the selection moves with a short transition. [Runnable example](crates/bbui/examples/choice_tabs.rs)
+
 ## Searchable combobox
 
 | Dark | Light |

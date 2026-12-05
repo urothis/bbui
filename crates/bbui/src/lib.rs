@@ -19,6 +19,8 @@ pub use bbui_macros::bbui;
 pub use bbui_media as media;
 pub use bbui_motion as motion;
 pub use bbui_render as render;
+#[cfg(feature = "terminal")]
+pub use bbui_terminal as terminal;
 pub use bbui_widgets as widgets;
 
 pub struct BbuiPlugin;
@@ -32,6 +34,8 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);
+        #[cfg(feature = "terminal")]
+        app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);
         app.add_plugins(modal::ModalPlugin);
         app.add_plugins(toasts::ToastsPlugin);
@@ -131,7 +135,7 @@ pub mod prelude {
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
     pub use bbui_core::{
         UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHistoryDelegate,
-        UiKey, UiLivePoliteness, UiLiveRegion, UiNode, UiSystems, UiVisible,
+        UiKey, UiLivePoliteness, UiLiveRegion, UiNode, UiRawKeyboard, UiSystems, UiVisible,
     };
     pub use bbui_layout::{
         Rect, UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiIntrinsicSize, UiJustify,
@@ -159,18 +163,22 @@ pub mod prelude {
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::{
-        Button, Canvas, Checkbox, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
+        Badge, BadgeContent, Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners,
+        ChoiceTabsVariant, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
         FileBrowser, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
-        IconButtonAssetState, IconButtonAssetStatus, Label, ListItem, ListModel, NodeCategory,
-        NodeGraph, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
-        PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid, PreviewGridItem, Progress,
-        ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, Slider, SplitAxis, TabGroup,
-        TabGroupOptions, TableColumn, TableRow, TextArea, TextField, Tooltip, TreeModel,
-        UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode,
-        WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
-        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
-        edge_glow_strength_binding, progress_border_phase_binding,
+        IconButtonAssetState, IconButtonAssetStatus, IndicatorGradient, IndicatorTone,
+        KeyboardHint, Label, ListItem, ListModel, NodeCategory, NodeGraph, NumberField,
+        NumericExpressionVariables, NumericField, PaneId, Panel, PanelExpansionStore, PanelGroup,
+        PanelOrderStore, PreviewGrid, PreviewGridItem, Progress, ProgressCorners, ProgressFill,
+        ProgressStyle, RadioGroup, Slider, SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline,
+        SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn, TableRow, Tag,
+        TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow,
+        UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent,
+        WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
+        border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
+        indicator_fill_phase_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }

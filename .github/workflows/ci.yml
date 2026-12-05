@@ -10,6 +10,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  terminal-wasm-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+      - name: Check terminal-enabled browser library
+        run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
+
   mobile-library-checks:
     strategy:
       fail-fast: false
@@ -115,6 +126,12 @@ jobs:
           --test numeric_expression_error_gpu
           --test boxed_controls_gpu
           -- --test-threads=1
+      - name: Test terminal input, capture, and GPU pass
+        env:
+          WGPU_BACKEND: vulkan
+        run: >-
+          cargo test -p bbui --features terminal --example terminal_demo --locked
+          -- --ignored --nocapture --test-threads=1
       - name: Upload NodeGraph GPU review captures
         if: always()
         uses: actions/upload-artifact@v4
