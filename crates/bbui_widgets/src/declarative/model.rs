@@ -110,6 +110,9 @@ pub enum WidgetSpec {
         options: Vec<String>,
         selected: Option<usize>,
     },
+    Combobox {
+        combo: Combobox,
+    },
     Menu {
         label: String,
         tree: MenuTree,
@@ -729,6 +732,9 @@ impl WidgetNode {
             options: options.into_iter().map(Into::into).collect(),
             selected,
         })
+    }
+    pub fn combobox(combo: Combobox) -> Self {
+        Self::new(WidgetSpec::Combobox { combo })
     }
     pub fn menu(label: impl Into<String>, entries: impl IntoIterator<Item = MenuEntry>) -> Self {
         Self::new(WidgetSpec::Menu {

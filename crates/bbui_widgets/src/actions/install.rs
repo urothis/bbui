@@ -82,6 +82,10 @@ pub fn install_widget_systems(app: &mut App) {
                     .in_set(UiSystems::Widgets)
                     .after(process_routed_widget_events)
                     .before(collect_widget_paint_changes),
+                crate::combobox::sync_combobox
+                    .in_set(UiSystems::Widgets)
+                    .after(process_routed_widget_events)
+                    .before(sync_control_option_views),
             ),
         );
     macro_rules! register_paint_removals {
@@ -116,6 +120,7 @@ pub fn install_widget_systems(app: &mut App) {
         TextField,
         TextArea,
         Dropdown,
+        Combobox,
         Panel,
         Progress,
         MenuControl,

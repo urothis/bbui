@@ -86,6 +86,36 @@ pub(super) fn select_dropdown_option(
     index: usize,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if let Some(mut combo) = world.get_mut::<Combobox>(owner) {
+        if combo.filtered_indices.get(index).is_none() {
+            return;
+        }
+        let before = combo.selected.clone();
+        let changed = combo.choose(index);
+        let multiple = combo.multiple;
+        let after = combo.selected.clone();
+        if changed {
+            emitted.push(WidgetEvent::ComboboxSelectionChanged {
+                target: owner,
+                before,
+                after,
+            });
+        }
+        if let Some(mut buffer) = world.get_mut::<TextBuffer>(owner)
+            && !buffer.is_empty()
+        {
+            buffer.select_all();
+            buffer.insert_text("");
+        }
+        if let Some(mut dropdown) = world.get_mut::<Dropdown>(owner) {
+            if multiple {
+                dropdown.highlighted = Some(index);
+            } else {
+                dropdown.close();
+            }
+        }
+        return;
+    }
     if let Some(mut dropdown) = world.get_mut::<Dropdown>(owner) {
         let before = dropdown.selected;
         if dropdown.choose(index) {

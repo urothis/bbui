@@ -250,7 +250,12 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
 
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
-        let color = if !option.enabled {
+        let empty_result = world
+            .get::<Combobox>(option.owner)
+            .is_some_and(|combo| combo.filtered_indices.is_empty());
+        let color = if empty_result {
+            theme.surface
+        } else if !option.enabled {
             theme.color(ThemeColorToken::MenuDisabledSurface)
         } else if option.selected || option.highlighted {
             theme.color(ThemeColorToken::MenuSelectedSurface)
@@ -280,11 +285,153 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     ],
                     text: option.label.clone(),
                 },
-                if option.enabled {
+                if empty_result {
+                    theme.text_muted
+                } else if option.enabled {
                     theme.text
                 } else {
                     theme.color(ThemeColorToken::MenuDisabledText)
                 },
+                theme,
+                false,
+            ),
+        ));
+        return true;
+    }
+    if let Some(combo) = world.get::<Combobox>(entity).cloned()
+        && let Some(dropdown) = world.get::<Dropdown>(entity).cloned()
+    {
+        let focused = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| focus.state(layout.window))
+            .is_some_and(|state| state.focused == Some(entity));
+        camera_items.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: ClipRect::from(rect),
+                radius: theme.corner_radius,
+                color: if focused || dropdown.open {
+                    theme.focus
+                } else {
+                    theme.border
+                },
+            },
+        ));
+        camera_items.push(item(
+            clip,
+            z.saturating_add(1),
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: rect.x + 1.0,
+                    y: rect.y + 1.0,
+                    width: (rect.width - 2.0).max(0.0),
+                    height: (rect.height - 2.0).max(0.0),
+                },
+                radius: (theme.corner_radius - 1.0).max(0.0),
+                color: theme.surface,
+            },
+        ));
+        if dropdown.open
+            && let Some(popup_state) = world.get::<DropdownPopupState>(entity)
+            && !popup_state.popup.bounds.is_empty()
+        {
+            let popup = popup_state.popup.bounds;
+            let popup_clip = ClipRect::from(popup_state.viewport);
+            let shadow_clip =
+                popup_viewport_clip(world, layout.window, layout.clip, popup_state.viewport);
+            push_popup_surface(
+                popup,
+                popup_clip,
+                shadow_clip,
+                z.saturating_add(80),
+                theme,
+                base_theme,
+                camera_items,
+            );
+        }
+        if dropdown.open {
+            paint_text_editor(
+                world,
+                entity,
+                TextEditorPaint {
+                    clip,
+                    z: z.saturating_add(2),
+                    widget_rect: rect,
+                    fallback_text: if combo.query.is_empty() {
+                        combo.placeholder.clone()
+                    } else {
+                        combo.query.clone()
+                    },
+                    theme,
+                },
+                camera_items,
+            );
+        } else {
+            let label = fit_text_to_width(
+                world,
+                entity,
+                &combo.selection_label(),
+                theme,
+                (rect.width - 46.0).max(0.0),
+            );
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [
+                            rect.x + 12.0,
+                            rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                        ],
+                        text: label,
+                    },
+                    if combo.selected.is_empty() {
+                        theme.text_muted
+                    } else {
+                        theme.text
+                    },
+                    theme,
+                    false,
+                ),
+            ));
+        }
+        camera_items.push(item(
+            clip,
+            z.saturating_add(3),
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: rect.x + rect.width - 30.0,
+                    y: rect.y + 2.0,
+                    width: 28.0,
+                    height: (rect.height - 4.0).max(0.0),
+                },
+                radius: 0.0,
+                color: theme.surface,
+            },
+        ));
+        camera_items.push(item(
+            clip,
+            z.saturating_add(4),
+            styled_text_primitive_for_entity(
+                world,
+                entity,
+                clip,
+                TextPlacement {
+                    origin: [
+                        rect.x + rect.width - 22.0,
+                        rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                    ],
+                    text: if dropdown.open {
+                        "⌃".into()
+                    } else {
+                        "⌄".into()
+                    },
+                },
+                theme.text_muted,
                 theme,
                 false,
             ),

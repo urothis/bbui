@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::{
     Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxValue, ChoiceTabs, ChoiceTabsCorners,
-    ChoiceTabsVariant, ColorChannel, ColorRamp, CurveEditor, DataTable, Dropdown,
+    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, CurveEditor, DataTable, Dropdown,
     DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView, HsvColorEditor,
     HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,

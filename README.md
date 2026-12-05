@@ -71,6 +71,16 @@ either theme. Both switch shapes accept [theme-token or fixed-color overrides](d
 
 `WidgetNode::choice_tabs` gives settings and view modes a small, keyboard-operated single-choice control. Pill, outline, and underline styles support square or rounded corners; the selection moves with a short transition. [Runnable example](crates/bbui/examples/choice_tabs.rs)
 
+## Searchable combobox
+
+| Dark | Light |
+| --- | --- |
+| ![Searchable combobox with filtered options in the dark theme](docs/visuals/examples/combobox-dark.png) | ![The same combobox in the light theme](docs/visuals/examples/combobox-light.png) |
+
+`WidgetNode::combobox` combines text filtering with BBUI's dropdown popup. It supports single and multiple selection, keyboard navigation, and an empty result state. [Runnable example](crates/bbui/examples/combobox.rs)
+
+[Multiple selection open](docs/visuals/examples/combobox-multiple-dark.png) · [No matches](docs/visuals/examples/combobox-empty-dark.png)
+
 ## Dockable workspace
 
 ![A tab being dragged and docked into a new workspace split](docs/visuals/animations/workspace_dock.webp)

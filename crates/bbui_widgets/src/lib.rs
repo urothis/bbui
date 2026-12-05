@@ -10,6 +10,7 @@ pub mod actions;
 pub mod canvas;
 pub mod choice_tabs;
 pub mod collections;
+pub mod combobox;
 pub mod commands;
 pub mod controls;
 pub mod declarative;
@@ -41,6 +42,7 @@ pub use collections::{
     DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
     TableRow, TreeModel, TreeNode,
 };
+pub use combobox::Combobox;
 pub use commands::{
     Command, CommandError, CommandPalette, CommandPaletteAppearance, CommandPaletteFooterHint,
     CommandPaletteSession, CommandPaletteSlots, CommandRegistry, CommandShortcut,
@@ -100,14 +102,14 @@ pub use workspace::{
 pub mod prelude {
     pub use crate::{
         Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp,
-        CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl, DropdownPopupState,
-        HsvColorEditor, HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState,
-        IconButtonAssetStatus, InputGroup, LinkEndpoint, ListModel, MenuSession, NodeCategory,
-        NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId,
-        NodeLink, NodeModel, NodeSocket, NodeTypeDefinition, NumberField,
-        NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup, PanelOrderStore,
-        PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
-        RadioOptionControl, Slider, SocketDirection, SocketEditorDefinition, SocketId,
+        Combobox, CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl,
+        DropdownPopupState, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
+        IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint, ListModel,
+        MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl,
+        NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket, NodeTypeDefinition,
+        NumberField, NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup,
+        PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle,
+        RadioGroup, RadioOptionControl, Slider, SocketDirection, SocketEditorDefinition, SocketId,
         SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow, SwitchGradient,
         SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea,
         TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
