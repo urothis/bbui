@@ -202,6 +202,11 @@ impl Default for UiLiveRegion {
 #[component(summary_tick)]
 pub struct UiFocusable;
 
+/// Send Tab to the focused control instead of moving focus. Terminals use it
+/// for shell completion and full-screen applications.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UiRawKeyboard;
+
 /// Optional keyboard traversal order. Negative indices opt out of Tab traversal.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UiTabIndex(pub i32);

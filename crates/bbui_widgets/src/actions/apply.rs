@@ -146,6 +146,8 @@ pub(super) fn apply_action(
                 select_radio_option(world, option.owner, option.index, emitted);
             } else if world.get::<Dropdown>(target).is_some() {
                 select_dropdown_option(world, target, index, emitted);
+            } else if world.get::<ChoiceTabs>(target).is_some() {
+                select_choice_tab(world, target, index, emitted);
             } else if let Some(mut radio) = world.get_mut::<RadioGroup>(target) {
                 let before = radio.selected;
                 if radio.select(index) {

@@ -2,14 +2,18 @@
 
 use std::{collections::VecDeque, time::Duration};
 
-use bbui_core::{UiKey, UiLiveRegion};
+use bbui_core::UiKey;
+#[cfg(test)]
+use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_motion::MotionCurve;
 use bbui_style::{
     Theme, ThemeColorToken, UiAnimationSpec, UiAutoAnimations, UiBoxShadow, UiInlineStyle,
     UiReducedMotion, UiStyleProperty, UiStyleValue,
 };
-use bbui_widgets::{UiVisualEffects, WidgetEvent, WidgetNode};
+use bbui_widgets::{
+    Alert, AlertAppearance, AlertSeverity, UiVisualEffects, WidgetEvent, WidgetNode,
+};
 use bevy::prelude::*;
 use bevy::window::WindowClosed;
 
@@ -119,6 +123,7 @@ fn transition_toast_content(node: &mut WidgetNode, opacity: f32, spec: UiAnimati
     }
 }
 
+#[cfg(test)]
 fn wrap_toast_message(message: &str, columns: usize, max_lines: usize) -> Vec<String> {
     let columns = columns.max(1);
     let max_lines = max_lines.max(1);
@@ -258,12 +263,6 @@ impl ToastSeverity {
             Self::Success => "Success",
             Self::Warning => "Warning",
             Self::Error => "Error",
-        }
-    }
-    fn live_region(self) -> UiLiveRegion {
-        match self {
-            Self::Warning | Self::Error => UiLiveRegion::assertive().atomic(),
-            Self::Info | Self::Success => UiLiveRegion::polite().atomic(),
         }
     }
 }
@@ -666,26 +665,16 @@ impl ToastCenter {
     }
 
     fn default_toast_view(toast: &Toast, appearance: &ToastAppearance) -> WidgetNode {
-        let (severity_style, severity_token) = match toast.severity {
-            ToastSeverity::Info => (&appearance.info_style, ThemeColorToken::Accent),
-            ToastSeverity::Success => (&appearance.success_style, ThemeColorToken::Success),
-            ToastSeverity::Warning => (&appearance.warning_style, ThemeColorToken::Warning),
-            ToastSeverity::Error => (&appearance.error_style, ThemeColorToken::Error),
+        let severity = match toast.severity {
+            ToastSeverity::Info => AlertSeverity::Info,
+            ToastSeverity::Success => AlertSeverity::Success,
+            ToastSeverity::Warning => AlertSeverity::Warning,
+            ToastSeverity::Error => AlertSeverity::Error,
         };
-        let mut card_style = appearance.card_style.clone();
-        if appearance.severity_borders {
-            card_style.set_color_token(UiStyleProperty::BorderColor, severity_token);
-        }
         let title = toast
             .title
             .as_deref()
             .unwrap_or_else(|| toast.severity.label());
-        let message_lines = wrap_toast_message(
-            &toast.message,
-            appearance.message_wrap_columns,
-            appearance.message_max_lines,
-        );
-        let message_height = message_lines.len() as f32 * 17.0 + 6.0;
         let dismiss_width = if appearance.dismiss_width.is_finite() {
             appearance.dismiss_width.max(0.0)
         } else {
@@ -696,52 +685,41 @@ impl ToastCenter {
         } else {
             22.0
         };
-        let card = WidgetNode::boxed([
-            WidgetNode::row([
-                WidgetNode::label(toast.severity.label().to_uppercase())
-                    .with_width(UiLength::Fill(1.0))
-                    .with_style(severity_style.clone()),
+        let alert_appearance = AlertAppearance {
+            card_style: appearance.card_style.clone(),
+            title_style: appearance.title_style.clone(),
+            message_style: appearance.message_style.clone(),
+            severity_styles: [
+                appearance.info_style.clone(),
+                appearance.success_style.clone(),
+                appearance.warning_style.clone(),
+                appearance.error_style.clone(),
+            ],
+            severity_effects: [
+                appearance.info_effects.clone(),
+                appearance.success_effects.clone(),
+                appearance.warning_effects.clone(),
+                appearance.error_effects.clone(),
+            ],
+            card_gap: appearance.card_gap,
+            card_padding: appearance.card_padding,
+            severity_borders: appearance.severity_borders,
+            message_wrap_columns: appearance.message_wrap_columns,
+            message_max_lines: appearance.message_max_lines,
+        };
+        Alert::new(severity, &toast.message)
+            .title(title)
+            .dismiss(
                 WidgetNode::button(&appearance.dismiss_label)
                     .with_key(format!("toast:dismiss:{}", toast.id))
+                    .with_style(appearance.dismiss_style.clone())
                     .with_width(UiLength::Px(dismiss_width))
                     .with_height(UiLength::Px(dismiss_height))
-                    .with_accessible_name(format!("Dismiss {} toast", title))
-                    .with_style(appearance.dismiss_style.clone()),
-            ])
-            .with_height(UiLength::Px(dismiss_height.max(23.0))),
-            WidgetNode::label(title).with_style(appearance.title_style.clone()),
-            WidgetNode::column(message_lines.into_iter().enumerate().map(|(index, line)| {
-                let mut label = WidgetNode::label(line)
-                    .with_height(UiLength::Px(17.0))
-                    .with_style(appearance.message_style.clone());
-                if index == 0 {
-                    label = label
-                        .with_key(format!("toast:message:{}", toast.id))
-                        .with_accessible_name(&toast.message)
-                        .with_live_region(toast.severity.live_region());
-                }
-                label
-            }))
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(message_height)),
-        ])
-        .with_key(format!("toast:{}", toast.id))
-        .with_role("box")
-        .with_width(UiLength::Fill(1.0))
-        .with_padding(appearance.card_padding)
-        .with_gap(appearance.card_gap)
-        .with_style(card_style);
-        let effects = match toast.severity {
-            ToastSeverity::Info => &appearance.info_effects,
-            ToastSeverity::Success => &appearance.success_effects,
-            ToastSeverity::Warning => &appearance.warning_effects,
-            ToastSeverity::Error => &appearance.error_effects,
-        };
-        if let Some(effects) = effects {
-            card.with_visual_effects(effects.clone())
-        } else {
-            card
-        }
+                    .with_accessible_name(format!("Dismiss {} toast", title)),
+            )
+            .identity("toast", toast.id.to_string())
+            .view_with(&alert_appearance)
+            .with_role("box")
     }
 
     /// Acknowledge a dismiss button activation without consuming other widget events.

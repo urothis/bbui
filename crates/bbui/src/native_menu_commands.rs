@@ -354,7 +354,16 @@ fn appkit_key(key: UiKeyCode) -> Option<char> {
         UiKeyCode::End => '\u{f72b}',
         UiKeyCode::PageUp => '\u{f72c}',
         UiKeyCode::PageDown => '\u{f72d}',
-        UiKeyCode::Other(_) => return None,
+        UiKeyCode::Character(character) if character.is_ascii_graphic() || character == ' ' => {
+            character.to_ascii_lowercase()
+        }
+        UiKeyCode::Function(number) if (1..=35).contains(&number) => {
+            char::from_u32(0xf704 + u32::from(number) - 1)?
+        }
+        UiKeyCode::Character(_)
+        | UiKeyCode::Function(_)
+        | UiKeyCode::Insert
+        | UiKeyCode::Other(_) => return None,
     })
 }
 
@@ -363,6 +372,14 @@ mod tests {
     use super::*;
     use bbui_native_menu::{NativeMenuCommand, NativeMenuState};
     use bbui_widgets::Command;
+
+    #[test]
+    fn terminal_key_variants_have_explicit_native_equivalents() {
+        assert_eq!(appkit_key(UiKeyCode::Character('B')), Some('b'));
+        assert_eq!(appkit_key(UiKeyCode::Function(12)), Some('\u{f70f}'));
+        assert_eq!(appkit_key(UiKeyCode::Function(0)), None);
+        assert_eq!(appkit_key(UiKeyCode::Insert), None);
+    }
 
     #[test]
     fn punctuation_and_function_keys_have_native_equivalents() {

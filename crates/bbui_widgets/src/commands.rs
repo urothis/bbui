@@ -608,20 +608,12 @@ impl CommandPalette {
             }
         }
         children.push(
-            WidgetNode::text_field(
-                if self.query.is_empty() {
-                    &appearance.search_placeholder
-                } else {
-                    ""
-                },
-                &self.query,
-            )
-            .with_key(Self::QUERY_KEY)
-            .with_accessible_name(&appearance.search_placeholder)
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(40.0))
-            .with_padding(UiEdges::all(8.0))
-            .with_style(appearance.search_style.clone()),
+            WidgetNode::text_field_with_placeholder(&appearance.search_placeholder, &self.query)
+                .with_key(Self::QUERY_KEY)
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Px(40.0))
+                .with_padding(UiEdges::all(8.0))
+                .with_style(appearance.search_style.clone()),
         );
         children.push(
             WidgetNode::label(format!("{} RESULTS", visible))

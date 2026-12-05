@@ -451,7 +451,8 @@ fn ui_text_layout_shapes_preedit_replacing_selection_and_exposes_underline_geome
     let raw_caret = shaped.caret_rect(9);
     let caret = ui_text.caret_rect(buffer).unwrap();
     assert!((caret.x - (20.0 + raw_caret.x)).abs() < 0.1);
-    assert!((caret.y - (10.0 + raw_caret.y)).abs() < 0.1);
+    let centered_offset = (40.0 - shaped.bounds().height).max(0.0) * 0.5;
+    assert!((caret.y - (10.0 + centered_offset + raw_caret.y)).abs() < 0.1);
 
     let rect = preedit_rects[0];
     let hit = ui_text.hit_test([rect.x + rect.width * 0.5, rect.y + rect.height * 0.5]);

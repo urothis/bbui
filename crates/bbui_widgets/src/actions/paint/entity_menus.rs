@@ -27,6 +27,71 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
 
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
+        if role.as_deref() == Some("input-group-clear") {
+            let center = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
+            for slope in [-1.0, 1.0] {
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::Line {
+                        from: [center[0] - 4.0, center[1] - 4.0 * slope],
+                        to: [center[0] + 4.0, center[1] + 4.0 * slope],
+                        width: 1.5,
+                        color: theme.text_muted,
+                    },
+                ));
+            }
+            return true;
+        }
+        if matches!(
+            role.as_deref(),
+            Some("stepper-decrease" | "stepper-increase")
+        ) {
+            let text_width = measured_text_width(world, entity, &button.label, theme);
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: if !enabled || !button.enabled {
+                        theme.disabled_surface
+                    } else if button.status == crate::WidgetStatus::Hovered {
+                        theme.surface_hover
+                    } else {
+                        theme.surface
+                    },
+                },
+            ));
+            push_rect_outline_with_width(
+                rect,
+                theme.border,
+                clip,
+                z.saturating_add(1),
+                1.0,
+                camera_items,
+            );
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [
+                            rect.x + (rect.width - text_width) * 0.5,
+                            rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                        ],
+                        text: button.label,
+                    },
+                    if enabled { theme.text } else { theme.disabled },
+                    theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let palette_action = role.as_deref() == Some("command-palette-action");
         if matches!(
             role.as_deref(),

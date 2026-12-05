@@ -481,6 +481,7 @@ pub fn bridge_bevy_input(
                 KeyCode::Space => UiKeyCode::Space,
                 KeyCode::Backspace => UiKeyCode::Backspace,
                 KeyCode::Delete => UiKeyCode::Delete,
+                KeyCode::Insert => UiKeyCode::Insert,
                 KeyCode::ArrowLeft => UiKeyCode::ArrowLeft,
                 KeyCode::ArrowRight => UiKeyCode::ArrowRight,
                 KeyCode::ArrowUp => UiKeyCode::ArrowUp,
