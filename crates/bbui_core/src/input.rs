@@ -19,10 +19,10 @@ type HitTestStructuralChanged<'w, 's> = Query<
 >;
 
 use crate::{
-    UiChildren, UiClickRecord, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
-    UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard, UiRect, UiTabIndex, UiVisible,
-    has_visible_focus_geometry, has_window_assignment, is_interactable_in_window,
-    ui_components_changed_since,
+    UiChildren, UiClickRecord, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable,
+    UiGestureSurface, UiHitBox, UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard, UiRect,
+    UiTabIndex, UiVisible, has_visible_focus_geometry, has_window_assignment,
+    is_interactable_in_window, ui_components_changed_since,
 };
 
 const DOUBLE_CLICK_SECONDS: f64 = 0.35;
@@ -140,14 +140,88 @@ pub enum UiKeyCode {
     End,
     PageUp,
     PageDown,
+    F1,
     F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    F13,
+    F14,
+    F15,
+    F16,
+    F17,
+    F18,
+    F19,
+    F20,
+    F21,
+    F22,
+    F23,
+    F24,
+    F25,
+    F26,
+    F27,
+    F28,
+    F29,
+    F30,
+    F31,
+    F32,
+    F33,
+    F34,
+    F35,
     A,
+    B,
     C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
     N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
     V,
+    W,
     X,
     Y,
     Z,
+    Digit0,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
+    Comma,
+    Backquote,
+    Backslash,
+    BracketLeft,
+    BracketRight,
+    Equal,
+    Minus,
+    Period,
+    Quote,
+    Semicolon,
+    Slash,
     /// A physical printable key for terminal shortcuts with modifiers.
     Character(char),
     Function(u8),
@@ -157,6 +231,15 @@ pub enum UiKeyCode {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiInputEvent {
+    Touch {
+        window: Entity,
+        id: u64,
+        position: [f32; 2],
+        phase: UiTouchPhase,
+    },
+    /// A positioned macOS trackpad sample, already converted to logical UI
+    /// pixels by the host. `scale` is the incremental magnification ratio.
+    TrackpadGesture(UiTrackpadGesture),
     PointerMove {
         window: Entity,
         position: [f32; 2],
@@ -221,6 +304,39 @@ pub enum UiInputEvent {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiTouchPhase {
+    Started,
+    Moved,
+    Ended,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiGesturePhase {
+    Started,
+    Updated,
+    Ended,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UiTrackpadKind {
+    Scroll,
+    Magnify,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiTrackpadGesture {
+    pub window: Entity,
+    pub position: [f32; 2],
+    pub delta: [f32; 2],
+    pub scale: f32,
+    pub kind: UiTrackpadKind,
+    pub phase: UiGesturePhase,
+    pub phased: bool,
+}
+
 #[derive(Resource, Debug, Default)]
 pub struct UiInputQueue {
     events: VecDeque<UiInputEvent>,
@@ -255,6 +371,16 @@ impl UiInputQueue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiRoutedEvent {
+    /// A touchscreen or trackpad gesture on an opted-in surface. `delta` and
+    /// `scale` describe the change since the preceding event.
+    SurfaceGesture {
+        window: Entity,
+        target: Entity,
+        phase: UiGesturePhase,
+        center: [f32; 2],
+        delta: [f32; 2],
+        scale: f32,
+    },
     PointerEnter {
         window: Entity,
         target: Entity,
@@ -383,6 +509,12 @@ pub use validate::clear_invalid_ui_focus;
 
 mod pointer;
 use pointer::*;
+
+mod touch;
+use touch::*;
+
+mod trackpad;
+use trackpad::*;
 
 mod focus;
 use focus::*;

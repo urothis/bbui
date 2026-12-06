@@ -22,10 +22,12 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Searchable combobox | [Dark](examples/combobox-dark.png) · [Light](examples/combobox-light.png) · [multiple selection](examples/combobox-multiple-dark.png) · [no matches](examples/combobox-empty-dark.png) |
 | Command palette | [Dark](examples/command-palette-dark.png) · [Light](examples/command-palette-light.png) · [Hover](examples/command-palette-hover-dark.png) · [Focus](examples/command-palette-focus-dark.png) |
 | Window chrome | [Desktop dark](examples/chrome-desktop-dark.png) · [desktop light](examples/chrome-desktop-light.png) · [overlay sheet](examples/chrome-mobile-dark.png) · [sheet closed](examples/chrome-mobile-closed-dark.png) · [safe insets](examples/chrome-mobile-insets-dark.png) · [inset sheet](examples/chrome-mobile-insets-open-dark.png) · [long labels](examples/chrome-mobile-long-dark.png) · [compact light](examples/chrome-mobile-light.png) · [window controls](examples/chrome-controls-dark.png) · [control hover](examples/chrome-desktop-hover-dark.png) · [navigation hover](examples/chrome-mobile-hover-dark.png) |
+| Optional titlebar application menus | [File dark](examples/chrome-desktop-app-menu-dark.png) · [File light](examples/chrome-desktop-app-menu-light.png) · [checked View dark](examples/chrome-desktop-app-menu-view-dark.png) · [checked View light](examples/chrome-desktop-app-menu-view-light.png) |
 | Floating toasts | [60 fps animation](animations/toasts.webp) · [Dark](examples/toasts-dark.png) · [Light](examples/toasts-light.png) · [long error](examples/toasts-long-dark.png) · [empty](examples/toasts-empty-dark.png) · [dismiss hover](examples/toasts-hover-dark.png) · [text dismiss](examples/toasts-dismiss-copy-dark.png) · [entering](examples/toasts-enter-dark.png) · [exiting](examples/toasts-exit-dark.png) |
 | Toast gradient borders | [60 fps animation](animations/toast-gradient-borders.webp) · [Dark](examples/toast-gradient-borders-dark.png) |
 | Visual effects | [Gradient border and edge glow](examples/visual-effects-dark.png) · [rotated border](examples/visual-effects-rotated.png) · [eight variants](examples/visual-effect-variants.png) |
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
+| Native macOS menus | [File and nested Recent](examples/native-menu-file.png) · [checked View item](examples/native-menu-view.png) |
 | Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) · [animated gradient effects](animations/indicators-gradient.webp) |
 | Alerts | [Dark](examples/alert-gallery-dark.png) · [Light](examples/alert-gallery-light.png) |
 | Empty states | [Dark](examples/empty-state-dark.png) · [Light](examples/empty-state-light.png) |
@@ -41,6 +43,7 @@ The [properties editor source map](properties-editor-reference.md) records the c
 | Menus and controls | [Menus](examples/menus.png) · [Object Actions open](examples/menus_object_actions.png) · [Transform pie](examples/menus_transform_pie.png) · [Controls](examples/controls.png) · [Sliders](examples/sliders.png) · [panel reorder](examples/panel_reorder.png) |
 | Numeric and text | [Numeric group](examples/numeric_group.png) · [expressions](examples/numeric_expressions.png) · [exact integers dark](examples/exact-numbers-dark.png) · [light](examples/exact-numbers-light.png) · [text area](examples/text_area.png) · [text history](examples/text_history.png) |
 | Color and graphs | [Color ramp](examples/color_ramp.png) · [HSV](examples/hsv_color.png) · [curve](examples/curve_editor.png) · [node graph](examples/node_graph.png) · [canvas](examples/canvas.png) |
+| Touch gestures | [Before pinch](examples/touch-gestures-start-dark.png) · [after pinch dark](examples/touch-gestures-dark.png) · [after pinch light](examples/touch-gestures-light.png) |
 | Data and files | [Collections](examples/collections.png) · [data table](examples/data_table.png) · [file browser](examples/file_browser.png) |
 | Other | [Accessibility live](examples/accessibility_live.png) · [icon assets](examples/icon_assets.png) · [render basics](examples/render_basics.png) |
 
@@ -99,6 +102,8 @@ The workspace shell captures come from `cargo test -p bbui --example workspace_s
 The modal dialog captures come from `cargo test -p bbui --example modal_dialog --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The command palette captures come from `cargo test -p bbui --example command_palette --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
+
+The touch gesture captures come from `cargo test -p bbui --example touch_gestures --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 
 The exact integer captures come from `cargo test -p bbui --example exact_numbers --locked -- --ignored`; the capture test writes both themes directly to `docs/visuals/examples/`.
 

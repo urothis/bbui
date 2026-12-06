@@ -94,6 +94,9 @@ impl Default for DesktopChromeAppearance {
 #[derive(Debug, Default)]
 pub struct DesktopChromeSlots {
     pub leading: Option<WidgetNode>,
+    /// Optional application menu bar, shown in the titlebar outside macOS.
+    /// Supply [`crate::native_menu_commands::application_menu_bar`] or a custom widget.
+    pub application_menu: Option<WidgetNode>,
     /// Content centered across the full titlebar. Noninteractive descendants remain draggable.
     pub center: Option<WidgetNode>,
     pub trailing: Option<WidgetNode>,
@@ -228,6 +231,7 @@ impl DesktopChrome {
     ) -> WidgetNode {
         let DesktopChromeSlots {
             leading,
+            application_menu,
             center,
             trailing,
         } = slots;
@@ -240,11 +244,20 @@ impl DesktopChrome {
         if let Some(leading) = leading {
             row.push(leading);
         }
+        if !cfg!(target_os = "macos")
+            && let Some(application_menu) = application_menu
+        {
+            row.push(application_menu);
+        }
         row.push(
             WidgetNode::button(&self.title)
                 .with_key("chrome:drag")
                 .with_role("titlebar-drag")
-                .with_accessible_name(format!("Move {} window", self.title))
+                .with_accessible_name(if self.title.is_empty() {
+                    "Move window".to_owned()
+                } else {
+                    format!("Move {} window", self.title)
+                })
                 .with_width(UiLength::Fill(1.0))
                 .with_style(appearance.title_style.clone()),
         );
@@ -532,7 +545,10 @@ pub fn handle_chrome_press(world: &mut World, event: &UiRoutedEvent) -> bool {
 pub fn chrome_action(world: &World, event: &WidgetEvent) -> Option<ChromeAction> {
     if let WidgetEvent::MenuCommand { target, command_id } = event {
         let key = world.get::<UiKey>(*target)?.0.as_str();
-        if key == "chrome:commands" || key == "chrome:mobile:commands" {
+        if key == "chrome:commands"
+            || key == "chrome:mobile:commands"
+            || key.starts_with("chrome:application-menu:")
+        {
             return Some(ChromeAction::Command(command_id.clone()));
         }
     }
@@ -594,6 +610,7 @@ mod tests {
             &appearance,
             DesktopChromeSlots {
                 leading: Some(WidgetNode::label("Brand").with_key("host:brand")),
+                application_menu: None,
                 center: Some(
                     WidgetNode::row([
                         WidgetNode::label("Exporting"),
@@ -686,6 +703,45 @@ mod tests {
         );
         assert!(find(&inline, "chrome:mobile:sheet").is_some());
         assert!(find(&inline, "chrome:mobile:sheet-backdrop").is_none());
+    }
+
+    #[test]
+    fn application_menu_socket_keeps_commands_and_is_hidden_on_macos() {
+        fn has_key(node: &WidgetNode, key: &str) -> bool {
+            node.key.as_deref() == Some(key)
+                || node.children.iter().any(|child| has_key(child, key))
+        }
+        let view = DesktopChrome::new("Editor").view_with_slots(
+            &CommandRegistry::default(),
+            &DesktopChromeAppearance::default(),
+            DesktopChromeSlots {
+                application_menu: Some(
+                    WidgetNode::menu_bar([WidgetNode::menu("File", [])])
+                        .with_key("chrome:application-menu"),
+                ),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            has_key(&view, "chrome:application-menu"),
+            !cfg!(target_os = "macos")
+        );
+        assert!(has_key(&view, "chrome:commands"));
+
+        let mut world = World::new();
+        let menu = world
+            .spawn(UiKey("chrome:application-menu:file".into()))
+            .id();
+        assert_eq!(
+            chrome_action(
+                &world,
+                &WidgetEvent::MenuCommand {
+                    target: menu,
+                    command_id: "new".into(),
+                },
+            ),
+            Some(ChromeAction::Command("new".into()))
+        );
     }
 
     #[test]

@@ -853,12 +853,16 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         let centered_menu = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "chrome-mobile-menu");
-        let properties_menu = world
+        let application_menu = world
             .get::<UiRole>(entity)
-            .is_some_and(|role| matches!(role.0.as_str(), "flat-menu" | EditorRole::FLAT_MENU));
+            .is_some_and(|role| role.0 == "chrome-application-menu");
+        let properties_menu = application_menu
+            || world
+                .get::<UiRole>(entity)
+                .is_some_and(|role| matches!(role.0.as_str(), "flat-menu" | EditorRole::FLAT_MENU));
         let background = if menu.session.open {
             theme.color(ThemeColorToken::MenuOpenSurface)
-        } else if properties_menu {
+        } else if properties_menu && !application_menu {
             theme.background
         } else {
             theme.surface
@@ -1163,6 +1167,46 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     .map_or_else(String::new, |shortcut| format!("  {shortcut}"))
             };
             let text = format!("{}{suffix}", menu_item.label);
+            let check_gutter = if menu.has_checks && menu.display != MenuDisplay::Pie {
+                18.0
+            } else {
+                0.0
+            };
+            let check_mark = match menu_item.check {
+                crate::MenuCheckState::Off => None,
+                crate::MenuCheckState::On => Some("✓"),
+                crate::MenuCheckState::Mixed => Some("−"),
+            };
+            if let Some(mark) = check_mark
+                && check_gutter > 0.0
+            {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + theme.spacing.menu.padding_x,
+                                rect.y + theme.spacing.menu.padding_y,
+                            ],
+                            text: mark.to_owned(),
+                        },
+                        with_opacity(
+                            if !enabled || !menu_item.enabled {
+                                theme.color(ThemeColorToken::MenuDisabledText)
+                            } else {
+                                theme.text
+                            },
+                            opacity,
+                        ),
+                        theme,
+                        false,
+                    ),
+                ));
+            }
             let text_width = text.chars().count() as f32 * theme.font_size * 0.56;
             let text_height = theme.font_size * theme.line_height;
             let text_origin = if menu.display == MenuDisplay::Pie {
@@ -1172,7 +1216,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 ]
             } else {
                 [
-                    rect.x + theme.spacing.menu.padding_x,
+                    rect.x + theme.spacing.menu.padding_x + check_gutter,
                     rect.y + theme.spacing.menu.padding_y,
                 ]
             };
