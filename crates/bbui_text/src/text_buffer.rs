@@ -562,6 +562,10 @@ pub struct UiTextBuffer(pub TextBuffer);
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiMultiline;
 
+/// Submit a text widget with Enter while keeping Shift+Enter for a newline.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UiSubmitOnEnter;
+
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct UiReadOnly;

@@ -201,6 +201,7 @@ pub struct WidgetNode {
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
+    pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
@@ -218,6 +219,7 @@ pub(crate) struct WidgetProps {
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
+    pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
@@ -236,6 +238,7 @@ impl From<&WidgetNode> for WidgetProps {
             switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
+            submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
@@ -259,6 +262,7 @@ impl WidgetNode {
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -510,6 +514,7 @@ impl WidgetNode {
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -544,6 +549,7 @@ impl WidgetNode {
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -698,6 +704,7 @@ impl WidgetNode {
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -997,6 +1004,10 @@ impl WidgetNode {
     /// Announce changes to this node using the host accessibility bridge.
     pub fn with_live_region(mut self, region: UiLiveRegion) -> Self {
         self.live_region = Some(region);
+        self
+    }
+    pub fn with_submit_on_enter(mut self) -> Self {
+        self.submit_on_enter = true;
         self
     }
     /// Mark this control as a selectable tab.

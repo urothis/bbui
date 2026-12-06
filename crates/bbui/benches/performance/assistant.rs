@@ -1,8 +1,10 @@
 use bbui_widgets::assistant::{
-    ConversationChange, ConversationInbox, ConversationInput, ConversationSnapshot,
-    ConversationUpdate, ConversationView, Message, MessageId, MessagePart, MessageRole,
-    MessageStatus, PartContent, PartId, ThreadId,
+    ConversationChange, ConversationInbox, ConversationInput, ConversationMount,
+    ConversationSnapshot, ConversationUpdate, ConversationView, GeneratedCatalog, Message,
+    MessageId, MessagePart, MessageRole, MessageStatus, PartContent, PartId, ThreadId,
 };
+use bbui_widgets::assistant_media::RichMediaCache;
+use bevy::ecs::world::World;
 use criterion::Criterion;
 use std::hint::black_box;
 
@@ -62,6 +64,45 @@ pub fn bench(c: &mut Criterion) {
                 },
             }));
             black_box(view.revision)
+        });
+    });
+    c.bench_function("assistant/100_deltas_and_reconcile_10k_messages", |b| {
+        let mut world = World::new();
+        let mut view = ConversationView::new(snapshot.clone());
+        let catalog = GeneratedCatalog::default();
+        let mut media = RichMediaCache::default();
+        let Ok(root) = view.widget_tree(&catalog).spawn(&mut world, None) else {
+            return;
+        };
+        let mut mount = ConversationMount::new(root, &mut view, &world);
+        let mut sequence = 0;
+        b.iter(|| {
+            for _ in 0..100 {
+                sequence += 1;
+                let _ = view.apply(ConversationInput::Update(ConversationUpdate {
+                    thread_id: ThreadId(1),
+                    sequence,
+                    change: ConversationChange::AppendText {
+                        message_id: MessageId(9999),
+                        part_id: PartId(9999),
+                        text: "x".into(),
+                    },
+                }));
+            }
+            let _ = black_box(mount.sync(&mut view, &catalog, &mut media, &mut world));
+            sequence += 1;
+            let _ = view.apply(ConversationInput::Update(ConversationUpdate {
+                thread_id: ThreadId(1),
+                sequence,
+                change: ConversationChange::UpsertPart {
+                    message_id: MessageId(9999),
+                    part: MessagePart {
+                        id: PartId(9999),
+                        content: PartContent::Text("History".into()),
+                    },
+                },
+            }));
+            let _ = black_box(mount.sync(&mut view, &catalog, &mut media, &mut world));
         });
     });
 }

@@ -1,6 +1,7 @@
 //! Opt-in GPU captures for the assistant showcase.
 
 use super::*;
+use bbui_widgets::WidgetEvent;
 use bevy::{
     app::PluginGroup,
     camera::RenderTarget,
@@ -23,6 +24,70 @@ use std::{
 
 #[derive(Resource, Default)]
 struct Frames(HashMap<usize, Vec<u8>>);
+
+#[test]
+fn local_conversation_actions_complete_a_second_turn() {
+    let mut world = World::new();
+    let root = world.spawn_empty().id();
+    let mut view = initial_view();
+    let mount = ConversationMount::new(root, &mut view, &world);
+    let mut showcase = Showcase {
+        view,
+        catalog: GeneratedCatalog::default(),
+        media: RichMediaCache::default(),
+        mount,
+        active_run: None,
+        next_message: 4,
+        next_part: 10,
+        next_run: 2,
+        response_text: STREAM.into(),
+    };
+    let target = world.spawn(UiKey("send".into())).id();
+    showcase.view.draft = "A follow-up".into();
+    let action = showcase
+        .view
+        .route_event(
+            &world,
+            &WidgetEvent::Activated { target },
+            &showcase.catalog,
+        )
+        .unwrap();
+    let _ = handle_action(&mut showcase, action, 5.0);
+    assert_eq!(
+        showcase.view.snapshot().messages.last().unwrap().status,
+        MessageStatus::Streaming
+    );
+    assert_eq!(
+        showcase.active_run.as_ref().unwrap().message_id,
+        MessageId(5)
+    );
+    let stop = ConversationAction::Stop {
+        thread_id: ThreadId(1),
+        run_id: RunId(2),
+    };
+    let _ = handle_action(&mut showcase, stop, 5.1);
+    assert!(showcase.active_run.is_none());
+    assert_eq!(
+        showcase.view.snapshot().messages.last().unwrap().status,
+        MessageStatus::Cancelled
+    );
+    let _ = handle_action(
+        &mut showcase,
+        ConversationAction::Retry {
+            thread_id: ThreadId(1),
+            message_id: MessageId(5),
+        },
+        6.0,
+    );
+    assert_eq!(
+        showcase.active_run.as_ref().unwrap().message_id,
+        MessageId(6)
+    );
+    assert_eq!(
+        showcase.view.snapshot().messages.last().unwrap().parent_id,
+        Some(MessageId(4))
+    );
+}
 
 fn new_app() -> (App, Handle<Image>) {
     let mut app = App::new();
@@ -127,6 +192,7 @@ fn capture_assistant_showcase() {
         &mut showcase.view,
         ConversationChange::RemoveMessage(MessageId(3)),
     );
+    showcase.active_run = None;
     app.world_mut().insert_resource(showcase);
     for _ in 0..8 {
         app.update();
@@ -153,6 +219,14 @@ fn capture_assistant_showcase() {
             parts: vec![part(9, PartContent::Text(String::new()))],
         }),
     );
+    showcase.active_run = Some(ActiveRun {
+        message_id: MessageId(3),
+        part_id: PartId(9),
+        run_id: RunId(1),
+        text: STREAM.into(),
+        emitted: 0,
+        started_at: app.world().resource::<Time>().elapsed_secs_f64(),
+    });
     app.world_mut().insert_resource(showcase);
     let frames_dir = std::path::PathBuf::from(frames_dir);
     std::fs::create_dir_all(&frames_dir).expect("create animation directory");
@@ -194,6 +268,13 @@ fn mock_change(app: &mut App, change: ConversationChange) {
     app.world_mut().insert_resource(showcase);
 }
 
+fn find_key(app: &App, key: &str) -> Option<Entity> {
+    app.world()
+        .iter_entities()
+        .find(|entity| entity.get::<UiKey>().is_some_and(|found| found.0 == key))
+        .map(|entity| entity.id())
+}
+
 #[test]
 #[ignore = "run explicitly to capture a scripted four-second mock conversation"]
 fn capture_mock_conversation() {
@@ -213,12 +294,13 @@ fn capture_mock_conversation() {
                 messages: Vec::new(),
             }))
             .unwrap();
+        showcase.active_run = None;
+        showcase.response_text = MOCK_REPLY.into();
         app.world_mut().insert_resource(showcase);
     }
     for _ in 0..8 {
         app.update();
     }
-    let mut streamed = 0;
     for index in 0..240 {
         if index < 36 && index % 2 == 0 {
             let count = ((index + 2) as usize * MOCK_PROMPT.len() / 36).min(MOCK_PROMPT.len());
@@ -233,33 +315,16 @@ fn capture_mock_conversation() {
         }
         match index {
             40 => {
-                let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
-                showcase.view.draft.clear();
-                handle_action(
-                    &mut showcase,
-                    ConversationAction::Send {
-                        thread_id: ThreadId(2),
-                        text: MOCK_PROMPT.into(),
-                        attachments: Vec::new(),
-                    },
-                );
-                app.world_mut().insert_resource(showcase);
+                let target = find_key(&app, "send").expect("mounted send control");
+                app.world_mut()
+                    .resource_mut::<WidgetEventQueue>()
+                    .0
+                    .push(WidgetEvent::Activated { target });
             }
-            51 => mock_change(
-                &mut app,
-                ConversationChange::UpsertMessage(AssistantMessage {
-                    id: MessageId(20),
-                    role: MessageRole::Assistant,
-                    status: MessageStatus::Streaming,
-                    run_id: Some(RunId(20)),
-                    parent_id: Some(MessageId(4)),
-                    parts: vec![part(20, PartContent::Text(String::new()))],
-                }),
-            ),
             132 => mock_change(
                 &mut app,
                 ConversationChange::UpsertPart {
-                    message_id: MessageId(20),
+                    message_id: MessageId(5),
                     part: part(
                         21,
                         PartContent::Tool(ToolCall {
@@ -270,32 +335,17 @@ fn capture_mock_conversation() {
                     ),
                 },
             ),
-            165 => mock_change(
-                &mut app,
-                ConversationChange::UpsertPart {
-                    message_id: MessageId(20),
-                    part: part(
-                        21,
-                        PartContent::Tool(ToolCall {
-                            name: "Read project notes".into(),
-                            summary: "Approved by the host".into(),
-                            status: ToolStatus::Complete,
-                        }),
-                    ),
-                },
-            ),
-            176 => mock_change(
-                &mut app,
-                ConversationChange::SetStatus {
-                    message_id: MessageId(20),
-                    run_id: Some(RunId(20)),
-                    status: MessageStatus::Complete,
-                },
-            ),
+            165 => {
+                let target = find_key(&app, "approve-21").expect("mounted approval control");
+                app.world_mut()
+                    .resource_mut::<WidgetEventQueue>()
+                    .0
+                    .push(WidgetEvent::Activated { target });
+            }
             177 => mock_change(
                 &mut app,
                 ConversationChange::UpsertPart {
-                    message_id: MessageId(20),
+                    message_id: MessageId(5),
                     part: part(
                         22,
                         PartContent::Mermaid(
@@ -308,7 +358,7 @@ fn capture_mock_conversation() {
             188 => mock_change(
                 &mut app,
                 ConversationChange::UpsertPart {
-                    message_id: MessageId(20),
+                    message_id: MessageId(5),
                     part: part(
                         23,
                         PartContent::Generated(GeneratedControl {
@@ -323,20 +373,6 @@ fn capture_mock_conversation() {
                 },
             ),
             _ => {}
-        }
-        if (55..=130).contains(&index) {
-            let target = ((index - 54) as usize * MOCK_REPLY.len() / 76).min(MOCK_REPLY.len());
-            if target > streamed {
-                mock_change(
-                    &mut app,
-                    ConversationChange::AppendText {
-                        message_id: MessageId(20),
-                        part_id: PartId(20),
-                        text: MOCK_REPLY[streamed..target].into(),
-                    },
-                );
-                streamed = target;
-            }
         }
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(

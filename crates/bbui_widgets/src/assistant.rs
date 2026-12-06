@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
 use crate::{EmptyState, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
-use bbui_core::{UiChildren, UiKey};
+use bbui_core::{UiChildren, UiKey, UiLiveRegion};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::world::World;
@@ -35,6 +35,18 @@ pub struct ConversationMount {
 }
 
 impl ConversationMount {
+    pub fn needs_sync(&self, view: &ConversationView) -> bool {
+        self.revision != view.revision
+    }
+
+    pub fn scroll_to_latest(&self, world: &mut World) {
+        if let Some(transcript) = self.transcript
+            && let Some(mut scroll) = world.get_mut::<UiScroll>(transcript)
+        {
+            scroll.offset[1] = f32::MAX;
+        }
+    }
+
     pub fn new(root: bevy_ecs::entity::Entity, view: &mut ConversationView, world: &World) -> Self {
         let mut mount = Self {
             root,
@@ -42,7 +54,7 @@ impl ConversationMount {
             transcript: None,
             revision: view.revision,
         };
-        mount.rebuild_index(&view.snapshot, world);
+        mount.rebuild_index(view, world);
         view.dirty_messages.clear();
         view.structure_dirty = false;
         mount
@@ -73,7 +85,7 @@ impl ConversationMount {
         if view.structure_dirty {
             let tree = view.widget_tree_with_media(catalog, cache, world);
             self.root = tree.reconcile(world, self.root)?;
-            self.rebuild_index(&view.snapshot, world);
+            self.rebuild_index(view, world);
         } else {
             for id in &view.dirty_messages {
                 let Some(entity) = self.message_entities.get(id).copied() else {
@@ -82,7 +94,13 @@ impl ConversationMount {
                 let Some(message) = view.message(*id) else {
                     continue;
                 };
-                let tree = WidgetTree::new(message_node_with_media(message, catalog, cache, world));
+                let presentation = view.presentation(message, catalog);
+                let tree = WidgetTree::new(message_node_with_media(
+                    message,
+                    &presentation,
+                    cache,
+                    world,
+                ));
                 tree.reconcile(world, entity)?;
             }
         }
@@ -98,7 +116,7 @@ impl ConversationMount {
         Ok(true)
     }
 
-    fn rebuild_index(&mut self, snapshot: &ConversationSnapshot, world: &World) {
+    fn rebuild_index(&mut self, view: &ConversationView, world: &World) {
         self.message_entities.clear();
         let transcript = world.get::<UiChildren>(self.root).and_then(|children| {
             children.0.iter().copied().find(|entity| {
@@ -114,7 +132,10 @@ impl ConversationMount {
         let Some(children) = world.get::<UiChildren>(transcript) else {
             return;
         };
-        for (message, entity) in snapshot.messages.iter().zip(&children.0) {
+        let displayed = view.displayed_messages();
+        let start = displayed.len().saturating_sub(view.visible_limit);
+        let children = children.0.iter().skip(usize::from(start > 0));
+        for (message, entity) in displayed.into_iter().skip(start).zip(children) {
             self.message_entities.insert(message.id, *entity);
         }
     }
@@ -169,6 +190,25 @@ pub enum AttachmentStatus {
     Pending,
     Ready,
     Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceState {
+    Unavailable,
+    Idle,
+    Listening,
+    Transcribing,
+    Playing,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceCommand {
+    StartDictation,
+    StopDictation,
+    StopPlayback,
+    PlayMessage(MessageId),
+    Retry,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -258,7 +298,27 @@ impl ConversationSnapshot {
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+        let snapshot: Self = serde_json::from_str(json)?;
+        snapshot
+            .validate()
+            .map_err(|error| serde::de::Error::custom(format!("{error:?}")))?;
+        Ok(snapshot)
+    }
+
+    pub fn validate(&self) -> Result<(), StreamError> {
+        let mut message_ids = HashSet::new();
+        let mut part_ids = HashSet::new();
+        for message in &self.messages {
+            if !message_ids.insert(message.id)
+                || message
+                    .parent_id
+                    .is_some_and(|parent| !message_ids.contains(&parent))
+                || message.parts.iter().any(|part| !part_ids.insert(part.id))
+            {
+                return Err(StreamError::InvalidSnapshot);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -300,6 +360,7 @@ pub enum StreamError {
     Full,
     NeedsSnapshot,
     InvalidTarget,
+    InvalidSnapshot,
 }
 
 /// A bounded handoff from the host to the UI. `drain` is intended to run once
@@ -364,6 +425,16 @@ pub enum ConversationAction {
         text: String,
         attachments: Vec<AttachmentId>,
     },
+    RequestAttachment {
+        thread_id: ThreadId,
+    },
+    JumpToLatest {
+        thread_id: ThreadId,
+    },
+    Voice {
+        thread_id: ThreadId,
+        command: VoiceCommand,
+    },
     Stop {
         thread_id: ThreadId,
         run_id: RunId,
@@ -401,6 +472,12 @@ pub enum ConversationAction {
         thread_id: ThreadId,
         message_id: MessageId,
     },
+    OpenSource {
+        thread_id: ThreadId,
+        message_id: MessageId,
+        part_id: PartId,
+        url: String,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -421,13 +498,17 @@ impl GeneratedCatalog {
         self.kinds.insert(key.into(), kind);
     }
     pub fn accepts(&self, control: &GeneratedControl) -> bool {
-        matches!(
-            (self.kinds.get(&control.catalog_key), &control.value),
+        match (self.kinds.get(&control.catalog_key), &control.value) {
             (Some(GeneratedKind::Action), GeneratedValue::Action)
-                | (Some(GeneratedKind::Choice), GeneratedValue::Choice { .. })
-                | (Some(GeneratedKind::Toggle), GeneratedValue::Toggle(_))
-                | (Some(GeneratedKind::Text), GeneratedValue::Text(_))
-        )
+            | (Some(GeneratedKind::Toggle), GeneratedValue::Toggle(_)) => true,
+            (Some(GeneratedKind::Choice), GeneratedValue::Choice { options, selected }) => {
+                !options.is_empty()
+                    && options.len() <= 64
+                    && selected.is_none_or(|index| index < options.len())
+            }
+            (Some(GeneratedKind::Text), GeneratedValue::Text(text)) => text.len() <= 65_536,
+            _ => false,
+        }
     }
 }
 
@@ -441,13 +522,56 @@ pub struct ConversationView {
     message_index: HashMap<MessageId, usize>,
     dirty_messages: HashSet<MessageId>,
     structure_dirty: bool,
+    visible_limit: usize,
+    composer_attachments: Vec<Attachment>,
+    editing: Option<(MessageId, String)>,
+    selected_branches: HashMap<MessageId, MessageId>,
+    branches: HashMap<MessageId, Vec<MessageId>>,
+    expanded_reasoning: HashSet<PartId>,
+    reading_width: f32,
+    voice_state: VoiceState,
+}
+
+#[derive(Clone, Copy)]
+struct MessagePresentation<'a> {
+    catalog: &'a GeneratedCatalog,
+    editing: Option<&'a str>,
+    branch: Option<(usize, usize)>,
+    expanded_reasoning: &'a HashSet<PartId>,
+    reading_width: f32,
+    voice_state: VoiceState,
 }
 
 impl ConversationView {
+    fn presentation<'a>(
+        &'a self,
+        message: &Message,
+        catalog: &'a GeneratedCatalog,
+    ) -> MessagePresentation<'a> {
+        MessagePresentation {
+            catalog,
+            editing: self
+                .editing
+                .as_ref()
+                .and_then(|(id, text)| (*id == message.id).then_some(text.as_str())),
+            branch: self.branch_position(message),
+            expanded_reasoning: &self.expanded_reasoning,
+            reading_width: self.reading_width,
+            voice_state: self.voice_state,
+        }
+    }
+
     pub fn snapshot(&self) -> &ConversationSnapshot {
         &self.snapshot
     }
 
+    /// Validates a host snapshot before using it as a conversation projection.
+    pub fn try_new(snapshot: ConversationSnapshot) -> Result<Self, StreamError> {
+        snapshot.validate()?;
+        Ok(Self::new(snapshot))
+    }
+
+    /// Constructs a view from a snapshot already validated by the host.
     pub fn new(snapshot: ConversationSnapshot) -> Self {
         let message_index = snapshot
             .messages
@@ -455,6 +579,7 @@ impl ConversationView {
             .enumerate()
             .map(|(index, message)| (message.id, index))
             .collect();
+        let branches = branch_index(&snapshot);
         Self {
             snapshot,
             draft: String::new(),
@@ -464,6 +589,14 @@ impl ConversationView {
             message_index,
             dirty_messages: HashSet::new(),
             structure_dirty: true,
+            visible_limit: 100,
+            composer_attachments: Vec::new(),
+            editing: None,
+            selected_branches: HashMap::new(),
+            branches,
+            expanded_reasoning: HashSet::new(),
+            reading_width: 800.0,
+            voice_state: VoiceState::Unavailable,
         }
     }
 
@@ -471,13 +604,100 @@ impl ConversationView {
         self.needs_snapshot
     }
 
+    pub fn set_composer_attachments(&mut self, attachments: Vec<Attachment>) {
+        if self.composer_attachments != attachments {
+            self.composer_attachments = attachments;
+            self.structure_dirty = true;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    pub fn composer_attachments(&self) -> &[Attachment] {
+        &self.composer_attachments
+    }
+
+    pub fn set_voice_state(&mut self, state: VoiceState) {
+        if self.voice_state != state {
+            self.voice_state = state;
+            self.structure_dirty = true;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    pub fn set_viewport_width(&mut self, width: f32) {
+        let reading_width = (width - 44.0).clamp(220.0, 800.0);
+        if (self.reading_width - reading_width).abs() >= 1.0 {
+            self.reading_width = reading_width;
+            self.structure_dirty = true;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    fn visible_start(&self) -> usize {
+        self.displayed_messages()
+            .len()
+            .saturating_sub(self.visible_limit)
+    }
+
+    fn displayed_messages(&self) -> Vec<&Message> {
+        let mut hidden = HashSet::new();
+        let mut displayed = Vec::new();
+        for message in &self.snapshot.messages {
+            let parent_hidden = message
+                .parent_id
+                .is_some_and(|parent| hidden.contains(&parent));
+            let unselected = message.role == MessageRole::Assistant
+                && message.parent_id.is_some_and(|parent| {
+                    self.selected_branches
+                        .get(&parent)
+                        .or_else(|| {
+                            self.branches
+                                .get(&parent)
+                                .and_then(|siblings| siblings.last())
+                        })
+                        .is_some_and(|selected| *selected != message.id)
+                });
+            if parent_hidden || unselected {
+                hidden.insert(message.id);
+            } else {
+                displayed.push(message);
+            }
+        }
+        displayed
+    }
+
+    fn branch_position(&self, message: &Message) -> Option<(usize, usize)> {
+        if message.role != MessageRole::Assistant {
+            return None;
+        }
+        let parent = message.parent_id?;
+        let siblings = self.branches.get(&parent)?;
+        (siblings.len() > 1).then(|| {
+            (
+                siblings
+                    .iter()
+                    .position(|candidate| *candidate == message.id)
+                    .unwrap_or(0)
+                    + 1,
+                siblings.len(),
+            )
+        })
+    }
+
     pub fn apply(&mut self, input: ConversationInput) -> Result<bool, StreamError> {
         match input {
             ConversationInput::Snapshot(snapshot) => {
+                snapshot.validate()?;
                 if snapshot.thread_id != self.snapshot.thread_id {
                     self.draft.clear();
+                    self.composer_attachments.clear();
+                    self.editing = None;
+                    self.visible_limit = 100;
                 }
                 self.snapshot = snapshot;
+                self.selected_branches.clear();
+                self.expanded_reasoning.clear();
+                self.branches = branch_index(&self.snapshot);
                 self.rebuild_message_index();
                 self.needs_snapshot = false;
                 self.dirty_messages.clear();
@@ -514,17 +734,53 @@ impl ConversationView {
         match change {
             ConversationChange::UpsertMessage(message) => {
                 let id = message.id;
+                let mut part_ids = HashSet::new();
+                if message.parent_id.is_some_and(|parent| {
+                    self.message_index.get(&parent).is_none_or(|parent_index| {
+                        self.message_index
+                            .get(&id)
+                            .is_some_and(|index| parent_index >= index)
+                    })
+                }) || message.parts.iter().any(|part| !part_ids.insert(part.id))
+                    || self
+                        .snapshot
+                        .messages
+                        .iter()
+                        .filter(|other| other.id != id)
+                        .any(|other| other.parts.iter().any(|part| part_ids.contains(&part.id)))
+                {
+                    return Err(StreamError::InvalidTarget);
+                }
+                let parent = if message.role == MessageRole::Assistant {
+                    message.parent_id
+                } else {
+                    None
+                };
                 if let Some(index) = self.message_index.get(&id).copied() {
                     self.snapshot.messages[index] = message;
+                    self.branches = branch_index(&self.snapshot);
                 } else {
                     let index = self.snapshot.messages.len();
                     self.snapshot.messages.push(message);
                     self.message_index.insert(id, index);
                     self.structure_dirty = true;
+                    if let Some(parent) = parent {
+                        self.selected_branches.insert(parent, id);
+                        self.branches.entry(parent).or_default().push(id);
+                    }
                 }
                 self.dirty_messages.insert(id);
             }
             ConversationChange::UpsertPart { message_id, part } => {
+                if self
+                    .snapshot
+                    .messages
+                    .iter()
+                    .filter(|message| message.id != message_id)
+                    .any(|message| message.parts.iter().any(|existing| existing.id == part.id))
+                {
+                    return Err(StreamError::InvalidTarget);
+                }
                 let message = self.message_mut(message_id)?;
                 if let Some(existing) = message.parts.iter_mut().find(|p| p.id == part.id) {
                     *existing = part;
@@ -558,13 +814,35 @@ impl ConversationView {
                 if run_id.is_some() && message.run_id != run_id {
                     return Err(StreamError::InvalidTarget);
                 }
+                let changed_running = (message.status == MessageStatus::Streaming)
+                    != (status == MessageStatus::Streaming);
                 message.status = status;
                 self.dirty_messages.insert(message_id);
-                self.structure_dirty = true;
+                self.structure_dirty |= changed_running;
             }
             ConversationChange::RemoveMessage(id) => {
-                self.snapshot.messages.retain(|message| message.id != id);
+                let mut removed = HashSet::from([id]);
+                for message in &self.snapshot.messages {
+                    if message
+                        .parent_id
+                        .is_some_and(|parent| removed.contains(&parent))
+                    {
+                        removed.insert(message.id);
+                    }
+                }
+                self.snapshot
+                    .messages
+                    .retain(|message| !removed.contains(&message.id));
                 self.rebuild_message_index();
+                self.branches = branch_index(&self.snapshot);
+                self.selected_branches
+                    .retain(|_, selected| self.message_index.contains_key(selected));
+                self.expanded_reasoning.retain(|part_id| {
+                    self.snapshot
+                        .messages
+                        .iter()
+                        .any(|message| message.parts.iter().any(|part| part.id == *part_id))
+                });
                 self.structure_dirty = true;
             }
         }
@@ -603,18 +881,25 @@ impl ConversationView {
     /// changes; keyed descendants preserve focus and scroll state.
     pub fn widget_tree(&self, catalog: &GeneratedCatalog) -> WidgetTree {
         let running = self
-            .snapshot
-            .messages
-            .iter()
+            .displayed_messages()
+            .into_iter()
             .rev()
             .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
             .map(|message| message.id);
         let messages = self
-            .snapshot
-            .messages
-            .iter()
-            .map(|message| message_node(message, catalog));
-        WidgetTree::new(thread_node(messages, &self.draft, running))
+            .displayed_messages()
+            .into_iter()
+            .skip(self.visible_start())
+            .map(|message| message_node(message, &self.presentation(message, catalog)));
+        WidgetTree::new(thread_node(
+            messages,
+            &self.draft,
+            &self.composer_attachments,
+            running,
+            self.visible_start() > 0,
+            self.reading_width,
+            self.voice_state,
+        ))
     }
 
     /// Like `widget_tree`, but registers completed math and Mermaid renders as
@@ -626,18 +911,27 @@ impl ConversationView {
         world: &mut World,
     ) -> WidgetTree {
         let running = self
-            .snapshot
-            .messages
-            .iter()
+            .displayed_messages()
+            .into_iter()
             .rev()
             .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
             .map(|message| message.id);
         let messages = self
-            .snapshot
-            .messages
-            .iter()
-            .map(|message| message_node_with_media(message, catalog, cache, world));
-        WidgetTree::new(thread_node(messages, &self.draft, running))
+            .displayed_messages()
+            .into_iter()
+            .skip(self.visible_start())
+            .map(|message| {
+                message_node_with_media(message, &self.presentation(message, catalog), cache, world)
+            });
+        WidgetTree::new(thread_node(
+            messages,
+            &self.draft,
+            &self.composer_attachments,
+            running,
+            self.visible_start() > 0,
+            self.reading_width,
+            self.voice_state,
+        ))
     }
 
     /// Translate events from the mounted tree into host actions. Other widget
@@ -646,6 +940,7 @@ impl ConversationView {
         &mut self,
         world: &World,
         event: &WidgetEvent,
+        catalog: &GeneratedCatalog,
     ) -> Option<ConversationAction> {
         let target = match event {
             WidgetEvent::Activated { target }
@@ -656,37 +951,138 @@ impl ConversationView {
         let key = &world.get::<UiKey>(target)?.0;
         let thread_id = self.snapshot.thread_id;
         match (key.as_str(), event) {
+            ("load-earlier", WidgetEvent::Activated { .. }) if self.visible_start() > 0 => {
+                self.visible_limit = self.visible_limit.saturating_add(100);
+                self.structure_dirty = true;
+                self.revision = self.revision.wrapping_add(1);
+                None
+            }
             ("draft", WidgetEvent::TextChanged { text, .. }) => {
                 self.draft = text.clone();
                 None
             }
-            ("send", WidgetEvent::Activated { .. }) if !self.draft.trim().is_empty() => {
+            (key, WidgetEvent::TextChanged { text, .. }) if key.starts_with("edit-draft-") => {
+                let id = MessageId(key[11..].parse().ok()?);
+                if let Some((editing_id, editing_text)) = &mut self.editing
+                    && *editing_id == id
+                {
+                    *editing_text = text.clone();
+                }
+                None
+            }
+            ("attach", WidgetEvent::Activated { .. }) => {
+                Some(ConversationAction::RequestAttachment { thread_id })
+            }
+            ("latest", WidgetEvent::Activated { .. }) => {
+                self.follow_output = true;
+                Some(ConversationAction::JumpToLatest { thread_id })
+            }
+            ("voice", WidgetEvent::Activated { .. }) => {
+                let command = match self.voice_state {
+                    VoiceState::Idle => VoiceCommand::StartDictation,
+                    VoiceState::Listening => VoiceCommand::StopDictation,
+                    VoiceState::Playing => VoiceCommand::StopPlayback,
+                    VoiceState::Error => VoiceCommand::Retry,
+                    VoiceState::Unavailable | VoiceState::Transcribing => return None,
+                };
+                Some(ConversationAction::Voice { thread_id, command })
+            }
+            ("send" | "draft", WidgetEvent::Activated { .. })
+                if !self.draft.trim().is_empty() || !self.composer_attachments.is_empty() =>
+            {
                 let text = std::mem::take(&mut self.draft);
+                let attachments = self
+                    .composer_attachments
+                    .drain(..)
+                    .map(|file| file.id)
+                    .collect();
                 self.structure_dirty = true;
                 self.revision = self.revision.wrapping_add(1);
                 Some(ConversationAction::Send {
                     thread_id,
                     text,
-                    attachments: Vec::new(),
+                    attachments,
                 })
             }
             _ => {
                 let (verb, id) = key.split_once('-')?;
                 let id = id.parse::<u64>().ok()?;
                 match (verb, event) {
+                    ("reasoning", WidgetEvent::Activated { .. }) => {
+                        let part_id = PartId(id);
+                        let message_id = self
+                            .snapshot
+                            .messages
+                            .iter()
+                            .find(|message| {
+                                message.parts.iter().any(|part| {
+                                    part.id == part_id
+                                        && matches!(&part.content, PartContent::Reasoning(_))
+                                })
+                            })?
+                            .id;
+                        if !self.expanded_reasoning.insert(part_id) {
+                            self.expanded_reasoning.remove(&part_id);
+                        }
+                        self.dirty_messages.insert(message_id);
+                        self.revision = self.revision.wrapping_add(1);
+                        None
+                    }
+                    ("edit", WidgetEvent::Activated { .. }) => {
+                        let message = self.message(MessageId(id))?;
+                        if message.role != MessageRole::User {
+                            return None;
+                        }
+                        let text = message.parts.iter().find_map(|part| match &part.content {
+                            PartContent::Text(text) => Some(text.clone()),
+                            _ => None,
+                        })?;
+                        self.editing = Some((MessageId(id), text));
+                        self.dirty_messages.insert(MessageId(id));
+                        self.revision = self.revision.wrapping_add(1);
+                        None
+                    }
+                    ("save", WidgetEvent::Activated { .. }) => {
+                        let (message_id, text) = self.editing.take()?;
+                        if message_id != MessageId(id) || text.trim().is_empty() {
+                            self.editing = Some((message_id, text));
+                            return None;
+                        }
+                        self.dirty_messages.insert(message_id);
+                        self.revision = self.revision.wrapping_add(1);
+                        Some(ConversationAction::Edit {
+                            thread_id,
+                            message_id,
+                            text,
+                        })
+                    }
+                    ("cancel", WidgetEvent::Activated { .. }) => {
+                        if self
+                            .editing
+                            .as_ref()
+                            .is_some_and(|(editing_id, _)| *editing_id == MessageId(id))
+                        {
+                            self.editing = None;
+                            self.dirty_messages.insert(MessageId(id));
+                            self.revision = self.revision.wrapping_add(1);
+                        }
+                        None
+                    }
                     ("part", WidgetEvent::Activated { .. }) => {
                         let (message_id, part) = self.generated_part(PartId(id))?;
-                        matches!(part.value, GeneratedValue::Action).then_some(
-                            ConversationAction::Generated {
+                        (catalog.accepts(part) && matches!(part.value, GeneratedValue::Action))
+                            .then_some(ConversationAction::Generated {
                                 thread_id,
                                 message_id,
                                 part_id: PartId(id),
                                 value: GeneratedValue::Action,
-                            },
-                        )
+                            })
                     }
                     ("part", WidgetEvent::ValueChanged { after, .. }) => {
                         let (message_id, part) = self.generated_part(PartId(id))?;
+                        if !catalog.accepts(part) {
+                            return None;
+                        }
                         let value = match (&part.value, after) {
                             (GeneratedValue::Toggle(_), WidgetValue::Bool(value)) => {
                                 GeneratedValue::Toggle(*value)
@@ -694,10 +1090,12 @@ impl ConversationView {
                             (
                                 GeneratedValue::Choice { options, .. },
                                 WidgetValue::Option(selected),
-                            ) => GeneratedValue::Choice {
-                                options: options.clone(),
-                                selected: *selected,
-                            },
+                            ) if selected.is_none_or(|index| index < options.len()) => {
+                                GeneratedValue::Choice {
+                                    options: options.clone(),
+                                    selected: *selected,
+                                }
+                            }
                             _ => return None,
                         };
                         Some(ConversationAction::Generated {
@@ -709,56 +1107,114 @@ impl ConversationView {
                     }
                     ("part", WidgetEvent::TextChanged { text, .. }) => {
                         let (message_id, part) = self.generated_part(PartId(id))?;
-                        matches!(part.value, GeneratedValue::Text(_)).then(|| {
-                            ConversationAction::Generated {
+                        (catalog.accepts(part)
+                            && matches!(part.value, GeneratedValue::Text(_))
+                            && text.len() <= 65_536)
+                            .then(|| ConversationAction::Generated {
                                 thread_id,
                                 message_id,
                                 part_id: PartId(id),
                                 value: GeneratedValue::Text(text.clone()),
-                            }
-                        })
+                            })
                     }
                     ("approve" | "reject", WidgetEvent::Activated { .. }) => {
-                        let message_id = self
+                        let message = self
                             .snapshot
                             .messages
                             .iter()
-                            .find(|message| message.parts.iter().any(|part| part.id == PartId(id)))?
-                            .id;
+                            .find(|message| message.parts.iter().any(|part| part.id == PartId(id)
+                                && matches!(&part.content, PartContent::Tool(tool) if tool.status == ToolStatus::AwaitingApproval)))?;
                         Some(ConversationAction::ApproveTool {
                             thread_id,
-                            message_id,
+                            message_id: message.id,
                             part_id: PartId(id),
                             approved: verb == "approve",
                         })
                     }
                     ("remove", WidgetEvent::Activated { .. }) => {
+                        if !self
+                            .composer_attachments
+                            .iter()
+                            .any(|file| file.id == AttachmentId(id))
+                        {
+                            return None;
+                        }
                         Some(ConversationAction::RemoveAttachment {
                             thread_id,
                             attachment_id: AttachmentId(id),
                         })
                     }
-                    ("retry", WidgetEvent::Activated { .. }) => Some(ConversationAction::Retry {
-                        thread_id,
-                        message_id: MessageId(id),
-                    }),
-                    ("copy", WidgetEvent::Activated { .. }) => Some(ConversationAction::Copy {
-                        thread_id,
-                        message_id: MessageId(id),
-                    }),
+                    ("retry", WidgetEvent::Activated { .. }) => {
+                        let message = self.message(MessageId(id))?;
+                        (message.role == MessageRole::Assistant
+                            && message.status != MessageStatus::Streaming)
+                            .then_some(ConversationAction::Retry {
+                                thread_id,
+                                message_id: MessageId(id),
+                            })
+                    }
+                    ("speak", WidgetEvent::Activated { .. }) => {
+                        let message = self.message(MessageId(id))?;
+                        (self.voice_state == VoiceState::Idle
+                            && message.role == MessageRole::Assistant
+                            && message.status == MessageStatus::Complete)
+                            .then_some(ConversationAction::Voice {
+                                thread_id,
+                                command: VoiceCommand::PlayMessage(MessageId(id)),
+                            })
+                    }
+                    ("copy", WidgetEvent::Activated { .. }) => {
+                        let message = self.message(MessageId(id))?;
+                        (message.status != MessageStatus::Streaming).then_some(
+                            ConversationAction::Copy {
+                                thread_id,
+                                message_id: MessageId(id),
+                            },
+                        )
+                    }
+                    ("source", WidgetEvent::Activated { .. }) => {
+                        let (message_id, part) =
+                            self.snapshot.messages.iter().find_map(|message| {
+                                message
+                                    .parts
+                                    .iter()
+                                    .find(|part| part.id == PartId(id))
+                                    .map(|part| (message.id, part))
+                            })?;
+                        let PartContent::Source(source) = &part.content else {
+                            return None;
+                        };
+                        Some(ConversationAction::OpenSource {
+                            thread_id,
+                            message_id,
+                            part_id: PartId(id),
+                            url: source.url.clone(),
+                        })
+                    }
                     ("branch", WidgetEvent::Activated { .. }) => {
+                        let parent = self.message(MessageId(id))?.parent_id?;
+                        let siblings = self.branches.get(&parent)?;
+                        if siblings.len() < 2 {
+                            return None;
+                        }
+                        let index = siblings
+                            .iter()
+                            .position(|candidate| *candidate == MessageId(id))?;
+                        let selected = siblings[(index + 1) % siblings.len()];
+                        self.selected_branches.insert(parent, selected);
+                        self.structure_dirty = true;
+                        self.revision = self.revision.wrapping_add(1);
                         Some(ConversationAction::SelectBranch {
                             thread_id,
-                            message_id: MessageId(id),
+                            message_id: selected,
                         })
                     }
                     ("stop", WidgetEvent::Activated { .. }) => {
-                        let run_id = self
-                            .snapshot
-                            .messages
-                            .iter()
-                            .find(|m| m.id == MessageId(id))?
-                            .run_id?;
+                        let message = self.message(MessageId(id))?;
+                        if message.status != MessageStatus::Streaming {
+                            return None;
+                        }
+                        let run_id = message.run_id?;
                         Some(ConversationAction::Stop { thread_id, run_id })
                     }
                     _ => None,
@@ -777,10 +1233,29 @@ impl ConversationView {
     }
 }
 
+fn branch_index(snapshot: &ConversationSnapshot) -> HashMap<MessageId, Vec<MessageId>> {
+    let mut branches = HashMap::new();
+    for message in &snapshot.messages {
+        if message.role == MessageRole::Assistant
+            && let Some(parent) = message.parent_id
+        {
+            branches
+                .entry(parent)
+                .or_insert_with(Vec::new)
+                .push(message.id);
+        }
+    }
+    branches
+}
+
 fn thread_node(
     messages: impl IntoIterator<Item = WidgetNode>,
     draft: &str,
+    attachments: &[Attachment],
     running: Option<MessageId>,
+    has_earlier: bool,
+    reading_width: f32,
+    voice_state: VoiceState,
 ) -> WidgetNode {
     let messages: Vec<_> = messages.into_iter().collect();
     let transcript_children = if messages.is_empty() {
@@ -794,12 +1269,28 @@ fn thread_node(
             )
             .id("assistant-start")
             .view()
-            .with_width(UiLength::Px(500.0))])
+            .with_width(UiLength::Px(reading_width.min(500.0)))])
             .with_role("assistant-empty-state")
-            .with_width(UiLength::Px(800.0))
+            .with_width(UiLength::Px(reading_width))
             .with_height(UiLength::Px(450.0))
-            .with_layout(centered),
+            .with_layout(UiLayoutNode {
+                size: bbui_layout::UiSize {
+                    width: UiLength::Px(reading_width),
+                    height: UiLength::Px(450.0),
+                },
+                ..centered
+            }),
         ]
+    } else if has_earlier {
+        let mut children = Vec::with_capacity(messages.len() + 1);
+        children.push(
+            WidgetNode::button("Load earlier messages")
+                .with_key("load-earlier")
+                .with_role("assistant-load-earlier")
+                .with_width(UiLength::Px(200.0)),
+        );
+        children.extend(messages);
+        children
     } else {
         messages
     };
@@ -814,11 +1305,74 @@ fn thread_node(
     composer_row.justify_content = UiJustify::Center;
     let mut toolbar_layout = UiLayoutNode::row(8.0);
     toolbar_layout.align_items = UiAlign::Center;
+    let compact = reading_width < 420.0;
     let primary_action = if let Some(message_id) = running {
         WidgetNode::button("Stop").with_key(format!("stop-{}", message_id.0))
     } else {
         WidgetNode::button("Send").with_key("send")
     };
+    let mut composer_children = vec![
+        WidgetNode::text_area("", draft)
+            .with_key("draft")
+            .with_submit_on_enter()
+            .with_role("assistant-composer-input")
+            .with_accessible_name("Ask anything")
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Px(52.0)),
+    ];
+    if !attachments.is_empty() {
+        composer_children.push(
+            WidgetNode::row(attachments.iter().map(|file| {
+                WidgetNode::row([
+                    WidgetNode::label(file.name.clone()),
+                    WidgetNode::button("Remove").with_key(format!("remove-{}", file.id.0)),
+                ])
+                .with_role("assistant-staged-attachment")
+                .with_gap(6.0)
+            }))
+            .with_gap(8.0)
+            .with_height(UiLength::Px(28.0)),
+        );
+    }
+    composer_children.push(
+        WidgetNode::row([
+            WidgetNode::button(if compact { "+" } else { "+ Attach" })
+                .with_key("attach")
+                .with_accessible_name("Attach a file")
+                .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
+                .with_height(UiLength::Px(30.0)),
+            WidgetNode::button(if compact { "↓" } else { "↓ Latest" })
+                .with_key("latest")
+                .with_accessible_name("Jump to latest message")
+                .with_width(UiLength::Px(if compact { 40.0 } else { 76.0 }))
+                .with_height(UiLength::Px(30.0)),
+            WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
+            if compact {
+                WidgetNode::column([]).with_width(UiLength::Px(0.0))
+            } else {
+                let (label, enabled) = match voice_state {
+                    VoiceState::Unavailable => ("Voice", false),
+                    VoiceState::Idle => ("Dictate", true),
+                    VoiceState::Listening => ("Stop mic", true),
+                    VoiceState::Transcribing => ("Working", false),
+                    VoiceState::Playing => ("Stop audio", true),
+                    VoiceState::Error => ("Retry mic", true),
+                };
+                WidgetNode::button(label)
+                    .with_key("voice")
+                    .with_role("assistant-voice-control")
+                    .with_enabled(enabled)
+                    .with_width(UiLength::Px(68.0))
+                    .with_height(UiLength::Px(30.0))
+            },
+            primary_action
+                .with_width(UiLength::Px(if compact { 56.0 } else { 68.0 }))
+                .with_height(UiLength::Px(30.0)),
+        ])
+        .with_layout(toolbar_layout)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(32.0)),
+    );
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
@@ -835,42 +1389,23 @@ fn thread_node(
             .with_layout(viewport_layout)
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Fill(1.0)),
-        WidgetNode::row([WidgetNode::column([
-            WidgetNode::text_area("", draft)
-                .with_key("draft")
-                .with_role("assistant-composer-input")
-                .with_accessible_name("Ask anything")
-                .with_width(UiLength::Fill(1.0))
-                .with_height(UiLength::Px(52.0)),
-            WidgetNode::row([
-                WidgetNode::button("+ Attach")
-                    .with_key("attachment-placeholder")
-                    .with_enabled(false)
-                    .with_width(UiLength::Px(92.0))
-                    .with_height(UiLength::Px(30.0)),
-                WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
-                WidgetNode::button("Voice")
-                    .with_key("voice-placeholder")
-                    .with_role("assistant-voice-placeholder")
-                    .with_enabled(false)
-                    .with_width(UiLength::Px(68.0))
-                    .with_height(UiLength::Px(30.0)),
-                primary_action
-                    .with_width(UiLength::Px(68.0))
-                    .with_height(UiLength::Px(30.0)),
-            ])
-            .with_layout(toolbar_layout)
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(32.0)),
-        ])
-        .with_key("composer")
-        .with_role("assistant-composer")
-        .with_width(UiLength::Px(800.0))
-        .with_height(UiLength::Px(112.0))
-        .with_padding(UiEdges::all(12.0))
-        .with_gap(4.0)])
+        WidgetNode::row([WidgetNode::column(composer_children)
+            .with_key("composer")
+            .with_role("assistant-composer")
+            .with_width(UiLength::Px(reading_width))
+            .with_height(UiLength::Px(if attachments.is_empty() {
+                112.0
+            } else {
+                144.0
+            }))
+            .with_padding(UiEdges::all(12.0))
+            .with_gap(4.0)])
         .with_layout(composer_row)
-        .with_height(UiLength::Px(116.0))
+        .with_height(UiLength::Px(if attachments.is_empty() {
+            116.0
+        } else {
+            148.0
+        }))
         .with_width(UiLength::Fill(1.0)),
     ])
     .with_key("assistant-thread")
@@ -879,7 +1414,15 @@ fn thread_node(
     .with_height(UiLength::Fill(1.0))
 }
 
-fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
+fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> WidgetNode {
+    let MessagePresentation {
+        catalog,
+        editing,
+        branch,
+        expanded_reasoning,
+        reading_width,
+        voice_state,
+    } = *presentation;
     let is_user = message.role == MessageRole::User;
     let role = match message.role {
         MessageRole::User => "You",
@@ -902,11 +1445,36 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
             WidgetNode::label(format!("{role}{status}"))
                 .with_key("heading")
                 .with_role("assistant-message-heading")
+                .with_live_region(UiLiveRegion::polite())
                 .with_height(UiLength::Px(20.0))
                 .with_style(heading_style),
         );
     }
-    children.extend(message.parts.iter().map(|part| part_node(part, catalog)));
+    if let Some(text) = editing {
+        children.push(
+            WidgetNode::text_area("Edit message", text)
+                .with_key(format!("edit-draft-{}", message.id.0))
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Px(70.0)),
+        );
+        children.push(
+            WidgetNode::row([
+                WidgetNode::button("Save").with_key(format!("save-{}", message.id.0)),
+                WidgetNode::button("Cancel").with_key(format!("cancel-{}", message.id.0)),
+            ])
+            .with_gap(6.0),
+        );
+    } else {
+        children.extend(message.parts.iter().map(|part| {
+            part_node(
+                part,
+                catalog,
+                expanded_reasoning.contains(&part.id),
+                message.status == MessageStatus::Streaming,
+                reading_width,
+            )
+        }));
+    }
     if !is_user && message.status != MessageStatus::Streaming {
         let mut actions = vec![
             WidgetNode::button("Copy")
@@ -921,9 +1489,26 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
                     .with_width(UiLength::Px(62.0))
                     .with_height(UiLength::Px(24.0)),
             );
+            if let Some((index, total)) = branch {
+                actions.push(
+                    WidgetNode::button(format!("Response {index}/{total}"))
+                        .with_key(format!("branch-{}", message.id.0))
+                        .with_width(UiLength::Px(116.0))
+                        .with_height(UiLength::Px(24.0)),
+                );
+            }
+            if voice_state == VoiceState::Idle && message.status == MessageStatus::Complete {
+                actions.push(
+                    WidgetNode::button("Read aloud")
+                        .with_key(format!("speak-{}", message.id.0))
+                        .with_width(UiLength::Px(96.0))
+                        .with_height(UiLength::Px(24.0)),
+                );
+            }
         }
         children.push(WidgetNode::row(actions).with_key("actions").with_gap(6.0));
     }
+    let user_width = (reading_width * 0.7).max(reading_width - 40.0).min(550.0);
     let content = WidgetNode::column(children)
         .with_key("content")
         .with_role(if is_user {
@@ -932,7 +1517,7 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
             "assistant-message"
         })
         .with_width(if is_user {
-            UiLength::Px(550.0)
+            UiLength::Px(user_width)
         } else {
             UiLength::Fill(1.0)
         })
@@ -942,6 +1527,23 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
             UiEdges::ZERO
         })
         .with_gap(if is_user { 4.0 } else { 10.0 });
+    let body = if is_user && editing.is_none() {
+        WidgetNode::column([
+            content,
+            WidgetNode::row([
+                WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
+                WidgetNode::button("Edit")
+                    .with_key(format!("edit-{}", message.id.0))
+                    .with_width(UiLength::Px(58.0))
+                    .with_height(UiLength::Px(24.0)),
+            ])
+            .with_width(UiLength::Px(user_width)),
+        ])
+        .with_width(UiLength::Px(user_width))
+        .with_gap(2.0)
+    } else {
+        content
+    };
     let leading = if is_user {
         WidgetNode::column([]).with_width(UiLength::Fill(1.0))
     } else {
@@ -954,21 +1556,21 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
             .with_width(UiLength::Px(28.0))
             .with_height(UiLength::Px(28.0))
     };
-    WidgetNode::row([leading, content])
+    WidgetNode::row([leading, body])
         .with_key(format!("message-{}", message.id.0))
         .with_role("assistant-message-row")
-        .with_width(UiLength::Px(800.0))
+        .with_width(UiLength::Px(reading_width))
         .with_gap(if is_user { 0.0 } else { 12.0 })
 }
 
 fn message_node_with_media(
     message: &Message,
-    catalog: &GeneratedCatalog,
+    presentation: &MessagePresentation<'_>,
     cache: &mut RichMediaCache,
     world: &mut World,
 ) -> WidgetNode {
-    let mut node = message_node(message, catalog);
-    if message.status == MessageStatus::Streaming {
+    let mut node = message_node(message, presentation);
+    if message.status == MessageStatus::Streaming || presentation.editing.is_some() {
         return node;
     }
     for (index, part) in message.parts.iter().enumerate() {
@@ -990,7 +1592,7 @@ fn message_node_with_media(
         let Ok(rendered) = cache.register(world, kind, source) else {
             continue;
         };
-        let scale = (700.0 / rendered.width as f32).min(1.0);
+        let scale = ((presentation.reading_width - 40.0) / rendered.width as f32).min(1.0);
         let image = WidgetNode::image(
             rendered.asset_id,
             rendered.width as f32 * scale,
@@ -999,25 +1601,48 @@ fn message_node_with_media(
         .with_key(format!("part-{}", part.id.0))
         .with_role("assistant-rich-media");
         let offset = usize::from(message.role != MessageRole::User);
-        if let Some(slot) = node
-            .children
-            .get_mut(1)
-            .and_then(|content| content.children.get_mut(index + offset))
-        {
+        let content = node.children.get_mut(1).and_then(|body| {
+            if message.role == MessageRole::User {
+                body.children.get_mut(0)
+            } else {
+                Some(body)
+            }
+        });
+        if let Some(slot) = content.and_then(|content| content.children.get_mut(index + offset)) {
             *slot = image;
         }
     }
     node
 }
 
-fn part_node(part: &MessagePart, catalog: &GeneratedCatalog) -> WidgetNode {
+fn part_node(
+    part: &MessagePart,
+    catalog: &GeneratedCatalog,
+    reasoning_expanded: bool,
+    streaming: bool,
+    reading_width: f32,
+) -> WidgetNode {
     let node = match &part.content {
+        PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
+            .with_role("assistant-streaming-text")
+            .with_width(UiLength::Fill(1.0)),
         PartContent::Text(text) => markdown_node(text),
-        PartContent::Reasoning(text) => WidgetNode::boxed([
-            WidgetNode::label("Reasoning"),
-            WidgetNode::label(text.clone()),
-        ])
-        .with_role("assistant-reasoning"),
+        PartContent::Reasoning(text) => {
+            let mut children = vec![
+                WidgetNode::button(if reasoning_expanded {
+                    "Hide reasoning"
+                } else {
+                    "Show reasoning"
+                })
+                .with_key(format!("reasoning-{}", part.id.0)),
+            ];
+            if reasoning_expanded {
+                children.push(WidgetNode::wrapped_label(text.clone()));
+            }
+            WidgetNode::column(children)
+                .with_role("assistant-reasoning")
+                .with_gap(6.0)
+        }
         PartContent::Code { language, source } => WidgetNode::boxed([
             WidgetNode::label(language.clone()),
             WidgetNode::label(source.clone()),
@@ -1061,15 +1686,13 @@ fn part_node(part: &MessagePart, catalog: &GeneratedCatalog) -> WidgetNode {
                 .with_padding(UiEdges::all(12.0))
                 .with_gap(6.0)
         }
-        PartContent::Source(source) => {
-            WidgetNode::button(source.title.clone()).with_role("assistant-citation")
+        PartContent::Source(source) => WidgetNode::button(format!("Copy link · {}", source.title))
+            .with_key(format!("source-{}", part.id.0))
+            .with_role("assistant-citation"),
+        PartContent::Attachment(file) => {
+            WidgetNode::label(format!("{} · {:?}", file.name, file.status))
+                .with_role("assistant-attachment")
         }
-        PartContent::Attachment(file) => WidgetNode::row([
-            WidgetNode::label(format!("{} · {:?}", file.name, file.status)),
-            WidgetNode::button("Remove").with_key(format!("remove-{}", file.id.0)),
-        ])
-        .with_role("assistant-attachment")
-        .with_gap(8.0),
         PartContent::Generated(control) if catalog.accepts(control) => match &control.value {
             GeneratedValue::Action => WidgetNode::button(control.label.clone()),
             GeneratedValue::Toggle(value) => WidgetNode::switch(control.label.clone(), *value),
@@ -1086,9 +1709,9 @@ fn part_node(part: &MessagePart, catalog: &GeneratedCatalog) -> WidgetNode {
         }
     };
     let width = match &part.content {
-        PartContent::Tool(_) => UiLength::Px(500.0),
-        PartContent::Generated(_) => UiLength::Px(260.0),
-        PartContent::Source(_) => UiLength::Px(220.0),
+        PartContent::Tool(_) => UiLength::Px((reading_width - 40.0).min(500.0)),
+        PartContent::Generated(_) => UiLength::Px((reading_width - 40.0).min(260.0)),
+        PartContent::Source(_) => UiLength::Px((reading_width - 40.0).min(220.0)),
         _ => UiLength::Fill(1.0),
     };
     node.with_key(format!("part-{}", part.id.0))
@@ -1106,8 +1729,19 @@ fn markdown_node(source: &str) -> WidgetNode {
     let mut code: Option<String> = None;
     let mut code_language = String::new();
     let mut heading = false;
+    let mut link_target: Option<String> = None;
     for event in Parser::new_ext(source, options) {
         match event {
+            Event::Start(Tag::Link { dest_url, .. }) => link_target = Some(dest_url.to_string()),
+            Event::End(TagEnd::Link) => {
+                if let Some(url) = link_target.take() {
+                    text.push_str(" (");
+                    text.push_str(&url);
+                    text.push(')');
+                }
+            }
+            Event::End(TagEnd::TableCell) => text.push_str("  │  "),
+            Event::End(TagEnd::TableRow) => flush_markdown_text(&mut children, &mut text, false),
             Event::Start(Tag::Heading { .. }) => {
                 flush_markdown_text(&mut children, &mut text, heading);
                 heading = true;
@@ -1190,6 +1824,16 @@ fn flush_markdown_text(children: &mut Vec<WidgetNode>, text: &mut String, headin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn activate(
+        view: &mut ConversationView,
+        key: &str,
+        catalog: &GeneratedCatalog,
+    ) -> Option<ConversationAction> {
+        let mut world = World::new();
+        let target = world.spawn(UiKey(key.into())).id();
+        view.route_event(&world, &WidgetEvent::Activated { target }, catalog)
+    }
 
     fn empty() -> ConversationView {
         ConversationView::new(ConversationSnapshot {
@@ -1302,5 +1946,403 @@ mod tests {
         let snapshot = empty().snapshot;
         let json = snapshot.to_json().unwrap();
         assert_eq!(ConversationSnapshot::from_json(&json).unwrap(), snapshot);
+    }
+
+    #[test]
+    fn rejects_duplicate_part_ids_in_restored_snapshot() {
+        let mut snapshot = empty().snapshot;
+        snapshot.messages.push(Message {
+            id: MessageId(1),
+            role: MessageRole::User,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![MessagePart {
+                id: PartId(1),
+                content: PartContent::Text("a".into()),
+            }],
+        });
+        snapshot.messages.push(Message {
+            id: MessageId(2),
+            role: MessageRole::Assistant,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: Some(MessageId(1)),
+            parts: vec![MessagePart {
+                id: PartId(1),
+                content: PartContent::Text("b".into()),
+            }],
+        });
+        assert_eq!(snapshot.validate(), Err(StreamError::InvalidSnapshot));
+        assert!(ConversationSnapshot::from_json(&snapshot.to_json().unwrap()).is_err());
+    }
+
+    #[test]
+    fn rejects_part_id_collisions_in_updates() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::User,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text("a".into()),
+                }],
+            }],
+        });
+        assert_eq!(
+            view.apply(ConversationInput::Update(ConversationUpdate {
+                thread_id: ThreadId(1),
+                sequence: 1,
+                change: ConversationChange::UpsertMessage(Message {
+                    id: MessageId(2),
+                    role: MessageRole::Assistant,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: Some(MessageId(1)),
+                    parts: vec![MessagePart {
+                        id: PartId(1),
+                        content: PartContent::Text("b".into())
+                    }]
+                }),
+            })),
+            Err(StreamError::InvalidTarget)
+        );
+        assert!(view.needs_snapshot());
+    }
+
+    #[test]
+    fn removing_a_message_removes_its_descendants() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![
+                Message {
+                    id: MessageId(1),
+                    role: MessageRole::User,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: None,
+                    parts: vec![],
+                },
+                Message {
+                    id: MessageId(2),
+                    role: MessageRole::Assistant,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: Some(MessageId(1)),
+                    parts: vec![],
+                },
+                Message {
+                    id: MessageId(3),
+                    role: MessageRole::User,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: Some(MessageId(2)),
+                    parts: vec![],
+                },
+            ],
+        });
+        assert_eq!(
+            view.apply(ConversationInput::Update(ConversationUpdate {
+                thread_id: ThreadId(1),
+                sequence: 1,
+                change: ConversationChange::RemoveMessage(MessageId(2))
+            })),
+            Ok(true)
+        );
+        assert_eq!(
+            view.snapshot
+                .messages
+                .iter()
+                .map(|message| message.id)
+                .collect::<Vec<_>>(),
+            vec![MessageId(1)]
+        );
+    }
+
+    #[test]
+    fn generated_actions_require_approval_and_valid_choice() {
+        let mut view = empty();
+        view.snapshot.messages.push(Message {
+            id: MessageId(1),
+            role: MessageRole::Assistant,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![MessagePart {
+                id: PartId(2),
+                content: PartContent::Generated(GeneratedControl {
+                    catalog_key: "allowed.action".into(),
+                    label: "Run".into(),
+                    value: GeneratedValue::Action,
+                }),
+            }],
+        });
+        assert_eq!(
+            activate(&mut view, "part-2", &GeneratedCatalog::default()),
+            None
+        );
+        let mut catalog = GeneratedCatalog::default();
+        catalog.allow("allowed.action", GeneratedKind::Action);
+        assert!(matches!(
+            activate(&mut view, "part-2", &catalog),
+            Some(ConversationAction::Generated { .. })
+        ));
+    }
+
+    #[test]
+    fn composer_edit_citation_and_reasoning_actions_route() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![
+                Message {
+                    id: MessageId(1),
+                    role: MessageRole::User,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: None,
+                    parts: vec![MessagePart {
+                        id: PartId(1),
+                        content: PartContent::Text("old".into()),
+                    }],
+                },
+                Message {
+                    id: MessageId(2),
+                    role: MessageRole::Assistant,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: Some(MessageId(1)),
+                    parts: vec![
+                        MessagePart {
+                            id: PartId(2),
+                            content: PartContent::Text("answer".into()),
+                        },
+                        MessagePart {
+                            id: PartId(3),
+                            content: PartContent::Source(Citation {
+                                title: "Source".into(),
+                                url: "https://example.test".into(),
+                            }),
+                        },
+                        MessagePart {
+                            id: PartId(4),
+                            content: PartContent::Reasoning("thinking".into()),
+                        },
+                    ],
+                },
+            ],
+        });
+        let catalog = GeneratedCatalog::default();
+        assert_eq!(
+            activate(&mut view, "attach", &catalog),
+            Some(ConversationAction::RequestAttachment {
+                thread_id: ThreadId(1)
+            })
+        );
+        view.set_composer_attachments(vec![Attachment {
+            id: AttachmentId(9),
+            name: "note.txt".into(),
+            media_type: "text/plain".into(),
+            status: AttachmentStatus::Ready,
+        }]);
+        view.draft = "question".into();
+        assert_eq!(
+            activate(&mut view, "send", &catalog),
+            Some(ConversationAction::Send {
+                thread_id: ThreadId(1),
+                text: "question".into(),
+                attachments: vec![AttachmentId(9)],
+            })
+        );
+        assert!(view.composer_attachments().is_empty());
+        view.draft = "keyboard question".into();
+        assert_eq!(
+            activate(&mut view, "draft", &catalog),
+            Some(ConversationAction::Send {
+                thread_id: ThreadId(1),
+                text: "keyboard question".into(),
+                attachments: vec![],
+            })
+        );
+        assert_eq!(
+            activate(&mut view, "source-3", &catalog),
+            Some(ConversationAction::OpenSource {
+                thread_id: ThreadId(1),
+                message_id: MessageId(2),
+                part_id: PartId(3),
+                url: "https://example.test".into(),
+            })
+        );
+        assert_eq!(activate(&mut view, "reasoning-4", &catalog), None);
+        assert!(view.expanded_reasoning.contains(&PartId(4)));
+        assert_eq!(activate(&mut view, "edit-1", &catalog), None);
+        let mut world = World::new();
+        let target = world.spawn(UiKey("edit-draft-1".into())).id();
+        assert_eq!(
+            view.route_event(
+                &world,
+                &WidgetEvent::TextChanged {
+                    target,
+                    text: "revised".into()
+                },
+                &catalog
+            ),
+            None
+        );
+        assert_eq!(
+            activate(&mut view, "save-1", &catalog),
+            Some(ConversationAction::Edit {
+                thread_id: ThreadId(1),
+                message_id: MessageId(1),
+                text: "revised".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn completed_tool_cannot_be_approved_again() {
+        let mut view = empty();
+        view.snapshot.messages.push(Message {
+            id: MessageId(1),
+            role: MessageRole::Assistant,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![MessagePart {
+                id: PartId(2),
+                content: PartContent::Tool(ToolCall {
+                    name: "Read".into(),
+                    summary: "done".into(),
+                    status: ToolStatus::Complete,
+                }),
+            }],
+        });
+        assert_eq!(
+            activate(&mut view, "approve-2", &GeneratedCatalog::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn voice_control_exposes_host_commands_without_audio_services() {
+        let mut view = empty();
+        let catalog = GeneratedCatalog::default();
+        assert_eq!(activate(&mut view, "voice", &catalog), None);
+        view.set_voice_state(VoiceState::Idle);
+        assert_eq!(
+            activate(&mut view, "voice", &catalog),
+            Some(ConversationAction::Voice {
+                thread_id: ThreadId(1),
+                command: VoiceCommand::StartDictation
+            })
+        );
+        view.set_voice_state(VoiceState::Listening);
+        assert_eq!(
+            activate(&mut view, "voice", &catalog),
+            Some(ConversationAction::Voice {
+                thread_id: ThreadId(1),
+                command: VoiceCommand::StopDictation
+            })
+        );
+        view.set_voice_state(VoiceState::Idle);
+        view.snapshot.messages.push(Message {
+            id: MessageId(1),
+            role: MessageRole::Assistant,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![],
+        });
+        view.rebuild_message_index();
+        assert_eq!(
+            activate(&mut view, "speak-1", &catalog),
+            Some(ConversationAction::Voice {
+                thread_id: ThreadId(1),
+                command: VoiceCommand::PlayMessage(MessageId(1))
+            })
+        );
+    }
+
+    #[test]
+    fn retry_branches_are_selectable_and_history_is_bounded() {
+        let mut view = empty();
+        view.snapshot.messages.push(Message {
+            id: MessageId(1),
+            role: MessageRole::User,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![],
+        });
+        for id in 2..=3 {
+            view.snapshot.messages.push(Message {
+                id: MessageId(id),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: Some(MessageId(1)),
+                parts: vec![],
+            });
+        }
+        view.branches = branch_index(&view.snapshot);
+        view.rebuild_message_index();
+        assert_eq!(
+            view.displayed_messages()
+                .iter()
+                .map(|message| message.id)
+                .collect::<Vec<_>>(),
+            vec![MessageId(1), MessageId(3)]
+        );
+        assert_eq!(
+            activate(&mut view, "branch-3", &GeneratedCatalog::default()),
+            Some(ConversationAction::SelectBranch {
+                thread_id: ThreadId(1),
+                message_id: MessageId(2)
+            })
+        );
+        assert_eq!(
+            view.displayed_messages()
+                .iter()
+                .map(|message| message.id)
+                .collect::<Vec<_>>(),
+            vec![MessageId(1), MessageId(2)]
+        );
+        assert_eq!(
+            view.apply(ConversationInput::Update(ConversationUpdate {
+                thread_id: ThreadId(1),
+                sequence: 1,
+                change: ConversationChange::RemoveMessage(MessageId(2)),
+            })),
+            Ok(true)
+        );
+        assert_eq!(
+            view.displayed_messages()
+                .iter()
+                .map(|message| message.id)
+                .collect::<Vec<_>>(),
+            vec![MessageId(1), MessageId(3)]
+        );
+        for id in 4..=1003 {
+            view.snapshot.messages.push(Message {
+                id: MessageId(id),
+                role: MessageRole::User,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![],
+            });
+        }
+        assert_eq!(view.visible_start(), 902);
+        assert_eq!(
+            activate(&mut view, "load-earlier", &GeneratedCatalog::default()),
+            None
+        );
+        assert_eq!(view.visible_start(), 802);
     }
 }

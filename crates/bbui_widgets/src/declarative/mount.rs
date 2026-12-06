@@ -207,6 +207,9 @@ pub(super) fn spawn_node(
     if let Some(region) = node.live_region {
         entity.insert(region);
     }
+    if node.submit_on_enter {
+        entity.insert(UiSubmitOnEnter);
+    }
     if let Some(selected) = node.tab_selected {
         entity.insert(UiTab { selected });
     }

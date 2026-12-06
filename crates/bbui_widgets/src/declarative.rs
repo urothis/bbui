@@ -12,7 +12,7 @@ use bbui_layout::{
 use bbui_style::{
     Rgba, UiAutoAnimations, UiBaseLayoutNode, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue,
 };
-use bbui_text::{TextBuffer, UiExternalClipboard, UiMultiline, UiTextLayout};
+use bbui_text::{TextBuffer, UiExternalClipboard, UiMultiline, UiSubmitOnEnter, UiTextLayout};
 use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, World};
 use std::path::PathBuf;
 

@@ -269,6 +269,16 @@ pub(super) fn reconcile_node(
                 }
             }
         }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.submit_on_enter != props.submit_on_enter)
+        {
+            if props.submit_on_enter {
+                world.entity_mut(entity).insert(UiSubmitOnEnter);
+            } else {
+                world.entity_mut(entity).remove::<UiSubmitOnEnter>();
+            }
+        }
         if old_props.as_ref().is_none_or(|old| old.role != props.role) {
             match &props.role {
                 Some(role) => {

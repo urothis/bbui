@@ -22,4 +22,6 @@ cargo build -p bbui --example assistant_showcase --target wasm32-unknown-unknown
   target/wasm32-unknown-unknown/release/examples/assistant_showcase.wasm \
   --target web \
   --out-dir web/assistant_showcase/pkg
+gzip -n -9 -c web/assistant_showcase/pkg/assistant_showcase_bg.wasm \
+  > web/assistant_showcase/pkg/assistant_showcase_bg.wasm.gz
 printf 'Serve web/assistant_showcase over HTTP and open it in a WebGPU browser.\n'

@@ -17,9 +17,15 @@
   <script type="module">
     import init from "./pkg/assistant_showcase.js";
     const status = document.getElementById("status");
-    init().then(() => { status.remove(); }).catch((error) => {
+    try {
+      const compressed = await fetch("./pkg/assistant_showcase_bg.wasm.gz");
+      if (!compressed.ok) throw new Error(`WASM download failed: ${compressed.status}`);
+      const wasm = await new Response(compressed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      await init({ module_or_path: wasm });
+      status.remove();
+    } catch (error) {
       status.textContent = `Could not start the WebGPU showcase: ${error}`;
-    });
+    }
   </script>
 </body>
 </html>

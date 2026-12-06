@@ -9,6 +9,7 @@ use bbui_widgets::WidgetEventQueue;
 use bbui_widgets::assistant::Message as AssistantMessage;
 use bbui_widgets::assistant::*;
 use bbui_widgets::assistant_media::RichMediaCache;
+use bbui_widgets::{ClipboardRequest, ClipboardRequestQueue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
@@ -22,8 +23,20 @@ struct Showcase {
     catalog: GeneratedCatalog,
     media: RichMediaCache,
     mount: ConversationMount,
-    last_character: usize,
+    active_run: Option<ActiveRun>,
     next_message: u64,
+    next_part: u64,
+    next_run: u64,
+    response_text: String,
+}
+
+struct ActiveRun {
+    message_id: MessageId,
+    part_id: PartId,
+    run_id: RunId,
+    text: String,
+    emitted: usize,
+    started_at: f64,
 }
 
 fn part(id: u64, content: PartContent) -> MessagePart {
@@ -101,8 +114,18 @@ fn install_ui(world: &mut World, window: Entity) {
         catalog,
         media,
         mount,
-        last_character: 0,
+        active_run: Some(ActiveRun {
+            message_id: MessageId(3),
+            part_id: PartId(9),
+            run_id: RunId(1),
+            text: STREAM.into(),
+            emitted: 0,
+            started_at: 0.0,
+        }),
         next_message: 4,
+        next_part: 10,
+        next_run: 2,
+        response_text: STREAM.into(),
     });
 }
 
@@ -125,11 +148,68 @@ fn apply(view: &mut ConversationView, change: ConversationChange) {
     }));
 }
 
-fn handle_action(showcase: &mut Showcase, action: ConversationAction) {
+fn start_reply(showcase: &mut Showcase, parent_id: MessageId, started_at: f64) {
+    if let Some(previous) = showcase.active_run.take() {
+        apply(
+            &mut showcase.view,
+            ConversationChange::SetStatus {
+                message_id: previous.message_id,
+                run_id: Some(previous.run_id),
+                status: MessageStatus::Cancelled,
+            },
+        );
+    }
+    let message_id = MessageId(showcase.next_message);
+    showcase.next_message += 1;
+    let part_id = PartId(showcase.next_part);
+    showcase.next_part += 1;
+    let run_id = RunId(showcase.next_run);
+    showcase.next_run += 1;
+    apply(
+        &mut showcase.view,
+        ConversationChange::UpsertMessage(AssistantMessage {
+            id: message_id,
+            role: MessageRole::Assistant,
+            status: MessageStatus::Streaming,
+            run_id: Some(run_id),
+            parent_id: Some(parent_id),
+            parts: vec![part(part_id.0, PartContent::Text(String::new()))],
+        }),
+    );
+    showcase.active_run = Some(ActiveRun {
+        message_id,
+        part_id,
+        run_id,
+        text: showcase.response_text.clone(),
+        emitted: 0,
+        started_at,
+    });
+}
+
+fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) -> Option<String> {
     match action {
-        ConversationAction::Send { text, .. } => {
+        ConversationAction::Send {
+            text, attachments, ..
+        } => {
             let id = MessageId(showcase.next_message);
             showcase.next_message += 1;
+            let mut parts = Vec::new();
+            if !text.is_empty() {
+                parts.push(part(showcase.next_part, PartContent::Text(text)));
+                showcase.next_part += 1;
+            }
+            for attachment_id in attachments {
+                parts.push(part(
+                    showcase.next_part,
+                    PartContent::Attachment(Attachment {
+                        id: attachment_id,
+                        name: "project-notes.txt".into(),
+                        media_type: "text/plain".into(),
+                        status: AttachmentStatus::Ready,
+                    }),
+                ));
+                showcase.next_part += 1;
+            }
             apply(
                 &mut showcase.view,
                 ConversationChange::UpsertMessage(AssistantMessage {
@@ -138,11 +218,41 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction) {
                     status: MessageStatus::Complete,
                     run_id: None,
                     parent_id: None,
-                    parts: vec![part(showcase.next_message + 100, PartContent::Text(text))],
+                    parts,
                 }),
+            );
+            start_reply(showcase, id, now);
+        }
+        ConversationAction::RequestAttachment { .. } => {
+            let mut attachments = showcase.view.composer_attachments().to_vec();
+            attachments.push(Attachment {
+                id: AttachmentId(showcase.next_part),
+                name: "project-notes.txt".into(),
+                media_type: "text/plain".into(),
+                status: AttachmentStatus::Ready,
+            });
+            showcase.next_part += 1;
+            showcase.view.set_composer_attachments(attachments);
+        }
+        ConversationAction::RemoveAttachment { attachment_id, .. } => {
+            showcase.view.set_composer_attachments(
+                showcase
+                    .view
+                    .composer_attachments()
+                    .iter()
+                    .filter(|file| file.id != attachment_id)
+                    .cloned()
+                    .collect(),
             );
         }
         ConversationAction::Stop { run_id, .. } => {
+            if showcase
+                .active_run
+                .as_ref()
+                .is_some_and(|run| run.run_id == run_id)
+            {
+                showcase.active_run = None;
+            }
             if let Some(id) = showcase
                 .view
                 .snapshot()
@@ -172,22 +282,28 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction) {
             } else {
                 ToolStatus::Failed
             };
+            let mut tool = showcase
+                .view
+                .snapshot()
+                .messages
+                .iter()
+                .find(|message| message.id == message_id)
+                .and_then(|message| message.parts.iter().find(|part| part.id == part_id))
+                .and_then(|part| match &part.content {
+                    PartContent::Tool(tool) => Some(tool.clone()),
+                    _ => None,
+                })?;
+            tool.status = status;
+            tool.summary = if approved {
+                "Approved by the host".into()
+            } else {
+                "Rejected by the host".into()
+            };
             apply(
                 &mut showcase.view,
                 ConversationChange::UpsertPart {
                     message_id,
-                    part: part(
-                        part_id.0,
-                        PartContent::Tool(ToolCall {
-                            name: "Inspect workspace".into(),
-                            summary: if approved {
-                                "Approved locally".into()
-                            } else {
-                                "Rejected locally".into()
-                            },
-                            status,
-                        }),
-                    ),
+                    part: part(part_id.0, PartContent::Tool(tool)),
                 },
             );
         }
@@ -212,47 +328,122 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction) {
                 },
             );
         }
+        ConversationAction::Retry { message_id, .. } => {
+            if let Some(parent) = showcase
+                .view
+                .snapshot()
+                .messages
+                .iter()
+                .find(|message| message.id == message_id && message.role == MessageRole::Assistant)
+                .and_then(|message| message.parent_id)
+            {
+                start_reply(showcase, parent, now);
+            }
+        }
+        ConversationAction::Edit {
+            message_id, text, ..
+        } => {
+            if let Some(mut message) = showcase
+                .view
+                .snapshot()
+                .messages
+                .iter()
+                .find(|message| message.id == message_id && message.role == MessageRole::User)
+                .cloned()
+                && let Some(part) = message
+                    .parts
+                    .iter_mut()
+                    .find(|part| matches!(&part.content, PartContent::Text(_)))
+            {
+                part.content = PartContent::Text(text);
+                apply(
+                    &mut showcase.view,
+                    ConversationChange::UpsertMessage(message),
+                );
+                start_reply(showcase, message_id, now);
+            }
+        }
+        ConversationAction::Copy { message_id, .. } => {
+            let text = showcase
+                .view
+                .snapshot()
+                .messages
+                .iter()
+                .find(|message| message.id == message_id)
+                .map(|message| {
+                    message
+                        .parts
+                        .iter()
+                        .filter_map(|part| match &part.content {
+                            PartContent::Text(text) | PartContent::Reasoning(text) => {
+                                Some(text.as_str())
+                            }
+                            PartContent::Code { source, .. } => Some(source.as_str()),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                });
+            return text.filter(|text| !text.is_empty());
+        }
+        ConversationAction::OpenSource { url, .. } => return Some(url),
         _ => {}
     }
+    None
 }
 
 fn update(world: &mut World) {
+    if world.resource::<WidgetEventQueue>().is_empty()
+        && world.resource::<Showcase>().active_run.is_none()
+        && !world
+            .resource::<Showcase>()
+            .mount
+            .needs_sync(&world.resource::<Showcase>().view)
+    {
+        return;
+    }
     let Some(mut showcase) = world.remove_resource::<Showcase>() else {
         return;
     };
+    let elapsed = world.resource::<Time>().elapsed_secs_f64();
+    let mut clipboard_writes = Vec::new();
     if !world.resource::<WidgetEventQueue>().is_empty() {
         for event in world.resource_mut::<WidgetEventQueue>().take() {
-            if let Some(action) = showcase.view.route_event(world, &event) {
-                handle_action(&mut showcase, action);
+            if let Some(action) = showcase.view.route_event(world, &event, &showcase.catalog) {
+                if matches!(action, ConversationAction::JumpToLatest { .. }) {
+                    showcase.mount.scroll_to_latest(world);
+                } else if let Some(text) = handle_action(&mut showcase, action, elapsed) {
+                    clipboard_writes.push(text);
+                }
             }
         }
     }
-    let elapsed = world.resource::<Time>().elapsed_secs_f64();
-    let target = ((elapsed * STREAM.len() as f64 / 2.0) as usize).min(STREAM.len());
-    if showcase
-        .view
-        .snapshot()
-        .messages
-        .iter()
-        .any(|message| message.id == MessageId(3) && message.status == MessageStatus::Streaming)
-    {
-        for index in showcase.last_character..target {
-            apply(
-                &mut showcase.view,
-                ConversationChange::AppendText {
-                    message_id: MessageId(3),
-                    part_id: PartId(9),
-                    text: STREAM[index..index + 1].to_owned(),
-                },
-            );
+    for text in clipboard_writes {
+        world
+            .resource_mut::<ClipboardRequestQueue>()
+            .push(ClipboardRequest::Write(text));
+    }
+    if let Some(run) = showcase.active_run.as_mut() {
+        let target = (((elapsed - run.started_at).max(0.0) * run.text.len() as f64 / 2.0) as usize)
+            .min(run.text.len());
+        if target > run.emitted {
+            let change = ConversationChange::AppendText {
+                message_id: run.message_id,
+                part_id: run.part_id,
+                text: run.text[run.emitted..target].to_owned(),
+            };
+            run.emitted = target;
+            apply(&mut showcase.view, change);
         }
-        showcase.last_character = target;
-        if target == STREAM.len() {
+        if target == run.text.len() {
+            let message_id = run.message_id;
+            let run_id = run.run_id;
+            showcase.active_run = None;
             apply(
                 &mut showcase.view,
                 ConversationChange::SetStatus {
-                    message_id: MessageId(3),
-                    run_id: Some(RunId(1)),
+                    message_id,
+                    run_id: Some(run_id),
                     status: MessageStatus::Complete,
                 },
             );
@@ -265,6 +456,15 @@ fn update(world: &mut World) {
         world,
     );
     world.insert_resource(showcase);
+}
+
+fn resize_viewport(
+    mut showcase: ResMut<Showcase>,
+    windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+) {
+    if let Ok(window) = windows.single() {
+        showcase.view.set_viewport_width(window.width());
+    }
 }
 
 fn main() {
@@ -284,7 +484,10 @@ fn main() {
         }))
         .add_plugins(BbuiPlugin)
         .add_systems(Startup, setup)
-        .add_systems(Update, update.in_set(UiSystems::Style))
+        .add_systems(
+            Update,
+            (resize_viewport, update).chain().in_set(UiSystems::Style),
+        )
         .run();
 }
 

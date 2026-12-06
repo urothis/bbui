@@ -7,19 +7,19 @@ BBUI provides conversation presentation and typed interaction. The host keeps ca
 1. The host creates a `ConversationSnapshot` with stable `ThreadId`, `MessageId`, `PartId`, and optional `RunId` values.
 2. The host pushes ordered `ConversationUpdate` values into `ConversationInbox`. Each update carries a sequence number for its thread. A gap or queue overflow requests a fresh snapshot.
 3. Before layout, drain the inbox into `ConversationView`. When its revision changes, call `ConversationMount::sync` to reconcile changed message subtrees. A new or removed message reconciles the transcript structure.
-4. Feed `WidgetEvent`s from the mounted tree through `ConversationView::route_event`. Dispatch resulting `ConversationAction`s to the host, then publish the host's resulting updates.
+4. Feed `WidgetEvent`s from the mounted tree through `ConversationView::route_event`, passing the same `GeneratedCatalog` used for rendering. Dispatch resulting `ConversationAction`s to the host, then publish the host's resulting updates. `JumpToLatest` can call `ConversationMount::scroll_to_latest` directly.
 
-The snapshot can be serialized with `to_json` and restored with `from_json`. The host chooses where and when to store it. A thread switch is a snapshot replacement; late events for the old thread are ignored.
+The snapshot can be serialized with `to_json` and restored with `from_json`. Restored snapshots are checked for unique message and part IDs and parent ordering; `ConversationView::try_new` validates snapshots built in memory. The host chooses where and when to store them. A thread switch is a snapshot replacement; late events for the old thread are ignored.
 
 ## Conversation presentation
 
-The thread uses a centered reading column. User turns appear as compact right-aligned bubbles; assistant turns stay on the page background with a small identity marker. Tool approval is a distinct card inside the assistant turn. The composer remains centered below the scrollable transcript, with one shared surface for text and actions. Running replies expose Stop; completed assistant replies expose Copy and Retry. BBUI's host-owned data model follows the ordered-parts approach in [assistant-ui's message model](https://www.assistant-ui.com/docs/concepts/messages), while the layout and state-specific controls follow its [Thread](https://www.assistant-ui.com/elements/thread) and [Composer](https://www.assistant-ui.com/elements/composer) patterns.
+The thread uses a centered reading column. User turns appear as compact right-aligned bubbles; assistant turns stay on the page background with a small identity marker. Tool approval is a distinct card inside the assistant turn. Reasoning starts collapsed. The composer remains centered below the scrollable transcript, with one shared surface for text and actions. Enter submits the composer and Shift+Enter inserts a newline. Running replies expose Stop; completed assistant replies expose Copy and Retry. User turns can be edited inline. Retry creates a sibling reply; a response selector appears when sibling replies exist. The Latest control returns to the bottom, and long histories initially mount the newest 100 visible messages with a Load earlier control. BBUI's host-owned data model follows the ordered-parts approach in [assistant-ui's message model](https://www.assistant-ui.com/docs/concepts/messages), while the layout and state-specific controls follow its [Thread](https://www.assistant-ui.com/elements/thread) and [Composer](https://www.assistant-ui.com/elements/composer) patterns.
 
 ## Message parts
 
 Messages carry ordered text, reasoning, code, math, Mermaid, tool, source, attachment, and generated-control parts. Text uses Markdown paragraph, heading, list, and fenced-code presentation. Completed math and Mermaid parts produce cached SVG and RGBA images using the same Rust renderers on native and WASM targets. Invalid source remains readable as source text. SVG generation is limited to 64 KiB of source and a 1024 × 768 raster; one view registers at most 16 rich images. Call `RichMediaCache::clear` when unmounting a view to release its image assets.
 
-Interactive generated parts name a host-approved catalog key and carry a typed action, choice, toggle, or text value. Unapproved keys render an unavailable-content label. Voice controls are visible but disabled; microphone capture and playback are outside this PR.
+Interactive generated parts name a host-approved catalog key and carry a typed action, choice, toggle, or text value. The catalog is checked when rendering and routing events. Unapproved keys render an unavailable-content label. `RequestAttachment` asks the host to stage files with `set_composer_attachments`; Send includes their IDs. `OpenSource` returns a citation URL for the host to open or copy. The offline showcase stages a sample text attachment and copies citation URLs. `set_voice_state` drives unavailable, idle, listening, transcribing, playback, and error visuals; `Voice` actions tell the host which dictation, read-aloud, or playback command was requested. The showcase leaves voice unavailable, and microphone capture and playback are outside this PR.
 
 ## Showcase
 
@@ -36,9 +36,9 @@ bash scripts/build_assistant_web.sh
 python3 -m http.server 3000 --directory web/assistant_showcase
 ```
 
-Open `http://localhost:3000`. The example uses the same deterministic event stream on both targets and requires no API key or network service.
+Open `http://localhost:3000`. The build script also writes a gzip-compressed WASM file that the browser page decompresses before initialization. The example uses the same deterministic event stream on both targets and requires no API key or network service. Sending another prompt or retrying starts a new local stream.
 
-The [mock conversation animation](visuals/animations/assistant-conversation.webp) captures a four-second scripted exchange through the offscreen renderer. Regenerate its 240 samples and WebP with:
+The [mock conversation animation](visuals/animations/assistant-conversation.webp) captures a four-second scripted exchange through the offscreen renderer. The prompt is typed by the capture script; Send and Approve pass through the mounted widgets' event route. Regenerate its 240 samples and WebP with:
 
 ```sh
 BBUI_ASSISTANT_MOCK_CAPTURE_DIR=/tmp/bbui-assistant-mock-frames cargo test -p bbui --example assistant_showcase capture_mock_conversation -- --ignored
