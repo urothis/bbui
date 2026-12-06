@@ -18,7 +18,7 @@ fn typed_graph_body_skips_idle_reconciliation() {
             vec![],
             move |node| {
                 counted.fetch_add(1, Ordering::SeqCst);
-                WidgetNode::label(node.data["label"].as_str().unwrap_or(""))
+                WidgetNode::column([WidgetNode::label(node.data["label"].as_str().unwrap_or(""))])
             },
         ))
         .unwrap();
@@ -127,9 +127,76 @@ fn typed_graph_body_skips_idle_reconciliation() {
         entity_component_changed_tick::<UiLayoutRoot>(&world, other_root),
         other_root_tick
     );
+    let graph_clip = Rect::new(0.0, 0.0, 90.0, 90.0);
+    world.add_observer(mark_graph_body_layout_inserted);
+    world.get_mut::<UiLayoutResult>(node_entity).unwrap().clip = Some(graph_clip);
+    sync_node_graph_bodies(&mut world);
+    let viewport = world.get::<UiLayoutRoot>(root).unwrap().viewport;
+    world.entity_mut(root).insert(UiLayoutResult {
+        window,
+        rect: viewport,
+        clip: Some(viewport),
+        z: 3,
+        content_size: [viewport.width, viewport.height],
+        dpi_scale: 1.0,
+    });
+    assert_ne!(Some(viewport), viewport.intersection(graph_clip));
+    assert_eq!(
+        world.get::<UiLayoutResult>(root).unwrap().clip,
+        Some(viewport)
+    );
+    let cache = world.resource::<WidgetNodeGraphBodies>();
+    assert_eq!(cache.bodies[&node_entity], root);
+    assert_eq!(cache.stamps[&node_entity].node_clip, Some(graph_clip));
+    assert_eq!(
+        cache.models[&node_entity],
+        world.get::<NodeGraph>(owner).unwrap().nodes[0]
+    );
+    world.clear_trackers();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(
+        world.get::<UiLayoutResult>(root).unwrap().clip,
+        viewport.intersection(graph_clip),
+        "layout refresh must retain the graph clip on the mounted body"
+    );
+    let child = world.get::<UiChildren>(root).unwrap().0[0];
+    world.entity_mut(child).insert(UiLayoutResult {
+        window,
+        rect: viewport,
+        clip: Some(viewport),
+        z: 4,
+        content_size: [viewport.width, viewport.height],
+        dpi_scale: 1.0,
+    });
+    world.clear_trackers();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(
+        world.get::<UiLayoutResult>(child).unwrap().clip,
+        viewport.intersection(graph_clip),
+        "refreshed descendant layout must also retain the graph clip"
+    );
+    world.get_mut::<UiLayoutResult>(other_entity).unwrap().clip = Some(graph_clip);
+    sync_node_graph_bodies(&mut world);
+    let clips_before_move = world.resource::<GraphBodySyncGate>().clip_roots;
+    world.get_mut::<NodeGraph>(owner).unwrap().nodes[0].position = [40.0, 10.0];
+    world.get_mut::<UiLayoutResult>(node_entity).unwrap().rect.x = 40.0;
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(
+        world.resource::<GraphBodySyncGate>().clip_roots - clips_before_move,
+        1,
+        "moving one clipped node must not revisit the other body"
+    );
+    world.add_observer(mark_widget_view_input_removed::<UiLayoutRoot>);
+    let other_viewport = *world.get::<UiLayoutRoot>(other_root).unwrap();
+    world.entity_mut(other_root).remove::<UiLayoutRoot>();
+    world.clear_trackers();
+    sync_node_graph_bodies(&mut world);
+    assert_eq!(world.get::<UiLayoutRoot>(other_root), Some(&other_viewport));
+    world.add_observer(mark_widget_view_input_removed::<NodeGraphNodeControl>);
     world
         .entity_mut(node_entity)
         .remove::<NodeGraphNodeControl>();
+    world.clear_trackers();
     sync_node_graph_bodies(&mut world);
     assert_eq!(world.resource::<WidgetNodeGraphBodies>().bodies.len(), 1);
     assert!(

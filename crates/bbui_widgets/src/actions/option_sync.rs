@@ -5,6 +5,7 @@ pub(super) struct OptionSyncGate {
     components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
+    pub(super) removed: bool,
     pub(super) scans: u64,
 }
 
@@ -24,6 +25,7 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiLayoutResult>(),
             ];
             gate.initialized = true;
+            gate.removed = false;
             gate.last = world.read_change_tick();
             return true;
         }
@@ -49,8 +51,10 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 }
             })
         };
+        let removed = std::mem::take(&mut gate.removed);
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || removed_owner
+            || removed
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now));
@@ -63,6 +67,25 @@ fn option_views_need_scan(world: &mut World) -> bool {
     }
     world.increment_change_tick();
     needs_scan
+}
+
+fn option_owner_ancestors(world: &World, items: &WidgetControlOptionItems) -> HashSet<Entity> {
+    let mut ancestors = HashSet::new();
+    for owner in items
+        .dropdown_stamps
+        .keys()
+        .chain(items.radio_stamps.keys())
+        .chain(items.choice_tab_stamps.keys())
+    {
+        let mut current = Some(*owner);
+        while let Some(entity) = current {
+            if !ancestors.insert(entity) {
+                break;
+            }
+            current = world.get::<UiParent>(entity).map(|parent| parent.0);
+        }
+    }
+    ancestors
 }
 
 /// Materialize stable option rows for dropdowns, radio groups, and choice tabs.
@@ -255,6 +278,8 @@ pub fn sync_control_option_views(world: &mut World) {
         && stale_radios.is_empty()
         && stale_tabs.is_empty()
     {
+        let ancestors = option_owner_ancestors(world, world.resource::<WidgetControlOptionItems>());
+        world.resource_mut::<WidgetControlOptionItems>().ancestors = ancestors;
         return;
     }
     let mut items = world
@@ -578,6 +603,7 @@ pub fn sync_control_option_views(world: &mut World) {
             },
         );
     }
+    items.ancestors = option_owner_ancestors(world, &items);
     world.insert_resource(items);
 }
 

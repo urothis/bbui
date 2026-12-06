@@ -192,9 +192,9 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
         .height = 180.0;
     sync_collection_views(&mut world);
     assert!(world.resource::<CollectionSyncGate>().scans > scans);
-    world
-        .entity_mut(collection_owner)
-        .remove::<ListModel<String>>();
+    world.add_observer(mark_widget_view_input_removed::<ListModel<String>>);
+    world.despawn(collection_owner);
+    world.clear_trackers();
     sync_collection_views(&mut world);
     assert!(
         !world
@@ -283,7 +283,8 @@ pub(super) fn data_table_sync_prunes_keys_for_a_wide_and_tall_viewport() {
             .scans
             > scans
     );
-    app.world_mut().entity_mut(owner).remove::<DataTable>();
+    app.world_mut().despawn(owner);
+    app.world_mut().clear_trackers();
     sync_data_table_views(app.world_mut());
     assert!(
         !app.world()

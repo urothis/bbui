@@ -179,6 +179,119 @@ pub fn install_widget_systems(app: &mut App) {
     app.add_observer(mark_menu_popup_input_removed::<MenuItemControl>);
     app.add_observer(mark_menu_popup_input_removed::<UiVisible>);
     app.add_observer(mark_menu_popup_input_removed::<UiEnabled>);
+    macro_rules! register_view_removals {
+        ($($component:ty),+ $(,)?) => {
+            $(app.add_observer(mark_widget_view_input_removed::<$component>);)+
+        };
+    }
+    register_view_removals!(
+        UiLayoutRoot,
+        UiLayoutResult,
+        UiParent,
+        UiVisible,
+        UiEnabled,
+        UiComputedStyle,
+        UiKey,
+        Dropdown,
+        RadioGroup,
+        ChoiceTabs,
+        DropdownPopupState,
+        DataTable,
+        ListModel<String>,
+        TreeModel<String>,
+        PreviewGrid,
+        NodeGraph,
+        NodeGraphNodeControl,
+    );
+    app.add_observer(mark_graph_body_layout_inserted);
+}
+
+/// Layout writes happen before the widget phase. Record the affected mounted
+/// graph root so clipping survives a tracker reset between those phases.
+pub(super) fn mark_graph_body_layout_inserted(
+    on: On<Insert<UiLayoutResult>>,
+    owners: Query<&GraphBodyClipOwner>,
+    mut gate: Option<ResMut<GraphBodySyncGate>>,
+) {
+    let Some(gate) = gate.as_mut() else {
+        return;
+    };
+    if let Ok(owner) = owners.get(on.entity) {
+        gate.clip_dirty.insert(owner.0);
+    }
+}
+
+#[derive(SystemParam)]
+pub(super) struct WidgetViewRemovalCaches<'w> {
+    option_items: Option<Res<'w, WidgetControlOptionItems>>,
+    table_items: Option<Res<'w, WidgetDataTableItems>>,
+    collection_items: Option<Res<'w, WidgetCollectionItems>>,
+    graph_items: Option<Res<'w, WidgetNodeGraphBodies>>,
+}
+
+#[derive(SystemParam)]
+pub(super) struct WidgetViewRemovalGates<'w> {
+    option_gate: Option<ResMut<'w, OptionSyncGate>>,
+    table_gate: Option<ResMut<'w, table_sync::TableSyncGate>>,
+    collection_gate: Option<ResMut<'w, CollectionSyncGate>>,
+    graph_gate: Option<ResMut<'w, GraphBodySyncGate>>,
+}
+
+/// Persist removals across `World::clear_trackers` without scanning every
+/// cached owner on idle frames. Virtual child removals do not dirty their owner.
+pub(super) fn mark_widget_view_input_removed<T: Component>(
+    on: On<Remove<T>>,
+    caches: WidgetViewRemovalCaches<'_>,
+    mut gates: WidgetViewRemovalGates<'_>,
+) {
+    use std::any::TypeId;
+
+    let entity = on.entity;
+    let kind = TypeId::of::<T>();
+    let option_topology = kind == TypeId::of::<UiLayoutRoot>()
+        || ((kind == TypeId::of::<UiParent>() || kind == TypeId::of::<UiVisible>())
+            && caches
+                .option_items
+                .as_ref()
+                .is_some_and(|items| items.ancestors.contains(&entity)));
+    if let Some(gate) = &mut gates.option_gate
+        && (option_topology
+            || caches.option_items.as_ref().is_some_and(|items| {
+                items.dropdowns.contains_key(&entity)
+                    || items.radios.contains_key(&entity)
+                    || items.choice_tabs.contains_key(&entity)
+                    || items.dropdown_stamps.contains_key(&entity)
+                    || items.radio_stamps.contains_key(&entity)
+                    || items.choice_tab_stamps.contains_key(&entity)
+            }))
+    {
+        gate.removed = true;
+    }
+    if let Some(gate) = &mut gates.table_gate
+        && caches.table_items.as_ref().is_some_and(|items| {
+            items.items.contains_key(&entity) || items.stamps.contains_key(&entity)
+        })
+    {
+        gate.removed = true;
+    }
+    if let Some(gate) = &mut gates.collection_gate
+        && caches.collection_items.as_ref().is_some_and(|items| {
+            items.items.contains_key(&entity) || items.stamps.contains_key(&entity)
+        })
+    {
+        gate.removed = true;
+    }
+    let graph_global = kind == TypeId::of::<NodeGraph>() || kind == TypeId::of::<UiLayoutRoot>();
+    if let Some(gate) = &mut gates.graph_gate
+        && (graph_global
+            || caches.graph_items.as_ref().is_some_and(|items| {
+                items.stamps.contains_key(&entity)
+                    || items.roots.contains(&entity)
+                    || items.owners.contains(&entity)
+            }))
+    {
+        gate.removed = true;
+    }
 }
 
 pub(super) fn mark_menu_popup_input_removed<T: Component>(

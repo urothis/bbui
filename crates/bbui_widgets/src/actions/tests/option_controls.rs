@@ -362,7 +362,9 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
             .selected
     );
     let scans = world.resource::<OptionSyncGate>().scans;
+    world.add_observer(mark_widget_view_input_removed::<UiLayoutRoot>);
     world.despawn(root);
+    world.clear_trackers();
     sync_control_option_views(&mut world);
     assert!(world.resource::<OptionSyncGate>().scans > scans);
 }

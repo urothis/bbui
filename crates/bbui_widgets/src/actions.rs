@@ -53,7 +53,7 @@ use bevy_asset::Assets;
 use bevy_ecs::change_detection::Mut;
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::component::ComponentId;
-use bevy_ecs::lifecycle::{Add, Remove};
+use bevy_ecs::lifecycle::{Add, Insert, Remove};
 use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
@@ -395,6 +395,7 @@ struct WidgetControlOptionItems {
     dropdowns: HashMap<Entity, Vec<Entity>>,
     radios: HashMap<Entity, Vec<Entity>>,
     choice_tabs: HashMap<Entity, Vec<Entity>>,
+    ancestors: HashSet<Entity>,
     dropdown_stamps: HashMap<Entity, ControlOptionStamp>,
     radio_stamps: HashMap<Entity, ControlOptionStamp>,
     choice_tab_stamps: HashMap<Entity, ChoiceTabOptionStamp>,
@@ -609,6 +610,8 @@ struct WidgetNodeGraphItems {
 struct WidgetNodeGraphBodies {
     bodies: HashMap<Entity, Entity>,
     editors: HashMap<(Entity, SocketId), Entity>,
+    roots: HashSet<Entity>,
+    owners: HashSet<Entity>,
     stamps: HashMap<Entity, GraphBodySyncStamp>,
     models: HashMap<Entity, NodeModel>,
     socket_models: HashMap<(Entity, SocketId), NodeSocket>,
@@ -628,9 +631,14 @@ struct GraphBodySyncStamp {
 struct GraphBodySyncGate {
     components: Vec<ComponentId>,
     last: Tick,
+    clip_last: Tick,
+    clip_dirty: HashSet<Entity>,
     initialized: bool,
+    removed: bool,
     registry_changed: Option<u32>,
     theme_changed: Option<u32>,
+    #[cfg(test)]
+    clip_roots: u64,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -639,6 +647,9 @@ struct NodeGraphSocketEditorBinding {
     node_id: NodeId,
     socket_id: SocketId,
 }
+
+#[derive(Component, Clone, Copy)]
+struct GraphBodyClipOwner(Entity);
 
 #[derive(Resource, Debug, Default)]
 struct WidgetNodeGraphDeltas(HashMap<Entity, HashSet<NodeId>>, HashSet<Entity>);

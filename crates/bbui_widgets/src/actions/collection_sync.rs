@@ -5,6 +5,7 @@ pub(super) struct CollectionSyncGate {
     components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
+    pub(super) removed: bool,
     pub(super) scans: u64,
 }
 
@@ -23,6 +24,7 @@ fn collection_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiEnabled>(),
             ];
             gate.initialized = true;
+            gate.removed = false;
             gate.last = world.read_change_tick();
             return true;
         }
@@ -36,8 +38,10 @@ fn collection_views_need_scan(world: &mut World) -> bool {
                 })
             })
         };
+        let removed = std::mem::take(&mut gate.removed);
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || removed_owner
+            || removed
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now));

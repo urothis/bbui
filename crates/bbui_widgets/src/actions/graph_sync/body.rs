@@ -11,6 +11,18 @@ fn place_graph_widget_tree(node: &mut crate::WidgetNode, z: i32) {
     }
 }
 
+fn mark_graph_clip_tree(world: &mut World, entity: Entity, root: Entity) {
+    if world.get::<GraphBodyClipOwner>(entity).map(|owner| owner.0) != Some(root) {
+        world.entity_mut(entity).insert(GraphBodyClipOwner(root));
+    }
+    let children = world
+        .get::<UiChildren>(entity)
+        .map_or_else(Vec::new, |children| children.0.clone());
+    for child in children {
+        mark_graph_clip_tree(world, child, root);
+    }
+}
+
 fn clip_graph_widget_tree(world: &mut World, entity: Entity, clip: Rect) {
     if let Some(mut layout) = world.get_mut::<UiLayoutResult>(entity) {
         let clipped = layout
@@ -53,6 +65,21 @@ fn graph_body_stamp(
     }
 }
 
+fn graph_roots_with_changed_layout(world: &mut World) -> HashSet<Entity> {
+    let mut dirty_roots = std::mem::take(&mut world.resource_mut::<GraphBodySyncGate>().clip_dirty);
+    dirty_roots.retain(|root| world.get_entity(*root).is_ok());
+    let last = world.resource::<GraphBodySyncGate>().clip_last;
+    let now = world.read_change_tick();
+    let mut changed = world
+        .query_filtered::<(&GraphBodyClipOwner, Ref<UiLayoutResult>), Changed<UiLayoutResult>>();
+    for (owner, layout) in changed.iter(world) {
+        if layout.last_changed().is_newer_than(last, now) {
+            dirty_roots.insert(owner.0);
+        }
+    }
+    dirty_roots
+}
+
 fn graph_bodies_need_sync(world: &mut World) -> bool {
     // Check table summaries and removals before visiting any mounted node.
     world.init_resource::<GraphBodySyncGate>();
@@ -71,16 +98,20 @@ fn graph_bodies_need_sync(world: &mut World) -> bool {
                 world.register_component::<UiLayoutRoot>(),
             ];
             gate.initialized = true;
+            gate.removed = false;
             gate.last = world.read_change_tick();
             gate.registry_changed = registry_changed;
             gate.theme_changed = theme_changed;
             return true;
         }
+        let removed = std::mem::take(&mut gate.removed);
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || gate
                 .components
                 .iter()
                 .any(|component| world.removed_with_id(*component).next().is_some())
+            || removed
+            || !gate.clip_dirty.is_empty()
             || gate.registry_changed != registry_changed
             || gate.theme_changed != theme_changed;
         gate.last = world.read_change_tick();
@@ -205,6 +236,7 @@ pub fn sync_node_graph_bodies(world: &mut World) {
     if !graph_bodies_need_sync(world) {
         return;
     }
+    let dirty_clip_roots = graph_roots_with_changed_layout(world);
     let spacing = world
         .get_resource::<Theme>()
         .cloned()
@@ -306,11 +338,12 @@ pub fn sync_node_graph_bodies(world: &mut World) {
                 .stamps
                 .get(&node_entity)
                 .is_none_or(|stamp| stamp.node_clip != node_layout.clip)
-            || world
-                .resource::<WidgetNodeGraphBodies>()
-                .bodies
+            || mounted
                 .get(&node_entity)
-                .is_none_or(|root| world.get::<UiLayoutRoot>(*root) != Some(&root_layout));
+                .is_none_or(|root| world.get::<UiLayoutRoot>(*root) != Some(&root_layout))
+            || mounted
+                .get(&node_entity)
+                .is_some_and(|root| dirty_clip_roots.contains(root));
         let root = mounted
             .get(&node_entity)
             .copied()
@@ -330,6 +363,9 @@ pub fn sync_node_graph_bodies(world: &mut World) {
             root
         };
         if let Some(root) = result {
+            if model.is_some() {
+                mark_graph_clip_tree(world, root, root);
+            }
             if world.get::<UiLayoutRoot>(root) != Some(&root_layout) {
                 world.entity_mut(root).insert(root_layout);
             }
@@ -340,6 +376,10 @@ pub fn sync_node_graph_bodies(world: &mut World) {
                 && let Some(clip) = node_layout.clip
                 && let Some(clip) = clip.intersection(root_layout.viewport)
             {
+                #[cfg(test)]
+                {
+                    world.resource_mut::<GraphBodySyncGate>().clip_roots += 1;
+                }
                 clip_graph_widget_tree(world, root, clip);
             }
             mounted.insert(node_entity, root);
@@ -470,11 +510,12 @@ pub fn sync_node_graph_bodies(world: &mut World) {
                 .stamps
                 .get(&key.0)
                 .is_none_or(|stamp| stamp.node_clip != node_layout.clip)
-            || world
-                .resource::<WidgetNodeGraphBodies>()
-                .editors
+            || mounted
                 .get(&key)
-                .is_none_or(|root| world.get::<UiLayoutRoot>(*root) != Some(&root_layout));
+                .is_none_or(|root| world.get::<UiLayoutRoot>(*root) != Some(&root_layout))
+            || mounted
+                .get(&key)
+                .is_some_and(|root| dirty_clip_roots.contains(root));
         let root = mounted
             .get(&key)
             .copied()
@@ -494,6 +535,9 @@ pub fn sync_node_graph_bodies(world: &mut World) {
             root
         };
         if let Some(root) = result {
+            if socket_model.is_some() {
+                mark_graph_clip_tree(world, root, root);
+            }
             if world.get::<UiLayoutRoot>(root) != Some(&root_layout) {
                 world.entity_mut(root).insert(root_layout);
             }
@@ -507,6 +551,10 @@ pub fn sync_node_graph_bodies(world: &mut World) {
                 && let Some(clip) = node_layout.clip
                 && let Some(clip) = clip.intersection(root_layout.viewport)
             {
+                #[cfg(test)]
+                {
+                    world.resource_mut::<GraphBodySyncGate>().clip_roots += 1;
+                }
                 clip_graph_widget_tree(world, root, clip);
             }
             mounted.insert(key, root);
@@ -540,15 +588,29 @@ pub fn sync_node_graph_bodies(world: &mut World) {
         .get_resource_change_ticks::<Theme>()
         .map(|ticks| ticks.changed.get());
     let mut query = world.query::<(Entity, &NodeGraphNodeControl, &UiLayoutResult)>();
+    let mut owners = HashSet::new();
     let stamps = query
         .iter(world)
-        .map(|(entity, _, layout)| {
+        .map(|(entity, control, layout)| {
+            owners.insert(control.owner);
             (
                 entity,
                 graph_body_stamp(*layout, registry_changed, theme_changed),
             )
         })
         .collect();
-    world.resource_mut::<WidgetNodeGraphBodies>().stamps = stamps;
+    {
+        let mut cache = world.resource_mut::<WidgetNodeGraphBodies>();
+        cache.stamps = stamps;
+        cache.roots = cache
+            .bodies
+            .values()
+            .chain(cache.editors.values())
+            .copied()
+            .collect();
+        cache.owners = owners;
+    }
+    let clip_last = world.read_change_tick();
+    world.resource_mut::<GraphBodySyncGate>().clip_last = clip_last;
     world.increment_change_tick();
 }
