@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: u32 = 1120;
-const HEIGHT: u32 = 860;
+const HEIGHT: u32 = 1040;
 const STREAM: &str = "Streaming is an ordered host event flow. The transcript changes only when data arrives, while the composer, scroll position, and generated controls keep their state.";
 const REASONING_SUMMARY: &str = "Checking the request and preparing a concise answer.";
 

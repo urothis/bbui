@@ -1588,15 +1588,32 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
             .with_gap(6.0),
         );
     } else {
-        children.extend(message.parts.iter().map(|part| {
-            part_node(
-                part,
-                catalog,
-                expanded_reasoning.contains(&part.id),
-                message.status == MessageStatus::Streaming,
-                reading_width,
-            )
-        }));
+        children.extend(
+            message
+                .parts
+                .iter()
+                .filter(|part| {
+                    !matches!(
+                        &part.content,
+                        PartContent::Text(text)
+                            if text.is_empty() && message.status == MessageStatus::Streaming
+                    )
+                })
+                .map(|part| {
+                    let node = part_node(
+                        part,
+                        catalog,
+                        expanded_reasoning.contains(&part.id),
+                        message.status == MessageStatus::Streaming,
+                        reading_width,
+                    );
+                    if is_user {
+                        node
+                    } else {
+                        part_surface(part, node)
+                    }
+                }),
+        );
     }
     if !is_user && message.status != MessageStatus::Streaming {
         let mut actions = vec![
@@ -1644,7 +1661,11 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         } else {
             UiLength::Fill(1.0)
         })
-        .with_padding(UiEdges::horizontal_vertical(16.0, 12.0))
+        .with_padding(if is_user {
+            UiEdges::horizontal_vertical(16.0, 12.0)
+        } else {
+            UiEdges::ZERO
+        })
         .with_gap(if is_user { 4.0 } else { 10.0 });
     let body = if is_user && editing.is_none() {
         WidgetNode::column([
@@ -1717,7 +1738,7 @@ fn message_node_with_media(
                 .min(550.0)
                 - 32.0
         } else {
-            presentation.reading_width - 28.0 - 12.0 - 32.0
+            presentation.reading_width - 28.0 - 12.0 - 24.0
         };
         let scale = (available_width.max(1.0) / rendered.width as f32).min(1.0);
         let image = WidgetNode::image(
@@ -1736,10 +1757,25 @@ fn message_node_with_media(
             }
         });
         if let Some(slot) = content.and_then(|content| content.children.get_mut(index + offset)) {
-            *slot = image;
+            *slot = if message.role == MessageRole::User {
+                image
+            } else {
+                part_surface(part, image)
+            };
         }
     }
     node
+}
+
+fn part_surface(part: &MessagePart, node: WidgetNode) -> WidgetNode {
+    if matches!(&part.content, PartContent::Tool(_)) {
+        return node.with_width(UiLength::Fill(1.0));
+    }
+    WidgetNode::column([node])
+        .with_key(format!("surface-{}", part.id.0))
+        .with_role("assistant-response-part")
+        .with_width(UiLength::Fill(1.0))
+        .with_padding(UiEdges::all(12.0))
 }
 
 fn part_node(
@@ -1877,7 +1913,7 @@ fn part_node(
         }
     };
     let width = match &part.content {
-        PartContent::Tool(_) => UiLength::Px((reading_width - 40.0).min(500.0)),
+        PartContent::Tool(_) => UiLength::Fill(1.0),
         PartContent::Generated(_) => UiLength::Px((reading_width - 40.0).min(260.0)),
         PartContent::Source(_) => UiLength::Px((reading_width - 40.0).min(220.0)),
         _ => UiLength::Fill(1.0),

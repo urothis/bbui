@@ -28,7 +28,12 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 rect: ClipRect::from(rect),
                 radius: if matches!(
                     role,
-                    Some("assistant-user-message" | "assistant-message" | "assistant-composer")
+                    Some(
+                        "assistant-user-message"
+                            | "assistant-response-part"
+                            | "assistant-tool"
+                            | "assistant-composer"
+                    )
                 ) {
                     14.0
                 } else {
@@ -36,7 +41,9 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 },
                 color: match role {
                     Some("assistant-user-message") => theme.accent.mix(theme.surface, 0.88),
-                    Some("assistant-message") => theme.surface.mix(theme.background, 0.32),
+                    Some("assistant-response-part" | "assistant-tool") => {
+                        theme.surface.mix(theme.background, 0.32)
+                    }
                     _ => theme.surface,
                 },
             },

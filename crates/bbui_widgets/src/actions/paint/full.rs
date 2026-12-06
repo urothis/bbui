@@ -122,7 +122,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
                     | "alert"
                     | "skeleton"
                     | "assistant-user-message"
-                    | "assistant-message"
+                    | "assistant-response-part"
                     | "assistant-composer"
                     | "assistant-tool"
                     | "assistant-code-block"
