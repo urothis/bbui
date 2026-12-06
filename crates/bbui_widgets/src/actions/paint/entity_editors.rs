@@ -26,23 +26,17 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             z,
             Primitive::RoundedRect {
                 rect: ClipRect::from(rect),
-                radius: if matches!(
-                    role,
-                    Some(
-                        "assistant-user-message"
-                            | "assistant-response-part"
-                            | "assistant-tool"
-                            | "assistant-composer"
-                    )
-                ) {
-                    14.0
-                } else {
-                    theme.corner_radius
+                radius: match role {
+                    Some("assistant-message") => 16.0,
+                    Some("assistant-response-part" | "assistant-tool") => 10.0,
+                    Some("assistant-user-message" | "assistant-composer") => 14.0,
+                    _ => theme.corner_radius,
                 },
                 color: match role {
                     Some("assistant-user-message") => theme.accent.mix(theme.surface, 0.88),
+                    Some("assistant-message") => theme.surface.mix(theme.background, 0.52),
                     Some("assistant-response-part" | "assistant-tool") => {
-                        theme.surface.mix(theme.background, 0.32)
+                        theme.surface.mix(theme.background, 0.14)
                     }
                     _ => theme.surface,
                 },
@@ -57,7 +51,11 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
         if border_width > 0.0 && role != Some("assistant-user-message") {
             push_rect_outline_with_width(
                 rect,
-                theme.border,
+                if matches!(role, Some("assistant-response-part" | "assistant-tool")) {
+                    theme.border.mix(theme.surface, 0.65)
+                } else {
+                    theme.border
+                },
                 clip,
                 z.saturating_add(1),
                 border_width,

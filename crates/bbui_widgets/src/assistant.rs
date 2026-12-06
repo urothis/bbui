@@ -1661,11 +1661,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         } else {
             UiLength::Fill(1.0)
         })
-        .with_padding(if is_user {
-            UiEdges::horizontal_vertical(16.0, 12.0)
-        } else {
-            UiEdges::ZERO
-        })
+        .with_padding(UiEdges::horizontal_vertical(16.0, 12.0))
         .with_gap(if is_user { 4.0 } else { 10.0 });
     let body = if is_user && editing.is_none() {
         WidgetNode::column([
@@ -1738,7 +1734,7 @@ fn message_node_with_media(
                 .min(550.0)
                 - 32.0
         } else {
-            presentation.reading_width - 28.0 - 12.0 - 24.0
+            presentation.reading_width - 28.0 - 12.0 - 32.0 - 24.0
         };
         let scale = (available_width.max(1.0) / rendered.width as f32).min(1.0);
         let image = WidgetNode::image(
