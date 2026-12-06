@@ -566,15 +566,20 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(area) = world.get::<TextArea>(entity) {
-        camera_items.push(item(
-            clip,
-            z,
-            Primitive::RoundedRect {
-                rect: ClipRect::from(rect),
-                radius: theme.corner_radius,
-                color: theme.surface,
-            },
-        ));
+        let composer_input = world
+            .get::<UiRole>(entity)
+            .is_some_and(|role| role.0 == "assistant-composer-input");
+        if !composer_input {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.surface,
+                },
+            ));
+        }
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(area.field.text.as_str(), TextBuffer::as_str);
@@ -598,6 +603,31 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             },
             camera_items,
         );
+        if composer_input && live_text.is_empty() {
+            let origin = world
+                .get::<UiTextLayout>(entity)
+                .and_then(UiTextLayout::text_origin)
+                .unwrap_or([
+                    rect.x + theme.spacing.editor.padding_x,
+                    rect.y + theme.spacing.editor.padding_y,
+                ]);
+            camera_items.push(item(
+                clip,
+                z.saturating_add(3),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin,
+                        text: "Ask anything…".into(),
+                    },
+                    theme.text_muted,
+                    theme,
+                    false,
+                ),
+            ));
+        }
         return true;
     }
     false

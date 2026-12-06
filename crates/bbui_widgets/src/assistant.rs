@@ -560,6 +560,7 @@ impl ConversationView {
                 }
                 message.status = status;
                 self.dirty_messages.insert(message_id);
+                self.structure_dirty = true;
             }
             ConversationChange::RemoveMessage(id) => {
                 self.snapshot.messages.retain(|message| message.id != id);
@@ -601,12 +602,19 @@ impl ConversationView {
     /// Build a keyed BBUI tree. The host should reconcile only when `revision`
     /// changes; keyed descendants preserve focus and scroll state.
     pub fn widget_tree(&self, catalog: &GeneratedCatalog) -> WidgetTree {
+        let running = self
+            .snapshot
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
+            .map(|message| message.id);
         let messages = self
             .snapshot
             .messages
             .iter()
             .map(|message| message_node(message, catalog));
-        WidgetTree::new(thread_node(messages, &self.draft))
+        WidgetTree::new(thread_node(messages, &self.draft, running))
     }
 
     /// Like `widget_tree`, but registers completed math and Mermaid renders as
@@ -617,12 +625,19 @@ impl ConversationView {
         cache: &mut RichMediaCache,
         world: &mut World,
     ) -> WidgetTree {
+        let running = self
+            .snapshot
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
+            .map(|message| message.id);
         let messages = self
             .snapshot
             .messages
             .iter()
             .map(|message| message_node_with_media(message, catalog, cache, world));
-        WidgetTree::new(thread_node(messages, &self.draft))
+        WidgetTree::new(thread_node(messages, &self.draft, running))
     }
 
     /// Translate events from the mounted tree into host actions. Other widget
@@ -647,6 +662,8 @@ impl ConversationView {
             }
             ("send", WidgetEvent::Activated { .. }) if !self.draft.trim().is_empty() => {
                 let text = std::mem::take(&mut self.draft);
+                self.structure_dirty = true;
+                self.revision = self.revision.wrapping_add(1);
                 Some(ConversationAction::Send {
                     thread_id,
                     text,
@@ -760,7 +777,11 @@ impl ConversationView {
     }
 }
 
-fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> WidgetNode {
+fn thread_node(
+    messages: impl IntoIterator<Item = WidgetNode>,
+    draft: &str,
+    running: Option<MessageId>,
+) -> WidgetNode {
     let messages: Vec<_> = messages.into_iter().collect();
     let transcript_children = if messages.is_empty() {
         let mut centered = UiLayoutNode::column(0.0);
@@ -775,8 +796,8 @@ fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> W
             .view()
             .with_width(UiLength::Px(500.0))])
             .with_role("assistant-empty-state")
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Fill(1.0))
+            .with_width(UiLength::Px(800.0))
+            .with_height(UiLength::Px(450.0))
             .with_layout(centered),
         ]
     } else {
@@ -787,8 +808,17 @@ fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> W
     let mut meta_style = UiInlineStyle::default();
     meta_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
     meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
-    let mut composer_layout = UiLayoutNode::row(10.0);
-    composer_layout.align_items = UiAlign::Center;
+    let mut viewport_layout = UiLayoutNode::column(18.0);
+    viewport_layout.align_items = UiAlign::Center;
+    let mut composer_row = UiLayoutNode::row(0.0);
+    composer_row.justify_content = UiJustify::Center;
+    let mut toolbar_layout = UiLayoutNode::row(8.0);
+    toolbar_layout.align_items = UiAlign::Center;
+    let primary_action = if let Some(message_id) = running {
+        WidgetNode::button("Stop").with_key(format!("stop-{}", message_id.0))
+    } else {
+        WidgetNode::button("Send").with_key("send")
+    };
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
@@ -802,27 +832,45 @@ fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> W
         WidgetNode::scroll(transcript_children)
             .with_key("transcript")
             .with_role("assistant-transcript")
+            .with_layout(viewport_layout)
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Fill(1.0)),
-        WidgetNode::row([
-            WidgetNode::text_area("Message", draft)
+        WidgetNode::row([WidgetNode::column([
+            WidgetNode::text_area("", draft)
                 .with_key("draft")
+                .with_role("assistant-composer-input")
+                .with_accessible_name("Ask anything")
                 .with_width(UiLength::Fill(1.0))
-                .with_height(UiLength::Px(70.0)),
-            WidgetNode::button("Send")
-                .with_key("send")
-                .with_width(UiLength::Px(74.0))
-                .with_height(UiLength::Px(32.0)),
-            WidgetNode::button("◌ Voice unavailable")
-                .with_key("voice-placeholder")
-                .with_role("assistant-voice-placeholder")
-                .with_enabled(false)
-                .with_width(UiLength::Px(145.0))
-                .with_height(UiLength::Px(32.0)),
+                .with_height(UiLength::Px(52.0)),
+            WidgetNode::row([
+                WidgetNode::button("+ Attach")
+                    .with_key("attachment-placeholder")
+                    .with_enabled(false)
+                    .with_width(UiLength::Px(92.0))
+                    .with_height(UiLength::Px(30.0)),
+                WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
+                WidgetNode::button("Voice")
+                    .with_key("voice-placeholder")
+                    .with_role("assistant-voice-placeholder")
+                    .with_enabled(false)
+                    .with_width(UiLength::Px(68.0))
+                    .with_height(UiLength::Px(30.0)),
+                primary_action
+                    .with_width(UiLength::Px(68.0))
+                    .with_height(UiLength::Px(30.0)),
+            ])
+            .with_layout(toolbar_layout)
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Px(32.0)),
         ])
         .with_key("composer")
-        .with_layout(composer_layout)
-        .with_height(UiLength::Px(82.0))
+        .with_role("assistant-composer")
+        .with_width(UiLength::Px(800.0))
+        .with_height(UiLength::Px(112.0))
+        .with_padding(UiEdges::all(12.0))
+        .with_gap(4.0)])
+        .with_layout(composer_row)
+        .with_height(UiLength::Px(116.0))
         .with_width(UiLength::Fill(1.0)),
     ])
     .with_key("assistant-thread")
@@ -832,6 +880,7 @@ fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> W
 }
 
 fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
+    let is_user = message.role == MessageRole::User;
     let role = match message.role {
         MessageRole::User => "You",
         MessageRole::Assistant => "Assistant",
@@ -847,52 +896,69 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
     let mut heading_style = UiInlineStyle::default();
     heading_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
     heading_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.0));
-    let mut children = vec![
-        WidgetNode::label(format!("{role}{status}"))
-            .with_key("heading")
-            .with_role("assistant-message-heading")
-            .with_height(UiLength::Px(20.0))
-            .with_style(heading_style),
-    ];
+    let mut children = Vec::new();
+    if !is_user {
+        children.push(
+            WidgetNode::label(format!("{role}{status}"))
+                .with_key("heading")
+                .with_role("assistant-message-heading")
+                .with_height(UiLength::Px(20.0))
+                .with_style(heading_style),
+        );
+    }
     children.extend(message.parts.iter().map(|part| part_node(part, catalog)));
-    if message.status != MessageStatus::Streaming {
+    if !is_user && message.status != MessageStatus::Streaming {
         let mut actions = vec![
             WidgetNode::button("Copy")
                 .with_key(format!("copy-{}", message.id.0))
-                .with_width(UiLength::Px(72.0))
-                .with_height(UiLength::Px(26.0)),
+                .with_width(UiLength::Px(62.0))
+                .with_height(UiLength::Px(24.0)),
         ];
         if message.role == MessageRole::Assistant {
-            actions.extend([
+            actions.push(
                 WidgetNode::button("Retry")
                     .with_key(format!("retry-{}", message.id.0))
-                    .with_width(UiLength::Px(72.0))
-                    .with_height(UiLength::Px(26.0)),
-                WidgetNode::button("Branch")
-                    .with_key(format!("branch-{}", message.id.0))
-                    .with_width(UiLength::Px(72.0))
-                    .with_height(UiLength::Px(26.0)),
-            ]);
+                    .with_width(UiLength::Px(62.0))
+                    .with_height(UiLength::Px(24.0)),
+            );
         }
         children.push(WidgetNode::row(actions).with_key("actions").with_gap(6.0));
     }
-    if message.status == MessageStatus::Streaming && message.run_id.is_some() {
-        children.push(
-            WidgetNode::button("Stop")
-                .with_key(format!("stop-{}", message.id.0))
-                .with_width(UiLength::Px(72.0))
-                .with_height(UiLength::Px(26.0)),
-        );
-    }
-    WidgetNode::column(children)
-        .with_key(format!("message-{}", message.id.0))
-        .with_role(match message.role {
-            MessageRole::User => "assistant-user-message",
-            _ => "assistant-message",
+    let content = WidgetNode::column(children)
+        .with_key("content")
+        .with_role(if is_user {
+            "assistant-user-message"
+        } else {
+            "assistant-message"
         })
-        .with_width(UiLength::Fill(1.0))
-        .with_padding(UiEdges::all(14.0))
-        .with_gap(8.0)
+        .with_width(if is_user {
+            UiLength::Px(550.0)
+        } else {
+            UiLength::Fill(1.0)
+        })
+        .with_padding(if is_user {
+            UiEdges::horizontal_vertical(16.0, 10.0)
+        } else {
+            UiEdges::ZERO
+        })
+        .with_gap(if is_user { 4.0 } else { 10.0 });
+    let leading = if is_user {
+        WidgetNode::column([]).with_width(UiLength::Fill(1.0))
+    } else {
+        let mut avatar_style = UiInlineStyle::default();
+        avatar_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
+        avatar_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(22.0));
+        WidgetNode::label("●")
+            .with_role("assistant-avatar")
+            .with_style(avatar_style)
+            .with_width(UiLength::Px(28.0))
+            .with_height(UiLength::Px(28.0))
+    };
+    WidgetNode::row([leading, content])
+        .with_key(format!("message-{}", message.id.0))
+        .with_role("assistant-message-row")
+        .with_width(UiLength::Px(800.0))
+        .with_gap(if is_user { 0.0 } else { 12.0 })
 }
 
 fn message_node_with_media(
@@ -932,7 +998,12 @@ fn message_node_with_media(
         )
         .with_key(format!("part-{}", part.id.0))
         .with_role("assistant-rich-media");
-        if let Some(slot) = node.children.get_mut(index + 1) {
+        let offset = usize::from(message.role != MessageRole::User);
+        if let Some(slot) = node
+            .children
+            .get_mut(1)
+            .and_then(|content| content.children.get_mut(index + offset))
+        {
             *slot = image;
         }
     }
@@ -973,13 +1044,22 @@ fn part_node(part: &MessagePart, catalog: &GeneratedCatalog) -> WidgetNode {
             if tool.status == ToolStatus::AwaitingApproval {
                 children.push(
                     WidgetNode::row([
-                        WidgetNode::button("Approve").with_key(format!("approve-{}", part.id.0)),
-                        WidgetNode::button("Reject").with_key(format!("reject-{}", part.id.0)),
+                        WidgetNode::button("Approve")
+                            .with_key(format!("approve-{}", part.id.0))
+                            .with_width(UiLength::Px(86.0))
+                            .with_height(UiLength::Px(28.0)),
+                        WidgetNode::button("Reject")
+                            .with_key(format!("reject-{}", part.id.0))
+                            .with_width(UiLength::Px(86.0))
+                            .with_height(UiLength::Px(28.0)),
                     ])
                     .with_gap(8.0),
                 );
             }
-            WidgetNode::boxed(children).with_role("assistant-tool")
+            WidgetNode::boxed(children)
+                .with_role("assistant-tool")
+                .with_padding(UiEdges::all(12.0))
+                .with_gap(6.0)
         }
         PartContent::Source(source) => {
             WidgetNode::button(source.title.clone()).with_role("assistant-citation")
@@ -1005,8 +1085,14 @@ fn part_node(part: &MessagePart, catalog: &GeneratedCatalog) -> WidgetNode {
             WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
         }
     };
+    let width = match &part.content {
+        PartContent::Tool(_) => UiLength::Px(500.0),
+        PartContent::Generated(_) => UiLength::Px(260.0),
+        PartContent::Source(_) => UiLength::Px(220.0),
+        _ => UiLength::Fill(1.0),
+    };
     node.with_key(format!("part-{}", part.id.0))
-        .with_width(UiLength::Fill(1.0))
+        .with_width(width)
 }
 
 fn markdown_node(source: &str) -> WidgetNode {

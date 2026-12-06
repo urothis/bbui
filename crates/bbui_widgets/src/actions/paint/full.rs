@@ -121,8 +121,9 @@ pub(in crate::actions) fn collect_widget_paint_full(
                 "box"
                     | "alert"
                     | "skeleton"
-                    | "assistant-message"
                     | "assistant-user-message"
+                    | "assistant-composer"
+                    | "assistant-tool"
                     | "assistant-code-block"
             )
         );
