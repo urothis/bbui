@@ -50,12 +50,21 @@ pub(super) fn text_entities(
         .collect()
 }
 
-pub(super) fn intrinsic_width(layout: &UiTextLayout, node: Option<UiLayoutNode>) -> f32 {
+pub(super) fn intrinsic_width(
+    layout: &UiTextLayout,
+    node: Option<UiLayoutNode>,
+    result: Option<UiLayoutResult>,
+) -> f32 {
     let Some(node) = node else {
         return f32::INFINITY;
     };
-    match node.size.width {
-        UiLength::Px(width) if layout.multiline && layout.wrap => (width
+    let width = match node.size.width {
+        UiLength::Px(width) => Some(width),
+        UiLength::Fill(_) | UiLength::Percent(_) => result.map(|result| result.rect.width),
+        UiLength::Auto => None,
+    };
+    match width {
+        Some(width) if layout.multiline && layout.wrap => (width
             - node.padding.left
             - node.padding.right
             - layout.inset[0].max(0.0)

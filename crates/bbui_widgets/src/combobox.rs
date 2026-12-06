@@ -2,7 +2,7 @@
 
 use crate::Dropdown;
 use bbui_text::TextBuffer;
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Changed, Component, Or, With};
 use bevy_ecs::prelude::{Entity, World};
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -105,13 +105,26 @@ impl Combobox {
     }
 }
 
+fn dirty_comboboxes(world: &mut World) -> Vec<Entity> {
+    // Filtering allocates for every option. Only visit controls whose model or
+    // search buffer changed; opening, painting, and idle frames need no work.
+    let mut dirty = world.query_filtered::<Entity, (
+        With<Combobox>,
+        With<TextBuffer>,
+        Or<(Changed<Combobox>, Changed<TextBuffer>)>,
+    )>();
+    dirty.iter(world).collect()
+}
+
 pub(crate) fn sync_combobox(world: &mut World) {
-    let mut query = world.query::<(Entity, &Combobox, &TextBuffer)>();
-    let states: Vec<_> = query
-        .iter(world)
-        .map(|(entity, combo, buffer)| (entity, combo.clone(), buffer.as_str().to_owned()))
-        .collect();
-    for (entity, mut combo, text) in states {
+    for entity in dirty_comboboxes(world) {
+        let Some((mut combo, text)) = world
+            .get::<Combobox>(entity)
+            .zip(world.get::<TextBuffer>(entity))
+            .map(|(combo, buffer)| (combo.clone(), buffer.as_str().to_owned()))
+        else {
+            continue;
+        };
         let query_changed = combo.query != text;
         if query_changed {
             combo.query = text;
@@ -206,6 +219,44 @@ mod tests {
                 .with_selected([0, 2])
                 .selected,
             vec![0, 2]
+        );
+    }
+
+    #[test]
+    fn unchanged_combobox_is_not_synchronized_on_idle_frames() {
+        let mut world = World::new();
+        let entity = world
+            .spawn((
+                Combobox::new(["Red", "Green", "Blue"]),
+                TextBuffer::new(""),
+                Dropdown::new(["Red", "Green", "Blue"], None),
+            ))
+            .id();
+        assert_eq!(dirty_comboboxes(&mut world), vec![entity]);
+        sync_combobox(&mut world);
+        world.clear_trackers();
+        assert!(dirty_comboboxes(&mut world).is_empty());
+        world
+            .get_mut::<TextBuffer>(entity)
+            .unwrap()
+            .insert_text("re");
+        assert_eq!(dirty_comboboxes(&mut world), vec![entity]);
+        sync_combobox(&mut world);
+        assert_eq!(
+            world.get::<Combobox>(entity).unwrap().filtered_indices,
+            [0, 1]
+        );
+        world.clear_trackers();
+        world
+            .get_mut::<Combobox>(entity)
+            .unwrap()
+            .options
+            .push("Cream".into());
+        assert_eq!(dirty_comboboxes(&mut world), vec![entity]);
+        sync_combobox(&mut world);
+        assert_eq!(
+            world.get::<Combobox>(entity).unwrap().filtered_indices,
+            [0, 1, 3]
         );
     }
 }

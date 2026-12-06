@@ -340,6 +340,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             gap: if gap.is_finite() { gap.max(0.0) } else { 0.0 },
             ..UiLayoutNode::default()
         },
+        WidgetSpec::Label { wrap: true, .. } => {
+            UiLayoutNode::leaf(UiLength::Fill(1.0), UiLength::Auto)
+        }
         WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
         WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
             UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
@@ -435,11 +438,13 @@ pub(super) fn insert_control(
                 .entity_mut(entity)
                 .insert(TooltipControl::new(text.clone()));
         }
-        WidgetSpec::Label { text } => {
+        WidgetSpec::Label { text, wrap } => {
             let mut text_layout = UiTextLayout::default();
             // Labels paint from their layout origin, so intrinsic measurement should not reserve
             // the editor inset used by text fields.
             text_layout.inset = [0.0, 0.0];
+            text_layout.multiline = *wrap;
+            text_layout.wrap = *wrap;
             world.entity_mut(entity).insert((
                 Label::new(text.clone()),
                 TextBuffer::new(text.clone()),

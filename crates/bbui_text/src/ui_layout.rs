@@ -174,6 +174,15 @@ pub(crate) fn collect_text_changes_query(
             dirty.mark(UiDirtyDomain::TextLayout, entity);
             dirty.mark(UiDirtyDomain::TextSync, entity);
         } else if result_changed {
+            if layout
+                .as_ref()
+                .is_some_and(|layout| layout.wrap && layout.multiline)
+                && node
+                    .as_ref()
+                    .is_some_and(|node| node.size.height == UiLength::Auto)
+            {
+                dirty.mark(UiDirtyDomain::TextMeasure, entity);
+            }
             dirty.mark(UiDirtyDomain::TextLayout, entity);
         }
     }

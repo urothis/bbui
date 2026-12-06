@@ -1,8 +1,10 @@
 //! Compact, single-choice tabs for settings and view modes.
 
+use bbui_core::{UiDirty, UiDirtyDomain};
 use bbui_style::{Theme, UiReducedMotion};
+use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Component;
-use bevy_ecs::prelude::{Query, Res};
+use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
 use bevy_time::Time;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,28 +65,45 @@ impl ChoiceTabs {
     }
 }
 
+#[derive(Component)]
+pub(crate) struct ChoiceTabAnimating;
+
+#[expect(
+    clippy::type_complexity,
+    reason = "select changed tabs or those still animating"
+)]
 pub(crate) fn advance_choice_tabs(
+    mut commands: Commands,
     time: Option<Res<Time>>,
     theme: Res<Theme>,
     reduced_motion: Option<Res<UiReducedMotion>>,
-    mut tabs: Query<&mut ChoiceTabs>,
+    mut dirty: Option<ResMut<UiDirty>>,
+    mut tabs: Query<
+        (Entity, &mut ChoiceTabs, Option<&ChoiceTabAnimating>),
+        Or<(Changed<ChoiceTabs>, With<ChoiceTabAnimating>)>,
+    >,
 ) {
     let still = reduced_motion.is_some_and(|setting| setting.0) || theme.motion_scale <= 0.0;
     let delta = time.map_or(0.0, |time| time.delta_secs()).clamp(0.0, 0.05);
-    for mut tab in &mut tabs {
+    for (entity, mut tab, animating) in &mut tabs {
         let difference = tab.selected as f32 - tab.visual_index;
-        if still {
-            if difference != 0.0 {
-                tab.visual_index = tab.selected as f32;
+        let next = if still || difference.abs() < 0.002 {
+            tab.selected as f32
+        } else {
+            tab.visual_index + difference * (delta * 20.0 / theme.motion_scale).clamp(0.0, 1.0)
+        };
+        if next != tab.visual_index {
+            // Selection changes use ChoiceTabs change detection. Motion only
+            // changes paint and must not rebuild its accessible option rows.
+            tab.bypass_change_detection().visual_index = next;
+            if let Some(dirty) = &mut dirty {
+                dirty.mark(UiDirtyDomain::Paint, entity);
             }
-            continue;
         }
-        if difference.abs() < 0.002 {
-            if difference != 0.0 {
-                tab.visual_index = tab.selected as f32;
-            }
-            continue;
+        if next != tab.selected as f32 && animating.is_none() {
+            commands.entity(entity).insert(ChoiceTabAnimating);
+        } else if next == tab.selected as f32 && animating.is_some() {
+            commands.entity(entity).remove::<ChoiceTabAnimating>();
         }
-        tab.visual_index += difference * (delta * 20.0 / theme.motion_scale).clamp(0.0, 1.0);
     }
 }

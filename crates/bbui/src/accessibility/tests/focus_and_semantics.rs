@@ -36,11 +36,45 @@ pub(super) fn compact_choice_tabs_expose_current_choice() {
     )
     .spawn(&mut world, None)
     .unwrap();
+    let window = world.spawn_empty().id();
+    world.entity_mut(tabs).insert(UiLayoutResult {
+        window,
+        rect: bbui_layout::Rect::new(0.0, 0.0, 300.0, 34.0),
+        clip: None,
+        z: 0,
+        content_size: [300.0, 34.0],
+        dpi_scale: 1.0,
+    });
+    bbui_widgets::actions::sync_control_option_views(&mut world);
     sync_accessibility(&mut world);
     let node = &world.get::<AccessibilityNode>(tabs).unwrap().0;
     assert_eq!(node.role(), Role::RadioGroup);
     assert_eq!(node.label(), Some("View mode"));
     assert_eq!(node.value(), Some("List"));
+    let choices: Vec<_> = world
+        .get::<UiChildren>(tabs)
+        .unwrap()
+        .0
+        .iter()
+        .filter_map(|entity| world.get::<AccessibilityNode>(*entity).map(|node| &node.0))
+        .collect();
+    assert_eq!(choices.len(), 3);
+    assert_eq!(choices[0].role(), Role::RadioButton);
+    assert_eq!(choices[0].label(), Some("Grid"));
+    assert_eq!(choices[1].toggled(), Some(Toggled::True));
+    assert_eq!(choices[2].label(), Some("Compact"));
+    world.get_mut::<ChoiceTabs>(tabs).unwrap().select(2);
+    bbui_widgets::actions::sync_control_option_views(&mut world);
+    sync_accessibility(&mut world);
+    let last_choice = world.get::<UiChildren>(tabs).unwrap().0[2];
+    assert_eq!(
+        world
+            .get::<AccessibilityNode>(last_choice)
+            .unwrap()
+            .0
+            .toggled(),
+        Some(Toggled::True)
+    );
 }
 
 #[test]

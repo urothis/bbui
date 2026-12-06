@@ -1,8 +1,109 @@
 use super::*;
+use bevy_ecs::query::QueryState;
 
-/// Materialize stable option rows for Dropdown and RadioGroup owners.
+type OptionLayoutOwners = Or<(With<Dropdown>, With<RadioGroup>, With<ChoiceTabs>)>;
+
+#[derive(Resource, Default)]
+pub(super) struct OptionSyncGate {
+    components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, OptionLayoutOwners>>,
+    last: Tick,
+    initialized: bool,
+    pub(super) removed: bool,
+    pub(super) scans: u64,
+}
+
+fn option_views_need_scan(world: &mut World) -> bool {
+    world.init_resource::<OptionSyncGate>();
+    let changed = world.resource_scope(|world, mut gate: Mut<OptionSyncGate>| {
+        if !gate.initialized {
+            gate.components = vec![
+                world.register_component::<Dropdown>(),
+                world.register_component::<RadioGroup>(),
+                world.register_component::<ChoiceTabs>(),
+                world.register_component::<UiLayoutRoot>(),
+                world.register_component::<DropdownPopupState>(),
+                world.register_component::<UiEnabled>(),
+                world.register_component::<UiVisible>(),
+                world.register_component::<UiParent>(),
+            ];
+            gate.layout_changes = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
+            gate.initialized = true;
+            gate.removed = false;
+            gate.last = world.read_change_tick();
+            return true;
+        }
+        let now = world.read_change_tick();
+        let removed_owner = {
+            // Root and ancestor removals can change visibility or placement;
+            // other removals matter only for a mounted option owner.
+            let cache = world.resource::<WidgetControlOptionItems>();
+            let global_removals = [
+                world.components().component_id::<UiLayoutRoot>(),
+                world.components().component_id::<UiParent>(),
+                world.components().component_id::<UiVisible>(),
+            ];
+            gate.components.iter().any(|component| {
+                if global_removals.contains(&Some(*component)) {
+                    world.removed_with_id(*component).next().is_some()
+                } else {
+                    world.removed_with_id(*component).any(|entity| {
+                        cache.dropdown_stamps.contains_key(&entity)
+                            || cache.radio_stamps.contains_key(&entity)
+                            || cache.choice_tab_stamps.contains_key(&entity)
+                    })
+                }
+            })
+        };
+        let removed = std::mem::take(&mut gate.removed);
+        let last = gate.last;
+        let layout_changed = gate
+            .layout_changes
+            .as_mut()
+            .is_some_and(|query| widget_owner_layout_changed(world, query, last));
+        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || layout_changed
+            || removed_owner
+            || removed
+            || world
+                .get_resource_change_ticks::<Theme>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+        gate.last = now;
+        changed
+    });
+    let needs_scan = changed;
+    if needs_scan {
+        world.resource_mut::<OptionSyncGate>().scans += 1;
+    }
+    world.increment_change_tick();
+    needs_scan
+}
+
+fn option_owner_ancestors(world: &World, items: &WidgetControlOptionItems) -> HashSet<Entity> {
+    let mut ancestors = HashSet::new();
+    for owner in items
+        .dropdown_stamps
+        .keys()
+        .chain(items.radio_stamps.keys())
+        .chain(items.choice_tab_stamps.keys())
+    {
+        let mut current = Some(*owner);
+        while let Some(entity) = current {
+            if !ancestors.insert(entity) {
+                break;
+            }
+            current = world.get::<UiParent>(entity).map(|parent| parent.0);
+        }
+    }
+    ancestors
+}
+
+/// Materialize stable option rows for dropdowns, radio groups, and choice tabs.
 pub fn sync_control_option_views(world: &mut World) {
     world.init_resource::<WidgetControlOptionItems>();
+    if !option_views_need_scan(world) {
+        return;
+    }
     let (row_height, popup_margin, control_height) = world.get_resource::<Theme>().map_or_else(
         || {
             let theme = Theme::default();
@@ -33,10 +134,8 @@ pub fn sync_control_option_views(world: &mut World) {
     }
 
     let mut dropdown_query = world.query::<(Entity, &Dropdown, &UiLayoutResult)>();
-    let mut current_dropdowns = HashSet::new();
     let mut dropdown_views = Vec::new();
     for (owner, dropdown, layout) in dropdown_query.iter(world) {
-        current_dropdowns.insert(owner);
         let (viewport, viewport_changed) = viewports.get(&layout.window).copied().unwrap_or((
             Rect {
                 x: 0.0,
@@ -76,10 +175,8 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     let mut radio_query = world.query::<(Entity, &RadioGroup, &UiLayoutResult)>();
-    let mut current_radios = HashSet::new();
     let mut radio_views = Vec::new();
     for (owner, group, layout) in radio_query.iter(world) {
-        current_radios.insert(owner);
         let (viewport, viewport_changed) = viewports.get(&layout.window).copied().unwrap_or((
             Rect {
                 x: 0.0,
@@ -119,6 +216,32 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
 
+    let mut tab_query = world.query::<(Entity, &ChoiceTabs, &UiLayoutResult)>();
+    let mut tab_views = Vec::new();
+    for (owner, tabs, layout) in tab_query.iter(world) {
+        let model_changed = entity_component_changed_tick::<ChoiceTabs>(world, owner);
+        let owner_enabled = world
+            .get::<UiEnabled>(owner)
+            .is_none_or(|enabled| enabled.0);
+        let owner_visible = is_visible(world, owner);
+        let dirty = world
+            .resource::<WidgetControlOptionItems>()
+            .choice_tab_stamps
+            .get(&owner)
+            .is_none_or(|stamp| {
+                stamp.model_changed != model_changed
+                    || stamp.options_len != tabs.options.len()
+                    || stamp.selected != tabs.selected
+                    || stamp.enabled != tabs.enabled
+                    || stamp.owner_enabled != owner_enabled
+                    || stamp.owner_visible != owner_visible
+                    || stamp.layout != *layout
+            });
+        if dirty {
+            tab_views.push((owner, tabs.clone(), *layout, owner_enabled, owner_visible));
+        }
+    }
+
     let stale_dropdowns: Vec<_> = {
         let cache = world.resource::<WidgetControlOptionItems>();
         cache
@@ -126,9 +249,10 @@ pub fn sync_control_option_views(world: &mut World) {
             .keys()
             .chain(cache.dropdown_stamps.keys())
             .copied()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|owner| !current_dropdowns.contains(owner))
+            .filter(|owner| {
+                world.get::<Dropdown>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
             .collect()
     };
     let stale_radios: Vec<_> = {
@@ -138,16 +262,34 @@ pub fn sync_control_option_views(world: &mut World) {
             .keys()
             .chain(cache.radio_stamps.keys())
             .copied()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|owner| !current_radios.contains(owner))
+            .filter(|owner| {
+                world.get::<RadioGroup>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
+            .collect()
+    };
+    let stale_tabs: Vec<_> = {
+        let cache = world.resource::<WidgetControlOptionItems>();
+        cache
+            .choice_tabs
+            .keys()
+            .chain(cache.choice_tab_stamps.keys())
+            .copied()
+            .filter(|owner| {
+                world.get::<ChoiceTabs>(*owner).is_none()
+                    || world.get::<UiLayoutResult>(*owner).is_none()
+            })
             .collect()
     };
     if dropdown_views.is_empty()
         && radio_views.is_empty()
+        && tab_views.is_empty()
         && stale_dropdowns.is_empty()
         && stale_radios.is_empty()
+        && stale_tabs.is_empty()
     {
+        let ancestors = option_owner_ancestors(world, world.resource::<WidgetControlOptionItems>());
+        world.resource_mut::<WidgetControlOptionItems>().ancestors = ancestors;
         return;
     }
     let mut items = world
@@ -167,6 +309,12 @@ pub fn sync_control_option_views(world: &mut World) {
             despawn_option_entities(world, owner, entities);
         }
         items.radio_stamps.remove(&owner);
+    }
+    for owner in stale_tabs {
+        if let Some(entities) = items.choice_tabs.remove(&owner) {
+            despawn_option_entities(world, owner, entities);
+        }
+        items.choice_tab_stamps.remove(&owner);
     }
 
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
@@ -396,6 +544,76 @@ pub fn sync_control_option_views(world: &mut World) {
             items.radio_stamps.insert(owner, stamp);
         }
     }
+    for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
+        let entities = items.choice_tabs.entry(owner).or_default();
+        resize_radio_option_entities(world, owner, entities, tabs.options.len());
+        let clip = layout
+            .clip
+            .and_then(|parent| layout.rect.intersection(parent))
+            .unwrap_or(layout.rect);
+        let cell_width = layout.rect.width / tabs.options.len().max(1) as f32;
+        for (index, entity) in entities.iter().copied().enumerate() {
+            let enabled = owner_enabled && tabs.enabled;
+            set_radio_option_control(
+                world,
+                entity,
+                RadioOptionControl {
+                    owner,
+                    index,
+                    label: tabs.options[index].clone(),
+                    enabled,
+                    selected: tabs.selected == index,
+                },
+            );
+            let rect = Rect {
+                x: layout.rect.x + cell_width * index as f32,
+                y: layout.rect.y,
+                width: cell_width,
+                height: layout.rect.height,
+            };
+            let visible = owner_visible && rect.intersection(clip).is_some();
+            set_visible(world, entity, visible);
+            set_enabled(world, entity, enabled);
+            if visible {
+                let z = layout.z.saturating_add(1);
+                set_layout_result(
+                    world,
+                    entity,
+                    UiLayoutResult {
+                        window: layout.window,
+                        rect,
+                        clip: Some(clip),
+                        z,
+                        content_size: [rect.width, rect.height],
+                        dpi_scale: layout.dpi_scale,
+                    },
+                );
+                set_hitbox(
+                    world,
+                    entity,
+                    UiHitBox {
+                        window: Some(layout.window),
+                        rect: to_ui_rect(rect),
+                        clip: Some(to_ui_rect(clip)),
+                        z_index: z,
+                    },
+                );
+            }
+        }
+        items.choice_tab_stamps.insert(
+            owner,
+            ChoiceTabOptionStamp {
+                model_changed: entity_component_changed_tick::<ChoiceTabs>(world, owner),
+                options_len: tabs.options.len(),
+                selected: tabs.selected,
+                enabled: tabs.enabled,
+                owner_enabled,
+                owner_visible,
+                layout,
+            },
+        );
+    }
+    items.ancestors = option_owner_ancestors(world, &items);
     world.insert_resource(items);
 }
 

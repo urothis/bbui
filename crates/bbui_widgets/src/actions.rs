@@ -11,7 +11,7 @@ use crate::{
     HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
     MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
-    NodeGraphTypeRegistry, NodeId, NodeSocket, NumericExpressionVariables, NumericField,
+    NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
     NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
     SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
     TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
@@ -53,9 +53,10 @@ use bevy_asset::Assets;
 use bevy_ecs::change_detection::Mut;
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::component::ComponentId;
-use bevy_ecs::lifecycle::{Add, Remove};
+use bevy_ecs::lifecycle::{Add, Insert, Remove};
 use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::{QueryFilter, QueryState};
 use bevy_ecs::system::SystemParam;
 use bevy_text::{Font, FontCx, FontSize, LayoutCx, LineBreak, LineHeight, TextFont, TextPipeline};
 
@@ -394,8 +395,22 @@ struct WidgetCollectionItems {
 struct WidgetControlOptionItems {
     dropdowns: HashMap<Entity, Vec<Entity>>,
     radios: HashMap<Entity, Vec<Entity>>,
+    choice_tabs: HashMap<Entity, Vec<Entity>>,
+    ancestors: HashSet<Entity>,
     dropdown_stamps: HashMap<Entity, ControlOptionStamp>,
     radio_stamps: HashMap<Entity, ControlOptionStamp>,
+    choice_tab_stamps: HashMap<Entity, ChoiceTabOptionStamp>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ChoiceTabOptionStamp {
+    model_changed: Option<u32>,
+    options_len: usize,
+    selected: usize,
+    enabled: bool,
+    owner_enabled: bool,
+    owner_visible: bool,
+    layout: UiLayoutResult,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -596,16 +611,68 @@ struct WidgetNodeGraphItems {
 struct WidgetNodeGraphBodies {
     bodies: HashMap<Entity, Entity>,
     editors: HashMap<(Entity, SocketId), Entity>,
+    roots: HashSet<Entity>,
+    owners: HashSet<Entity>,
+    stamps: HashMap<Entity, GraphBodySyncStamp>,
+    models: HashMap<Entity, NodeModel>,
+    socket_models: HashMap<(Entity, SocketId), NodeSocket>,
     event_generation: u64,
     event_count: usize,
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GraphBodySyncStamp {
+    node_clip: Option<Rect>,
+    node_z: i32,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+}
+
+#[derive(Resource, Default)]
+struct GraphBodySyncGate {
+    components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, With<NodeGraphNodeControl>>>,
+    last: Tick,
+    clip_last: Tick,
+    clip_dirty: HashSet<Entity>,
+    initialized: bool,
+    removed: bool,
+    registry_changed: Option<u32>,
+    theme_changed: Option<u32>,
+    #[cfg(test)]
+    clip_roots: u64,
+}
+
+fn widget_owner_layout_changed<F: QueryFilter>(
+    world: &World,
+    owners: &mut QueryState<Entity, F>,
+    last: Tick,
+) -> bool {
+    let Some(layout_id) = world.components().component_id::<UiLayoutResult>() else {
+        return false;
+    };
+    if !ui_components_changed_since(world, &[layout_id], last) {
+        return false;
+    }
+    let now = world.read_change_tick();
+    owners.iter(world).any(|entity| {
+        world
+            .get_entity(entity)
+            .ok()
+            .and_then(|entity| entity.get_change_ticks::<UiLayoutResult>())
+            .is_some_and(|ticks| ticks.changed.is_newer_than(last, now))
+    })
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct NodeGraphSocketEditorBinding {
     owner: Entity,
     node_id: NodeId,
     socket_id: SocketId,
 }
+
+#[derive(Component, Clone, Copy)]
+struct GraphBodyClipOwner(Entity);
 
 #[derive(Resource, Debug, Default)]
 struct WidgetNodeGraphDeltas(HashMap<Entity, HashSet<NodeId>>, HashSet<Entity>);
