@@ -1,6 +1,20 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
+    if let Some(image) = paint
+        .world
+        .get::<crate::declarative::WidgetImage>(paint.entity)
+    {
+        paint.output.push(item(
+            paint.clip,
+            paint.z,
+            Primitive::Image {
+                rect: ClipRect::from(paint.rect),
+                asset_id: image.asset_id,
+            },
+        ));
+        return true;
+    }
     if paint.world.get::<Progress>(paint.entity).is_some() {
         paint_progress(paint);
         return true;

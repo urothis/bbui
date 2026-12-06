@@ -26,6 +26,22 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    if let WidgetSpec::Image {
+        asset_id,
+        width,
+        height,
+    } = &node.spec
+        && (*asset_id == 0
+            || !width.is_finite()
+            || *width <= 0.0
+            || !height.is_finite()
+            || *height <= 0.0)
+    {
+        return Err(WidgetTreeError::InvalidLayout {
+            key: node.key.clone(),
+            message: "image asset and dimensions must be positive and finite",
+        });
+    }
     if let WidgetSpec::Container { kind, .. } = &node.spec {
         let invalid = match kind {
             WidgetContainer::Grid { columns: 0 } => Some("grid columns must be positive"),
@@ -170,7 +186,7 @@ pub(super) fn spawn_node(
     }
     let mut entity = world.spawn((
         UiNode,
-        UiEnabled(true),
+        UiEnabled(node.enabled),
         UiVisible(true),
         layout,
         WidgetElement {
@@ -344,6 +360,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Fill(1.0), UiLength::Auto)
         }
         WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
+        WidgetSpec::Image { width, height, .. } => {
+            UiLayoutNode::leaf(UiLength::Px(*width), UiLength::Px(*height))
+        }
         WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
             UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
             UiLength::Px(22.0),
@@ -451,6 +470,11 @@ pub(super) fn insert_control(
                 text_layout,
                 IntrinsicLabelText,
             ));
+        }
+        WidgetSpec::Image { asset_id, .. } => {
+            world.entity_mut(entity).insert(WidgetImage {
+                asset_id: *asset_id,
+            });
         }
         WidgetSpec::Tag { tag } => {
             world

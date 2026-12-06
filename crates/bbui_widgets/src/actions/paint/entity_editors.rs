@@ -26,7 +26,14 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             Primitive::RoundedRect {
                 rect: ClipRect::from(rect),
                 radius: theme.corner_radius,
-                color: theme.surface,
+                color: if world
+                    .get::<UiRole>(entity)
+                    .is_some_and(|role| role.0 == "assistant-user-message")
+                {
+                    theme.accent.mix(theme.surface, 0.88)
+                } else {
+                    theme.surface
+                },
             },
         ));
         let border_width = world

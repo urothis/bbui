@@ -1,0 +1,35 @@
+# Assistant conversations
+
+BBUI provides conversation presentation and typed interaction. The host keeps canonical thread state, persistence, model calls, tool execution, upload services, and generated UI permissions. The included showcase uses deterministic local events and in-memory state.
+
+## Data flow
+
+1. The host creates a `ConversationSnapshot` with stable `ThreadId`, `MessageId`, `PartId`, and optional `RunId` values.
+2. The host pushes ordered `ConversationUpdate` values into `ConversationInbox`. Each update carries a sequence number for its thread. A gap or queue overflow requests a fresh snapshot.
+3. Before layout, drain the inbox into `ConversationView`. When its revision changes, call `ConversationMount::sync` to reconcile changed message subtrees. A new or removed message reconciles the transcript structure.
+4. Feed `WidgetEvent`s from the mounted tree through `ConversationView::route_event`. Dispatch resulting `ConversationAction`s to the host, then publish the host's resulting updates.
+
+The snapshot can be serialized with `to_json` and restored with `from_json`. The host chooses where and when to store it. A thread switch is a snapshot replacement; late events for the old thread are ignored.
+
+## Message parts
+
+Messages carry ordered text, reasoning, code, math, Mermaid, tool, source, attachment, and generated-control parts. Text uses Markdown paragraph, heading, list, and fenced-code presentation. Completed math and Mermaid parts produce cached SVG and RGBA images using the same Rust renderers on native and WASM targets. Invalid source remains readable as source text. SVG generation is limited to 64 KiB of source and a 1024 × 768 raster; one view registers at most 16 rich images. Call `RichMediaCache::clear` when unmounting a view to release its image assets.
+
+Interactive generated parts name a host-approved catalog key and carry a typed action, choice, toggle, or text value. Unapproved keys render an unavailable-content label. Voice controls are visible but disabled; microphone capture and playback are outside this PR.
+
+## Showcase
+
+Desktop:
+
+```sh
+cargo run -p bbui --example assistant_showcase
+```
+
+Browser (requires `wasm32-unknown-unknown`, `wasm-bindgen`, and a WebGPU browser):
+
+```sh
+bash scripts/build_assistant_web.sh
+python3 -m http.server 3000 --directory web/assistant_showcase
+```
+
+Open `http://localhost:3000`. The example uses the same deterministic event stream on both targets and requires no API key or network service.

@@ -1,0 +1,67 @@
+use bbui_widgets::assistant::{
+    ConversationChange, ConversationInbox, ConversationInput, ConversationSnapshot,
+    ConversationUpdate, ConversationView, Message, MessageId, MessagePart, MessageRole,
+    MessageStatus, PartContent, PartId, ThreadId,
+};
+use criterion::Criterion;
+use std::hint::black_box;
+
+fn long_history() -> ConversationSnapshot {
+    ConversationSnapshot {
+        thread_id: ThreadId(1),
+        sequence: 0,
+        messages: (0..10_000)
+            .map(|index| Message {
+                id: MessageId(index),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(index),
+                    content: PartContent::Text("History".into()),
+                }],
+            })
+            .collect(),
+    }
+}
+
+pub fn bench(c: &mut Criterion) {
+    let snapshot = long_history();
+    c.bench_function("assistant/idle_inbox_10k_messages", |b| {
+        let mut view = ConversationView::new(snapshot.clone());
+        let mut inbox = ConversationInbox::new(4096);
+        b.iter(|| black_box(inbox.drain_into(&mut view)));
+    });
+    c.bench_function("assistant/100_deltas_10k_messages", |b| {
+        let mut view = ConversationView::new(snapshot.clone());
+        let mut sequence = 0;
+        b.iter(|| {
+            for _ in 0..100 {
+                sequence += 1;
+                let _ = view.apply(ConversationInput::Update(ConversationUpdate {
+                    thread_id: ThreadId(1),
+                    sequence,
+                    change: ConversationChange::AppendText {
+                        message_id: MessageId(9999),
+                        part_id: PartId(9999),
+                        text: "x".into(),
+                    },
+                }));
+            }
+            sequence += 1;
+            let _ = view.apply(ConversationInput::Update(ConversationUpdate {
+                thread_id: ThreadId(1),
+                sequence,
+                change: ConversationChange::UpsertPart {
+                    message_id: MessageId(9999),
+                    part: MessagePart {
+                        id: PartId(9999),
+                        content: PartContent::Text(String::new()),
+                    },
+                },
+            }));
+            black_box(view.revision)
+        });
+    });
+}

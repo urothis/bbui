@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 pub mod actions;
 pub mod alert;
+pub mod assistant;
+pub mod assistant_media;
 pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;

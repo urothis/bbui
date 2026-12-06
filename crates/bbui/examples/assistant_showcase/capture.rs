@@ -1,0 +1,186 @@
+//! Opt-in GPU captures for the assistant showcase.
+
+use super::*;
+use bevy::{
+    app::PluginGroup,
+    camera::RenderTarget,
+    image::Image,
+    render::{
+        RenderPlugin,
+        gpu_readback::{Readback, ReadbackComplete},
+        render_resource::{TextureFormat, TextureUsages},
+        settings::{RenderCreation, WgpuSettings},
+    },
+    ui::IsDefaultUiCamera,
+    window::ExitCondition,
+    winit::WinitPlugin,
+};
+use std::{
+    collections::HashMap,
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Resource, Default)]
+struct Frames(HashMap<usize, Vec<u8>>);
+
+fn new_app() -> (App, Handle<Image>) {
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                    force_fallback_adapter: true,
+                    ..default()
+                })),
+                ..default()
+            })
+            .disable::<WinitPlugin>()
+            .disable::<bevy::pbr::PbrPlugin>(),
+    )
+    .add_plugins(BbuiPlugin)
+    .add_systems(Update, update.in_set(UiSystems::Style))
+    .init_resource::<Frames>();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::ZERO,
+    ));
+    app.finish();
+    app.cleanup();
+    let mut target = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
+    target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
+    let window = app
+        .world_mut()
+        .spawn((
+            Camera2d,
+            RenderTarget::Image(target.clone().into()),
+            IsDefaultUiCamera,
+            Window {
+                resolution: WindowResolution::new(WIDTH, HEIGHT),
+                ..default()
+            },
+            PrimaryWindow,
+        ))
+        .id();
+    install_ui(app.world_mut(), window);
+    (app, target)
+}
+
+#[allow(clippy::expect_used)]
+fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) -> Vec<u8> {
+    let readback = app
+        .world_mut()
+        .spawn(Readback::texture(target.clone()))
+        .observe(
+            move |completed: bevy::ecs::observer::On<ReadbackComplete>,
+                  mut frames: ResMut<Frames>| {
+                frames.0.insert(index, completed.data.clone());
+            },
+        )
+        .id();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline && !app.world().resource::<Frames>().0.contains_key(&index) {
+        app.update();
+        thread::sleep(Duration::from_millis(5));
+    }
+    let bytes = app
+        .world()
+        .resource::<Frames>()
+        .0
+        .get(&index)
+        .cloned()
+        .expect("assistant showcase GPU capture timed out");
+    app.world_mut().despawn(readback);
+    bytes
+}
+
+#[allow(clippy::expect_used)]
+fn save_png(path: &std::path::Path, padded: &[u8]) {
+    let row_stride = (WIDTH as usize * 4).div_ceil(256) * 256;
+    let mut pixels = Vec::with_capacity(WIDTH as usize * HEIGHT as usize * 4);
+    for y in 0..HEIGHT as usize {
+        pixels.extend_from_slice(&padded[y * row_stride..y * row_stride + WIDTH as usize * 4]);
+    }
+    image::save_buffer_with_format(
+        path,
+        &pixels,
+        WIDTH,
+        HEIGHT,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .expect("save assistant showcase capture");
+}
+
+#[test]
+#[ignore = "run explicitly to write the README screenshot and optional 60 fps frames"]
+fn capture_assistant_showcase() {
+    let (mut app, target) = new_app();
+    // Keep the still focused on completed content; the clip introduces the stream.
+    let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
+    apply(
+        &mut showcase.view,
+        ConversationChange::RemoveMessage(MessageId(3)),
+    );
+    app.world_mut().insert_resource(showcase);
+    for _ in 0..8 {
+        app.update();
+    }
+    let output =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
+    std::fs::create_dir_all(&output).expect("create visuals directory");
+    save_png(
+        &output.join("assistant-showcase.png"),
+        &read_frame(&mut app, &target, 0),
+    );
+    let Some(frames_dir) = std::env::var_os("BBUI_ASSISTANT_CAPTURE_DIR") else {
+        return;
+    };
+    let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
+    apply(
+        &mut showcase.view,
+        ConversationChange::UpsertMessage(AssistantMessage {
+            id: MessageId(3),
+            role: MessageRole::Assistant,
+            status: MessageStatus::Streaming,
+            run_id: Some(RunId(1)),
+            parent_id: Some(MessageId(2)),
+            parts: vec![part(9, PartContent::Text(String::new()))],
+        }),
+    );
+    app.world_mut().insert_resource(showcase);
+    let frames_dir = std::path::PathBuf::from(frames_dir);
+    std::fs::create_dir_all(&frames_dir).expect("create animation directory");
+    let transcript = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == "transcript")
+            .then_some(entry.id())
+    });
+    if let Some(transcript) = transcript
+        && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
+    {
+        scroll.offset[1] = f32::MAX;
+    }
+    app.update();
+    for index in 0..120 {
+        app.world_mut()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_secs_f64(1.0 / 60.0),
+            ));
+        app.update();
+        app.world_mut()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::ZERO,
+            ));
+        save_png(
+            &frames_dir.join(format!("frame-{index:03}.png")),
+            &read_frame(&mut app, &target, index + 1),
+        );
+    }
+}

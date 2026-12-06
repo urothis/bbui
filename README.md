@@ -18,6 +18,14 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Assistant conversations
+
+![Assistant conversation with host-owned streaming, a rendered diagram, math, tool approval, generated choice control, and composer](docs/visuals/examples/assistant-showcase.png)
+
+![Assistant reply streaming over two seconds at 60 fps](docs/visuals/animations/assistant-stream.webp)
+
+The [assistant showcase](crates/bbui/examples/assistant_showcase.rs) runs offline with deterministic stream events. `ConversationView` accepts sequenced updates or a replacement snapshot, and `ConversationMount` reconciles only changed messages during streaming. The host owns conversation state, persistence, tool execution, and generated-control admission. Math and Mermaid diagrams render through one SVG-to-image path on desktop and WebGPU; voice controls are disabled placeholders. See the [assistant integration guide](docs/assistant.md) for the event and action API. Run `cargo run -p bbui --example assistant_showcase` or use `scripts/build_assistant_web.sh` to package the [browser page](web/assistant_showcase/index.html).
+
 ## Tags, badges, and keyboard hints
 
 | Dark | Light |

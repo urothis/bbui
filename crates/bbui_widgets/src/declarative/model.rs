@@ -33,6 +33,11 @@ pub enum WidgetSpec {
         text: String,
         wrap: bool,
     },
+    Image {
+        asset_id: u64,
+        width: f32,
+        height: f32,
+    },
     Tag {
         tag: Tag,
     },
@@ -169,6 +174,12 @@ pub enum WidgetSpec {
 #[derive(Component)]
 pub(crate) struct IntrinsicLabelText;
 
+/// Displays a registered `bbui_render::ImageRegistry` asset.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct WidgetImage {
+    pub asset_id: u64,
+}
+
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WidgetElement {
     pub key: Option<String>,
@@ -183,6 +194,7 @@ pub struct WidgetNode {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
@@ -199,6 +211,7 @@ pub(crate) struct WidgetProps {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
@@ -216,6 +229,7 @@ impl From<&WidgetNode> for WidgetProps {
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
+            enabled: node.enabled,
             style: node.style.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
@@ -238,6 +252,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
@@ -248,6 +263,13 @@ impl WidgetNode {
             tab_list: false,
             palette_action_text: None,
         }
+    }
+    pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
+        Self::new(WidgetSpec::Image {
+            asset_id,
+            width,
+            height,
+        })
     }
     pub fn column(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Column, children)
@@ -481,6 +503,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
@@ -514,6 +537,7 @@ impl WidgetNode {
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
@@ -667,6 +691,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
@@ -958,6 +983,10 @@ impl WidgetNode {
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.role = Some(role.into());
+        self
+    }
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
         self
     }
     /// Set the name announced by assistive technology without changing the painted text.
