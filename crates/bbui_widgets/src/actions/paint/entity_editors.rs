@@ -26,15 +26,18 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             z,
             Primitive::RoundedRect {
                 rect: ClipRect::from(rect),
-                radius: if matches!(role, Some("assistant-user-message" | "assistant-composer")) {
+                radius: if matches!(
+                    role,
+                    Some("assistant-user-message" | "assistant-message" | "assistant-composer")
+                ) {
                     14.0
                 } else {
                     theme.corner_radius
                 },
-                color: if role == Some("assistant-user-message") {
-                    theme.accent.mix(theme.surface, 0.88)
-                } else {
-                    theme.surface
+                color: match role {
+                    Some("assistant-user-message") => theme.accent.mix(theme.surface, 0.88),
+                    Some("assistant-message") => theme.surface.mix(theme.background, 0.32),
+                    _ => theme.surface,
                 },
             },
         ));

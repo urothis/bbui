@@ -243,6 +243,7 @@ pub enum GeneratedValue {
 pub enum PartContent {
     Text(String),
     Reasoning(String),
+    ReasoningSummary(ReasoningSummary),
     Code { language: String, source: String },
     Math { source: String, display: bool },
     Mermaid(String),
@@ -250,6 +251,23 @@ pub enum PartContent {
     Source(Citation),
     Attachment(Attachment),
     Generated(GeneratedControl),
+}
+
+/// A short, host-provided account of work in progress. `detail` is optional
+/// explanatory text approved by the host, not an implicit model trace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReasoningSummary {
+    pub summary: String,
+    pub detail: String,
+    pub status: ReasoningStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReasoningStatus {
+    Thinking,
+    Complete,
+    Failed,
+    Cancelled,
 }
 
 impl PartContent {
@@ -334,6 +352,24 @@ pub enum ConversationChange {
         part_id: PartId,
         text: String,
     },
+    AppendReasoningSummary {
+        message_id: MessageId,
+        part_id: PartId,
+        run_id: RunId,
+        text: String,
+    },
+    AppendReasoningDetail {
+        message_id: MessageId,
+        part_id: PartId,
+        run_id: RunId,
+        text: String,
+    },
+    SetReasoningStatus {
+        message_id: MessageId,
+        part_id: PartId,
+        run_id: RunId,
+        status: ReasoningStatus,
+    },
     SetStatus {
         message_id: MessageId,
         run_id: Option<RunId>,
@@ -361,6 +397,7 @@ pub enum StreamError {
     NeedsSnapshot,
     InvalidTarget,
     InvalidSnapshot,
+    StaleRun,
 }
 
 /// A bounded handoff from the host to the UI. `drain` is intended to run once
@@ -719,13 +756,24 @@ impl ConversationView {
                     self.needs_snapshot = true;
                     return Err(StreamError::NeedsSnapshot);
                 }
+                let visible_change = !matches!(
+                    &update.change,
+                    ConversationChange::AppendReasoningDetail { part_id, .. }
+                        if !self.expanded_reasoning.contains(part_id)
+                );
                 if let Err(error) = self.apply_change(update.change) {
+                    if error == StreamError::StaleRun {
+                        self.snapshot.sequence = update.sequence;
+                        return Ok(false);
+                    }
                     self.needs_snapshot = true;
                     return Err(error);
                 }
                 self.snapshot.sequence = update.sequence;
-                self.revision = self.revision.wrapping_add(1);
-                Ok(true)
+                if visible_change {
+                    self.revision = self.revision.wrapping_add(1);
+                }
+                Ok(visible_change)
             }
         }
     }
@@ -805,6 +853,40 @@ impl ConversationView {
                 }
                 self.dirty_messages.insert(message_id);
             }
+            ConversationChange::AppendReasoningSummary {
+                message_id,
+                part_id,
+                run_id,
+                text,
+            } => {
+                self.active_reasoning_mut(message_id, part_id, run_id)?
+                    .summary
+                    .push_str(&text);
+                self.dirty_messages.insert(message_id);
+            }
+            ConversationChange::AppendReasoningDetail {
+                message_id,
+                part_id,
+                run_id,
+                text,
+            } => {
+                self.active_reasoning_mut(message_id, part_id, run_id)?
+                    .detail
+                    .push_str(&text);
+                if self.expanded_reasoning.contains(&part_id) {
+                    self.dirty_messages.insert(message_id);
+                }
+            }
+            ConversationChange::SetReasoningStatus {
+                message_id,
+                part_id,
+                run_id,
+                status,
+            } => {
+                self.active_reasoning_mut(message_id, part_id, run_id)?
+                    .status = status;
+                self.dirty_messages.insert(message_id);
+            }
             ConversationChange::SetStatus {
                 message_id,
                 run_id,
@@ -812,7 +894,7 @@ impl ConversationView {
             } => {
                 let message = self.message_mut(message_id)?;
                 if run_id.is_some() && message.run_id != run_id {
-                    return Err(StreamError::InvalidTarget);
+                    return Err(StreamError::StaleRun);
                 }
                 let changed_running = (message.status == MessageStatus::Streaming)
                     != (status == MessageStatus::Streaming);
@@ -859,6 +941,32 @@ impl ConversationView {
             .messages
             .get_mut(index)
             .ok_or(StreamError::InvalidTarget)
+    }
+
+    fn active_reasoning_mut(
+        &mut self,
+        message_id: MessageId,
+        part_id: PartId,
+        run_id: RunId,
+    ) -> Result<&mut ReasoningSummary, StreamError> {
+        let message = self
+            .message_mut(message_id)
+            .map_err(|_| StreamError::StaleRun)?;
+        if message.run_id != Some(run_id) || message.status != MessageStatus::Streaming {
+            return Err(StreamError::StaleRun);
+        }
+        let part = message
+            .parts
+            .iter_mut()
+            .find(|part| part.id == part_id)
+            .ok_or(StreamError::InvalidTarget)?;
+        let PartContent::ReasoningSummary(summary) = &mut part.content else {
+            return Err(StreamError::InvalidTarget);
+        };
+        if summary.status != ReasoningStatus::Thinking {
+            return Err(StreamError::StaleRun);
+        }
+        Ok(summary)
     }
 
     fn message(&self, id: MessageId) -> Option<&Message> {
@@ -1017,7 +1125,11 @@ impl ConversationView {
                             .find(|message| {
                                 message.parts.iter().any(|part| {
                                     part.id == part_id
-                                        && matches!(&part.content, PartContent::Reasoning(_))
+                                        && matches!(
+                                            &part.content,
+                                            PartContent::Reasoning(_)
+                                                | PartContent::ReasoningSummary(_)
+                                        )
                                 })
                             })?
                             .id;
@@ -1432,6 +1544,17 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
     };
     let status = match message.status {
         MessageStatus::Complete => "",
+        MessageStatus::Streaming
+            if message.parts.iter().any(|part| {
+                matches!(
+                    &part.content,
+                    PartContent::ReasoningSummary(reasoning)
+                        if reasoning.status == ReasoningStatus::Thinking
+                )
+            }) =>
+        {
+            ""
+        }
         MessageStatus::Streaming => "  ·  Writing…",
         MessageStatus::Failed => "  ·  Failed",
         MessageStatus::Cancelled => "  ·  Stopped",
@@ -1521,11 +1644,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         } else {
             UiLength::Fill(1.0)
         })
-        .with_padding(if is_user {
-            UiEdges::horizontal_vertical(16.0, 10.0)
-        } else {
-            UiEdges::ZERO
-        })
+        .with_padding(UiEdges::horizontal_vertical(16.0, 12.0))
         .with_gap(if is_user { 4.0 } else { 10.0 });
     let body = if is_user && editing.is_none() {
         WidgetNode::column([
@@ -1592,7 +1711,15 @@ fn message_node_with_media(
         let Ok(rendered) = cache.register(world, kind, source) else {
             continue;
         };
-        let scale = ((presentation.reading_width - 40.0) / rendered.width as f32).min(1.0);
+        let available_width = if message.role == MessageRole::User {
+            (presentation.reading_width * 0.7)
+                .max(presentation.reading_width - 40.0)
+                .min(550.0)
+                - 32.0
+        } else {
+            presentation.reading_width - 28.0 - 12.0 - 32.0
+        };
+        let scale = (available_width.max(1.0) / rendered.width as f32).min(1.0);
         let image = WidgetNode::image(
             rendered.asset_id,
             rendered.width as f32 * scale,
@@ -1642,6 +1769,47 @@ fn part_node(
             WidgetNode::column(children)
                 .with_role("assistant-reasoning")
                 .with_gap(6.0)
+        }
+        PartContent::ReasoningSummary(reasoning) => {
+            let status = match reasoning.status {
+                ReasoningStatus::Thinking => "Thinking…",
+                ReasoningStatus::Complete => "Reasoning complete",
+                ReasoningStatus::Failed => "Reasoning failed",
+                ReasoningStatus::Cancelled => "Reasoning stopped",
+            };
+            let mut muted = UiInlineStyle::default();
+            muted.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
+            muted.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.0));
+            let mut children = vec![
+                WidgetNode::label(status)
+                    .with_key("status")
+                    .with_live_region(UiLiveRegion::polite())
+                    .with_style(muted),
+            ];
+            if !reasoning.summary.is_empty() {
+                children.push(
+                    WidgetNode::wrapped_label(reasoning.summary.clone())
+                        .with_key("summary")
+                        .with_role("assistant-reasoning-summary")
+                        .with_width(UiLength::Fill(1.0)),
+                );
+            }
+            if !reasoning.detail.is_empty() {
+                children.push(
+                    WidgetNode::button(if reasoning_expanded {
+                        "Hide details"
+                    } else {
+                        "Show details"
+                    })
+                    .with_key(format!("reasoning-{}", part.id.0)),
+                );
+                if reasoning_expanded {
+                    children.push(WidgetNode::wrapped_label(reasoning.detail.clone()));
+                }
+            }
+            WidgetNode::column(children)
+                .with_role("assistant-reasoning-summary-block")
+                .with_gap(4.0)
         }
         PartContent::Code { language, source } => WidgetNode::boxed([
             WidgetNode::label(language.clone()),
@@ -1841,6 +2009,139 @@ mod tests {
             sequence: 0,
             messages: vec![],
         })
+    }
+
+    fn push_change(
+        view: &mut ConversationView,
+        change: ConversationChange,
+    ) -> Result<bool, StreamError> {
+        view.apply(ConversationInput::Update(ConversationUpdate {
+            thread_id: view.snapshot().thread_id,
+            sequence: view.snapshot().sequence + 1,
+            change,
+        }))
+    }
+
+    #[test]
+    fn reasoning_summary_streams_independently_and_rejects_stale_run() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(7)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(2),
+                    content: PartContent::ReasoningSummary(ReasoningSummary {
+                        summary: String::new(),
+                        detail: String::new(),
+                        status: ReasoningStatus::Thinking,
+                    }),
+                }],
+            }],
+        });
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendReasoningSummary {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    run_id: RunId(7),
+                    text: "Checking files".into(),
+                },
+            ),
+            Ok(true)
+        );
+        let visible_revision = view.revision;
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendReasoningDetail {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    run_id: RunId(7),
+                    text: "Read the workspace tree".into(),
+                },
+            ),
+            Ok(false)
+        );
+        assert_eq!(view.revision, visible_revision);
+        let tree = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()).root);
+        assert!(tree.contains("Checking files"));
+        assert!(!tree.contains("Read the workspace tree"));
+        assert_eq!(
+            activate(&mut view, "reasoning-2", &GeneratedCatalog::default()),
+            None
+        );
+        let expanded = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()).root);
+        assert!(expanded.contains("Read the workspace tree"));
+        let expanded_revision = view.revision;
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendReasoningDetail {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    run_id: RunId(7),
+                    text: " and tests".into(),
+                },
+            ),
+            Ok(true)
+        );
+        assert!(view.revision > expanded_revision);
+        assert!(
+            format!("{:?}", view.widget_tree(&GeneratedCatalog::default()).root)
+                .contains("Read the workspace tree and tests")
+        );
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::SetReasoningStatus {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    run_id: RunId(7),
+                    status: ReasoningStatus::Complete,
+                },
+            ),
+            Ok(true)
+        );
+        assert!(
+            format!("{:?}", view.widget_tree(&GeneratedCatalog::default()).root)
+                .contains("Reasoning complete")
+        );
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendReasoningSummary {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    run_id: RunId(7),
+                    text: "late".into(),
+                },
+            ),
+            Ok(false)
+        );
+        assert!(!view.needs_snapshot());
+        assert_eq!(view.snapshot().sequence, 5);
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::SetStatus {
+                    message_id: MessageId(1),
+                    run_id: Some(RunId(7)),
+                    status: MessageStatus::Complete,
+                },
+            ),
+            Ok(true)
+        );
+        let serialized = view.snapshot().to_json().unwrap();
+        assert_eq!(
+            ConversationSnapshot::from_json(&serialized).unwrap(),
+            view.snapshot().clone()
+        );
     }
 
     #[test]

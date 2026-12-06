@@ -197,6 +197,12 @@ fn capture_assistant_showcase() {
     for _ in 0..8 {
         app.update();
     }
+    if let Some(transcript) = find_key(&app, "transcript")
+        && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
+    {
+        scroll.offset[1] = 0.0;
+    }
+    app.update();
     let output =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
     std::fs::create_dir_all(&output).expect("create visuals directory");
@@ -222,6 +228,9 @@ fn capture_assistant_showcase() {
     showcase.active_run = Some(ActiveRun {
         message_id: MessageId(3),
         part_id: PartId(9),
+        reasoning_part_id: None,
+        reasoning_emitted: 0,
+        reasoning_finished: true,
         run_id: RunId(1),
         text: STREAM.into(),
         emitted: 0,

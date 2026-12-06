@@ -14,8 +14,9 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: u32 = 1120;
-const HEIGHT: u32 = 780;
+const HEIGHT: u32 = 860;
 const STREAM: &str = "Streaming is an ordered host event flow. The transcript changes only when data arrives, while the composer, scroll position, and generated controls keep their state.";
+const REASONING_SUMMARY: &str = "Checking the request and preparing a concise answer.";
 
 #[derive(Resource)]
 struct Showcase {
@@ -33,6 +34,9 @@ struct Showcase {
 struct ActiveRun {
     message_id: MessageId,
     part_id: PartId,
+    reasoning_part_id: Option<PartId>,
+    reasoning_emitted: usize,
+    reasoning_finished: bool,
     run_id: RunId,
     text: String,
     emitted: usize,
@@ -58,7 +62,11 @@ fn initial_view() -> ConversationView {
                     part(2, PartContent::Text("## A reusable conversation UI\n\nBBUI receives typed updates from the host. The host keeps the canonical conversation and services.".into())),
                     part(3, PartContent::Mermaid("flowchart LR\n Host --> Stream --> BBUI\n BBUI --> Actions --> Host".into())),
                     part(4, PartContent::Math { source: r"E = mc^2".into(), display: true }),
-                    part(5, PartContent::Reasoning("The example is deterministic and uses no network service.".into())),
+                    part(5, PartContent::ReasoningSummary(ReasoningSummary {
+                        summary: "Checked the host event flow and UI states.".into(),
+                        detail: "The example is deterministic and uses no network service.".into(),
+                        status: ReasoningStatus::Complete,
+                    })),
                     part(6, PartContent::Tool(ToolCall { name: "Inspect workspace".into(),
                         summary: "Read the local project summary?".into(), status: ToolStatus::AwaitingApproval })),
                     part(7, PartContent::Source(Citation { title: "BBUI documentation".into(),
@@ -117,6 +125,9 @@ fn install_ui(world: &mut World, window: Entity) {
         active_run: Some(ActiveRun {
             message_id: MessageId(3),
             part_id: PartId(9),
+            reasoning_part_id: None,
+            reasoning_emitted: 0,
+            reasoning_finished: true,
             run_id: RunId(1),
             text: STREAM.into(),
             emitted: 0,
@@ -148,8 +159,29 @@ fn apply(view: &mut ConversationView, change: ConversationChange) {
     }));
 }
 
+fn stream_boundary(text: &str, target: usize) -> usize {
+    let mut target = target.min(text.len());
+    while !text.is_char_boundary(target) {
+        target -= 1;
+    }
+    target
+}
+
 fn start_reply(showcase: &mut Showcase, parent_id: MessageId, started_at: f64) {
     if let Some(previous) = showcase.active_run.take() {
+        if let Some(part_id) = previous.reasoning_part_id
+            && !previous.reasoning_finished
+        {
+            apply(
+                &mut showcase.view,
+                ConversationChange::SetReasoningStatus {
+                    message_id: previous.message_id,
+                    part_id,
+                    run_id: previous.run_id,
+                    status: ReasoningStatus::Cancelled,
+                },
+            );
+        }
         apply(
             &mut showcase.view,
             ConversationChange::SetStatus {
@@ -161,6 +193,8 @@ fn start_reply(showcase: &mut Showcase, parent_id: MessageId, started_at: f64) {
     }
     let message_id = MessageId(showcase.next_message);
     showcase.next_message += 1;
+    let reasoning_part_id = PartId(showcase.next_part);
+    showcase.next_part += 1;
     let part_id = PartId(showcase.next_part);
     showcase.next_part += 1;
     let run_id = RunId(showcase.next_run);
@@ -173,12 +207,25 @@ fn start_reply(showcase: &mut Showcase, parent_id: MessageId, started_at: f64) {
             status: MessageStatus::Streaming,
             run_id: Some(run_id),
             parent_id: Some(parent_id),
-            parts: vec![part(part_id.0, PartContent::Text(String::new()))],
+            parts: vec![
+                part(
+                    reasoning_part_id.0,
+                    PartContent::ReasoningSummary(ReasoningSummary {
+                        summary: String::new(),
+                        detail: String::new(),
+                        status: ReasoningStatus::Thinking,
+                    }),
+                ),
+                part(part_id.0, PartContent::Text(String::new())),
+            ],
         }),
     );
     showcase.active_run = Some(ActiveRun {
         message_id,
         part_id,
+        reasoning_part_id: Some(reasoning_part_id),
+        reasoning_emitted: 0,
+        reasoning_finished: false,
         run_id,
         text: showcase.response_text.clone(),
         emitted: 0,
@@ -246,12 +293,28 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
             );
         }
         ConversationAction::Stop { run_id, .. } => {
-            if showcase
+            let stopped_run = if showcase
                 .active_run
                 .as_ref()
                 .is_some_and(|run| run.run_id == run_id)
             {
-                showcase.active_run = None;
+                showcase.active_run.take()
+            } else {
+                None
+            };
+            if let Some(run) = stopped_run
+                && let Some(part_id) = run.reasoning_part_id
+                && !run.reasoning_finished
+            {
+                apply(
+                    &mut showcase.view,
+                    ConversationChange::SetReasoningStatus {
+                        message_id: run.message_id,
+                        part_id,
+                        run_id,
+                        status: ReasoningStatus::Cancelled,
+                    },
+                );
             }
             if let Some(id) = showcase
                 .view
@@ -375,9 +438,7 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
                         .parts
                         .iter()
                         .filter_map(|part| match &part.content {
-                            PartContent::Text(text) | PartContent::Reasoning(text) => {
-                                Some(text.as_str())
-                            }
+                            PartContent::Text(text) => Some(text.as_str()),
                             PartContent::Code { source, .. } => Some(source.as_str()),
                             _ => None,
                         })
@@ -424,8 +485,48 @@ fn update(world: &mut World) {
             .push(ClipboardRequest::Write(text));
     }
     if let Some(run) = showcase.active_run.as_mut() {
-        let target = (((elapsed - run.started_at).max(0.0) * run.text.len() as f64 / 2.0) as usize)
-            .min(run.text.len());
+        let run_elapsed = (elapsed - run.started_at).max(0.0);
+        if let Some(part_id) = run.reasoning_part_id
+            && !run.reasoning_finished
+        {
+            let target = stream_boundary(
+                REASONING_SUMMARY,
+                ((run_elapsed / 0.8) * REASONING_SUMMARY.len() as f64) as usize,
+            );
+            if target > run.reasoning_emitted {
+                apply(
+                    &mut showcase.view,
+                    ConversationChange::AppendReasoningSummary {
+                        message_id: run.message_id,
+                        part_id,
+                        run_id: run.run_id,
+                        text: REASONING_SUMMARY[run.reasoning_emitted..target].to_owned(),
+                    },
+                );
+                run.reasoning_emitted = target;
+            }
+            if target == REASONING_SUMMARY.len() {
+                apply(
+                    &mut showcase.view,
+                    ConversationChange::SetReasoningStatus {
+                        message_id: run.message_id,
+                        part_id,
+                        run_id: run.run_id,
+                        status: ReasoningStatus::Complete,
+                    },
+                );
+                run.reasoning_finished = true;
+            }
+        }
+        let answer_elapsed = if run.reasoning_part_id.is_some() {
+            (run_elapsed - 0.8).max(0.0)
+        } else {
+            run_elapsed
+        };
+        let target = stream_boundary(
+            &run.text,
+            ((answer_elapsed * run.text.len() as f64 / 2.0) as usize).min(run.text.len()),
+        );
         if target > run.emitted {
             let change = ConversationChange::AppendText {
                 message_id: run.message_id,
