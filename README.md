@@ -20,6 +20,10 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 ## Assistant conversations
 
+![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
+
+The [four-second mock exchange](docs/visuals/animations/assistant-conversation.webp) is captured from the BBUI renderer at 60 Hz. It shows composing and sending a prompt, an assistant reply arriving through host events, a tool approval, and a rendered diagram with an interactive choice.
+
 ![Assistant conversation with host-owned streaming, a rendered diagram, math, tool approval, generated choice control, and composer](docs/visuals/examples/assistant-showcase.png)
 
 ![Assistant reply streaming over two seconds at 60 fps](docs/visuals/animations/assistant-stream.webp)

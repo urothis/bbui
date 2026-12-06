@@ -33,3 +33,10 @@ python3 -m http.server 3000 --directory web/assistant_showcase
 ```
 
 Open `http://localhost:3000`. The example uses the same deterministic event stream on both targets and requires no API key or network service.
+
+The [mock conversation animation](visuals/animations/assistant-conversation.webp) captures a four-second scripted exchange through the offscreen renderer. Regenerate its 240 samples and WebP with:
+
+```sh
+BBUI_ASSISTANT_MOCK_CAPTURE_DIR=/tmp/bbui-assistant-mock-frames cargo test -p bbui --example assistant_showcase capture_mock_conversation -- --ignored
+python3 scripts/encode_assistant_animation.py /tmp/bbui-assistant-mock-frames docs/visuals/animations/assistant-conversation.webp
+```

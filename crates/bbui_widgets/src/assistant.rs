@@ -9,9 +9,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
-use crate::{WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
+use crate::{EmptyState, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
 use bbui_core::{UiChildren, UiKey};
-use bbui_layout::{UiAlign, UiEdges, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
+use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::world::World;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -100,10 +100,13 @@ impl ConversationMount {
 
     fn rebuild_index(&mut self, snapshot: &ConversationSnapshot, world: &World) {
         self.message_entities.clear();
-        let transcript = world
-            .get::<UiChildren>(self.root)
-            .and_then(|children| children.0.first())
-            .copied();
+        let transcript = world.get::<UiChildren>(self.root).and_then(|children| {
+            children.0.iter().copied().find(|entity| {
+                world
+                    .get::<UiKey>(*entity)
+                    .is_some_and(|key| key.0 == "transcript")
+            })
+        });
         self.transcript = transcript;
         let Some(transcript) = transcript else {
             return;
@@ -758,10 +761,45 @@ impl ConversationView {
 }
 
 fn thread_node(messages: impl IntoIterator<Item = WidgetNode>, draft: &str) -> WidgetNode {
+    let messages: Vec<_> = messages.into_iter().collect();
+    let transcript_children = if messages.is_empty() {
+        let mut centered = UiLayoutNode::column(0.0);
+        centered.align_items = UiAlign::Center;
+        centered.justify_content = UiJustify::Center;
+        vec![
+            WidgetNode::column([EmptyState::new(
+                "Start a conversation",
+                "Ask a question to see BBUI stream an assistant reply.",
+            )
+            .id("assistant-start")
+            .view()
+            .with_width(UiLength::Px(500.0))])
+            .with_role("assistant-empty-state")
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Fill(1.0))
+            .with_layout(centered),
+        ]
+    } else {
+        messages
+    };
+    let mut title_style = UiInlineStyle::default();
+    title_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(19.0));
+    let mut meta_style = UiInlineStyle::default();
+    meta_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
+    meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
     let mut composer_layout = UiLayoutNode::row(10.0);
     composer_layout.align_items = UiAlign::Center;
     WidgetNode::column([
-        WidgetNode::scroll(messages)
+        WidgetNode::row([
+            WidgetNode::label("BBUI Assistant")
+                .with_style(title_style)
+                .with_width(UiLength::Fill(1.0)),
+            WidgetNode::label("LOCAL DEMO").with_style(meta_style),
+        ])
+        .with_key("assistant-header")
+        .with_height(UiLength::Px(38.0))
+        .with_width(UiLength::Fill(1.0)),
+        WidgetNode::scroll(transcript_children)
             .with_key("transcript")
             .with_role("assistant-transcript")
             .with_width(UiLength::Fill(1.0))
@@ -817,24 +855,27 @@ fn message_node(message: &Message, catalog: &GeneratedCatalog) -> WidgetNode {
             .with_style(heading_style),
     ];
     children.extend(message.parts.iter().map(|part| part_node(part, catalog)));
-    children.push(
-        WidgetNode::row([
+    if message.status != MessageStatus::Streaming {
+        let mut actions = vec![
             WidgetNode::button("Copy")
                 .with_key(format!("copy-{}", message.id.0))
                 .with_width(UiLength::Px(72.0))
                 .with_height(UiLength::Px(26.0)),
-            WidgetNode::button("Retry")
-                .with_key(format!("retry-{}", message.id.0))
-                .with_width(UiLength::Px(72.0))
-                .with_height(UiLength::Px(26.0)),
-            WidgetNode::button("Branch")
-                .with_key(format!("branch-{}", message.id.0))
-                .with_width(UiLength::Px(72.0))
-                .with_height(UiLength::Px(26.0)),
-        ])
-        .with_key("actions")
-        .with_gap(6.0),
-    );
+        ];
+        if message.role == MessageRole::Assistant {
+            actions.extend([
+                WidgetNode::button("Retry")
+                    .with_key(format!("retry-{}", message.id.0))
+                    .with_width(UiLength::Px(72.0))
+                    .with_height(UiLength::Px(26.0)),
+                WidgetNode::button("Branch")
+                    .with_key(format!("branch-{}", message.id.0))
+                    .with_width(UiLength::Px(72.0))
+                    .with_height(UiLength::Px(26.0)),
+            ]);
+        }
+        children.push(WidgetNode::row(actions).with_key("actions").with_gap(6.0));
+    }
     if message.status == MessageStatus::Streaming && message.run_id.is_some() {
         children.push(
             WidgetNode::button("Stop")

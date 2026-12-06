@@ -1,4 +1,4 @@
-"""Encode the assistant showcase's 120 captured frames as a 60 fps WebP."""
+"""Encode assistant showcase frames sampled at 60 Hz as an animated WebP."""
 
 from pathlib import Path
 import sys
@@ -11,15 +11,15 @@ def main() -> int:
         print("usage: encode_assistant_animation.py FRAME_DIR OUTPUT.webp", file=sys.stderr)
         return 2
     frames = sorted(Path(sys.argv[1]).glob("frame-*.png"))
-    if len(frames) != 120:
-        print(f"expected 120 frames; found {len(frames)}", file=sys.stderr)
+    if len(frames) not in (120, 240):
+        print(f"expected 120 or 240 frames; found {len(frames)}", file=sys.stderr)
         return 1
     images = []
     for path in frames:
         with Image.open(path) as frame:
             images.append(frame.convert("RGB").resize((840, 585), Image.Resampling.LANCZOS))
-    # 40 × 16 ms + 80 × 17 ms = exactly two seconds for 120 frames.
-    durations = [16 if index % 3 == 0 else 17 for index in range(120)]
+    # Each group of three frames lasts 50 ms: 60 samples per second.
+    durations = [16 if index % 3 == 0 else 17 for index in range(len(frames))]
     images[0].save(
         sys.argv[2],
         format="WEBP",
