@@ -10,7 +10,9 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use bbui_core::{CorePlugin, UiEnabled, UiNode, UiVisible, set_parent};
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutMode, UiLayoutNode, UiLayoutRoot, UiLength, UiSize};
+use bbui_layout::{
+    LayoutPlugin, Rect, UiLayoutMode, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength, UiSize,
+};
 use bbui_render::DisplayList;
 use bbui_style::{
     StylePlugin, UiAnimationSpec, UiAutoAnimations, UiStyleProperty, UiStyleState,
@@ -56,6 +58,13 @@ enum Workload {
 }
 
 #[derive(Clone, Copy)]
+enum Step {
+    Idle,
+    UnrelatedLayout(Entity),
+    Changed,
+}
+
+#[derive(Clone, Copy)]
 struct Measure {
     micros_per_frame: f64,
     allocs_per_frame: f64,
@@ -84,16 +93,28 @@ fn bench_scene(mut scene: Scene) {
         .resource::<DisplayList>()
         .widget_items()
         .len();
-    let idle = measure(&mut scene, FRAMES, false);
+    let idle = measure(&mut scene, FRAMES, Step::Idle);
+    let unrelated_layout = scene
+        .app
+        .world()
+        .get::<UiLayoutResult>(scene.owner)
+        .copied();
+    let unrelated = unrelated_layout.map(|layout| {
+        let entity = scene.app.world_mut().spawn(layout).id();
+        let result = measure(&mut scene, FRAMES, Step::UnrelatedLayout(entity));
+        scene.app.world_mut().despawn(entity);
+        scene.app.update();
+        result
+    });
 
     if matches!(scene.workload, Workload::Animation { .. }) {
         begin_animation(&mut scene);
     }
-    let changed = measure(&mut scene, FRAMES, true);
+    let changed = measure(&mut scene, FRAMES, Step::Changed);
     let live_heap_kb = live_bytes(ALLOCATOR.stats()) as f64 / 1024.0;
 
     println!(
-        "{} model_items={} entities={} materialized={} draw_items={} idle={:.2}us {:.1}allocs/{:.1}KB sampled_peak+{:.1}KB changed_or_animated={:.2}us {:.1}allocs/{:.1}KB sampled_peak+{:.1}KB live_heap={:.1}KB",
+        "{} model_items={} entities={} materialized={} draw_items={} idle={:.2}us {:.1}allocs/{:.1}KB sampled_peak+{:.1}KB unrelated_layout={:.2}us {:.1}allocs/{:.1}KB changed_or_animated={:.2}us {:.1}allocs/{:.1}KB sampled_peak+{:.1}KB live_heap={:.1}KB",
         scene.name,
         model_items(&scene),
         entity_count,
@@ -103,6 +124,9 @@ fn bench_scene(mut scene: Scene) {
         idle.allocs_per_frame,
         idle.kb_per_frame,
         idle.peak_live_kb,
+        unrelated.map_or(0.0, |result| result.micros_per_frame),
+        unrelated.map_or(0.0, |result| result.allocs_per_frame),
+        unrelated.map_or(0.0, |result| result.kb_per_frame),
         changed.micros_per_frame,
         changed.allocs_per_frame,
         changed.kb_per_frame,
@@ -277,12 +301,10 @@ fn begin_animation(scene: &mut Scene) {
     scene.app.update();
 }
 
-fn measure(scene: &mut Scene, frames: usize, changed: bool) -> Measure {
+fn measure(scene: &mut Scene, frames: usize, step: Step) -> Measure {
     let start = Instant::now();
     for frame in 0..frames {
-        if changed {
-            step_workload(scene, frame);
-        }
+        step_scene(scene, step, frame);
         scene.app.update();
         black_box(scene.app.world().resource::<DisplayList>().item_count());
     }
@@ -292,9 +314,7 @@ fn measure(scene: &mut Scene, frames: usize, changed: bool) -> Measure {
     let baseline_live = live_bytes(before);
     let mut peak_live = baseline_live;
     for frame in 0..frames {
-        if changed {
-            step_workload(scene, frame);
-        }
+        step_scene(scene, step, frame);
         scene.app.update();
         peak_live = peak_live.max(live_bytes(ALLOCATOR.stats()));
         black_box(scene.app.world().resource::<DisplayList>().item_count());
@@ -308,6 +328,18 @@ fn measure(scene: &mut Scene, frames: usize, changed: bool) -> Measure {
         allocs_per_frame: count as f64 / frames as f64,
         kb_per_frame: bytes as f64 / frames as f64 / 1024.0,
         peak_live_kb: peak as f64 / 1024.0,
+    }
+}
+
+fn step_scene(scene: &mut Scene, step: Step, frame: usize) {
+    match step {
+        Step::Idle => {}
+        Step::UnrelatedLayout(entity) => {
+            if let Some(mut layout) = scene.app.world_mut().get_mut::<UiLayoutResult>(entity) {
+                layout.rect.x += 1.0;
+            }
+        }
+        Step::Changed => step_workload(scene, frame),
     }
 }
 

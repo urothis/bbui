@@ -1,8 +1,12 @@
 use super::*;
+use bevy_ecs::query::QueryState;
+
+type OptionLayoutOwners = Or<(With<Dropdown>, With<RadioGroup>, With<ChoiceTabs>)>;
 
 #[derive(Resource, Default)]
 pub(super) struct OptionSyncGate {
     components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, OptionLayoutOwners>>,
     last: Tick,
     initialized: bool,
     pub(super) removed: bool,
@@ -22,8 +26,8 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiEnabled>(),
                 world.register_component::<UiVisible>(),
                 world.register_component::<UiParent>(),
-                world.register_component::<UiLayoutResult>(),
             ];
+            gate.layout_changes = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
             gate.initialized = true;
             gate.removed = false;
             gate.last = world.read_change_tick();
@@ -52,7 +56,13 @@ fn option_views_need_scan(world: &mut World) -> bool {
             })
         };
         let removed = std::mem::take(&mut gate.removed);
+        let last = gate.last;
+        let layout_changed = gate
+            .layout_changes
+            .as_mut()
+            .is_some_and(|query| widget_owner_layout_changed(world, query, last));
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || layout_changed
             || removed_owner
             || removed
             || world

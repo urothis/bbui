@@ -94,9 +94,10 @@ fn graph_bodies_need_sync(world: &mut World) -> bool {
             gate.components = vec![
                 world.register_component::<NodeGraph>(),
                 world.register_component::<NodeGraphNodeControl>(),
-                world.register_component::<UiLayoutResult>(),
                 world.register_component::<UiLayoutRoot>(),
             ];
+            gate.layout_changes =
+                Some(world.query_filtered::<Entity, With<NodeGraphNodeControl>>());
             gate.initialized = true;
             gate.removed = false;
             gate.last = world.read_change_tick();
@@ -105,7 +106,13 @@ fn graph_bodies_need_sync(world: &mut World) -> bool {
             return true;
         }
         let removed = std::mem::take(&mut gate.removed);
+        let last = gate.last;
+        let layout_changed = gate
+            .layout_changes
+            .as_mut()
+            .is_some_and(|query| widget_owner_layout_changed(world, query, last));
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || layout_changed
             || gate
                 .components
                 .iter()

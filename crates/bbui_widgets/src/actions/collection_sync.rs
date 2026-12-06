@@ -1,8 +1,16 @@
 use super::*;
+use bevy_ecs::query::QueryState;
+
+type CollectionLayoutOwners = Or<(
+    With<ListModel<String>>,
+    With<TreeModel<String>>,
+    With<PreviewGrid>,
+)>;
 
 #[derive(Resource, Default)]
 pub(super) struct CollectionSyncGate {
     components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, CollectionLayoutOwners>>,
     last: Tick,
     initialized: bool,
     pub(super) removed: bool,
@@ -17,12 +25,12 @@ fn collection_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<ListModel<String>>(),
                 world.register_component::<TreeModel<String>>(),
                 world.register_component::<PreviewGrid>(),
-                world.register_component::<UiLayoutResult>(),
                 world.register_component::<UiComputedStyle>(),
                 world.register_component::<UiKey>(),
                 world.register_component::<UiVisible>(),
                 world.register_component::<UiEnabled>(),
             ];
+            gate.layout_changes = Some(world.query_filtered::<Entity, CollectionLayoutOwners>());
             gate.initialized = true;
             gate.removed = false;
             gate.last = world.read_change_tick();
@@ -39,7 +47,13 @@ fn collection_views_need_scan(world: &mut World) -> bool {
             })
         };
         let removed = std::mem::take(&mut gate.removed);
+        let last = gate.last;
+        let layout_changed = gate
+            .layout_changes
+            .as_mut()
+            .is_some_and(|query| widget_owner_layout_changed(world, query, last));
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || layout_changed
             || removed_owner
             || removed
             || world

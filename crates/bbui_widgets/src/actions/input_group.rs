@@ -1,37 +1,57 @@
 use super::*;
+use bevy_ecs::query::QueryState;
 
 #[derive(Resource, Default)]
 struct InputGroupSyncCache {
     theme_tick: Option<u32>,
+    all: Option<QueryState<Entity, InputGroupFilter>>,
+    dirty: Option<QueryState<Entity, InputGroupDirtyFilter>>,
 }
+
+type InputGroupFilter = (With<InputGroup>, With<TextField>, With<TextBuffer>);
+type InputGroupDirtyFilter = (
+    With<InputGroup>,
+    With<TextField>,
+    With<TextBuffer>,
+    Or<(
+        Changed<InputGroup>,
+        Changed<TextField>,
+        Changed<TextBuffer>,
+        Changed<UiChildren>,
+        Changed<UiLayoutNode>,
+        Changed<UiTextLayout>,
+    )>,
+);
 
 fn dirty_input_groups(world: &mut World) -> Vec<Entity> {
     world.init_resource::<InputGroupSyncCache>();
+    if world.resource::<InputGroupSyncCache>().all.is_none() {
+        let all = world.query_filtered::<Entity, InputGroupFilter>();
+        let dirty = world.query_filtered::<Entity, InputGroupDirtyFilter>();
+        let mut cache = world.resource_mut::<InputGroupSyncCache>();
+        cache.all = Some(all);
+        cache.dirty = Some(dirty);
+    }
     let theme_tick = world
         .get_resource_change_ticks::<Theme>()
         .map(|ticks| ticks.changed.get());
     let theme_changed = world.resource::<InputGroupSyncCache>().theme_tick != theme_tick;
     if theme_changed {
         world.resource_mut::<InputGroupSyncCache>().theme_tick = theme_tick;
-        let mut groups =
-            world.query_filtered::<Entity, (With<InputGroup>, With<TextField>, With<TextBuffer>)>();
-        groups.iter(world).collect()
-    } else {
-        let mut groups = world.query_filtered::<Entity, (
-            With<InputGroup>,
-            With<TextField>,
-            With<TextBuffer>,
-            Or<(
-                Changed<InputGroup>,
-                Changed<TextField>,
-                Changed<TextBuffer>,
-                Changed<UiChildren>,
-                Changed<UiLayoutNode>,
-                Changed<UiTextLayout>,
-            )>,
-        )>();
-        groups.iter(world).collect()
     }
+    world.resource_scope(|world, mut cache: Mut<InputGroupSyncCache>| {
+        if theme_changed {
+            cache
+                .all
+                .as_mut()
+                .map_or_else(Vec::new, |query| query.iter(world).collect())
+        } else {
+            cache
+                .dirty
+                .as_mut()
+                .map_or_else(Vec::new, |query| query.iter(world).collect())
+        }
+    })
 }
 
 pub(super) fn sync_input_group_layout(world: &mut World) {

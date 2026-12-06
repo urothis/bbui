@@ -11,16 +11,19 @@ pub(super) struct SwitchAnimation {
 #[derive(Component)]
 pub(super) struct SwitchAnimating;
 
+type ChangedSwitchFilter = (
+    With<Checkbox>,
+    Or<(Changed<Checkbox>, Changed<UiRole>, With<SwitchAnimating>)>,
+);
+
+fn changed_switch_entities(changed: Query<Entity, ChangedSwitchFilter>) -> Vec<Entity> {
+    changed.iter().collect()
+}
+
 pub(super) fn switch_work_items(world: &mut World) -> Vec<(Entity, f32)> {
-    let mut changed = world
-        .query_filtered::<Entity, (With<Checkbox>, Or<(Changed<Checkbox>, Changed<UiRole>)>)>();
-    let mut targets: Vec<_> = changed.iter(world).collect();
-    let mut animating = world.query_filtered::<Entity, With<SwitchAnimating>>();
-    for entity in animating.iter(world) {
-        if !targets.contains(&entity) {
-            targets.push(entity);
-        }
-    }
+    let Ok(targets) = world.run_system_cached(changed_switch_entities) else {
+        return Vec::new();
+    };
     targets
         .into_iter()
         .filter_map(|entity| {

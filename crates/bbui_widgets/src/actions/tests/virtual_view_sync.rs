@@ -116,6 +116,12 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
     let scans = world.resource::<CollectionSyncGate>().scans;
     sync_collection_views(&mut world);
     assert_eq!(world.resource::<CollectionSyncGate>().scans, scans);
+    let unrelated_layout = *world.get::<UiLayoutResult>(collection_owner).unwrap();
+    let unrelated = world.spawn(unrelated_layout).id();
+    world.increment_change_tick();
+    world.get_mut::<UiLayoutResult>(unrelated).unwrap().rect.x += 1.0;
+    sync_collection_views(&mut world);
+    assert_eq!(world.resource::<CollectionSyncGate>().scans, scans);
     assert_eq!(
         world
             .get_resource_change_ticks::<WidgetCollectionItems>()
@@ -264,6 +270,21 @@ pub(super) fn data_table_sync_prunes_keys_for_a_wide_and_tall_viewport() {
         .world()
         .resource::<crate::actions::table_sync::TableSyncGate>()
         .scans;
+    sync_data_table_views(app.world_mut());
+    assert_eq!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans,
+        scans
+    );
+    let unrelated_layout = *app.world().get::<UiLayoutResult>(owner).unwrap();
+    let unrelated = app.world_mut().spawn(unrelated_layout).id();
+    app.world_mut().increment_change_tick();
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(unrelated)
+        .unwrap()
+        .rect
+        .x += 1.0;
     sync_data_table_views(app.world_mut());
     assert_eq!(
         app.world()

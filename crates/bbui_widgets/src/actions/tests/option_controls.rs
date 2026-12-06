@@ -345,6 +345,12 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
     let scans = world.resource::<OptionSyncGate>().scans;
     sync_control_option_views(&mut world);
     assert_eq!(world.resource::<OptionSyncGate>().scans, scans);
+    let unrelated_layout = *world.get::<UiLayoutResult>(dropdown_owner).unwrap();
+    let unrelated = world.spawn(unrelated_layout).id();
+    world.increment_change_tick();
+    world.get_mut::<UiLayoutResult>(unrelated).unwrap().rect.x += 1.0;
+    sync_control_option_views(&mut world);
+    assert_eq!(world.resource::<OptionSyncGate>().scans, scans);
 
     world.get_mut::<Dropdown>(dropdown_owner).unwrap().selected = Some(1);
     world.get_mut::<RadioGroup>(radio_owner).unwrap().selected = Some(1);

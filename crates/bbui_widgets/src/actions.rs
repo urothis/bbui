@@ -56,6 +56,7 @@ use bevy_ecs::component::ComponentId;
 use bevy_ecs::lifecycle::{Add, Insert, Remove};
 use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::{QueryFilter, QueryState};
 use bevy_ecs::system::SystemParam;
 use bevy_text::{Font, FontCx, FontSize, LayoutCx, LineBreak, LineHeight, TextFont, TextPipeline};
 
@@ -630,6 +631,7 @@ struct GraphBodySyncStamp {
 #[derive(Resource, Default)]
 struct GraphBodySyncGate {
     components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, With<NodeGraphNodeControl>>>,
     last: Tick,
     clip_last: Tick,
     clip_dirty: HashSet<Entity>,
@@ -639,6 +641,27 @@ struct GraphBodySyncGate {
     theme_changed: Option<u32>,
     #[cfg(test)]
     clip_roots: u64,
+}
+
+fn widget_owner_layout_changed<F: QueryFilter>(
+    world: &World,
+    owners: &mut QueryState<Entity, F>,
+    last: Tick,
+) -> bool {
+    let Some(layout_id) = world.components().component_id::<UiLayoutResult>() else {
+        return false;
+    };
+    if !ui_components_changed_since(world, &[layout_id], last) {
+        return false;
+    }
+    let now = world.read_change_tick();
+    owners.iter(world).any(|entity| {
+        world
+            .get_entity(entity)
+            .ok()
+            .and_then(|entity| entity.get_change_ticks::<UiLayoutResult>())
+            .is_some_and(|ticks| ticks.changed.is_newer_than(last, now))
+    })
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
