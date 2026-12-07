@@ -74,7 +74,7 @@ pub fn bench(c: &mut Criterion) {
         let Ok(root) = view.widget_tree(&catalog).spawn(&mut world, None) else {
             return;
         };
-        let mut mount = ConversationMount::new(root, &mut view, &world);
+        let mut mount = ConversationMount::new(root, &mut view, &mut world);
         let mut sequence = 0;
         b.iter(|| {
             for _ in 0..100 {

@@ -17,6 +17,9 @@ const WIDTH: u32 = 1120;
 const HEIGHT: u32 = 1040;
 const STREAM: &str = "Streaming is an ordered host event flow. The transcript changes only when data arrives, while the composer, scroll position, and generated controls keep their state.";
 const REASONING_SUMMARY: &str = "Checking the request and preparing a concise answer.";
+const THINKING_WAIT_SECS: f64 = 0.45;
+const REASONING_STREAM_SECS: f64 = 0.8;
+const ANSWER_STREAM_SECS: f64 = 1.7;
 
 #[derive(Resource)]
 struct Showcase {
@@ -616,9 +619,11 @@ fn update(world: &mut World) {
         if let Some(part_id) = run.reasoning_part_id
             && !run.reasoning_finished
         {
+            let summary_elapsed = (run_elapsed - THINKING_WAIT_SECS).max(0.0);
             let target = stream_boundary(
                 REASONING_SUMMARY,
-                ((run_elapsed / 0.8) * REASONING_SUMMARY.len() as f64) as usize,
+                ((summary_elapsed / REASONING_STREAM_SECS) * REASONING_SUMMARY.len() as f64)
+                    as usize,
             );
             if target > run.reasoning_emitted {
                 apply(
@@ -646,13 +651,14 @@ fn update(world: &mut World) {
             }
         }
         let answer_elapsed = if run.reasoning_part_id.is_some() {
-            (run_elapsed - 0.8).max(0.0)
+            (run_elapsed - THINKING_WAIT_SECS - REASONING_STREAM_SECS).max(0.0)
         } else {
-            run_elapsed
+            (run_elapsed - THINKING_WAIT_SECS).max(0.0)
         };
         let target = stream_boundary(
             &run.text,
-            ((answer_elapsed * run.text.len() as f64 / 2.0) as usize).min(run.text.len()),
+            ((answer_elapsed * run.text.len() as f64 / ANSWER_STREAM_SECS) as usize)
+                .min(run.text.len()),
         );
         if target > run.emitted {
             let change = ConversationChange::AppendText {

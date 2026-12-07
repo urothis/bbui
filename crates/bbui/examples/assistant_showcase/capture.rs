@@ -31,7 +31,7 @@ fn local_conversation_actions_complete_a_second_turn() {
     let mut world = World::new();
     let root = world.spawn_empty().id();
     let mut view = sample_view();
-    let mount = ConversationMount::new(root, &mut view, &world);
+    let mount = ConversationMount::new(root, &mut view, &mut world);
     let mut showcase = Showcase {
         view,
         catalog: GeneratedCatalog::default(),
@@ -95,7 +95,7 @@ fn generated_child_actions_update_host_owned_tree() {
     let mut world = World::new();
     let root = world.spawn_empty().id();
     let mut view = sample_view();
-    let mount = ConversationMount::new(root, &mut view, &world);
+    let mount = ConversationMount::new(root, &mut view, &mut world);
     let mut catalog = GeneratedCatalog::default();
     catalog.allow("demo.panel", GeneratedKind::Panel);
     catalog.allow("demo.row", GeneratedKind::Row);
@@ -339,6 +339,13 @@ fn capture_assistant_showcase() {
                 Duration::from_secs_f64(1.0 / 60.0),
             ));
         app.update();
+        if index == 20 {
+            assert!(find_key(&app, "thinking-3").is_some());
+            assert!(find_key(&app, "thinking-dot-3-0").is_some());
+        }
+        if index == 40 {
+            assert!(find_key(&app, "thinking-3").is_none());
+        }
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::ZERO,
@@ -512,6 +519,19 @@ fn capture_mock_conversation() {
             assert!(
                 showcase.media.render_count > 0,
                 "diagram did not render during stream"
+            );
+        }
+        if index == 55 {
+            assert!(
+                find_key(&app, "thinking-5").is_some(),
+                "missing thinking indicator"
+            );
+            assert!(find_key(&app, "thinking-dot-5-0").is_some());
+        }
+        if index == 80 {
+            assert!(
+                find_key(&app, "thinking-5").is_none(),
+                "thinking indicator survived first content"
             );
         }
         save_png(

@@ -64,8 +64,8 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Progress gallery](animations/progress-gallery.webp) · [gradient](animations/progress-gradient.webp) · [segmented](animations/progress-segmented.webp) · [glow](animations/progress-glow.webp) · [indeterminate](animations/progress-indeterminate.webp) | Filled-region effects and determinate/indeterminate motion at 60 fps |
 | [Indicator gradients](animations/indicators-gradient.webp) | Border, glow, and fill palettes completing a cycle in two seconds at 60 fps |
 | [Skeleton pulse](animations/skeleton-pulse.webp) | Reusable placeholders sampled at 60 fps over a full two-second cycle |
-| [Assistant stream](animations/assistant-stream.webp) | Deterministic reply, sampled from the offscreen renderer at 60 fps |
-| [Mock conversation](animations/assistant-conversation.webp) | Compose, send, stream, approve, and render a diagram across four seconds at 60 Hz |
+| [Assistant stream](animations/assistant-stream.webp) | Thinking dots yielding to a deterministic reply, sampled from the offscreen renderer at 60 fps |
+| [Mock conversation](animations/assistant-conversation.webp) | Compose, send, show thinking dots, stream, approve, and render a diagram across four seconds at 60 Hz |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 

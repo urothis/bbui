@@ -15,11 +15,11 @@ use crate::{EmptyState, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, Wi
 use bbui_core::{UiChildren, UiKey, UiLiveRegion};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_motion::{
-    Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionPlayer, MotionPriority,
+    Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
 };
 use bbui_style::{
     Theme, ThemeColorToken, ThemeMotionToken, UiInlineStyle, UiReducedMotion, UiStyleProperty,
-    UiStyleValue,
+    UiStyleValue, style_motion_binding,
 };
 use bevy_ecs::world::World;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
@@ -45,6 +45,66 @@ pub struct ConversationMount {
 }
 
 const COMPOSER_DOCK_BINDING: u64 = 0x4242_5549_000E;
+const THINKING_PULSE: Duration = Duration::from_millis(900);
+
+fn thinking_dot_clip() -> Option<MotionClip> {
+    let opacity = |value| UiStyleValue::Scalar(value);
+    let track = KeyframeTrack::new([
+        Keyframe::at(Duration::ZERO, opacity(0.35)).curve(MotionCurve::EaseInOut),
+        Keyframe::at(Duration::from_millis(240), opacity(1.0)).curve(MotionCurve::EaseInOut),
+        Keyframe::at(Duration::from_millis(480), opacity(0.35)),
+        Keyframe::at(THINKING_PULSE, opacity(0.35)),
+    ])
+    .ok()?;
+    Some(MotionClip::new().track(style_motion_binding(UiStyleProperty::Opacity), track))
+}
+
+fn start_thinking_dots(world: &mut World, root: bevy_ecs::entity::Entity) {
+    if world
+        .get_resource::<UiReducedMotion>()
+        .is_some_and(|setting| setting.0)
+        || world.get_resource::<MotionPlayer>().is_none()
+    {
+        return;
+    }
+    let mut stack = vec![root];
+    let mut dots = Vec::new();
+    while let Some(entity) = stack.pop() {
+        if world
+            .get::<UiKey>(entity)
+            .is_some_and(|key| key.0.starts_with("thinking-dot-"))
+        {
+            dots.push(entity);
+        }
+        if let Some(children) = world.get::<UiChildren>(entity) {
+            stack.extend(children.0.iter().copied());
+        }
+    }
+    if dots.is_empty() {
+        return;
+    }
+    dots.sort_unstable_by_key(|entity| {
+        world
+            .get::<UiKey>(*entity)
+            .and_then(|key| key.0.rsplit('-').next()?.parse::<u8>().ok())
+            .unwrap_or(0)
+    });
+    let binding = style_motion_binding(UiStyleProperty::Opacity);
+    let Some(mut player) = world.get_resource_mut::<MotionPlayer>() else {
+        return;
+    };
+    for (index, entity) in dots.into_iter().enumerate() {
+        if player.is_animating(entity, binding.id()) {
+            continue;
+        }
+        if let Some(clip) = thinking_dot_clip()
+            && let Some(handle) = player.play_deferred(entity, clip, MotionPriority::Explicit)
+        {
+            player.set_delay(handle, Duration::from_millis(index as u64 * 140));
+            player.set_repeats(handle, None);
+        }
+    }
+}
 
 fn composer_dock_binding() -> MotionBinding<f32> {
     MotionBinding::with_id(
@@ -108,7 +168,11 @@ impl ConversationMount {
         }
     }
 
-    pub fn new(root: bevy_ecs::entity::Entity, view: &mut ConversationView, world: &World) -> Self {
+    pub fn new(
+        root: bevy_ecs::entity::Entity,
+        view: &mut ConversationView,
+        world: &mut World,
+    ) -> Self {
         let mut mount = Self {
             root,
             message_entities: HashMap::new(),
@@ -118,6 +182,7 @@ impl ConversationMount {
             revision: view.revision,
         };
         mount.rebuild_index(view, world);
+        mount.sync_thinking_dots(view, world);
         view.dirty_messages.clear();
         view.structure_dirty = false;
         mount
@@ -158,6 +223,7 @@ impl ConversationMount {
             let tree = view.widget_tree_with_media(catalog, cache, world);
             self.root = tree.reconcile(world, self.root)?;
             self.rebuild_index(view, world);
+            self.sync_thinking_dots(view, world);
             if let Some(offset) = dock_offset
                 && let Some(dock) = self.composer_dock
             {
@@ -179,6 +245,9 @@ impl ConversationMount {
                     world,
                 ));
                 tree.reconcile(world, entity)?;
+                if needs_thinking_indicator(message) {
+                    start_thinking_dots(world, entity);
+                }
             }
         }
         if should_follow
@@ -233,6 +302,17 @@ impl ConversationMount {
         let children = children.0.iter().skip(usize::from(start > 0));
         for (message, entity) in displayed.into_iter().skip(start).zip(children) {
             self.message_entities.insert(message.id, *entity);
+        }
+    }
+
+    fn sync_thinking_dots(&self, view: &ConversationView, world: &mut World) {
+        for (message_id, entity) in &self.message_entities {
+            if view
+                .message(*message_id)
+                .is_some_and(needs_thinking_indicator)
+            {
+                start_thinking_dots(world, *entity);
+            }
         }
     }
 }
@@ -1974,6 +2054,56 @@ fn thread_node(
     .with_height(UiLength::Fill(1.0))
 }
 
+fn has_visible_part(part: &MessagePart) -> bool {
+    match &part.content {
+        PartContent::Text(text) | PartContent::Reasoning(text) | PartContent::Mermaid(text) => {
+            !text.is_empty()
+        }
+        PartContent::Code { source, .. } | PartContent::Math { source, .. } => !source.is_empty(),
+        PartContent::ReasoningSummary(reasoning) => {
+            !reasoning.summary.is_empty() || reasoning.status != ReasoningStatus::Thinking
+        }
+        _ => true,
+    }
+}
+
+fn needs_thinking_indicator(message: &Message) -> bool {
+    message.role == MessageRole::Assistant
+        && message.status == MessageStatus::Streaming
+        && message.parts.iter().all(|part| !has_visible_part(part))
+}
+
+fn thinking_indicator(message_id: MessageId) -> WidgetNode {
+    let dots = (0..3).map(|index| {
+        let mut style = UiInlineStyle::default();
+        style.set_color_token(UiStyleProperty::Background, ThemeColorToken::MutedText);
+        style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(3.0));
+        style.set(UiStyleProperty::Opacity, UiStyleValue::Scalar(0.35));
+        WidgetNode::column([])
+            .with_key(format!("thinking-dot-{}-{index}", message_id.0))
+            .with_role("box")
+            .with_style(style)
+            .with_width(UiLength::Px(6.0))
+            .with_height(UiLength::Px(6.0))
+    });
+    let mut label_style = UiInlineStyle::default();
+    label_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
+    label_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.0));
+    WidgetNode::row([
+        WidgetNode::label("Thinking")
+            .with_key("thinking-label")
+            .with_style(label_style),
+        WidgetNode::row(dots)
+            .with_gap(5.0)
+            .with_height(UiLength::Px(12.0)),
+    ])
+    .with_key(format!("thinking-{}", message_id.0))
+    .with_role("assistant-thinking-indicator")
+    .with_accessible_name("Thinking")
+    .with_gap(8.0)
+    .with_height(UiLength::Px(18.0))
+}
+
 fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> WidgetNode {
     let MessagePresentation {
         catalog,
@@ -1990,8 +2120,10 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         MessageRole::System => "System",
         MessageRole::Tool => "Tool",
     };
+    let awaiting_content = needs_thinking_indicator(message);
     let status = match message.status {
         MessageStatus::Complete => "",
+        MessageStatus::Streaming if awaiting_content => "",
         MessageStatus::Streaming
             if message.parts.iter().any(|part| {
                 matches!(
@@ -2021,6 +2153,9 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                 .with_style(heading_style),
         );
     }
+    if awaiting_content {
+        children.push(thinking_indicator(message.id));
+    }
     if let Some(text) = editing {
         children.push(
             WidgetNode::text_area("Edit message", text)
@@ -2041,11 +2176,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                 .parts
                 .iter()
                 .filter(|part| {
-                    !matches!(
-                        &part.content,
-                        PartContent::Text(text)
-                            if text.is_empty() && message.status == MessageStatus::Streaming
-                    )
+                    has_visible_part(part) || !matches!(message.status, MessageStatus::Streaming)
                 })
                 .map(|part| {
                     let node = part_node(
@@ -2157,7 +2288,7 @@ fn message_node_with_media(
     if presentation.editing.is_some() {
         return node;
     }
-    for (index, part) in message.parts.iter().enumerate() {
+    for part in &message.parts {
         let media = match &part.content {
             PartContent::Math { source, display } => Some((
                 if *display {
@@ -2192,7 +2323,6 @@ fn message_node_with_media(
         )
         .with_key(format!("part-{}", part.id.0))
         .with_role("assistant-rich-media");
-        let offset = usize::from(message.role != MessageRole::User);
         let content = node.children.get_mut(1).and_then(|body| {
             if message.role == MessageRole::User {
                 body.children.get_mut(0)
@@ -2200,7 +2330,17 @@ fn message_node_with_media(
                 Some(body)
             }
         });
-        if let Some(slot) = content.and_then(|content| content.children.get_mut(index + offset)) {
+        let key = if message.role == MessageRole::User {
+            format!("part-{}", part.id.0)
+        } else {
+            format!("surface-{}", part.id.0)
+        };
+        if let Some(slot) = content.and_then(|content| {
+            content
+                .children
+                .iter_mut()
+                .find(|child| child.key.as_deref() == Some(key.as_str()))
+        }) {
             *slot = if message.role == MessageRole::User {
                 image
             } else {
@@ -2628,6 +2768,127 @@ mod tests {
     }
 
     #[test]
+    fn thinking_dots_run_only_while_waiting_and_yield_to_first_content() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(1)),
+                parent_id: None,
+                parts: vec![
+                    MessagePart {
+                        id: PartId(1),
+                        content: PartContent::ReasoningSummary(ReasoningSummary {
+                            summary: String::new(),
+                            detail: String::new(),
+                            status: ReasoningStatus::Thinking,
+                        }),
+                    },
+                    MessagePart {
+                        id: PartId(2),
+                        content: PartContent::Text(String::new()),
+                    },
+                ],
+            }],
+        });
+        let initial = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()));
+        assert!(initial.contains("assistant-thinking-indicator"));
+        assert!(!initial.contains("assistant-reasoning-summary-block"));
+        assert!(!initial.contains("Writing…"));
+        push_change(
+            &mut view,
+            ConversationChange::AppendReasoningDetail {
+                message_id: MessageId(1),
+                part_id: PartId(1),
+                run_id: RunId(1),
+                text: "Hidden detail".into(),
+            },
+        )
+        .unwrap();
+        assert!(
+            format!("{:?}", view.widget_tree(&GeneratedCatalog::default()))
+                .contains("assistant-thinking-indicator")
+        );
+        push_change(
+            &mut view,
+            ConversationChange::AppendReasoningSummary {
+                message_id: MessageId(1),
+                part_id: PartId(1),
+                run_id: RunId(1),
+                text: "Checking".into(),
+            },
+        )
+        .unwrap();
+        let summary = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()));
+        assert!(!summary.contains("assistant-thinking-indicator"));
+        assert!(summary.contains("Checking"));
+
+        let mut answer_first = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(2),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(2),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(2)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(3),
+                    content: PartContent::Text(String::new()),
+                }],
+            }],
+        });
+        assert!(
+            format!(
+                "{:?}",
+                answer_first.widget_tree(&GeneratedCatalog::default())
+            )
+            .contains("assistant-thinking-indicator")
+        );
+        push_change(
+            &mut answer_first,
+            ConversationChange::AppendText {
+                message_id: MessageId(2),
+                part_id: PartId(3),
+                text: "Hello".into(),
+            },
+        )
+        .unwrap();
+        let answer = format!(
+            "{:?}",
+            answer_first.widget_tree(&GeneratedCatalog::default())
+        );
+        assert!(!answer.contains("assistant-thinking-indicator"));
+        assert!(answer.contains("Hello"));
+        assert!(answer.contains("Writing…"));
+    }
+
+    #[test]
+    fn thinking_dot_motion_starts_once_and_stops_after_unmount() {
+        let mut world = World::new();
+        world.insert_resource(MotionPlayer::default());
+        world.insert_resource(UiReducedMotion(true));
+        let dots: Vec<_> = (0..3)
+            .map(|index| world.spawn(UiKey(format!("thinking-dot-1-{index}"))).id())
+            .collect();
+        let root = world.spawn(UiChildren(dots.clone())).id();
+        start_thinking_dots(&mut world, root);
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 0);
+        world.resource_mut::<UiReducedMotion>().0 = false;
+        start_thinking_dots(&mut world, root);
+        start_thinking_dots(&mut world, root);
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 3);
+        for dot in dots {
+            world.despawn(dot);
+        }
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(16));
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 0);
+    }
+
+    #[test]
     fn part_index_tracks_replacement_addition_removal_and_snapshot() {
         let message = |id, part_id| Message {
             id: MessageId(id),
@@ -2747,13 +3008,19 @@ mod tests {
                 status: MessageStatus::Streaming,
                 run_id: Some(RunId(1)),
                 parent_id: None,
-                parts: vec![MessagePart {
-                    id: PartId(2),
-                    content: PartContent::Math {
-                        source: "E = mc^2".into(),
-                        display: true,
+                parts: vec![
+                    MessagePart {
+                        id: PartId(1),
+                        content: PartContent::Text(String::new()),
                     },
-                }],
+                    MessagePart {
+                        id: PartId(2),
+                        content: PartContent::Math {
+                            source: "E = mc^2".into(),
+                            display: true,
+                        },
+                    },
+                ],
             }],
         });
         let mut world = World::new();
