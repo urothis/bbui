@@ -40,7 +40,7 @@ pub struct ConversationMount {
     message_entities: HashMap<MessageId, bevy_ecs::entity::Entity>,
     transcript: Option<bevy_ecs::entity::Entity>,
     body: Option<bevy_ecs::entity::Entity>,
-    composer: Option<bevy_ecs::entity::Entity>,
+    composer_dock: Option<bevy_ecs::entity::Entity>,
     revision: u64,
 }
 
@@ -67,8 +67,8 @@ fn animate_composer_dock(world: &mut World, composer: bevy_ecs::entity::Entity, 
     let Some(theme) = world.get_resource::<Theme>() else {
         return;
     };
-    let duration = theme.motion.duration(ThemeMotionToken::Standard);
-    let curve = theme.motion.animation(ThemeMotionToken::Standard).curve;
+    let duration = theme.motion.duration(ThemeMotionToken::Slow);
+    let curve = theme.motion.animation(ThemeMotionToken::Slow).curve;
     let scale = theme.motion_scale;
     if duration.is_zero()
         || scale <= 0.0
@@ -114,7 +114,7 @@ impl ConversationMount {
             message_entities: HashMap::new(),
             transcript: None,
             body: None,
-            composer: None,
+            composer_dock: None,
             revision: view.revision,
         };
         mount.rebuild_index(view, world);
@@ -148,12 +148,10 @@ impl ConversationMount {
         if view.structure_dirty {
             let dock_offset = if self.transcript.is_none() && !view.displayed_messages().is_empty()
             {
-                self.composer
-                    .and_then(|composer| world.get::<UiLayoutResult>(composer))
+                self.composer_dock
+                    .and_then(|dock| world.get::<UiLayoutResult>(dock))
                     .zip(self.body.and_then(|body| world.get::<UiLayoutResult>(body)))
-                    .map(|(composer, body)| {
-                        composer.rect.y - (body.rect.bottom() - composer.rect.height)
-                    })
+                    .map(|(dock, body)| dock.rect.y - (body.rect.bottom() - dock.rect.height))
             } else {
                 None
             };
@@ -161,9 +159,9 @@ impl ConversationMount {
             self.root = tree.reconcile(world, self.root)?;
             self.rebuild_index(view, world);
             if let Some(offset) = dock_offset
-                && let Some(composer) = self.composer
+                && let Some(dock) = self.composer_dock
             {
-                animate_composer_dock(world, composer, offset);
+                animate_composer_dock(world, dock, offset);
             }
         } else {
             for id in &view.dirty_messages {
@@ -205,17 +203,13 @@ impl ConversationMount {
             })
         });
         self.body = body;
-        self.composer = body
+        self.composer_dock = body
             .and_then(|body| world.get::<UiChildren>(body))
             .and_then(|children| {
-                children.0.iter().find_map(|row| {
-                    world.get::<UiChildren>(*row).and_then(|children| {
-                        children.0.iter().copied().find(|entity| {
-                            world
-                                .get::<UiKey>(*entity)
-                                .is_some_and(|key| key.0 == "composer")
-                        })
-                    })
+                children.0.iter().copied().find(|entity| {
+                    world
+                        .get::<UiKey>(*entity)
+                        .is_some_and(|key| key.0 == "composer-dock")
                 })
             });
         let transcript = body
@@ -1924,6 +1918,7 @@ fn thread_node(
         .with_padding(UiEdges::all(12.0))
         .with_gap(4.0)])
     .with_layout(composer_row)
+    .with_key("composer-dock")
     .with_height(UiLength::Px(if attachments.is_empty() {
         116.0
     } else {
@@ -2621,10 +2616,10 @@ mod tests {
             world.get::<UiLayoutNode>(composer).unwrap().translation[1],
             -400.0
         );
-        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(80));
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(140));
         let midway = world.get::<UiLayoutNode>(composer).unwrap().translation[1];
         assert!(midway > -400.0 && midway < 0.0);
-        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(80));
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(140));
         assert_eq!(
             world.get::<UiLayoutNode>(composer).unwrap().translation[1],
             0.0

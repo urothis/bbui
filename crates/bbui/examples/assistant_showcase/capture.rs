@@ -392,6 +392,7 @@ fn capture_mock_conversation() {
     for _ in 0..8 {
         app.update();
     }
+    let mut centered_top = None;
     let mut dock_samples = Vec::new();
     for index in 0..240 {
         if index < 36 && index % 2 == 0 {
@@ -465,7 +466,7 @@ fn capture_mock_conversation() {
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::ZERO,
             ));
-        if index == 39 || (41..=56).contains(&index) {
+        if index == 39 || (40..=62).contains(&index) {
             let composer = find_key(&app, "composer").expect("mounted composer");
             let top = app
                 .world()
@@ -475,15 +476,23 @@ fn capture_mock_conversation() {
                 .y;
             if index == 39 {
                 assert!(top < HEIGHT as f32 * 0.7, "empty composer is not centered");
+                centered_top = Some(top);
             } else {
                 dock_samples.push(top);
-                if index == 56 {
+                if index == 62 {
+                    let largest_step = dock_samples
+                        .windows(2)
+                        .map(|positions| positions[1] - positions[0])
+                        .fold(0.0_f32, f32::max);
                     assert!(
-                        dock_samples[0] < dock_samples[5]
-                            && dock_samples[5] < *dock_samples.last().unwrap()
+                        (dock_samples[0] - centered_top.unwrap()).abs() <= 2.0
+                            && dock_samples
+                                .windows(2)
+                                .all(|positions| positions[1] >= positions[0] - 1.0)
+                            && largest_step < 55.0
                             && top > HEIGHT as f32 * 0.75
                             && top < HEIGHT as f32 - 100.0,
-                        "composer did not animate into its bottom dock: {dock_samples:?}"
+                        "composer did not smoothly dock (largest step {largest_step}): {dock_samples:?}"
                     );
                 }
             }
