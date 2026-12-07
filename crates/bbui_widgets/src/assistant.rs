@@ -11,16 +11,18 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
-use crate::{EmptyState, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
-use bbui_core::{UiChildren, UiKey, UiLiveRegion};
+use crate::declarative::{WidgetElement, WidgetSpec};
+use crate::{EmptyState, Label, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
+use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiKey, UiLiveRegion};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_motion::{
     Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
 };
 use bbui_style::{
-    Theme, ThemeColorToken, ThemeMotionToken, UiInlineStyle, UiReducedMotion, UiStyleProperty,
-    UiStyleValue, style_motion_binding,
+    Theme, ThemeColorToken, ThemeKind, ThemeMotionToken, UiInlineStyle, UiReducedMotion, UiRole,
+    UiStyleProperty, UiStyleValue, style_motion_binding,
 };
+use bbui_text::TextBuffer;
 use bevy_ecs::world::World;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -38,14 +40,20 @@ macro_rules! id {
 pub struct ConversationMount {
     pub root: bevy_ecs::entity::Entity,
     message_entities: HashMap<MessageId, bevy_ecs::entity::Entity>,
+    text_entities: HashMap<PartId, bevy_ecs::entity::Entity>,
     transcript: Option<bevy_ecs::entity::Entity>,
     body: Option<bevy_ecs::entity::Entity>,
     composer_dock: Option<bevy_ecs::entity::Entity>,
     revision: u64,
+    media_theme: Option<ThemeKind>,
 }
 
 const COMPOSER_DOCK_BINDING: u64 = 0x4242_5549_000E;
 const THINKING_PULSE: Duration = Duration::from_millis(900);
+
+fn media_theme(world: &World) -> Option<ThemeKind> {
+    world.get_resource::<Theme>().map(|theme| theme.kind)
+}
 
 fn thinking_dot_clip() -> Option<MotionClip> {
     let opacity = |value| UiStyleValue::Scalar(value);
@@ -156,8 +164,8 @@ fn animate_composer_dock(world: &mut World, composer: bevy_ecs::entity::Entity, 
 }
 
 impl ConversationMount {
-    pub fn needs_sync(&self, view: &ConversationView) -> bool {
-        self.revision != view.revision
+    pub fn needs_sync(&self, view: &ConversationView, world: &World) -> bool {
+        self.revision != view.revision || self.media_theme != media_theme(world)
     }
 
     pub fn scroll_to_latest(&self, world: &mut World) {
@@ -176,14 +184,18 @@ impl ConversationMount {
         let mut mount = Self {
             root,
             message_entities: HashMap::new(),
+            text_entities: HashMap::new(),
             transcript: None,
             body: None,
             composer_dock: None,
             revision: view.revision,
+            media_theme: media_theme(world),
         };
         mount.rebuild_index(view, world);
+        mount.rebuild_text_index(world);
         mount.sync_thinking_dots(view, world);
         view.dirty_messages.clear();
+        view.force_reconcile.clear();
         view.structure_dirty = false;
         mount
     }
@@ -195,9 +207,21 @@ impl ConversationMount {
         cache: &mut RichMediaCache,
         world: &mut World,
     ) -> Result<bool, WidgetTreeError> {
-        if self.revision == view.revision {
+        if cache.poll_ready() {
+            view.structure_dirty = true;
+            view.media_dirty = true;
+            view.revision = view.revision.wrapping_add(1);
+        }
+        let current_theme = media_theme(world);
+        if self.revision == view.revision && self.media_theme == current_theme {
             return Ok(false);
         }
+        if self.media_theme != current_theme {
+            view.structure_dirty = true;
+            view.media_dirty = true;
+            view.revision = view.revision.wrapping_add(1);
+        }
+        let reclaim_media = view.media_dirty || view.structure_dirty;
         let should_follow = view.follow_output
             && self.transcript.is_some_and(|transcript| {
                 let offset = world
@@ -223,6 +247,7 @@ impl ConversationMount {
             let tree = view.widget_tree_with_media(catalog, cache, world);
             self.root = tree.reconcile(world, self.root)?;
             self.rebuild_index(view, world);
+            self.rebuild_text_index(world);
             self.sync_thinking_dots(view, world);
             if let Some(offset) = dock_offset
                 && let Some(dock) = self.composer_dock
@@ -230,6 +255,7 @@ impl ConversationMount {
                 animate_composer_dock(world, dock, offset);
             }
         } else {
+            let appends = std::mem::take(&mut view.append_only);
             for id in &view.dirty_messages {
                 let Some(entity) = self.message_entities.get(id).copied() else {
                     continue;
@@ -237,6 +263,13 @@ impl ConversationMount {
                 let Some(message) = view.message(*id) else {
                     continue;
                 };
+                if !view.force_reconcile.contains(id)
+                    && appends.get(id).is_some_and(|patches| {
+                        apply_text_appends(world, &self.text_entities, message, patches)
+                    })
+                {
+                    continue;
+                }
                 let presentation = view.presentation(message, catalog);
                 let tree = WidgetTree::new(message_node_with_media(
                     message,
@@ -245,6 +278,10 @@ impl ConversationMount {
                     world,
                 ));
                 tree.reconcile(world, entity)?;
+                for part in &message.parts {
+                    self.text_entities.remove(&part.id);
+                }
+                self.index_text_parts(world, entity);
                 if needs_thinking_indicator(message) {
                     start_thinking_dots(world, entity);
                 }
@@ -256,9 +293,16 @@ impl ConversationMount {
         {
             scroll.offset[1] = f32::MAX;
         }
+        if reclaim_media && cache.has_registered() {
+            cache.collect_unused(world);
+        }
         self.revision = view.revision;
+        self.media_theme = current_theme;
         view.dirty_messages.clear();
+        view.append_only.clear();
+        view.force_reconcile.clear();
         view.structure_dirty = false;
+        view.media_dirty = false;
         Ok(true)
     }
 
@@ -315,6 +359,102 @@ impl ConversationMount {
             }
         }
     }
+
+    fn rebuild_text_index(&mut self, world: &World) {
+        self.text_entities.clear();
+        for entity in self.message_entities.values().copied().collect::<Vec<_>>() {
+            self.index_text_parts(world, entity);
+        }
+    }
+
+    fn index_text_parts(&mut self, world: &World, root: bevy_ecs::entity::Entity) {
+        let mut stack = vec![root];
+        while let Some(entity) = stack.pop() {
+            if world
+                .get::<UiRole>(entity)
+                .is_some_and(|role| role.0 == "assistant-streaming-text")
+                && let Some(part_id) = world
+                    .get::<UiKey>(entity)
+                    .and_then(|key| key.0.strip_prefix("part-"))
+                    .and_then(|id| id.parse::<u64>().ok())
+            {
+                self.text_entities.insert(PartId(part_id), entity);
+            }
+            if let Some(children) = world.get::<UiChildren>(entity) {
+                stack.extend(children.0.iter().copied());
+            }
+        }
+    }
+}
+
+fn apply_text_appends(
+    world: &mut World,
+    entities: &HashMap<PartId, bevy_ecs::entity::Entity>,
+    message: &Message,
+    patches: &HashMap<PartId, String>,
+) -> bool {
+    let mut targets = Vec::with_capacity(patches.len());
+    for (part_id, delta) in patches {
+        let Some(entity) = entities.get(part_id).copied() else {
+            return false;
+        };
+        let Some(PartContent::Text(current)) = message
+            .parts
+            .iter()
+            .find(|part| part.id == *part_id)
+            .map(|part| &part.content)
+        else {
+            return false;
+        };
+        let Some(label) = world.get::<Label>(entity) else {
+            return false;
+        };
+        let Some(buffer) = world.get::<TextBuffer>(entity) else {
+            return false;
+        };
+        let Some(element) = world.get::<WidgetElement>(entity) else {
+            return false;
+        };
+        let WidgetSpec::Label { text: declared, .. } = &element.spec else {
+            return false;
+        };
+        if current.len() != label.text.len() + delta.len()
+            || !current.ends_with(delta)
+            || label.text.len() != buffer.len_bytes()
+            || label.text.len() != declared.len()
+        {
+            return false;
+        }
+        targets.push((entity, delta));
+    }
+    for (entity, delta) in targets {
+        let Some(mut label) = world.get_mut::<Label>(entity) else {
+            return false;
+        };
+        label.text.push_str(delta);
+        let Some(mut buffer) = world.get_mut::<TextBuffer>(entity) else {
+            return false;
+        };
+        buffer.append_presentation_text(delta);
+        let Some(mut element) = world.get_mut::<WidgetElement>(entity) else {
+            return false;
+        };
+        let WidgetSpec::Label { text, .. } = &mut element.spec else {
+            return false;
+        };
+        text.push_str(delta);
+        if let Some(mut dirty) = world.get_resource_mut::<UiDirty>() {
+            for domain in [
+                UiDirtyDomain::TextMeasure,
+                UiDirtyDomain::TextLayout,
+                UiDirtyDomain::Paint,
+                UiDirtyDomain::Accessibility,
+            ] {
+                dirty.mark(domain, entity);
+            }
+        }
+    }
+    true
 }
 
 id!(ThreadId);
@@ -616,6 +756,7 @@ pub enum ConversationChange {
     AppendText {
         message_id: MessageId,
         part_id: PartId,
+        run_id: RunId,
         text: String,
     },
     AppendReasoningSummary {
@@ -788,6 +929,12 @@ pub enum ConversationAction {
         part_id: PartId,
         url: String,
     },
+    OpenLink {
+        thread_id: ThreadId,
+        message_id: MessageId,
+        part_id: PartId,
+        url: String,
+    },
 }
 
 /// Host code admitted to render one generated component key. The props and
@@ -952,7 +1099,10 @@ pub struct ConversationView {
     message_index: HashMap<MessageId, usize>,
     part_index: HashMap<PartId, (MessageId, usize)>,
     dirty_messages: HashSet<MessageId>,
+    append_only: HashMap<MessageId, HashMap<PartId, String>>,
+    force_reconcile: HashSet<MessageId>,
     structure_dirty: bool,
+    media_dirty: bool,
     visible_limit: usize,
     composer_attachments: Vec<Attachment>,
     editing: Option<(MessageId, String)>,
@@ -961,6 +1111,43 @@ pub struct ConversationView {
     expanded_reasoning: HashSet<PartId>,
     reading_width: f32,
     voice_state: VoiceState,
+    appearance: AssistantAppearance,
+}
+
+/// Surface styles for a conversation. Hosts can replace these with their own
+/// theme tokens, colors, borders, and corner radii.
+#[derive(Debug, Clone)]
+pub struct AssistantAppearance {
+    pub user: UiInlineStyle,
+    pub assistant: UiInlineStyle,
+    pub section: UiInlineStyle,
+    pub tool: UiInlineStyle,
+    pub composer: UiInlineStyle,
+}
+
+impl Default for AssistantAppearance {
+    fn default() -> Self {
+        fn surface(background: ThemeColorToken, radius: f32, border: f32) -> UiInlineStyle {
+            let mut style = UiInlineStyle::default();
+            style.set_color_token(UiStyleProperty::Background, background);
+            style.set_color_token(UiStyleProperty::BorderColor, ThemeColorToken::Border);
+            style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(radius));
+            style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(border));
+            style
+        }
+        let mut section = surface(ThemeColorToken::AssistantSectionSurface, 10.0, 1.0);
+        section.set_color_token(
+            UiStyleProperty::BorderColor,
+            ThemeColorToken::AssistantSectionBorder,
+        );
+        Self {
+            user: surface(ThemeColorToken::AssistantUserSurface, 14.0, 0.0),
+            assistant: surface(ThemeColorToken::AssistantMessageSurface, 16.0, 1.0),
+            section: section.clone(),
+            tool: section,
+            composer: surface(ThemeColorToken::Surface, 14.0, 1.0),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -971,6 +1158,7 @@ struct MessagePresentation<'a> {
     expanded_reasoning: &'a HashSet<PartId>,
     reading_width: f32,
     voice_state: VoiceState,
+    appearance: &'a AssistantAppearance,
 }
 
 impl ConversationView {
@@ -989,6 +1177,7 @@ impl ConversationView {
             expanded_reasoning: &self.expanded_reasoning,
             reading_width: self.reading_width,
             voice_state: self.voice_state,
+            appearance: &self.appearance,
         }
     }
 
@@ -1031,7 +1220,10 @@ impl ConversationView {
             message_index,
             part_index,
             dirty_messages: HashSet::new(),
+            append_only: HashMap::new(),
+            force_reconcile: HashSet::new(),
             structure_dirty: true,
+            media_dirty: false,
             visible_limit: 100,
             composer_attachments: Vec::new(),
             editing: None,
@@ -1040,7 +1232,14 @@ impl ConversationView {
             expanded_reasoning: HashSet::new(),
             reading_width: 800.0,
             voice_state: VoiceState::Unavailable,
+            appearance: AssistantAppearance::default(),
         }
+    }
+
+    pub fn set_appearance(&mut self, appearance: AssistantAppearance) {
+        self.appearance = appearance;
+        self.structure_dirty = true;
+        self.revision = self.revision.wrapping_add(1);
     }
 
     pub fn needs_snapshot(&self) -> bool {
@@ -1144,7 +1343,10 @@ impl ConversationView {
                 self.rebuild_indexes();
                 self.needs_snapshot = false;
                 self.dirty_messages.clear();
+                self.append_only.clear();
+                self.force_reconcile.clear();
                 self.structure_dirty = true;
+                self.media_dirty = true;
                 self.revision = self.revision.wrapping_add(1);
                 Ok(true)
             }
@@ -1238,6 +1440,9 @@ impl ConversationView {
                     }
                 }
                 self.dirty_messages.insert(id);
+                self.append_only.remove(&id);
+                self.force_reconcile.insert(id);
+                self.media_dirty = true;
             }
             ConversationChange::UpsertPart { message_id, part } => {
                 if self
@@ -1258,17 +1463,37 @@ impl ConversationView {
                     self.part_index.insert(part_id, (message_id, index));
                 }
                 self.dirty_messages.insert(message_id);
+                self.append_only.remove(&message_id);
+                self.force_reconcile.insert(message_id);
+                self.media_dirty = true;
             }
             ConversationChange::AppendText {
                 message_id,
                 part_id,
+                run_id,
                 text,
             } => {
+                let message = self.message(message_id).ok_or(StreamError::InvalidTarget)?;
+                if message.run_id != Some(run_id) || message.status != MessageStatus::Streaming {
+                    return Err(StreamError::StaleRun);
+                }
                 let part = self.part_mut(message_id, part_id)?;
                 if !part.content.append_text(&text) {
                     return Err(StreamError::InvalidTarget);
                 }
+                let is_text = matches!(part.content, PartContent::Text(_));
                 self.dirty_messages.insert(message_id);
+                if is_text {
+                    self.append_only
+                        .entry(message_id)
+                        .or_default()
+                        .entry(part_id)
+                        .or_default()
+                        .push_str(&text);
+                } else {
+                    self.append_only.remove(&message_id);
+                    self.force_reconcile.insert(message_id);
+                }
             }
             ConversationChange::AppendReasoningSummary {
                 message_id,
@@ -1280,6 +1505,8 @@ impl ConversationView {
                     .summary
                     .push_str(&text);
                 self.dirty_messages.insert(message_id);
+                self.append_only.remove(&message_id);
+                self.force_reconcile.insert(message_id);
             }
             ConversationChange::AppendReasoningDetail {
                 message_id,
@@ -1292,6 +1519,8 @@ impl ConversationView {
                     .push_str(&text);
                 if self.expanded_reasoning.contains(&part_id) {
                     self.dirty_messages.insert(message_id);
+                    self.append_only.remove(&message_id);
+                    self.force_reconcile.insert(message_id);
                 }
             }
             ConversationChange::SetReasoningStatus {
@@ -1303,6 +1532,8 @@ impl ConversationView {
                 self.active_reasoning_mut(message_id, part_id, run_id)?
                     .status = status;
                 self.dirty_messages.insert(message_id);
+                self.append_only.remove(&message_id);
+                self.force_reconcile.insert(message_id);
             }
             ConversationChange::SetStatus {
                 message_id,
@@ -1317,6 +1548,8 @@ impl ConversationView {
                     != (status == MessageStatus::Streaming);
                 message.status = status;
                 self.dirty_messages.insert(message_id);
+                self.append_only.remove(&message_id);
+                self.force_reconcile.insert(message_id);
                 self.structure_dirty |= changed_running;
             }
             ConversationChange::RemoveMessage(id) => {
@@ -1339,6 +1572,8 @@ impl ConversationView {
                 self.expanded_reasoning
                     .retain(|part_id| self.part_index.contains_key(part_id));
                 self.structure_dirty = true;
+                self.media_dirty = true;
+                self.append_only.clear();
             }
         }
         Ok(())
@@ -1434,25 +1669,28 @@ impl ConversationView {
     /// Build a keyed BBUI tree. The host should reconcile only when `revision`
     /// changes; keyed descendants preserve focus and scroll state.
     pub fn widget_tree(&self, catalog: &GeneratedCatalog) -> WidgetTree {
-        let running = self
-            .displayed_messages()
-            .into_iter()
+        let displayed = self.displayed_messages();
+        let start = displayed.len().saturating_sub(self.visible_limit);
+        let running = displayed
+            .iter()
             .rev()
             .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
             .map(|message| message.id);
-        let messages = self
-            .displayed_messages()
+        let messages = displayed
             .into_iter()
-            .skip(self.visible_start())
+            .skip(start)
             .map(|message| message_node(message, &self.presentation(message, catalog)));
         WidgetTree::new(thread_node(
             messages,
             &self.draft,
             &self.composer_attachments,
-            running,
-            self.visible_start() > 0,
-            self.reading_width,
-            self.voice_state,
+            ThreadPresentation {
+                running,
+                has_earlier: start > 0,
+                reading_width: self.reading_width,
+                voice_state: self.voice_state,
+                appearance: &self.appearance,
+            },
         ))
     }
 
@@ -1464,27 +1702,27 @@ impl ConversationView {
         cache: &mut RichMediaCache,
         world: &mut World,
     ) -> WidgetTree {
-        let running = self
-            .displayed_messages()
-            .into_iter()
+        let displayed = self.displayed_messages();
+        let start = displayed.len().saturating_sub(self.visible_limit);
+        let running = displayed
+            .iter()
             .rev()
             .find(|message| message.status == MessageStatus::Streaming && message.run_id.is_some())
             .map(|message| message.id);
-        let messages = self
-            .displayed_messages()
-            .into_iter()
-            .skip(self.visible_start())
-            .map(|message| {
-                message_node_with_media(message, &self.presentation(message, catalog), cache, world)
-            });
+        let messages = displayed.into_iter().skip(start).map(|message| {
+            message_node_with_media(message, &self.presentation(message, catalog), cache, world)
+        });
         WidgetTree::new(thread_node(
             messages,
             &self.draft,
             &self.composer_attachments,
-            running,
-            self.visible_start() > 0,
-            self.reading_width,
-            self.voice_state,
+            ThreadPresentation {
+                running,
+                has_earlier: start > 0,
+                reading_width: self.reading_width,
+                voice_state: self.voice_state,
+                appearance: &self.appearance,
+            },
         ))
     }
 
@@ -1558,6 +1796,30 @@ impl ConversationView {
                     attachments,
                 })
             }
+            (key, WidgetEvent::Activated { .. }) if key.starts_with("markdown-link-") => {
+                let mut ids = key[14..].split('-');
+                let part_id = PartId(ids.next()?.parse().ok()?);
+                let ordinal: usize = ids.next()?.parse().ok()?;
+                if ids.next().is_some() {
+                    return None;
+                }
+                let (message_id, part) = self.part(part_id)?;
+                let PartContent::Text(source) = &part.content else {
+                    return None;
+                };
+                let url = Parser::new(source)
+                    .filter_map(|event| match event {
+                        Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
+                        _ => None,
+                    })
+                    .nth(ordinal)?;
+                Some(ConversationAction::OpenLink {
+                    thread_id,
+                    message_id,
+                    part_id,
+                    url,
+                })
+            }
             (key, event) if key.starts_with("g-") => {
                 self.route_generated_node_event(key, event, catalog)
             }
@@ -1578,6 +1840,8 @@ impl ConversationView {
                             self.expanded_reasoning.remove(&part_id);
                         }
                         self.dirty_messages.insert(message_id);
+                        self.append_only.remove(&message_id);
+                        self.force_reconcile.insert(message_id);
                         self.revision = self.revision.wrapping_add(1);
                         None
                     }
@@ -1592,6 +1856,8 @@ impl ConversationView {
                         })?;
                         self.editing = Some((MessageId(id), text));
                         self.dirty_messages.insert(MessageId(id));
+                        self.append_only.remove(&MessageId(id));
+                        self.force_reconcile.insert(MessageId(id));
                         self.revision = self.revision.wrapping_add(1);
                         None
                     }
@@ -1602,6 +1868,8 @@ impl ConversationView {
                             return None;
                         }
                         self.dirty_messages.insert(message_id);
+                        self.append_only.remove(&message_id);
+                        self.force_reconcile.insert(message_id);
                         self.revision = self.revision.wrapping_add(1);
                         Some(ConversationAction::Edit {
                             thread_id,
@@ -1617,6 +1885,8 @@ impl ConversationView {
                         {
                             self.editing = None;
                             self.dirty_messages.insert(MessageId(id));
+                            self.append_only.remove(&MessageId(id));
+                            self.force_reconcile.insert(MessageId(id));
                             self.revision = self.revision.wrapping_add(1);
                         }
                         None
@@ -1865,15 +2135,27 @@ fn branch_index(snapshot: &ConversationSnapshot) -> HashMap<MessageId, Vec<Messa
     branches
 }
 
-fn thread_node(
-    messages: impl IntoIterator<Item = WidgetNode>,
-    draft: &str,
-    attachments: &[Attachment],
+struct ThreadPresentation<'a> {
     running: Option<MessageId>,
     has_earlier: bool,
     reading_width: f32,
     voice_state: VoiceState,
+    appearance: &'a AssistantAppearance,
+}
+
+fn thread_node(
+    messages: impl IntoIterator<Item = WidgetNode>,
+    draft: &str,
+    attachments: &[Attachment],
+    presentation: ThreadPresentation<'_>,
 ) -> WidgetNode {
+    let ThreadPresentation {
+        running,
+        has_earlier,
+        reading_width,
+        voice_state,
+        appearance,
+    } = presentation;
     let messages: Vec<_> = messages.into_iter().collect();
     let empty = messages.is_empty();
     let transcript_children = if empty {
@@ -1989,6 +2271,7 @@ fn thread_node(
     let composer = WidgetNode::row([WidgetNode::column(composer_children)
         .with_key("composer")
         .with_role("assistant-composer")
+        .with_style(appearance.composer.clone())
         .with_width(UiLength::Px(reading_width))
         .with_height(UiLength::Px(if attachments.is_empty() {
             112.0
@@ -2112,6 +2395,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         expanded_reasoning,
         reading_width,
         voice_state,
+        appearance,
     } = *presentation;
     let is_user = message.role == MessageRole::User;
     let role = match message.role {
@@ -2189,7 +2473,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                     if is_user {
                         node
                     } else {
-                        part_surface(part, node)
+                        part_surface(part, node, appearance)
                     }
                 }),
         );
@@ -2234,6 +2518,11 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
             "assistant-user-message"
         } else {
             "assistant-message"
+        })
+        .with_style(if is_user {
+            appearance.user.clone()
+        } else {
+            appearance.assistant.clone()
         })
         .with_width(if is_user {
             UiLength::Px(user_width)
@@ -2344,20 +2633,27 @@ fn message_node_with_media(
             *slot = if message.role == MessageRole::User {
                 image
             } else {
-                part_surface(part, image)
+                part_surface(part, image, presentation.appearance)
             };
         }
     }
     node
 }
 
-fn part_surface(part: &MessagePart, node: WidgetNode) -> WidgetNode {
+fn part_surface(
+    part: &MessagePart,
+    node: WidgetNode,
+    appearance: &AssistantAppearance,
+) -> WidgetNode {
     if matches!(&part.content, PartContent::Tool(_)) {
-        return node.with_width(UiLength::Fill(1.0));
+        return node
+            .with_style(appearance.tool.clone())
+            .with_width(UiLength::Fill(1.0));
     }
     WidgetNode::column([node])
         .with_key(format!("surface-{}", part.id.0))
         .with_role("assistant-response-part")
+        .with_style(appearance.section.clone())
         .with_width(UiLength::Fill(1.0))
         .with_padding(UiEdges::all(12.0))
 }
@@ -2373,7 +2669,7 @@ fn part_node(
         PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
             .with_role("assistant-streaming-text")
             .with_width(UiLength::Fill(1.0)),
-        PartContent::Text(text) => markdown_node(text),
+        PartContent::Text(text) => markdown_node(text, part.id),
         PartContent::Reasoning(text) => {
             let mut children = vec![
                 WidgetNode::button(if reasoning_expanded {
@@ -2576,7 +2872,122 @@ fn generated_tree_node(
     widget.with_key(key)
 }
 
-fn markdown_node(source: &str) -> WidgetNode {
+#[derive(Default)]
+struct MarkdownRun {
+    text: String,
+    strong: bool,
+    emphasis: bool,
+    code: bool,
+    link: Option<usize>,
+}
+
+fn push_markdown_run(runs: &mut Vec<MarkdownRun>, text: &mut String, strong: bool, emphasis: bool) {
+    if !text.is_empty() {
+        runs.push(MarkdownRun {
+            text: std::mem::take(text),
+            strong,
+            emphasis,
+            ..Default::default()
+        });
+    }
+}
+
+fn markdown_block(
+    runs: &mut Vec<MarkdownRun>,
+    heading: bool,
+    part_id: PartId,
+) -> Option<WidgetNode> {
+    let runs = std::mem::take(runs);
+    if runs.is_empty() {
+        return None;
+    }
+    let role = if heading {
+        "assistant-heading"
+    } else {
+        "assistant-paragraph"
+    };
+    if runs
+        .iter()
+        .all(|run| !run.strong && !run.emphasis && !run.code && run.link.is_none())
+    {
+        let text: String = runs.into_iter().map(|run| run.text).collect();
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let mut style = UiInlineStyle::default();
+        if heading {
+            style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(18.0));
+        }
+        return Some(
+            WidgetNode::wrapped_label(text)
+                .with_style(style)
+                .with_role(role)
+                .with_width(UiLength::Fill(1.0)),
+        );
+    }
+    let mut nodes = Vec::new();
+    for run in runs {
+        if let Some(index) = run.link {
+            let mut style = UiInlineStyle::default();
+            style.set(
+                UiStyleProperty::Background,
+                UiStyleValue::Color(bbui_style::Rgba::TRANSPARENT),
+            );
+            style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(0.0));
+            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
+            nodes.push(
+                WidgetNode::button(run.text.trim().to_owned())
+                    .with_key(format!("markdown-link-{}-{index}", part_id.0))
+                    .with_role("assistant-markdown-link")
+                    .with_style(style)
+                    .with_width(UiLength::Px(
+                        (run.text.chars().count() as f32 * 8.0 + 12.0).clamp(48.0, 320.0),
+                    )),
+            );
+            continue;
+        }
+        let mut style = UiInlineStyle::default();
+        if heading || run.strong {
+            style.set(
+                UiStyleProperty::FontSize,
+                UiStyleValue::Scalar(if heading { 18.0 } else { 14.0 }),
+            );
+        }
+        if run.strong {
+            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
+        } else if run.emphasis {
+            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
+        }
+        if run.code {
+            style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
+        }
+        for word in run.text.split_inclusive(char::is_whitespace) {
+            if !word.is_empty() {
+                nodes.push(
+                    WidgetNode::label(word.to_owned())
+                        .with_style(style.clone())
+                        .with_role(if run.strong {
+                            "assistant-markdown-strong"
+                        } else if run.emphasis {
+                            "assistant-markdown-emphasis"
+                        } else if run.code {
+                            "assistant-markdown-code"
+                        } else {
+                            "assistant-markdown-word"
+                        }),
+                );
+            }
+        }
+    }
+    Some(
+        WidgetNode::inline(nodes)
+            .with_role(role)
+            .with_width(UiLength::Fill(1.0)),
+    )
+}
+
+fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
@@ -2584,32 +2995,118 @@ fn markdown_node(source: &str) -> WidgetNode {
     options.insert(Options::ENABLE_MATH);
     let mut children = Vec::new();
     let mut text = String::new();
+    let mut runs = Vec::new();
     let mut code: Option<String> = None;
     let mut code_language = String::new();
     let mut heading = false;
-    let mut link_target: Option<String> = None;
+    let mut strong = false;
+    let mut emphasis = false;
+    let mut link_target: Option<(String, usize)> = None;
+    let mut link_index = 0;
+    let mut list_numbers: Vec<Option<u64>> = Vec::new();
+    let mut table_rows = Vec::new();
+    let mut table_cells = Vec::new();
+    let mut in_table = false;
     for event in Parser::new_ext(source, options) {
         match event {
-            Event::Start(Tag::Link { dest_url, .. }) => link_target = Some(dest_url.to_string()),
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                link_target = Some((dest_url.to_string(), link_index));
+                link_index += 1;
+            }
             Event::End(TagEnd::Link) => {
-                if let Some(url) = link_target.take() {
-                    text.push_str(" (");
-                    text.push_str(&url);
-                    text.push(')');
+                if let Some((url, index)) = link_target.take() {
+                    runs.push(MarkdownRun {
+                        text: if text.is_empty() {
+                            url
+                        } else {
+                            std::mem::take(&mut text)
+                        },
+                        link: Some(index),
+                        ..Default::default()
+                    });
                 }
             }
-            Event::End(TagEnd::TableCell) => text.push_str("  │  "),
-            Event::End(TagEnd::TableRow) => flush_markdown_text(&mut children, &mut text, false),
+            Event::Start(Tag::Strong) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                strong = true;
+            }
+            Event::End(TagEnd::Strong) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                strong = false;
+            }
+            Event::Start(Tag::Emphasis) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                emphasis = true;
+            }
+            Event::End(TagEnd::Emphasis) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                emphasis = false;
+            }
+            Event::Start(Tag::List(start)) => list_numbers.push(start),
+            Event::End(TagEnd::List(_)) => {
+                list_numbers.pop();
+            }
+            Event::Start(Tag::Item) => {
+                if let Some(counter) = list_numbers.last_mut() {
+                    if let Some(number) = counter.as_mut() {
+                        text.push_str(&format!("{number}. "));
+                        *number += 1;
+                    } else {
+                        text.push_str("• ");
+                    }
+                }
+            }
+            Event::TaskListMarker(checked) => text.push_str(if checked { "☑ " } else { "☐ " }),
+            Event::Start(Tag::Table(_)) => {
+                in_table = true;
+                table_rows.clear();
+            }
+            Event::End(TagEnd::Table) => {
+                in_table = false;
+                children.push(
+                    WidgetNode::column(std::mem::take(&mut table_rows))
+                        .with_role("assistant-table")
+                        .with_width(UiLength::Fill(1.0))
+                        .with_gap(3.0),
+                );
+            }
+            Event::End(TagEnd::TableCell) => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                let cell = markdown_block(&mut runs, false, part_id)
+                    .unwrap_or_else(|| WidgetNode::label(" "));
+                table_cells.push(
+                    WidgetNode::column([cell])
+                        .with_width(UiLength::Fill(1.0))
+                        .with_padding(UiEdges::all(4.0)),
+                );
+            }
+            Event::End(TagEnd::TableRow) => {
+                table_rows.push(
+                    WidgetNode::row(std::mem::take(&mut table_cells))
+                        .with_width(UiLength::Fill(1.0))
+                        .with_gap(4.0),
+                );
+            }
             Event::Start(Tag::Heading { .. }) => {
-                flush_markdown_text(&mut children, &mut text, heading);
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                    children.push(node);
+                }
                 heading = true;
             }
             Event::End(TagEnd::Heading(_)) => {
-                flush_markdown_text(&mut children, &mut text, true);
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                if let Some(node) = markdown_block(&mut runs, true, part_id) {
+                    children.push(node);
+                }
                 heading = false;
             }
             Event::Start(Tag::CodeBlock(kind)) => {
-                flush_markdown_text(&mut children, &mut text, heading);
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                    children.push(node);
+                }
                 code_language = match kind {
                     CodeBlockKind::Fenced(language) => language.to_string(),
                     CodeBlockKind::Indented => String::new(),
@@ -2630,11 +3127,23 @@ fn markdown_node(source: &str) -> WidgetNode {
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Item) => {
-                if code.is_none() {
-                    flush_markdown_text(&mut children, &mut text, heading);
+                if code.is_none() && !in_table {
+                    push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                    if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                        children.push(node);
+                    }
                 }
             }
-            Event::Start(Tag::Item) => text.push_str("• "),
+            Event::Code(value) | Event::InlineMath(value) | Event::DisplayMath(value)
+                if code.is_none() =>
+            {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                runs.push(MarkdownRun {
+                    text: value.to_string(),
+                    code: true,
+                    ..Default::default()
+                });
+            }
             Event::Text(value)
             | Event::Code(value)
             | Event::InlineMath(value)
@@ -2645,38 +3154,31 @@ fn markdown_node(source: &str) -> WidgetNode {
                     text.push_str(&value);
                 }
             }
-            Event::SoftBreak | Event::HardBreak => {
+            Event::SoftBreak => {
                 if let Some(code) = code.as_mut() {
                     code.push('\n');
                 } else {
-                    text.push('\n');
+                    text.push(' ');
+                }
+            }
+            Event::HardBreak => {
+                push_markdown_run(&mut runs, &mut text, strong, emphasis);
+                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                    children.push(node);
                 }
             }
             Event::Rule => children.push(WidgetNode::label("────────").with_role("assistant-rule")),
             _ => {}
         }
     }
-    flush_markdown_text(&mut children, &mut text, heading);
+    push_markdown_run(&mut runs, &mut text, strong, emphasis);
+    if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+        children.push(node);
+    }
     WidgetNode::column(children)
         .with_role("assistant-markdown")
         .with_width(UiLength::Fill(1.0))
         .with_gap(5.0)
-}
-
-fn flush_markdown_text(children: &mut Vec<WidgetNode>, text: &mut String, heading: bool) {
-    let content = text.trim();
-    if !content.is_empty() {
-        children.push(
-            WidgetNode::wrapped_label(content.to_owned())
-                .with_role(if heading {
-                    "assistant-heading"
-                } else {
-                    "assistant-paragraph"
-                })
-                .with_width(UiLength::Fill(1.0)),
-        );
-    }
-    text.clear();
 }
 
 #[cfg(test)]
@@ -2853,6 +3355,7 @@ mod tests {
             ConversationChange::AppendText {
                 message_id: MessageId(2),
                 part_id: PartId(3),
+                run_id: RunId(2),
                 text: "Hello".into(),
             },
         )
@@ -2864,6 +3367,195 @@ mod tests {
         assert!(!answer.contains("assistant-thinking-indicator"));
         assert!(answer.contains("Hello"));
         assert!(answer.contains("Writing…"));
+    }
+
+    #[test]
+    fn cancelled_run_rejects_late_answer_chunks() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(1)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text(String::new()),
+                }],
+            }],
+        });
+        push_change(
+            &mut view,
+            ConversationChange::SetStatus {
+                message_id: MessageId(1),
+                run_id: Some(RunId(1)),
+                status: MessageStatus::Cancelled,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendText {
+                    message_id: MessageId(1),
+                    part_id: PartId(1),
+                    run_id: RunId(1),
+                    text: "late".into(),
+                },
+            ),
+            Ok(false)
+        );
+        assert!(matches!(
+            &view.snapshot().messages[0].parts[0].content,
+            PartContent::Text(text) if text.is_empty()
+        ));
+    }
+
+    #[test]
+    fn streaming_append_reuses_mounted_text_entity() {
+        let mut world = World::new();
+        world.insert_resource(UiDirty::default());
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(1)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text("Hello".into()),
+                }],
+            }],
+        });
+        let catalog = GeneratedCatalog::default();
+        let root = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
+        let mut mount = ConversationMount::new(root, &mut view, &mut world);
+        let entity = mount.text_entities[&PartId(1)];
+        push_change(
+            &mut view,
+            ConversationChange::AppendText {
+                message_id: MessageId(1),
+                part_id: PartId(1),
+                run_id: RunId(1),
+                text: " world".into(),
+            },
+        )
+        .unwrap();
+        mount
+            .sync(
+                &mut view,
+                &catalog,
+                &mut RichMediaCache::default(),
+                &mut world,
+            )
+            .unwrap();
+        assert_eq!(mount.text_entities[&PartId(1)], entity);
+        assert_eq!(world.get::<Label>(entity).unwrap().text, "Hello world");
+        assert_eq!(
+            world.get::<TextBuffer>(entity).unwrap().as_str(),
+            "Hello world"
+        );
+    }
+
+    #[test]
+    fn part_insert_and_text_append_in_one_frame_mounts_new_part() {
+        let mut world = World::new();
+        world.insert_resource(UiDirty::default());
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(1)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text("Hello".into()),
+                }],
+            }],
+        });
+        let catalog = GeneratedCatalog::default();
+        let root = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
+        let mut mount = ConversationMount::new(root, &mut view, &mut world);
+        push_change(
+            &mut view,
+            ConversationChange::UpsertPart {
+                message_id: MessageId(1),
+                part: MessagePart {
+                    id: PartId(2),
+                    content: PartContent::Tool(ToolCall {
+                        name: "Inspect".into(),
+                        summary: "Read?".into(),
+                        status: ToolStatus::AwaitingApproval,
+                    }),
+                },
+            },
+        )
+        .unwrap();
+        push_change(
+            &mut view,
+            ConversationChange::AppendText {
+                message_id: MessageId(1),
+                part_id: PartId(1),
+                run_id: RunId(1),
+                text: " world".into(),
+            },
+        )
+        .unwrap();
+        mount
+            .sync(
+                &mut view,
+                &catalog,
+                &mut RichMediaCache::default(),
+                &mut world,
+            )
+            .unwrap();
+        assert!(world.iter_entities().any(|entity| {
+            entity
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "approve-2")
+        }));
+    }
+
+    #[test]
+    fn completed_markdown_styles_runs_and_routes_links() {
+        let source = "Read **bold**, *emphasis*, and [the guide](https://example.com/guide).\n\n| A | B |\n|---|---|\n| 1 | 2 |";
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text(source.into()),
+                }],
+            }],
+        });
+        let tree = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()));
+        assert!(tree.contains("assistant-markdown-strong"));
+        assert!(tree.contains("assistant-markdown-emphasis"));
+        assert!(tree.contains("assistant-markdown-link"));
+        assert!(tree.contains("assistant-table"));
+        assert_eq!(
+            activate(&mut view, "markdown-link-1-0", &GeneratedCatalog::default()),
+            Some(ConversationAction::OpenLink {
+                thread_id: ThreadId(1),
+                message_id: MessageId(1),
+                part_id: PartId(1),
+                url: "https://example.com/guide".into(),
+            })
+        );
     }
 
     #[test]
@@ -3027,6 +3719,9 @@ mod tests {
         world.insert_resource(bbui_render::ImageRegistry::default());
         world.insert_resource(bevy_asset::Assets::<bevy_image::Image>::default());
         let mut cache = RichMediaCache::default();
+        cache
+            .render(RichMediaKind::DisplayMath, "E = mc^2")
+            .unwrap();
         let tree =
             view.widget_tree_with_media(&GeneratedCatalog::default(), &mut cache, &mut world);
         assert!(format!("{tree:?}").contains("assistant-rich-media"));
@@ -3037,6 +3732,7 @@ mod tests {
                 ConversationChange::AppendText {
                     message_id: MessageId(1),
                     part_id: PartId(2),
+                    run_id: RunId(1),
                     text: "invalid".into(),
                 },
             ),
@@ -3261,6 +3957,7 @@ mod tests {
                 change: ConversationChange::AppendText {
                     message_id: MessageId(1),
                     part_id: PartId(1),
+                    run_id: RunId(1),
                     text: "lost".into()
                 }
             })),

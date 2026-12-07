@@ -16,8 +16,12 @@ fn long_history() -> ConversationSnapshot {
             .map(|index| Message {
                 id: MessageId(index),
                 role: MessageRole::Assistant,
-                status: MessageStatus::Complete,
-                run_id: None,
+                status: if index == 9_999 {
+                    MessageStatus::Streaming
+                } else {
+                    MessageStatus::Complete
+                },
+                run_id: (index == 9_999).then_some(bbui_widgets::assistant::RunId(1)),
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(index),
@@ -47,6 +51,7 @@ pub fn bench(c: &mut Criterion) {
                     change: ConversationChange::AppendText {
                         message_id: MessageId(9999),
                         part_id: PartId(9999),
+                        run_id: bbui_widgets::assistant::RunId(1),
                         text: "x".into(),
                     },
                 }));
@@ -85,6 +90,7 @@ pub fn bench(c: &mut Criterion) {
                     change: ConversationChange::AppendText {
                         message_id: MessageId(9999),
                         part_id: PartId(9999),
+                        run_id: bbui_widgets::assistant::RunId(1),
                         text: "x".into(),
                     },
                 }));
@@ -103,6 +109,57 @@ pub fn bench(c: &mut Criterion) {
                 },
             }));
             let _ = black_box(mount.sync(&mut view, &catalog, &mut media, &mut world));
+        });
+    });
+    c.bench_function("assistant/100_stream_frames_8k_answer_10k_history", |b| {
+        let mut history = snapshot.clone();
+        let Some(last) = history.messages.last_mut() else {
+            return;
+        };
+        last.parts[0].content = PartContent::Text("x".repeat(8_192));
+        let mut world = World::new();
+        let mut view = ConversationView::new(history);
+        let catalog = GeneratedCatalog::default();
+        let mut media = RichMediaCache::default();
+        let Ok(root) = view.widget_tree(&catalog).spawn(&mut world, None) else {
+            return;
+        };
+        let mut mount = ConversationMount::new(root, &mut view, &mut world);
+        let mut sequence = 0;
+        b.iter(|| {
+            for _ in 0..100 {
+                sequence += 1;
+                assert!(
+                    view.apply(ConversationInput::Update(ConversationUpdate {
+                        thread_id: ThreadId(1),
+                        sequence,
+                        change: ConversationChange::AppendText {
+                            message_id: MessageId(9999),
+                            part_id: PartId(9999),
+                            run_id: bbui_widgets::assistant::RunId(1),
+                            text: "x".into(),
+                        },
+                    }))
+                    .is_ok()
+                );
+                assert!(black_box(mount.sync(&mut view, &catalog, &mut media, &mut world)).is_ok());
+            }
+            sequence += 1;
+            assert!(
+                view.apply(ConversationInput::Update(ConversationUpdate {
+                    thread_id: ThreadId(1),
+                    sequence,
+                    change: ConversationChange::UpsertPart {
+                        message_id: MessageId(9999),
+                        part: MessagePart {
+                            id: PartId(9999),
+                            content: PartContent::Text("x".repeat(8_192)),
+                        },
+                    },
+                }))
+                .is_ok()
+            );
+            assert!(black_box(mount.sync(&mut view, &catalog, &mut media, &mut world)).is_ok());
         });
     });
 

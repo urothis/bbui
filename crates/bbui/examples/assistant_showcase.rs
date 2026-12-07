@@ -8,7 +8,7 @@ use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_widgets::WidgetEventQueue;
 use bbui_widgets::assistant::Message as AssistantMessage;
 use bbui_widgets::assistant::*;
-use bbui_widgets::assistant_media::RichMediaCache;
+use bbui_widgets::assistant_media::{RichMediaCache, RichMediaKind};
 use bbui_widgets::{ClipboardRequest, ClipboardRequestQueue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
@@ -206,6 +206,17 @@ fn install_ui(world: &mut World, window: Entity) {
     catalog.register("demo.status_tag", DemoStatusComponent);
     let mut view = empty_view();
     let mut media = RichMediaCache::default();
+    // These fixed demo assets are prepared before the first UI frame. Runtime
+    // hosts can render arbitrary sources in a worker and publish the result.
+    for theme in [ThemeKind::Dark, ThemeKind::Light] {
+        for source in [
+            "flowchart LR\n Host --> Stream --> BBUI\n BBUI --> Actions --> Host",
+            "flowchart LR\n Host --> Events --> BBUI\n BBUI --> Actions --> Host",
+        ] {
+            let _ = media.prepare_for_theme(RichMediaKind::Mermaid, source, theme);
+        }
+        let _ = media.prepare_for_theme(RichMediaKind::DisplayMath, r"E = mc^2", theme);
+    }
     let tree = view.widget_tree_with_media(&catalog, &mut media, world);
     let Ok(root) = tree.spawn(world, Some(parent)) else {
         return;
@@ -236,11 +247,16 @@ fn setup(world: &mut World) {
 
 fn apply(view: &mut ConversationView, change: ConversationChange) {
     let sequence = view.snapshot().sequence.saturating_add(1);
-    let _ = view.apply(ConversationInput::Update(ConversationUpdate {
-        thread_id: view.snapshot().thread_id,
-        sequence,
-        change,
-    }));
+    let thread_id = view.snapshot().thread_id;
+    assert!(
+        view.apply(ConversationInput::Update(ConversationUpdate {
+            thread_id,
+            sequence,
+            change,
+        }))
+        .is_ok(),
+        "showcase update failed"
+    );
 }
 
 fn stream_boundary(text: &str, target: usize) -> usize {
@@ -577,7 +593,9 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
                 });
             return text.filter(|text| !text.is_empty());
         }
-        ConversationAction::OpenSource { url, .. } => return Some(url),
+        ConversationAction::OpenSource { url, .. } | ConversationAction::OpenLink { url, .. } => {
+            return Some(url);
+        }
         _ => {}
     }
     None
@@ -586,10 +604,12 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
 fn update(world: &mut World) {
     if world.resource::<WidgetEventQueue>().is_empty()
         && world.resource::<Showcase>().active_run.is_none()
+        && !world.resource::<Showcase>().media.has_pending()
+        && !world.resource::<Showcase>().media.has_ready()
         && !world
             .resource::<Showcase>()
             .mount
-            .needs_sync(&world.resource::<Showcase>().view)
+            .needs_sync(&world.resource::<Showcase>().view, world)
     {
         return;
     }
@@ -664,6 +684,7 @@ fn update(world: &mut World) {
             let change = ConversationChange::AppendText {
                 message_id: run.message_id,
                 part_id: run.part_id,
+                run_id: run.run_id,
                 text: run.text[run.emitted..target].to_owned(),
             };
             run.emitted = target;

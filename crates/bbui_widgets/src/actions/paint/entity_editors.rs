@@ -20,26 +20,13 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
     }
 
     if is_box {
-        let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
         camera_items.push(item(
             clip,
             z,
             Primitive::RoundedRect {
                 rect: ClipRect::from(rect),
-                radius: match role {
-                    Some("assistant-message") => 16.0,
-                    Some("assistant-response-part" | "assistant-tool") => 10.0,
-                    Some("assistant-user-message" | "assistant-composer") => 14.0,
-                    _ => theme.corner_radius,
-                },
-                color: match role {
-                    Some("assistant-user-message") => theme.accent.mix(theme.surface, 0.88),
-                    Some("assistant-message") => theme.surface.mix(theme.background, 0.52),
-                    Some("assistant-response-part" | "assistant-tool") => {
-                        theme.surface.mix(theme.background, 0.14)
-                    }
-                    _ => theme.surface,
-                },
+                radius: theme.corner_radius,
+                color: theme.surface,
             },
         ));
         let border_width = world
@@ -48,14 +35,10 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             .filter(|width| width.is_finite())
             .unwrap_or(1.0)
             .clamp(0.0, 8.0);
-        if border_width > 0.0 && role != Some("assistant-user-message") {
+        if border_width > 0.0 {
             push_rect_outline_with_width(
                 rect,
-                if matches!(role, Some("assistant-response-part" | "assistant-tool")) {
-                    theme.border.mix(theme.surface, 0.65)
-                } else {
-                    theme.border
-                },
+                theme.border,
                 clip,
                 z.saturating_add(1),
                 border_width,

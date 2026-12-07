@@ -110,6 +110,14 @@ impl TextBuffer {
         &self.text
     }
 
+    /// Append externally supplied display text without creating edit history.
+    pub fn append_presentation_text(&mut self, text: &str) {
+        self.text.push_str(text);
+        self.anchor = self.text.len();
+        self.caret = self.anchor;
+        self.composition = None;
+    }
+
     pub fn len_bytes(&self) -> usize {
         self.text.len()
     }

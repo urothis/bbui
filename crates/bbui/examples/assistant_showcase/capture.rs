@@ -362,7 +362,16 @@ const MOCK_REPLY: &str = "Yes. The host sends ordered updates. BBUI changes only
 
 fn mock_change(app: &mut App, change: ConversationChange) {
     let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
-    apply(&mut showcase.view, change);
+    let sequence = showcase.view.snapshot().sequence.saturating_add(1);
+    let thread_id = showcase.view.snapshot().thread_id;
+    let result = showcase
+        .view
+        .apply(ConversationInput::Update(ConversationUpdate {
+            thread_id,
+            sequence,
+            change,
+        }));
+    assert!(result.is_ok(), "mock update failed: {result:?}");
     app.world_mut().insert_resource(showcase);
 }
 
@@ -516,8 +525,11 @@ fn capture_mock_conversation() {
                     .map(|message| message.status),
                 Some(MessageStatus::Streaming)
             );
+            let diagram = find_key(&app, "part-22").expect("mounted diagram part");
             assert!(
-                showcase.media.render_count > 0,
+                app.world()
+                    .get::<bbui_widgets::declarative::WidgetImage>(diagram)
+                    .is_some(),
                 "diagram did not render during stream"
             );
         }
