@@ -31,7 +31,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Empty states | [Dark](examples/empty-state-dark.png) · [Light](examples/empty-state-light.png) |
 | Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 | Attachments | [Dark](examples/attachments-dark.png) · [Light](examples/attachments-light.png) |
-| Assistant conversation | [Full mock conversation at 60 Hz](animations/assistant-conversation.webp) · [Screenshot](examples/assistant-showcase.png) · [focused stream](animations/assistant-stream.webp) |
+| Assistant conversation | [Full mock conversation at 60 Hz](animations/assistant-conversation.webp) · [Empty state](examples/assistant-empty.png) · [Active thread](examples/assistant-showcase.png) · [focused stream](animations/assistant-stream.webp) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 

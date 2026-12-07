@@ -50,6 +50,7 @@ fn part(id: u64, content: PartContent) -> MessagePart {
     }
 }
 
+#[cfg(test)]
 fn generated_preferences() -> GeneratedUiNode {
     GeneratedUiNode {
         id: 1,
@@ -85,7 +86,8 @@ fn generated_preferences() -> GeneratedUiNode {
     }
 }
 
-fn initial_view() -> ConversationView {
+#[cfg(test)]
+fn sample_view() -> ConversationView {
     ConversationView::new(ConversationSnapshot {
         thread_id: ThreadId(1), sequence: 0,
         messages: vec![
@@ -112,6 +114,14 @@ fn initial_view() -> ConversationView {
                 run_id: Some(RunId(1)), parent_id: Some(MessageId(2)),
                 parts: vec![part(9, PartContent::Text(String::new()))] },
         ],
+    })
+}
+
+fn empty_view() -> ConversationView {
+    ConversationView::new(ConversationSnapshot {
+        thread_id: ThreadId(1),
+        sequence: 0,
+        messages: Vec::new(),
     })
 }
 
@@ -146,7 +156,7 @@ fn install_ui(world: &mut World, window: Entity) {
     catalog.allow("demo.row", GeneratedKind::Row);
     catalog.allow("demo.choice", GeneratedKind::Choice);
     catalog.allow("demo.toggle", GeneratedKind::Toggle);
-    let mut view = initial_view();
+    let mut view = empty_view();
     let mut media = RichMediaCache::default();
     let tree = view.widget_tree_with_media(&catalog, &mut media, world);
     let Ok(root) = tree.spawn(world, Some(parent)) else {
@@ -158,17 +168,7 @@ fn install_ui(world: &mut World, window: Entity) {
         catalog,
         media,
         mount,
-        active_run: Some(ActiveRun {
-            message_id: MessageId(3),
-            part_id: PartId(9),
-            reasoning_part_id: None,
-            reasoning_emitted: 0,
-            reasoning_finished: true,
-            run_id: RunId(1),
-            text: STREAM.into(),
-            emitted: 0,
-            started_at: 0.0,
-        }),
+        active_run: None,
         next_message: 4,
         next_part: 10,
         next_run: 2,

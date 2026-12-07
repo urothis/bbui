@@ -118,13 +118,23 @@ impl ConversationMount {
 
     fn rebuild_index(&mut self, view: &ConversationView, world: &World) {
         self.message_entities.clear();
-        let transcript = world.get::<UiChildren>(self.root).and_then(|children| {
-            children.0.iter().copied().find(|entity| {
-                world
-                    .get::<UiKey>(*entity)
-                    .is_some_and(|key| key.0 == "transcript")
+        let transcript = world
+            .get::<UiChildren>(self.root)
+            .and_then(|children| {
+                children.0.iter().copied().find(|entity| {
+                    world
+                        .get::<UiKey>(*entity)
+                        .is_some_and(|key| key.0 == "assistant-body")
+                })
             })
-        });
+            .and_then(|body| world.get::<UiChildren>(body))
+            .and_then(|children| {
+                children.0.iter().copied().find(|entity| {
+                    world
+                        .get::<UiKey>(*entity)
+                        .is_some_and(|key| key.0 == "transcript")
+                })
+            });
         self.transcript = transcript;
         let Some(transcript) = transcript else {
             return;
@@ -1588,28 +1598,17 @@ fn thread_node(
     voice_state: VoiceState,
 ) -> WidgetNode {
     let messages: Vec<_> = messages.into_iter().collect();
-    let transcript_children = if messages.is_empty() {
-        let mut centered = UiLayoutNode::column(0.0);
-        centered.align_items = UiAlign::Center;
-        centered.justify_content = UiJustify::Center;
+    let empty = messages.is_empty();
+    let transcript_children = if empty {
         vec![
-            WidgetNode::column([EmptyState::new(
+            EmptyState::new(
                 "Start a conversation",
                 "Ask a question to see BBUI stream an assistant reply.",
             )
             .id("assistant-start")
             .view()
-            .with_width(UiLength::Px(reading_width.min(500.0)))])
-            .with_role("assistant-empty-state")
-            .with_width(UiLength::Px(reading_width))
-            .with_height(UiLength::Px(450.0))
-            .with_layout(UiLayoutNode {
-                size: bbui_layout::UiSize {
-                    width: UiLength::Px(reading_width),
-                    height: UiLength::Px(450.0),
-                },
-                ..centered
-            }),
+            .with_width(UiLength::Px(reading_width.min(500.0)))
+            .with_role("assistant-empty-state"),
         ]
     } else if has_earlier {
         let mut children = Vec::with_capacity(messages.len() + 1);
@@ -1631,8 +1630,16 @@ fn thread_node(
     meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
     let mut viewport_layout = UiLayoutNode::column(18.0);
     viewport_layout.align_items = UiAlign::Center;
+    if empty {
+        viewport_layout.justify_content = UiJustify::Center;
+    }
     let mut composer_row = UiLayoutNode::row(0.0);
     composer_row.justify_content = UiJustify::Center;
+    let mut body_layout = UiLayoutNode::column(12.0);
+    if empty {
+        body_layout.justify_content = UiJustify::Center;
+        body_layout.translation[1] = -64.0;
+    }
     let mut toolbar_layout = UiLayoutNode::row(8.0);
     toolbar_layout.align_items = UiAlign::Center;
     let compact = reading_width < 420.0;
@@ -1664,45 +1671,70 @@ fn thread_node(
             .with_height(UiLength::Px(28.0)),
         );
     }
-    composer_children.push(
-        WidgetNode::row([
-            WidgetNode::button(if compact { "+" } else { "+ Attach" })
-                .with_key("attach")
-                .with_accessible_name("Attach a file")
-                .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
-                .with_height(UiLength::Px(30.0)),
+    let mut toolbar = vec![
+        WidgetNode::button(if compact { "+" } else { "+ Attach" })
+            .with_key("attach")
+            .with_accessible_name("Attach a file")
+            .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
+            .with_height(UiLength::Px(30.0)),
+    ];
+    if !empty {
+        toolbar.push(
             WidgetNode::button(if compact { "↓" } else { "↓ Latest" })
                 .with_key("latest")
                 .with_accessible_name("Jump to latest message")
                 .with_width(UiLength::Px(if compact { 40.0 } else { 76.0 }))
                 .with_height(UiLength::Px(30.0)),
-            WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
-            if compact {
-                WidgetNode::column([]).with_width(UiLength::Px(0.0))
-            } else {
-                let (label, enabled) = match voice_state {
-                    VoiceState::Unavailable => ("Voice", false),
-                    VoiceState::Idle => ("Dictate", true),
-                    VoiceState::Listening => ("Stop mic", true),
-                    VoiceState::Transcribing => ("Working", false),
-                    VoiceState::Playing => ("Stop audio", true),
-                    VoiceState::Error => ("Retry mic", true),
-                };
-                WidgetNode::button(label)
-                    .with_key("voice")
-                    .with_role("assistant-voice-control")
-                    .with_enabled(enabled)
-                    .with_width(UiLength::Px(68.0))
-                    .with_height(UiLength::Px(30.0))
-            },
-            primary_action
-                .with_width(UiLength::Px(if compact { 56.0 } else { 68.0 }))
+        );
+    }
+    toolbar.push(WidgetNode::label(" ").with_width(UiLength::Fill(1.0)));
+    if !compact {
+        let (label, enabled) = match voice_state {
+            VoiceState::Unavailable => ("Voice", false),
+            VoiceState::Idle => ("Dictate", true),
+            VoiceState::Listening => ("Stop mic", true),
+            VoiceState::Transcribing => ("Working", false),
+            VoiceState::Playing => ("Stop audio", true),
+            VoiceState::Error => ("Retry mic", true),
+        };
+        toolbar.push(
+            WidgetNode::button(label)
+                .with_key("voice")
+                .with_role("assistant-voice-control")
+                .with_enabled(enabled)
+                .with_width(UiLength::Px(68.0))
                 .with_height(UiLength::Px(30.0)),
-        ])
-        .with_layout(toolbar_layout)
-        .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Px(32.0)),
+        );
+    }
+    toolbar.push(
+        primary_action
+            .with_width(UiLength::Px(if compact { 56.0 } else { 68.0 }))
+            .with_height(UiLength::Px(30.0)),
     );
+    composer_children.push(
+        WidgetNode::row(toolbar)
+            .with_layout(toolbar_layout)
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Px(32.0)),
+    );
+    let composer = WidgetNode::row([WidgetNode::column(composer_children)
+        .with_key("composer")
+        .with_role("assistant-composer")
+        .with_width(UiLength::Px(reading_width))
+        .with_height(UiLength::Px(if attachments.is_empty() {
+            112.0
+        } else {
+            144.0
+        }))
+        .with_padding(UiEdges::all(12.0))
+        .with_gap(4.0)])
+    .with_layout(composer_row)
+    .with_height(UiLength::Px(if attachments.is_empty() {
+        116.0
+    } else {
+        148.0
+    }))
+    .with_width(UiLength::Fill(1.0));
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
@@ -1713,30 +1745,23 @@ fn thread_node(
         .with_key("assistant-header")
         .with_height(UiLength::Px(38.0))
         .with_width(UiLength::Fill(1.0)),
-        WidgetNode::scroll(transcript_children)
-            .with_key("transcript")
-            .with_role("assistant-transcript")
-            .with_layout(viewport_layout)
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Fill(1.0)),
-        WidgetNode::row([WidgetNode::column(composer_children)
-            .with_key("composer")
-            .with_role("assistant-composer")
-            .with_width(UiLength::Px(reading_width))
-            .with_height(UiLength::Px(if attachments.is_empty() {
-                112.0
-            } else {
-                144.0
-            }))
-            .with_padding(UiEdges::all(12.0))
-            .with_gap(4.0)])
-        .with_layout(composer_row)
-        .with_height(UiLength::Px(if attachments.is_empty() {
-            116.0
-        } else {
-            148.0
-        }))
-        .with_width(UiLength::Fill(1.0)),
+        WidgetNode::column([
+            WidgetNode::scroll(transcript_children)
+                .with_key("transcript")
+                .with_role("assistant-transcript")
+                .with_layout(viewport_layout)
+                .with_width(UiLength::Fill(1.0))
+                .with_height(if empty {
+                    UiLength::Px(130.0)
+                } else {
+                    UiLength::Fill(1.0)
+                }),
+            composer,
+        ])
+        .with_key("assistant-body")
+        .with_layout(body_layout)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Fill(1.0)),
     ])
     .with_key("assistant-thread")
     .with_gap(12.0)
@@ -2327,6 +2352,54 @@ mod tests {
             sequence: view.snapshot().sequence + 1,
             change,
         }))
+    }
+
+    #[test]
+    fn empty_thread_centers_composer_then_docks_it_after_first_message() {
+        let mut view = empty();
+        let catalog = GeneratedCatalog::default();
+        let tree = view.widget_tree(&catalog);
+        let body = &tree.root.children[1];
+        assert_eq!(body.key.as_deref(), Some("assistant-body"));
+        assert_eq!(body.layout.unwrap().justify_content, UiJustify::Center);
+        assert_eq!(body.children[0].key.as_deref(), Some("transcript"));
+        assert_eq!(
+            body.children[0].layout.unwrap().size.height,
+            UiLength::Px(130.0)
+        );
+        assert_eq!(
+            body.children[1].children[0].key.as_deref(),
+            Some("composer")
+        );
+        assert!(format!("{:?}", body.children[0]).contains("Start a conversation"));
+
+        push_change(
+            &mut view,
+            ConversationChange::UpsertMessage(Message {
+                id: MessageId(1),
+                role: MessageRole::User,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text("Hello".into()),
+                }],
+            }),
+        )
+        .unwrap();
+        let tree = view.widget_tree(&catalog);
+        let body = &tree.root.children[1];
+        assert_eq!(body.layout.unwrap().justify_content, UiJustify::Start);
+        assert_eq!(
+            body.children[0].layout.unwrap().size.height,
+            UiLength::Fill(1.0)
+        );
+        assert_eq!(
+            body.children[1].children[0].key.as_deref(),
+            Some("composer")
+        );
+        assert!(!format!("{:?}", body.children[0]).contains("Start a conversation"));
     }
 
     #[test]

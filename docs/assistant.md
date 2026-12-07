@@ -40,7 +40,7 @@ bash scripts/build_assistant_web.sh
 python3 -m http.server 3000 --directory web/assistant_showcase
 ```
 
-Open `http://localhost:3000`. The build script also writes a gzip-compressed WASM file that the browser page decompresses before initialization. The example uses the same deterministic event stream on both targets and requires no API key or network service. Sending another prompt or retrying starts a new local stream.
+Open `http://localhost:3000`. The build script also writes a gzip-compressed WASM file that the browser page decompresses before initialization. The showcase starts with an empty thread and its composer centered in the conversation area. After the first Send action, the transcript takes the available space and the same composer docks at the bottom. The example uses the same deterministic event stream on both targets and requires no API key or network service. Sending another prompt or retrying starts a new local stream.
 
 The [mock conversation animation](visuals/animations/assistant-conversation.webp) captures a four-second scripted exchange through the offscreen renderer. The prompt is typed by the capture script; Send and Approve pass through the mounted widgets' event route. Regenerate its 240 samples and WebP with:
 

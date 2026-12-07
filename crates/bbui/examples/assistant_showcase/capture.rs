@@ -1,6 +1,7 @@
 //! Opt-in GPU captures for the assistant showcase.
 
 use super::*;
+use bbui_layout::UiLayoutResult;
 use bbui_widgets::{WidgetEvent, WidgetValue};
 use bevy::{
     app::PluginGroup,
@@ -29,7 +30,7 @@ struct Frames(HashMap<usize, Vec<u8>>);
 fn local_conversation_actions_complete_a_second_turn() {
     let mut world = World::new();
     let root = world.spawn_empty().id();
-    let mut view = initial_view();
+    let mut view = sample_view();
     let mount = ConversationMount::new(root, &mut view, &world);
     let mut showcase = Showcase {
         view,
@@ -93,7 +94,7 @@ fn local_conversation_actions_complete_a_second_turn() {
 fn generated_child_actions_update_host_owned_tree() {
     let mut world = World::new();
     let root = world.spawn_empty().id();
-    let mut view = initial_view();
+    let mut view = sample_view();
     let mount = ConversationMount::new(root, &mut view, &world);
     let mut catalog = GeneratedCatalog::default();
     catalog.allow("demo.panel", GeneratedKind::Panel);
@@ -252,8 +253,24 @@ fn save_png(path: &std::path::Path, padded: &[u8]) {
 #[ignore = "run explicitly to write the README screenshot and optional 60 fps frames"]
 fn capture_assistant_showcase() {
     let (mut app, target) = new_app();
-    // Keep the still focused on completed content; the clip introduces the stream.
+    for _ in 0..8 {
+        app.update();
+    }
+    let output =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
+    std::fs::create_dir_all(&output).expect("create visuals directory");
+    save_png(
+        &output.join("assistant-empty.png"),
+        &read_frame(&mut app, &target, 0),
+    );
+    // Keep the existing response still focused on completed content.
     let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
+    showcase
+        .view
+        .apply(ConversationInput::Snapshot(
+            sample_view().snapshot().clone(),
+        ))
+        .unwrap();
     apply(
         &mut showcase.view,
         ConversationChange::RemoveMessage(MessageId(3)),
@@ -269,12 +286,9 @@ fn capture_assistant_showcase() {
         scroll.offset[1] = 0.0;
     }
     app.update();
-    let output =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
-    std::fs::create_dir_all(&output).expect("create visuals directory");
     save_png(
         &output.join("assistant-showcase.png"),
-        &read_frame(&mut app, &target, 0),
+        &read_frame(&mut app, &target, 1),
     );
     let Some(frames_dir) = std::env::var_os("BBUI_ASSISTANT_CAPTURE_DIR") else {
         return;
@@ -390,7 +404,7 @@ fn capture_mock_conversation() {
         }
         match index {
             40 => {
-                let target = find_key(&app, "send").expect("mounted send control");
+                let target = find_key(&app, "draft").expect("mounted composer input");
                 app.world_mut()
                     .resource_mut::<WidgetEventQueue>()
                     .0
@@ -448,6 +462,23 @@ fn capture_mock_conversation() {
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::ZERO,
             ));
+        if index == 39 || index == 42 {
+            let composer = find_key(&app, "composer").expect("mounted composer");
+            let top = app
+                .world()
+                .get::<UiLayoutResult>(composer)
+                .expect("composer layout")
+                .rect
+                .y;
+            if index == 39 {
+                assert!(top < HEIGHT as f32 * 0.7, "empty composer is not centered");
+            } else {
+                assert!(
+                    top > HEIGHT as f32 * 0.75,
+                    "composer did not dock after Enter"
+                );
+            }
+        }
         save_png(
             &frames_dir.join(format!("frame-{index:03}.png")),
             &read_frame(&mut app, &target, index),
