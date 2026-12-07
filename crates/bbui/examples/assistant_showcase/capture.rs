@@ -392,6 +392,7 @@ fn capture_mock_conversation() {
     for _ in 0..8 {
         app.update();
     }
+    let mut dock_samples = Vec::new();
     for index in 0..240 {
         if index < 36 && index % 2 == 0 {
             let count = ((index + 2) as usize * MOCK_PROMPT.len() / 36).min(MOCK_PROMPT.len());
@@ -464,7 +465,7 @@ fn capture_mock_conversation() {
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::ZERO,
             ));
-        if index == 39 || index == 42 {
+        if index == 39 || (41..=56).contains(&index) {
             let composer = find_key(&app, "composer").expect("mounted composer");
             let top = app
                 .world()
@@ -475,10 +476,16 @@ fn capture_mock_conversation() {
             if index == 39 {
                 assert!(top < HEIGHT as f32 * 0.7, "empty composer is not centered");
             } else {
-                assert!(
-                    top > HEIGHT as f32 * 0.75 && top < HEIGHT as f32 - 100.0,
-                    "composer did not dock visibly after Enter: y={top}"
-                );
+                dock_samples.push(top);
+                if index == 56 {
+                    assert!(
+                        dock_samples[0] < dock_samples[5]
+                            && dock_samples[5] < *dock_samples.last().unwrap()
+                            && top > HEIGHT as f32 * 0.75
+                            && top < HEIGHT as f32 - 100.0,
+                        "composer did not animate into its bottom dock: {dock_samples:?}"
+                    );
+                }
             }
         }
         if index == 178 {

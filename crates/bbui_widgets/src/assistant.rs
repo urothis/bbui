@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +14,13 @@ use crate::assistant_media::{RichMediaCache, RichMediaKind};
 use crate::{EmptyState, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
 use bbui_core::{UiChildren, UiKey, UiLiveRegion};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
-use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_motion::{
+    Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionPlayer, MotionPriority,
+};
+use bbui_style::{
+    Theme, ThemeColorToken, ThemeMotionToken, UiInlineStyle, UiReducedMotion, UiStyleProperty,
+    UiStyleValue,
+};
 use bevy_ecs::world::World;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -32,7 +39,60 @@ pub struct ConversationMount {
     pub root: bevy_ecs::entity::Entity,
     message_entities: HashMap<MessageId, bevy_ecs::entity::Entity>,
     transcript: Option<bevy_ecs::entity::Entity>,
+    body: Option<bevy_ecs::entity::Entity>,
+    composer: Option<bevy_ecs::entity::Entity>,
     revision: u64,
+}
+
+const COMPOSER_DOCK_BINDING: u64 = 0x4242_5549_000E;
+
+fn composer_dock_binding() -> MotionBinding<f32> {
+    MotionBinding::with_id(
+        COMPOSER_DOCK_BINDING,
+        |world, entity| Some(world.get::<UiLayoutNode>(entity)?.translation[1]),
+        |world, entity, offset| {
+            if offset.is_finite()
+                && let Some(mut layout) = world.get_mut::<UiLayoutNode>(entity)
+            {
+                layout.translation[1] = offset;
+            }
+        },
+    )
+}
+
+fn animate_composer_dock(world: &mut World, composer: bevy_ecs::entity::Entity, offset: f32) {
+    if !offset.is_finite() || offset.abs() < 1.0 {
+        return;
+    }
+    let Some(theme) = world.get_resource::<Theme>() else {
+        return;
+    };
+    let duration = theme.motion.duration(ThemeMotionToken::Standard);
+    let curve = theme.motion.animation(ThemeMotionToken::Standard).curve;
+    let scale = theme.motion_scale;
+    if duration.is_zero()
+        || scale <= 0.0
+        || world
+            .get_resource::<UiReducedMotion>()
+            .is_some_and(|setting| setting.0)
+    {
+        return;
+    }
+    let Ok(track) = KeyframeTrack::new([
+        Keyframe::at(Duration::ZERO, offset).curve(curve),
+        Keyframe::at(duration, 0.0),
+    ]) else {
+        return;
+    };
+    let Some(mut player) = world.get_resource_mut::<MotionPlayer>() else {
+        return;
+    };
+    player.set_time_scale(1.0 / scale);
+    player.play_deferred(
+        composer,
+        MotionClip::new().track(composer_dock_binding(), track),
+        MotionPriority::Explicit,
+    );
 }
 
 impl ConversationMount {
@@ -53,6 +113,8 @@ impl ConversationMount {
             root,
             message_entities: HashMap::new(),
             transcript: None,
+            body: None,
+            composer: None,
             revision: view.revision,
         };
         mount.rebuild_index(view, world);
@@ -84,9 +146,25 @@ impl ConversationMount {
                 offset >= maximum - 4.0
             });
         if view.structure_dirty {
+            let dock_offset = if self.transcript.is_none() && !view.displayed_messages().is_empty()
+            {
+                self.composer
+                    .and_then(|composer| world.get::<UiLayoutResult>(composer))
+                    .zip(self.body.and_then(|body| world.get::<UiLayoutResult>(body)))
+                    .map(|(composer, body)| {
+                        composer.rect.y - (body.rect.bottom() - composer.rect.height)
+                    })
+            } else {
+                None
+            };
             let tree = view.widget_tree_with_media(catalog, cache, world);
             self.root = tree.reconcile(world, self.root)?;
             self.rebuild_index(view, world);
+            if let Some(offset) = dock_offset
+                && let Some(composer) = self.composer
+            {
+                animate_composer_dock(world, composer, offset);
+            }
         } else {
             for id in &view.dirty_messages {
                 let Some(entity) = self.message_entities.get(id).copied() else {
@@ -119,15 +197,28 @@ impl ConversationMount {
 
     fn rebuild_index(&mut self, view: &ConversationView, world: &World) {
         self.message_entities.clear();
-        let transcript = world
-            .get::<UiChildren>(self.root)
-            .and_then(|children| {
-                children.0.iter().copied().find(|entity| {
-                    world
-                        .get::<UiKey>(*entity)
-                        .is_some_and(|key| key.0 == "assistant-body")
-                })
+        let body = world.get::<UiChildren>(self.root).and_then(|children| {
+            children.0.iter().copied().find(|entity| {
+                world
+                    .get::<UiKey>(*entity)
+                    .is_some_and(|key| key.0 == "assistant-body")
             })
+        });
+        self.body = body;
+        self.composer = body
+            .and_then(|body| world.get::<UiChildren>(body))
+            .and_then(|children| {
+                children.0.iter().find_map(|row| {
+                    world.get::<UiChildren>(*row).and_then(|children| {
+                        children.0.iter().copied().find(|entity| {
+                            world
+                                .get::<UiKey>(*entity)
+                                .is_some_and(|key| key.0 == "composer")
+                        })
+                    })
+                })
+            });
+        let transcript = body
             .and_then(|body| world.get::<UiChildren>(body))
             .and_then(|children| {
                 children.0.iter().copied().find(|entity| {
@@ -2506,6 +2597,39 @@ mod tests {
             sequence: view.snapshot().sequence + 1,
             change,
         }))
+    }
+
+    #[test]
+    fn composer_dock_motion_samples_only_during_transition_and_respects_reduced_motion() {
+        let mut world = World::new();
+        world.insert_resource(Theme::default());
+        world.insert_resource(MotionPlayer::default());
+        world.insert_resource(UiReducedMotion(true));
+        let composer = world.spawn(UiLayoutNode::column(0.0)).id();
+        animate_composer_dock(&mut world, composer, -400.0);
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 0);
+        assert_eq!(
+            world.get::<UiLayoutNode>(composer).unwrap().translation[1],
+            0.0
+        );
+
+        world.resource_mut::<UiReducedMotion>().0 = false;
+        animate_composer_dock(&mut world, composer, -400.0);
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 1);
+        bbui_motion::advance_motion_by(&mut world, Duration::ZERO);
+        assert_eq!(
+            world.get::<UiLayoutNode>(composer).unwrap().translation[1],
+            -400.0
+        );
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(80));
+        let midway = world.get::<UiLayoutNode>(composer).unwrap().translation[1];
+        assert!(midway > -400.0 && midway < 0.0);
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(80));
+        assert_eq!(
+            world.get::<UiLayoutNode>(composer).unwrap().translation[1],
+            0.0
+        );
+        assert_eq!(world.resource::<MotionPlayer>().active_count(), 0);
     }
 
     #[test]
