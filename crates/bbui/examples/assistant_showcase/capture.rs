@@ -27,6 +27,37 @@ use std::{
 struct Frames(HashMap<usize, Vec<u8>>);
 
 #[test]
+#[ignore = "regenerate fixed showcase media outside the runtime startup path"]
+#[allow(clippy::expect_used)]
+fn export_showcase_media_assets() {
+    let output = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples/assistant_showcase/assets");
+    std::fs::create_dir_all(&output).expect("create assistant media asset directory");
+    for (theme, theme_name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        for (kind, source, name) in [
+            (RichMediaKind::Mermaid, STREAM_DIAGRAM, "stream"),
+            (RichMediaKind::Mermaid, EVENTS_DIAGRAM, "events"),
+            (RichMediaKind::DisplayMath, MATH_SOURCE, "math"),
+        ] {
+            let media = RichMediaCache::render_source(kind, source, theme)
+                .expect("render fixed assistant media");
+            let stem = format!("{name}-{theme_name}");
+            std::fs::write(output.join(format!("{stem}.svg")), media.svg)
+                .expect("write assistant SVG");
+            image::save_buffer_with_format(
+                output.join(format!("{stem}.png")),
+                &media.image.pixels,
+                media.image.width,
+                media.image.height,
+                image::ColorType::Rgba8,
+                image::ImageFormat::Png,
+            )
+            .expect("write assistant PNG");
+        }
+    }
+}
+
+#[test]
 fn local_conversation_actions_complete_a_second_turn() {
     let mut world = World::new();
     let root = world.spawn_empty().id();
@@ -455,13 +486,7 @@ fn capture_mock_conversation() {
                 &mut app,
                 ConversationChange::UpsertPart {
                     message_id: MessageId(5),
-                    part: part(
-                        22,
-                        PartContent::Mermaid(
-                            "flowchart LR\n Host --> Events --> BBUI\n BBUI --> Actions --> Host"
-                                .into(),
-                        ),
-                    ),
+                    part: part(22, PartContent::Mermaid(EVENTS_DIAGRAM.into())),
                 },
             ),
             188 => mock_change(

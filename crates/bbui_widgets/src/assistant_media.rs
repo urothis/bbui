@@ -58,7 +58,7 @@ struct CachedMedia {
     kind: RichMediaKind,
     source: String,
     appearance: MediaAppearance,
-    value: Result<RichMedia, RichMediaError>,
+    value: Option<Result<RichMedia, RichMediaError>>,
     registered: Option<RegisteredMedia>,
 }
 
@@ -185,7 +185,7 @@ impl RichMediaCache {
             kind,
             source,
             appearance,
-            value,
+            value: Some(value),
             registered: None,
         });
         self.render_count = self.render_count.saturating_add(1);
@@ -293,6 +293,17 @@ impl RichMediaCache {
             {
                 self.entries.push_front(hit);
             }
+            if self
+                .entries
+                .front()
+                .is_some_and(|entry| entry.value.is_none())
+            {
+                let value = render_uncached(kind, source, appearance);
+                self.render_count = self.render_count.saturating_add(1);
+                if let Some(entry) = self.entries.front_mut() {
+                    entry.value = Some(value);
+                }
+            }
         } else {
             let value = render_uncached(kind, source, appearance);
             self.render_count = self.render_count.saturating_add(1);
@@ -300,12 +311,12 @@ impl RichMediaCache {
                 kind,
                 source: source.to_owned(),
                 appearance,
-                value,
+                value: Some(value),
                 registered: None,
             });
             self.trim_unregistered();
         }
-        match self.entries.front().map(|entry| &entry.value) {
+        match self.entries.front().and_then(|entry| entry.value.as_ref()) {
             Some(Ok(media)) => Ok(media),
             Some(Err(error)) => Err(error),
             None => Err(&RichMediaError::InvalidSource),
@@ -321,10 +332,20 @@ impl RichMediaCache {
         source: &str,
     ) -> Result<RegisteredMedia, RichMediaError> {
         let appearance = MediaAppearance::from_world(world);
-        let cached = self.entries.iter().any(|entry| {
+        let cached = self.entries.iter().position(|entry| {
             entry.kind == kind && entry.source == source && entry.appearance == appearance
         });
-        if !cached {
+        if let Some(registered) = cached.and_then(|index| {
+            self.entries.get_mut(index).and_then(|entry| {
+                if entry.registered.is_some() {
+                    entry.value = None;
+                }
+                entry.registered
+            })
+        }) {
+            return Ok(registered);
+        }
+        if cached.is_none() {
             #[cfg(not(target_arch = "wasm32"))]
             if !self.pending.iter().any(|entry| {
                 entry.kind == kind && entry.source == source && entry.appearance == appearance
@@ -346,14 +367,13 @@ impl RichMediaCache {
         let Some(entry) = self.entries.front_mut() else {
             return Err(RichMediaError::InvalidSource);
         };
-        if let Some(registered) = entry.registered {
-            return Ok(registered);
-        }
-        let media = entry.value.as_ref().map_err(Clone::clone)?;
         let asset_id = world
             .resource_mut::<ImageRegistry>()
             .allocate_id()
             .ok_or(RichMediaError::NoImageId)?;
+        let Some(Ok(media)) = entry.value.take() else {
+            return Err(RichMediaError::InvalidSource);
+        };
         let image = Image::new(
             Extent3d {
                 width: media.image.width,
@@ -361,7 +381,7 @@ impl RichMediaCache {
                 depth_or_array_layers: 1,
             },
             TextureDimension::D2,
-            media.image.pixels.clone(),
+            media.image.pixels,
             TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
         );
@@ -567,6 +587,13 @@ mod tests {
                 .filter(|entry| entry.registered.is_some())
                 .count(),
             17
+        );
+        assert!(
+            cache
+                .entries
+                .iter()
+                .filter(|entry| entry.registered.is_some())
+                .all(|entry| entry.value.is_none())
         );
         world.despawn(entities[0]);
         cache.collect_unused(&mut world);

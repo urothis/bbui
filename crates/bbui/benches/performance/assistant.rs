@@ -220,6 +220,37 @@ pub fn bench(c: &mut Criterion) {
             b.iter(|| black_box(view.widget_tree(&catalog)));
         });
     }
+    c.bench_function("assistant/completed_styled_markdown_5k_words_mount", |b| {
+        let source = format!(
+            "{}**important** {}",
+            "word ".repeat(2_500),
+            "word ".repeat(2_500)
+        );
+        let view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(1),
+                    content: PartContent::Text(source),
+                }],
+            }],
+        });
+        let catalog = GeneratedCatalog::default();
+        b.iter(|| {
+            let mut world = World::new();
+            black_box(view.widget_tree(&catalog).spawn(&mut world, None))
+        });
+    });
+    c.bench_function("assistant/fixed_diagram_png_decode", |b| {
+        let png = include_bytes!("../../examples/assistant_showcase/assets/stream-dark.png");
+        b.iter(|| black_box(bbui_media::decode_image(black_box(png))));
+    });
     c.bench_function("assistant/mermaid_cold_render", |b| {
         let mut cache = RichMediaCache::default();
         assert!(

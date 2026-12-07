@@ -8,7 +8,7 @@ use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_widgets::WidgetEventQueue;
 use bbui_widgets::assistant::Message as AssistantMessage;
 use bbui_widgets::assistant::*;
-use bbui_widgets::assistant_media::{RichMediaCache, RichMediaKind};
+use bbui_widgets::assistant_media::{RichMedia, RichMediaCache, RichMediaKind};
 use bbui_widgets::{ClipboardRequest, ClipboardRequestQueue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
@@ -20,6 +20,72 @@ const REASONING_SUMMARY: &str = "Checking the request and preparing a concise an
 const THINKING_WAIT_SECS: f64 = 0.45;
 const REASONING_STREAM_SECS: f64 = 0.8;
 const ANSWER_STREAM_SECS: f64 = 1.7;
+const STREAM_DIAGRAM: &str = "flowchart LR\n Host --> Stream --> BBUI\n BBUI --> Actions --> Host";
+const EVENTS_DIAGRAM: &str = "flowchart LR\n Host --> Events --> BBUI\n BBUI --> Actions --> Host";
+const MATH_SOURCE: &str = r"E = mc^2";
+
+fn prepare_fixed_showcase_media(media: &mut RichMediaCache) {
+    let assets: [(RichMediaKind, &str, ThemeKind, &str, &[u8]); 6] = [
+        (
+            RichMediaKind::Mermaid,
+            STREAM_DIAGRAM,
+            ThemeKind::Dark,
+            include_str!("assistant_showcase/assets/stream-dark.svg"),
+            include_bytes!("assistant_showcase/assets/stream-dark.png"),
+        ),
+        (
+            RichMediaKind::Mermaid,
+            EVENTS_DIAGRAM,
+            ThemeKind::Dark,
+            include_str!("assistant_showcase/assets/events-dark.svg"),
+            include_bytes!("assistant_showcase/assets/events-dark.png"),
+        ),
+        (
+            RichMediaKind::DisplayMath,
+            MATH_SOURCE,
+            ThemeKind::Dark,
+            include_str!("assistant_showcase/assets/math-dark.svg"),
+            include_bytes!("assistant_showcase/assets/math-dark.png"),
+        ),
+        (
+            RichMediaKind::Mermaid,
+            STREAM_DIAGRAM,
+            ThemeKind::Light,
+            include_str!("assistant_showcase/assets/stream-light.svg"),
+            include_bytes!("assistant_showcase/assets/stream-light.png"),
+        ),
+        (
+            RichMediaKind::Mermaid,
+            EVENTS_DIAGRAM,
+            ThemeKind::Light,
+            include_str!("assistant_showcase/assets/events-light.svg"),
+            include_bytes!("assistant_showcase/assets/events-light.png"),
+        ),
+        (
+            RichMediaKind::DisplayMath,
+            MATH_SOURCE,
+            ThemeKind::Light,
+            include_str!("assistant_showcase/assets/math-light.svg"),
+            include_bytes!("assistant_showcase/assets/math-light.png"),
+        ),
+    ];
+    for (kind, source, theme, svg, png) in assets {
+        let Ok(image) = bbui_media::decode_image(png) else {
+            error!("Invalid checked-in assistant showcase image for {source}");
+            continue;
+        };
+        media.insert_prepared(
+            kind,
+            source.into(),
+            theme,
+            Ok(RichMedia {
+                svg: svg.into(),
+                image,
+            }),
+        );
+    }
+    media.poll_ready();
+}
 
 #[derive(Resource)]
 struct Showcase {
@@ -143,8 +209,8 @@ fn sample_view() -> ConversationView {
             AssistantMessage { id: MessageId(2), role: MessageRole::Assistant, status: MessageStatus::Complete,
                 run_id: None, parent_id: Some(MessageId(1)), parts: vec![
                     part(2, PartContent::Text("## A reusable conversation UI\n\nBBUI receives typed updates from the host. The host keeps the canonical conversation and services.".into())),
-                    part(3, PartContent::Mermaid("flowchart LR\n Host --> Stream --> BBUI\n BBUI --> Actions --> Host".into())),
-                    part(4, PartContent::Math { source: r"E = mc^2".into(), display: true }),
+                    part(3, PartContent::Mermaid(STREAM_DIAGRAM.into())),
+                    part(4, PartContent::Math { source: MATH_SOURCE.into(), display: true }),
                     part(5, PartContent::ReasoningSummary(ReasoningSummary {
                         summary: "Checked the host event flow and UI states.".into(),
                         detail: "The example is deterministic and uses no network service.".into(),
@@ -206,17 +272,9 @@ fn install_ui(world: &mut World, window: Entity) {
     catalog.register("demo.status_tag", DemoStatusComponent);
     let mut view = empty_view();
     let mut media = RichMediaCache::default();
-    // These fixed demo assets are prepared before the first UI frame. Runtime
-    // hosts can render arbitrary sources in a worker and publish the result.
-    for theme in [ThemeKind::Dark, ThemeKind::Light] {
-        for source in [
-            "flowchart LR\n Host --> Stream --> BBUI\n BBUI --> Actions --> Host",
-            "flowchart LR\n Host --> Events --> BBUI\n BBUI --> Actions --> Host",
-        ] {
-            let _ = media.prepare_for_theme(RichMediaKind::Mermaid, source, theme);
-        }
-        let _ = media.prepare_for_theme(RichMediaKind::DisplayMath, r"E = mc^2", theme);
-    }
+    // Fixed demo diagrams are generated by the ignored export test and decoded
+    // as small image assets. Live native media still uses the worker cache.
+    prepare_fixed_showcase_media(&mut media);
     let tree = view.widget_tree_with_media(&catalog, &mut media, world);
     let Ok(root) = tree.spawn(world, Some(parent)) else {
         return;
@@ -749,3 +807,18 @@ fn main() {
 #[cfg(test)]
 #[path = "assistant_showcase/capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+fn checked_in_showcase_images_decode() {
+    for png in [
+        include_bytes!("assistant_showcase/assets/stream-dark.png").as_slice(),
+        include_bytes!("assistant_showcase/assets/stream-light.png").as_slice(),
+        include_bytes!("assistant_showcase/assets/events-dark.png").as_slice(),
+        include_bytes!("assistant_showcase/assets/events-light.png").as_slice(),
+        include_bytes!("assistant_showcase/assets/math-dark.png").as_slice(),
+        include_bytes!("assistant_showcase/assets/math-light.png").as_slice(),
+    ] {
+        assert!(bbui_media::decode_image(png).is_ok());
+    }
+}

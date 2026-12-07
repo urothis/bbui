@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
 use crate::declarative::{WidgetElement, WidgetSpec};
 use crate::{EmptyState, Label, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
-use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiKey, UiLiveRegion};
+use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiKey, UiLiveRegion, UiParent};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_motion::{
     Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
@@ -1740,9 +1740,24 @@ impl ConversationView {
             | WidgetEvent::TextChanged { target, .. } => *target,
             _ => return None,
         };
-        let key = &world.get::<UiKey>(target)?.0;
+        let key = world.get::<UiKey>(target).map(|key| key.0.as_str());
+        if !key.is_some_and(|key| key.starts_with("g-")) {
+            let mut parent = world.get::<UiParent>(target).map(|parent| parent.0);
+            for _ in 0..64 {
+                let Some(entity) = parent else {
+                    break;
+                };
+                if let Some(generated_key) = world.get::<UiKey>(entity).map(|key| key.0.as_str())
+                    && generated_key.starts_with("g-")
+                {
+                    return self.route_generated_node_event(generated_key, event, catalog);
+                }
+                parent = world.get::<UiParent>(entity).map(|parent| parent.0);
+            }
+        }
+        let key = key?;
         let thread_id = self.snapshot.thread_id;
-        match (key.as_str(), event) {
+        match (key, event) {
             ("load-earlier", WidgetEvent::Activated { .. }) if self.visible_start() > 0 => {
                 self.visible_limit = self.visible_limit.saturating_add(100);
                 self.structure_dirty = true;
@@ -2669,7 +2684,7 @@ fn part_node(
         PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
             .with_role("assistant-streaming-text")
             .with_width(UiLength::Fill(1.0)),
-        PartContent::Text(text) => markdown_node(text, part.id),
+        PartContent::Text(text) => markdown_node(text, part.id, reading_width),
         PartContent::Reasoning(text) => {
             let mut children = vec![
                 WidgetNode::button(if reasoning_expanded {
@@ -2790,7 +2805,8 @@ fn part_node(
                 .with_role("assistant-unavailable"),
         },
         PartContent::GeneratedTree(root) if catalog.accepts_tree(root) => {
-            generated_tree_node(root, part.id, catalog)
+            WidgetNode::column([generated_tree_node(root, part.id, catalog)])
+                .with_role("assistant-generated-tree")
         }
         PartContent::GeneratedTree(_) => {
             WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
@@ -2896,6 +2912,7 @@ fn markdown_block(
     runs: &mut Vec<MarkdownRun>,
     heading: bool,
     part_id: PartId,
+    max_width: f32,
 ) -> Option<WidgetNode> {
     let runs = std::mem::take(runs);
     if runs.is_empty() {
@@ -2926,6 +2943,11 @@ fn markdown_block(
                 .with_width(UiLength::Fill(1.0)),
         );
     }
+    let total_chars: usize = runs.iter().map(|run| run.text.chars().count()).sum();
+    let target_chars = total_chars
+        .div_ceil(128)
+        .max((max_width * 0.6 / 8.0) as usize)
+        .max(16);
     let mut nodes = Vec::new();
     for run in runs {
         if let Some(index) = run.link {
@@ -2962,22 +2984,33 @@ fn markdown_block(
         if run.code {
             style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
         }
+        let role = if run.strong {
+            "assistant-markdown-strong"
+        } else if run.emphasis {
+            "assistant-markdown-emphasis"
+        } else if run.code {
+            "assistant-markdown-code"
+        } else {
+            "assistant-markdown-word"
+        };
+        let mut chunk = String::new();
+        let mut chunk_chars = 0;
         for word in run.text.split_inclusive(char::is_whitespace) {
-            if !word.is_empty() {
-                nodes.push(
-                    WidgetNode::label(word.to_owned())
-                        .with_style(style.clone())
-                        .with_role(if run.strong {
-                            "assistant-markdown-strong"
-                        } else if run.emphasis {
-                            "assistant-markdown-emphasis"
-                        } else if run.code {
-                            "assistant-markdown-code"
-                        } else {
-                            "assistant-markdown-word"
-                        }),
-                );
+            let word_chars = word.chars().count();
+            if !chunk.is_empty() && chunk_chars + word_chars > target_chars {
+                nodes.push(markdown_text_chunk(
+                    std::mem::take(&mut chunk),
+                    &style,
+                    role,
+                    max_width,
+                ));
+                chunk_chars = 0;
             }
+            chunk.push_str(word);
+            chunk_chars += word_chars;
+        }
+        if !chunk.is_empty() {
+            nodes.push(markdown_text_chunk(chunk, &style, role, max_width));
         }
     }
     Some(
@@ -2987,7 +3020,22 @@ fn markdown_block(
     )
 }
 
-fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
+fn markdown_text_chunk(
+    text: String,
+    style: &UiInlineStyle,
+    role: &'static str,
+    max_width: f32,
+) -> WidgetNode {
+    let node = if text.chars().count() as f32 * 8.0 <= max_width * 0.8 {
+        WidgetNode::label(text)
+    } else {
+        WidgetNode::wrapped_label(text).with_width(UiLength::Fill(1.0))
+    };
+    node.with_style(style.clone()).with_role(role)
+}
+
+fn markdown_node(source: &str, part_id: PartId, reading_width: f32) -> WidgetNode {
+    let max_width = (reading_width - 100.0).max(120.0);
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
@@ -3073,7 +3121,7 @@ fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
             }
             Event::End(TagEnd::TableCell) => {
                 push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                let cell = markdown_block(&mut runs, false, part_id)
+                let cell = markdown_block(&mut runs, false, part_id, max_width.min(160.0))
                     .unwrap_or_else(|| WidgetNode::label(" "));
                 table_cells.push(
                     WidgetNode::column([cell])
@@ -3090,21 +3138,21 @@ fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
             }
             Event::Start(Tag::Heading { .. }) => {
                 push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
                     children.push(node);
                 }
                 heading = true;
             }
             Event::End(TagEnd::Heading(_)) => {
                 push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, true, part_id) {
+                if let Some(node) = markdown_block(&mut runs, true, part_id, max_width) {
                     children.push(node);
                 }
                 heading = false;
             }
             Event::Start(Tag::CodeBlock(kind)) => {
                 push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
                     children.push(node);
                 }
                 code_language = match kind {
@@ -3129,7 +3177,7 @@ fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Item) => {
                 if code.is_none() && !in_table {
                     push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                    if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                    if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
                         children.push(node);
                     }
                 }
@@ -3163,7 +3211,7 @@ fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
             }
             Event::HardBreak => {
                 push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
                     children.push(node);
                 }
             }
@@ -3172,7 +3220,7 @@ fn markdown_node(source: &str, part_id: PartId) -> WidgetNode {
         }
     }
     push_markdown_run(&mut runs, &mut text, strong, emphasis);
-    if let Some(node) = markdown_block(&mut runs, heading, part_id) {
+    if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
         children.push(node);
     }
     WidgetNode::column(children)
@@ -3194,7 +3242,12 @@ mod tests {
         }
 
         fn render(&self, _props: &serde_json::Value, children: Vec<WidgetNode>) -> WidgetNode {
-            WidgetNode::column(children).with_role("host-component")
+            WidgetNode::column(
+                std::iter::once(WidgetNode::button("Inner action").with_key("host-inner-action"))
+                    .chain(children)
+                    .collect::<Vec<_>>(),
+            )
+            .with_role("host-component")
         }
 
         fn action(
@@ -3559,6 +3612,24 @@ mod tests {
     }
 
     #[test]
+    fn long_styled_markdown_uses_bounded_text_chunks() {
+        fn count_nodes(node: &WidgetNode) -> usize {
+            1 + node.children.iter().map(count_nodes).sum::<usize>()
+        }
+
+        let source = format!(
+            "{}**important** {}",
+            "word ".repeat(2_500),
+            "word ".repeat(2_500)
+        );
+        for width in [240.0, 800.0] {
+            let node = markdown_node(&source, PartId(1), width);
+            assert!(count_nodes(&node) < 160, "too many Markdown widgets");
+            assert!(format!("{node:?}").contains("assistant-markdown-strong"));
+        }
+    }
+
+    #[test]
     fn thinking_dot_motion_starts_once_and_stops_after_unmount() {
         let mut world = World::new();
         world.insert_resource(MotionPlayer::default());
@@ -3680,6 +3751,32 @@ mod tests {
                 value: GeneratedValue::Action,
                 ..
             })
+        ));
+        let mut world = World::new();
+        view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
+        let inner = world
+            .iter_entities()
+            .find(|entity| {
+                entity
+                    .get::<UiKey>()
+                    .is_some_and(|key| key.0 == "host-inner-action")
+            })
+            .map(|entity| entity.id())
+            .unwrap();
+        assert_eq!(
+            view.route_event(&world, &WidgetEvent::Activated { target: inner }, &catalog),
+            Some(ConversationAction::GeneratedNode {
+                thread_id: ThreadId(1),
+                message_id: MessageId(1),
+                part_id: PartId(10),
+                node_id: 1,
+                value: GeneratedValue::Custom(serde_json::json!({"accepted": true})),
+            })
+        );
+        world.entity_mut(inner).remove::<UiKey>();
+        assert!(matches!(
+            view.route_event(&world, &WidgetEvent::Activated { target: inner }, &catalog),
+            Some(ConversationAction::GeneratedNode { node_id: 1, .. })
         ));
         assert!(!GeneratedCatalog::default().accepts_tree(&root));
         let mut invalid = root;
