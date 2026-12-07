@@ -10,6 +10,8 @@ cargo run -p bbui_widgets --example canvas_stress --release --locked
 
 Criterion writes its HTML report to `target/criterion/report/index.html`. Compare the same benchmark on the same machine and toolchain; inspect confidence intervals and allocation counts, not a single elapsed-time sample. The most important regression checks are idle and `change_one`/`one_changed`: an unrelated control should not cause whole-tree work. The [invalidation contract](invalidation.md) explains the expected update scope.
 
+The `assistant/*` cases cover idle inbox drain, batched text deltas, changed-message reconciliation, message and part replacement at 1,000 and 10,000 messages, visible-tree construction, and a unique Mermaid render. They measure CPU work only. They do not include text shaping, layout, GPU image upload, or browser startup; measure those separately before using the results as an end-to-end frame budget.
+
 Functional performance gates are the workspace tests and GPU readbacks:
 
 ```sh

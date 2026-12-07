@@ -3,7 +3,7 @@ use bbui_widgets::assistant::{
     ConversationSnapshot, ConversationUpdate, ConversationView, GeneratedCatalog, Message,
     MessageId, MessagePart, MessageRole, MessageStatus, PartContent, PartId, ThreadId,
 };
-use bbui_widgets::assistant_media::RichMediaCache;
+use bbui_widgets::assistant_media::{RichMediaCache, RichMediaKind};
 use bevy::ecs::world::World;
 use criterion::Criterion;
 use std::hint::black_box;
@@ -103,6 +103,78 @@ pub fn bench(c: &mut Criterion) {
                 },
             }));
             let _ = black_box(mount.sync(&mut view, &catalog, &mut media, &mut world));
+        });
+    });
+
+    for count in [1_000, 10_000] {
+        let history = ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: snapshot.messages[..count].to_vec(),
+        };
+        let id = MessageId((count - 1) as u64);
+        let part_id = PartId((count - 1) as u64);
+        let part_name = format!("assistant/upsert_part_{count}_messages");
+        c.bench_function(&part_name, |b| {
+            let mut view = ConversationView::new(history.clone());
+            let mut sequence = 0;
+            b.iter(|| {
+                sequence += 1;
+                black_box(view.apply(ConversationInput::Update(ConversationUpdate {
+                    thread_id: ThreadId(1),
+                    sequence,
+                    change: ConversationChange::UpsertPart {
+                        message_id: id,
+                        part: MessagePart {
+                            id: part_id,
+                            content: PartContent::Text("Updated".into()),
+                        },
+                    },
+                })))
+            });
+        });
+        let message_name = format!("assistant/upsert_message_{count}_messages");
+        c.bench_function(&message_name, |b| {
+            let mut view = ConversationView::new(history.clone());
+            let mut sequence = 0;
+            b.iter(|| {
+                sequence += 1;
+                black_box(view.apply(ConversationInput::Update(ConversationUpdate {
+                    thread_id: ThreadId(1),
+                    sequence,
+                    change: ConversationChange::UpsertMessage(Message {
+                        id,
+                        role: MessageRole::Assistant,
+                        status: MessageStatus::Complete,
+                        run_id: None,
+                        parent_id: None,
+                        parts: vec![MessagePart {
+                            id: part_id,
+                            content: PartContent::Text("Updated".into()),
+                        }],
+                    }),
+                })))
+            });
+        });
+        let tree_name = format!("assistant/build_tree_{count}_messages");
+        c.bench_function(&tree_name, |b| {
+            let view = ConversationView::new(history.clone());
+            let catalog = GeneratedCatalog::default();
+            b.iter(|| black_box(view.widget_tree(&catalog)));
+        });
+    }
+    c.bench_function("assistant/mermaid_cold_render", |b| {
+        let mut cache = RichMediaCache::default();
+        assert!(
+            cache
+                .render(RichMediaKind::Mermaid, "flowchart LR\n A0 --> B")
+                .is_ok()
+        );
+        let mut index = 0;
+        b.iter(|| {
+            index += 1;
+            let source = format!("flowchart LR\n A{index} --> B");
+            black_box(cache.render(RichMediaKind::Mermaid, &source).is_ok())
         });
     });
 }
