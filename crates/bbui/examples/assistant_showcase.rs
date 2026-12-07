@@ -50,6 +50,41 @@ fn part(id: u64, content: PartContent) -> MessagePart {
     }
 }
 
+fn generated_preferences() -> GeneratedUiNode {
+    GeneratedUiNode {
+        id: 1,
+        catalog_key: "demo.panel".into(),
+        kind: GeneratedNodeKind::Panel {
+            title: "View preferences".into(),
+            children: vec![GeneratedUiNode {
+                id: 2,
+                catalog_key: "demo.row".into(),
+                kind: GeneratedNodeKind::Row {
+                    children: vec![
+                        GeneratedUiNode {
+                            id: 3,
+                            catalog_key: "demo.choice".into(),
+                            kind: GeneratedNodeKind::Choice {
+                                label: "View mode".into(),
+                                options: vec!["Compact".into(), "Comfortable".into()],
+                                selected: Some(1),
+                            },
+                        },
+                        GeneratedUiNode {
+                            id: 4,
+                            catalog_key: "demo.toggle".into(),
+                            kind: GeneratedNodeKind::Toggle {
+                                label: "Show details".into(),
+                                value: false,
+                            },
+                        },
+                    ],
+                },
+            }],
+        },
+    }
+}
+
 fn initial_view() -> ConversationView {
     ConversationView::new(ConversationSnapshot {
         thread_id: ThreadId(1), sequence: 0,
@@ -71,9 +106,7 @@ fn initial_view() -> ConversationView {
                         summary: "Read the local project summary?".into(), status: ToolStatus::AwaitingApproval })),
                     part(7, PartContent::Source(Citation { title: "BBUI documentation".into(),
                         url: "https://github.com/urothis/bbui".into() })),
-                    part(8, PartContent::Generated(GeneratedControl { catalog_key: "demo.choice".into(),
-                        label: "View mode".into(), value: GeneratedValue::Choice {
-                            options: vec!["Compact".into(), "Comfortable".into()], selected: Some(1) } })),
+                    part(8, PartContent::GeneratedTree(generated_preferences())),
                 ] },
             AssistantMessage { id: MessageId(3), role: MessageRole::Assistant, status: MessageStatus::Streaming,
                 run_id: Some(RunId(1)), parent_id: Some(MessageId(2)),
@@ -109,7 +142,10 @@ fn install_ui(world: &mut World, window: Entity) {
         ))
         .id();
     let mut catalog = GeneratedCatalog::default();
+    catalog.allow("demo.panel", GeneratedKind::Panel);
+    catalog.allow("demo.row", GeneratedKind::Row);
     catalog.allow("demo.choice", GeneratedKind::Choice);
+    catalog.allow("demo.toggle", GeneratedKind::Toggle);
     let mut view = initial_view();
     let mut media = RichMediaCache::default();
     let tree = view.widget_tree_with_media(&catalog, &mut media, world);
@@ -388,6 +424,52 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
                             value,
                         }),
                     ),
+                },
+            );
+        }
+        ConversationAction::GeneratedNode {
+            message_id,
+            part_id,
+            node_id,
+            value,
+            ..
+        } => {
+            let mut root = showcase
+                .view
+                .snapshot()
+                .messages
+                .iter()
+                .find(|message| message.id == message_id)
+                .and_then(|message| message.parts.iter().find(|part| part.id == part_id))
+                .and_then(|part| match &part.content {
+                    PartContent::GeneratedTree(root) => Some(root.clone()),
+                    _ => None,
+                })?;
+            let node = root.find_mut(node_id)?;
+            match (&mut node.kind, value) {
+                (
+                    GeneratedNodeKind::Choice {
+                        options, selected, ..
+                    },
+                    GeneratedValue::Choice {
+                        options: proposed,
+                        selected: next,
+                    },
+                ) if *options == proposed => *selected = next,
+                (GeneratedNodeKind::Toggle { value, .. }, GeneratedValue::Toggle(next)) => {
+                    *value = next
+                }
+                (GeneratedNodeKind::Text { value, .. }, GeneratedValue::Text(next)) => {
+                    *value = next
+                }
+                (GeneratedNodeKind::Action { .. }, GeneratedValue::Action) => {}
+                _ => return None,
+            }
+            apply(
+                &mut showcase.view,
+                ConversationChange::UpsertPart {
+                    message_id,
+                    part: part(part_id.0, PartContent::GeneratedTree(root)),
                 },
             );
         }

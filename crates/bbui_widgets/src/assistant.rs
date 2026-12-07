@@ -239,6 +239,88 @@ pub enum GeneratedValue {
     Text(String),
 }
 
+/// A host-authored component tree. IDs are stable within one message part and
+/// every node must name a kind admitted by the same catalog used for events.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratedUiNode {
+    pub id: u64,
+    pub catalog_key: String,
+    pub kind: GeneratedNodeKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum GeneratedNodeKind {
+    Panel {
+        title: String,
+        children: Vec<GeneratedUiNode>,
+    },
+    Row {
+        children: Vec<GeneratedUiNode>,
+    },
+    Column {
+        children: Vec<GeneratedUiNode>,
+    },
+    Label {
+        text: String,
+    },
+    Action {
+        label: String,
+    },
+    Choice {
+        label: String,
+        options: Vec<String>,
+        selected: Option<usize>,
+    },
+    Toggle {
+        label: String,
+        value: bool,
+    },
+    Text {
+        label: String,
+        value: String,
+    },
+}
+
+impl GeneratedUiNode {
+    /// Finds a node by its stable ID.
+    pub fn find(&self, id: u64) -> Option<&Self> {
+        if self.id == id {
+            return Some(self);
+        }
+        self.kind.children().iter().find_map(|child| child.find(id))
+    }
+
+    pub fn find_mut(&mut self, id: u64) -> Option<&mut Self> {
+        if self.id == id {
+            return Some(self);
+        }
+        self.kind
+            .children_mut()
+            .iter_mut()
+            .find_map(|child| child.find_mut(id))
+    }
+}
+
+impl GeneratedNodeKind {
+    fn children(&self) -> &[GeneratedUiNode] {
+        match self {
+            Self::Panel { children, .. } | Self::Row { children } | Self::Column { children } => {
+                children
+            }
+            _ => &[],
+        }
+    }
+
+    fn children_mut(&mut self) -> &mut [GeneratedUiNode] {
+        match self {
+            Self::Panel { children, .. } | Self::Row { children } | Self::Column { children } => {
+                children
+            }
+            _ => &mut [],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PartContent {
     Text(String),
@@ -251,6 +333,7 @@ pub enum PartContent {
     Source(Citation),
     Attachment(Attachment),
     Generated(GeneratedControl),
+    GeneratedTree(GeneratedUiNode),
 }
 
 /// A short, host-provided account of work in progress. `detail` is optional
@@ -505,6 +588,13 @@ pub enum ConversationAction {
         part_id: PartId,
         value: GeneratedValue,
     },
+    GeneratedNode {
+        thread_id: ThreadId,
+        message_id: MessageId,
+        part_id: PartId,
+        node_id: u64,
+        value: GeneratedValue,
+    },
     Copy {
         thread_id: ThreadId,
         message_id: MessageId,
@@ -524,6 +614,10 @@ pub struct GeneratedCatalog {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GeneratedKind {
+    Panel,
+    Row,
+    Column,
+    Label,
     Action,
     Choice,
     Toggle,
@@ -546,6 +640,65 @@ impl GeneratedCatalog {
             (Some(GeneratedKind::Text), GeneratedValue::Text(text)) => text.len() <= 65_536,
             _ => false,
         }
+    }
+
+    /// Reject an entire tree if any node is unapproved or exceeds a bounded
+    /// structural or payload limit. Validation also makes event lookup unique.
+    pub fn accepts_tree(&self, root: &GeneratedUiNode) -> bool {
+        if !matches!(
+            root.kind,
+            GeneratedNodeKind::Panel { .. } | GeneratedNodeKind::Column { .. }
+        ) {
+            return false;
+        }
+        let mut seen = HashSet::new();
+        let mut remaining = 64;
+        self.accepts_node(root, 0, &mut remaining, &mut seen)
+    }
+
+    fn accepts_node(
+        &self,
+        node: &GeneratedUiNode,
+        depth: usize,
+        remaining: &mut usize,
+        seen: &mut HashSet<u64>,
+    ) -> bool {
+        if depth > 8 || *remaining == 0 || !seen.insert(node.id) {
+            return false;
+        }
+        *remaining -= 1;
+        let kind = match &node.kind {
+            GeneratedNodeKind::Panel { title, .. } if title.len() <= 4_096 => GeneratedKind::Panel,
+            GeneratedNodeKind::Row { .. } => GeneratedKind::Row,
+            GeneratedNodeKind::Column { .. } => GeneratedKind::Column,
+            GeneratedNodeKind::Label { text } if text.len() <= 4_096 => GeneratedKind::Label,
+            GeneratedNodeKind::Action { label } if label.len() <= 256 => GeneratedKind::Action,
+            GeneratedNodeKind::Choice {
+                label,
+                options,
+                selected,
+            } if label.len() <= 256
+                && !options.is_empty()
+                && options.len() <= 64
+                && options.iter().all(|option| option.len() <= 256)
+                && selected.is_none_or(|index| index < options.len()) =>
+            {
+                GeneratedKind::Choice
+            }
+            GeneratedNodeKind::Toggle { label, .. } if label.len() <= 256 => GeneratedKind::Toggle,
+            GeneratedNodeKind::Text { label, value }
+                if label.len() <= 256 && value.len() <= 65_536 =>
+            {
+                GeneratedKind::Text
+            }
+            _ => return false,
+        };
+        self.kinds.get(&node.catalog_key) == Some(&kind)
+            && node
+                .kind
+                .children()
+                .iter()
+                .all(|child| self.accepts_node(child, depth + 1, remaining, seen))
     }
 }
 
@@ -1112,6 +1265,9 @@ impl ConversationView {
                     attachments,
                 })
             }
+            (key, event) if key.starts_with("g-") => {
+                self.route_generated_node_event(key, event, catalog)
+            }
             _ => {
                 let (verb, id) = key.split_once('-')?;
                 let id = id.parse::<u64>().ok()?;
@@ -1341,6 +1497,68 @@ impl ConversationView {
                 PartContent::Generated(control) if part.id == id => Some((message.id, control)),
                 _ => None,
             })
+        })
+    }
+
+    fn route_generated_node_event(
+        &self,
+        key: &str,
+        event: &WidgetEvent,
+        catalog: &GeneratedCatalog,
+    ) -> Option<ConversationAction> {
+        let mut ids = key.split('-');
+        if ids.next()? != "g" {
+            return None;
+        }
+        let part_id = PartId(ids.next()?.parse().ok()?);
+        let node_id: u64 = ids.next()?.parse().ok()?;
+        if ids.next().is_some() {
+            return None;
+        }
+        let (message_id, root) = self.snapshot.messages.iter().find_map(|message| {
+            message.parts.iter().find_map(|part| match &part.content {
+                PartContent::GeneratedTree(root) if part.id == part_id => Some((message.id, root)),
+                _ => None,
+            })
+        })?;
+        if !catalog.accepts_tree(root) {
+            return None;
+        }
+        let node = root.find(node_id)?;
+        let value = match (&node.kind, event) {
+            (GeneratedNodeKind::Action { .. }, WidgetEvent::Activated { .. }) => {
+                GeneratedValue::Action
+            }
+            (
+                GeneratedNodeKind::Toggle { .. },
+                WidgetEvent::ValueChanged {
+                    after: WidgetValue::Bool(value),
+                    ..
+                },
+            ) => GeneratedValue::Toggle(*value),
+            (
+                GeneratedNodeKind::Choice { options, .. },
+                WidgetEvent::ValueChanged {
+                    after: WidgetValue::Option(selected),
+                    ..
+                },
+            ) if selected.is_none_or(|index| index < options.len()) => GeneratedValue::Choice {
+                options: options.clone(),
+                selected: *selected,
+            },
+            (GeneratedNodeKind::Text { .. }, WidgetEvent::TextChanged { text, .. })
+                if text.len() <= 65_536 =>
+            {
+                GeneratedValue::Text(text.clone())
+            }
+            _ => return None,
+        };
+        Some(ConversationAction::GeneratedNode {
+            thread_id: self.snapshot.thread_id,
+            message_id,
+            part_id,
+            node_id,
+            value,
         })
     }
 }
@@ -1902,8 +2120,13 @@ fn part_node(
             GeneratedValue::Text(value) => {
                 WidgetNode::text_field(control.label.clone(), value.clone())
             }
+        },
+        PartContent::GeneratedTree(root) if catalog.accepts_tree(root) => {
+            generated_tree_node(root, part.id)
         }
-        .with_role("assistant-generated"),
+        PartContent::GeneratedTree(_) => {
+            WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
+        }
         PartContent::Generated(_) => {
             WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
         }
@@ -1911,11 +2134,63 @@ fn part_node(
     let width = match &part.content {
         PartContent::Tool(_) => UiLength::Fill(1.0),
         PartContent::Generated(_) => UiLength::Px((reading_width - 40.0).min(260.0)),
+        PartContent::GeneratedTree(_) => UiLength::Fill(1.0),
         PartContent::Source(_) => UiLength::Px((reading_width - 40.0).min(220.0)),
         _ => UiLength::Fill(1.0),
     };
     node.with_key(format!("part-{}", part.id.0))
         .with_width(width)
+}
+
+fn generated_tree_node(node: &GeneratedUiNode, part_id: PartId) -> WidgetNode {
+    let children = || {
+        node.kind
+            .children()
+            .iter()
+            .map(|child| generated_tree_node(child, part_id))
+    };
+    let widget = match &node.kind {
+        GeneratedNodeKind::Panel { title, .. } => WidgetNode::column(
+            std::iter::once(WidgetNode::label(title.clone()))
+                .chain(children())
+                .collect::<Vec<_>>(),
+        )
+        .with_gap(8.0)
+        .with_width(UiLength::Fill(1.0)),
+        GeneratedNodeKind::Row { .. } => WidgetNode::row(children().collect::<Vec<_>>())
+            .with_gap(8.0)
+            .with_width(UiLength::Fill(1.0)),
+        GeneratedNodeKind::Column { .. } => WidgetNode::column(children().collect::<Vec<_>>())
+            .with_gap(8.0)
+            .with_width(UiLength::Fill(1.0)),
+        GeneratedNodeKind::Label { text } => {
+            WidgetNode::wrapped_label(text.clone()).with_width(UiLength::Fill(1.0))
+        }
+        GeneratedNodeKind::Action { label } => {
+            WidgetNode::button(label.clone()).with_width(UiLength::Px(140.0))
+        }
+        GeneratedNodeKind::Choice {
+            label,
+            options,
+            selected,
+        } => WidgetNode::dropdown(label.clone(), options.clone(), *selected)
+            .with_width(UiLength::Px(260.0)),
+        GeneratedNodeKind::Toggle { label, value } => WidgetNode::row([
+            WidgetNode::label(label.clone()).with_width(UiLength::Px(110.0)),
+            WidgetNode::switch(label.clone(), *value)
+                .with_key(format!("g-{}-{}", part_id.0, node.id)),
+        ])
+        .with_gap(8.0)
+        .with_width(UiLength::Px(170.0)),
+        GeneratedNodeKind::Text { label, value } => {
+            WidgetNode::text_field(label.clone(), value.clone()).with_width(UiLength::Px(260.0))
+        }
+    };
+    let key = match &node.kind {
+        GeneratedNodeKind::Toggle { .. } => format!("g-wrap-{}-{}", part_id.0, node.id),
+        _ => format!("g-{}-{}", part_id.0, node.id),
+    };
+    widget.with_key(key)
 }
 
 fn markdown_node(source: &str) -> WidgetNode {
@@ -2272,6 +2547,110 @@ mod tests {
         catalog.allow("unknown", GeneratedKind::Choice);
         let tree = view.widget_tree(&catalog);
         assert!(format!("{:?}", tree.root).contains("Unavailable interactive content"));
+    }
+
+    #[test]
+    fn generated_tree_requires_approved_unique_nodes_and_routes_stable_child_ids() {
+        let mut root = GeneratedUiNode {
+            id: 1,
+            catalog_key: "panel".into(),
+            kind: GeneratedNodeKind::Panel {
+                title: "Preferences".into(),
+                children: vec![GeneratedUiNode {
+                    id: 2,
+                    catalog_key: "row".into(),
+                    kind: GeneratedNodeKind::Row {
+                        children: vec![
+                            GeneratedUiNode {
+                                id: 3,
+                                catalog_key: "choice".into(),
+                                kind: GeneratedNodeKind::Choice {
+                                    label: "View mode".into(),
+                                    options: vec!["Compact".into(), "Comfortable".into()],
+                                    selected: Some(1),
+                                },
+                            },
+                            GeneratedUiNode {
+                                id: 4,
+                                catalog_key: "toggle".into(),
+                                kind: GeneratedNodeKind::Toggle {
+                                    label: "Details".into(),
+                                    value: false,
+                                },
+                            },
+                        ],
+                    },
+                }],
+            },
+        };
+        let mut catalog = GeneratedCatalog::default();
+        catalog.allow("panel", GeneratedKind::Panel);
+        catalog.allow("row", GeneratedKind::Row);
+        catalog.allow("choice", GeneratedKind::Choice);
+        catalog.allow("toggle", GeneratedKind::Toggle);
+        assert!(catalog.accepts_tree(&root));
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(8),
+                    content: PartContent::GeneratedTree(root.clone()),
+                }],
+            }],
+        });
+        let tree = format!("{:?}", view.widget_tree(&catalog).root);
+        assert!(tree.contains("Preferences"));
+        assert!(tree.contains("g-8-3"));
+        let mut world = World::new();
+        let target = world.spawn(UiKey("g-8-3".into())).id();
+        let change = WidgetEvent::ValueChanged {
+            target,
+            before: WidgetValue::Option(Some(1)),
+            after: WidgetValue::Option(Some(0)),
+        };
+        assert_eq!(
+            view.route_event(&world, &change, &catalog),
+            Some(ConversationAction::GeneratedNode {
+                thread_id: ThreadId(1),
+                message_id: MessageId(1),
+                part_id: PartId(8),
+                node_id: 3,
+                value: GeneratedValue::Choice {
+                    options: vec!["Compact".into(), "Comfortable".into()],
+                    selected: Some(0),
+                },
+            })
+        );
+        assert_eq!(
+            view.route_event(
+                &world,
+                &WidgetEvent::ValueChanged {
+                    target,
+                    before: WidgetValue::Option(Some(1)),
+                    after: WidgetValue::Option(Some(9)),
+                },
+                &catalog,
+            ),
+            None
+        );
+        let denied = GeneratedCatalog::default();
+        assert!(!denied.accepts_tree(&root));
+        assert!(
+            format!("{:?}", view.widget_tree(&denied).root)
+                .contains("Unavailable interactive content")
+        );
+        assert_eq!(view.route_event(&world, &change, &denied), None);
+
+        if let GeneratedNodeKind::Row { children } = &mut root.kind.children_mut()[0].kind {
+            children[1].id = 3;
+        }
+        assert!(!catalog.accepts_tree(&root));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Opt-in GPU captures for the assistant showcase.
 
 use super::*;
-use bbui_widgets::WidgetEvent;
+use bbui_widgets::{WidgetEvent, WidgetValue};
 use bevy::{
     app::PluginGroup,
     camera::RenderTarget,
@@ -87,6 +87,72 @@ fn local_conversation_actions_complete_a_second_turn() {
         showcase.view.snapshot().messages.last().unwrap().parent_id,
         Some(MessageId(4))
     );
+}
+
+#[test]
+fn generated_child_actions_update_host_owned_tree() {
+    let mut world = World::new();
+    let root = world.spawn_empty().id();
+    let mut view = initial_view();
+    let mount = ConversationMount::new(root, &mut view, &world);
+    let mut catalog = GeneratedCatalog::default();
+    catalog.allow("demo.panel", GeneratedKind::Panel);
+    catalog.allow("demo.row", GeneratedKind::Row);
+    catalog.allow("demo.choice", GeneratedKind::Choice);
+    catalog.allow("demo.toggle", GeneratedKind::Toggle);
+    let mut showcase = Showcase {
+        view,
+        catalog,
+        media: RichMediaCache::default(),
+        mount,
+        active_run: None,
+        next_message: 4,
+        next_part: 10,
+        next_run: 2,
+        response_text: STREAM.into(),
+    };
+    let choice = world.spawn(UiKey("g-8-3".into())).id();
+    let toggle = world.spawn(UiKey("g-8-4".into())).id();
+    for event in [
+        WidgetEvent::ValueChanged {
+            target: choice,
+            before: WidgetValue::Option(Some(1)),
+            after: WidgetValue::Option(Some(0)),
+        },
+        WidgetEvent::ValueChanged {
+            target: toggle,
+            before: WidgetValue::Bool(false),
+            after: WidgetValue::Bool(true),
+        },
+    ] {
+        let action = showcase
+            .view
+            .route_event(&world, &event, &showcase.catalog)
+            .unwrap();
+        let _ = handle_action(&mut showcase, action, 0.0);
+    }
+    let tree = showcase
+        .view
+        .snapshot()
+        .messages
+        .iter()
+        .flat_map(|message| &message.parts)
+        .find_map(|part| match &part.content {
+            PartContent::GeneratedTree(tree) => Some(tree),
+            _ => None,
+        })
+        .unwrap();
+    assert!(matches!(
+        tree.find(3).unwrap().kind,
+        GeneratedNodeKind::Choice {
+            selected: Some(0),
+            ..
+        }
+    ));
+    assert!(matches!(
+        tree.find(4).unwrap().kind,
+        GeneratedNodeKind::Toggle { value: true, .. }
+    ));
 }
 
 fn new_app() -> (App, Handle<Image>) {
@@ -368,17 +434,7 @@ fn capture_mock_conversation() {
                 &mut app,
                 ConversationChange::UpsertPart {
                     message_id: MessageId(5),
-                    part: part(
-                        23,
-                        PartContent::Generated(GeneratedControl {
-                            catalog_key: "demo.choice".into(),
-                            label: "View mode".into(),
-                            value: GeneratedValue::Choice {
-                                options: vec!["Compact".into(), "Comfortable".into()],
-                                selected: Some(1),
-                            },
-                        }),
-                    ),
+                    part: part(23, PartContent::GeneratedTree(generated_preferences())),
                 },
             ),
             _ => {}
