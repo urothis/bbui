@@ -20,6 +20,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Check terminal-enabled browser library
         run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
+      - name: Check assistant browser showcase
+        run: cargo check -p bbui --example assistant_showcase --target wasm32-unknown-unknown --locked
 
   mobile-library-checks:
     strategy:
