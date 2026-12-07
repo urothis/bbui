@@ -12,6 +12,8 @@ Criterion writes its HTML report to `target/criterion/report/index.html`. Compar
 
 The `assistant/*` cases cover idle inbox drain, batched text deltas, changed-message reconciliation, message and part replacement at 1,000 and 10,000 messages, visible-tree construction, and a unique Mermaid render. They measure CPU work only. They do not include text shaping, layout, GPU image upload, or browser startup; measure those separately before using the results as an end-to-end frame budget.
 
+The message and part ID indexes keep steady-state replacement cost flat as history grows. On the same machine, `assistant/upsert_part` measured about 51 ns at both 1,000 and 10,000 messages, and `assistant/upsert_message` about 121 ns at both sizes (10 samples, one-second warmup, two-second measurement). These are microbenchmarks of the projection update, not the cost of reconciling or drawing the resulting UI. Snapshot loading and message removal intentionally rebuild the indexes.
+
 Functional performance gates are the workspace tests and GPU readbacks:
 
 ```sh

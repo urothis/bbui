@@ -5,6 +5,7 @@
 //! once per frame without rebuilding the UI for every token.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -247,6 +248,7 @@ pub enum GeneratedValue {
     },
     Toggle(bool),
     Text(String),
+    Custom(serde_json::Value),
 }
 
 /// A host-authored component tree. IDs are stable within one message part and
@@ -289,6 +291,10 @@ pub enum GeneratedNodeKind {
         label: String,
         value: String,
     },
+    Custom {
+        props: serde_json::Value,
+        children: Vec<GeneratedUiNode>,
+    },
 }
 
 impl GeneratedUiNode {
@@ -314,18 +320,20 @@ impl GeneratedUiNode {
 impl GeneratedNodeKind {
     fn children(&self) -> &[GeneratedUiNode] {
         match self {
-            Self::Panel { children, .. } | Self::Row { children } | Self::Column { children } => {
-                children
-            }
+            Self::Panel { children, .. }
+            | Self::Row { children }
+            | Self::Column { children }
+            | Self::Custom { children, .. } => children,
             _ => &[],
         }
     }
 
     fn children_mut(&mut self) -> &mut [GeneratedUiNode] {
         match self {
-            Self::Panel { children, .. } | Self::Row { children } | Self::Column { children } => {
-                children
-            }
+            Self::Panel { children, .. }
+            | Self::Row { children }
+            | Self::Column { children }
+            | Self::Custom { children, .. } => children,
             _ => &mut [],
         }
     }
@@ -370,7 +378,7 @@ impl PartContent {
                 value.push_str(text);
                 true
             }
-            Self::Code { source, .. } | Self::Math { source, .. } | Self::Mermaid(source) => {
+            Self::Code { source, .. } => {
                 source.push_str(text);
                 true
             }
@@ -617,9 +625,29 @@ pub enum ConversationAction {
     },
 }
 
+/// Host code admitted to render one generated component key. The props and
+/// returned actions are serialized data; only registered host code creates UI.
+pub trait GeneratedComponent: std::fmt::Debug + Send + Sync {
+    fn validate(&self, props: &serde_json::Value) -> bool;
+    fn render(&self, props: &serde_json::Value, children: Vec<WidgetNode>) -> WidgetNode;
+    fn action(
+        &self,
+        _props: &serde_json::Value,
+        _event: &WidgetEvent,
+    ) -> Option<serde_json::Value> {
+        None
+    }
+}
+
+#[derive(Debug)]
+enum CatalogEntry {
+    Builtin(GeneratedKind),
+    Custom(Arc<dyn GeneratedComponent>),
+}
+
 #[derive(Debug, Default)]
 pub struct GeneratedCatalog {
-    kinds: HashMap<String, GeneratedKind>,
+    kinds: HashMap<String, CatalogEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -636,18 +664,42 @@ pub enum GeneratedKind {
 
 impl GeneratedCatalog {
     pub fn allow(&mut self, key: impl Into<String>, kind: GeneratedKind) {
-        self.kinds.insert(key.into(), kind);
+        self.kinds.insert(key.into(), CatalogEntry::Builtin(kind));
     }
+
+    pub fn register<C: GeneratedComponent + 'static>(
+        &mut self,
+        key: impl Into<String>,
+        component: C,
+    ) {
+        self.kinds
+            .insert(key.into(), CatalogEntry::Custom(Arc::new(component)));
+    }
+
+    fn component(&self, key: &str) -> Option<&dyn GeneratedComponent> {
+        match self.kinds.get(key)? {
+            CatalogEntry::Custom(component) => Some(component.as_ref()),
+            CatalogEntry::Builtin(_) => None,
+        }
+    }
+
     pub fn accepts(&self, control: &GeneratedControl) -> bool {
         match (self.kinds.get(&control.catalog_key), &control.value) {
-            (Some(GeneratedKind::Action), GeneratedValue::Action)
-            | (Some(GeneratedKind::Toggle), GeneratedValue::Toggle(_)) => true,
-            (Some(GeneratedKind::Choice), GeneratedValue::Choice { options, selected }) => {
+            (Some(CatalogEntry::Builtin(GeneratedKind::Action)), GeneratedValue::Action)
+            | (Some(CatalogEntry::Builtin(GeneratedKind::Toggle)), GeneratedValue::Toggle(_)) => {
+                true
+            }
+            (
+                Some(CatalogEntry::Builtin(GeneratedKind::Choice)),
+                GeneratedValue::Choice { options, selected },
+            ) => {
                 !options.is_empty()
                     && options.len() <= 64
                     && selected.is_none_or(|index| index < options.len())
             }
-            (Some(GeneratedKind::Text), GeneratedValue::Text(text)) => text.len() <= 65_536,
+            (Some(CatalogEntry::Builtin(GeneratedKind::Text)), GeneratedValue::Text(text)) => {
+                text.len() <= 65_536
+            }
             _ => false,
         }
     }
@@ -657,7 +709,9 @@ impl GeneratedCatalog {
     pub fn accepts_tree(&self, root: &GeneratedUiNode) -> bool {
         if !matches!(
             root.kind,
-            GeneratedNodeKind::Panel { .. } | GeneratedNodeKind::Column { .. }
+            GeneratedNodeKind::Panel { .. }
+                | GeneratedNodeKind::Column { .. }
+                | GeneratedNodeKind::Custom { .. }
         ) {
             return false;
         }
@@ -677,6 +731,17 @@ impl GeneratedCatalog {
             return false;
         }
         *remaining -= 1;
+        if let GeneratedNodeKind::Custom { props, .. } = &node.kind {
+            return serde_json::to_vec(props).is_ok_and(|payload| payload.len() <= 16_384)
+                && self
+                    .component(&node.catalog_key)
+                    .is_some_and(|component| component.validate(props))
+                && node
+                    .kind
+                    .children()
+                    .iter()
+                    .all(|child| self.accepts_node(child, depth + 1, remaining, seen));
+        }
         let kind = match &node.kind {
             GeneratedNodeKind::Panel { title, .. } if title.len() <= 4_096 => GeneratedKind::Panel,
             GeneratedNodeKind::Row { .. } => GeneratedKind::Row,
@@ -703,7 +768,7 @@ impl GeneratedCatalog {
             }
             _ => return false,
         };
-        self.kinds.get(&node.catalog_key) == Some(&kind)
+        matches!(self.kinds.get(&node.catalog_key), Some(CatalogEntry::Builtin(approved)) if *approved == kind)
             && node
                 .kind
                 .children()
@@ -720,6 +785,7 @@ pub struct ConversationView {
     pub revision: u64,
     needs_snapshot: bool,
     message_index: HashMap<MessageId, usize>,
+    part_index: HashMap<PartId, (MessageId, usize)>,
     dirty_messages: HashSet<MessageId>,
     structure_dirty: bool,
     visible_limit: usize,
@@ -779,6 +845,17 @@ impl ConversationView {
             .enumerate()
             .map(|(index, message)| (message.id, index))
             .collect();
+        let part_index = snapshot
+            .messages
+            .iter()
+            .flat_map(|message| {
+                message
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .map(move |(index, part)| (part.id, (message.id, index)))
+            })
+            .collect();
         let branches = branch_index(&snapshot);
         Self {
             snapshot,
@@ -787,6 +864,7 @@ impl ConversationView {
             revision: 0,
             needs_snapshot: false,
             message_index,
+            part_index,
             dirty_messages: HashSet::new(),
             structure_dirty: true,
             visible_limit: 100,
@@ -898,7 +976,7 @@ impl ConversationView {
                 self.selected_branches.clear();
                 self.expanded_reasoning.clear();
                 self.branches = branch_index(&self.snapshot);
-                self.rebuild_message_index();
+                self.rebuild_indexes();
                 self.needs_snapshot = false;
                 self.dirty_messages.clear();
                 self.structure_dirty = true;
@@ -953,12 +1031,11 @@ impl ConversationView {
                             .is_some_and(|index| parent_index >= index)
                     })
                 }) || message.parts.iter().any(|part| !part_ids.insert(part.id))
-                    || self
-                        .snapshot
-                        .messages
-                        .iter()
-                        .filter(|other| other.id != id)
-                        .any(|other| other.parts.iter().any(|part| part_ids.contains(&part.id)))
+                    || part_ids.iter().any(|part_id| {
+                        self.part_index
+                            .get(part_id)
+                            .is_some_and(|(owner, _)| *owner != id)
+                    })
                 {
                     return Err(StreamError::InvalidTarget);
                 }
@@ -968,10 +1045,25 @@ impl ConversationView {
                     None
                 };
                 if let Some(index) = self.message_index.get(&id).copied() {
-                    self.snapshot.messages[index] = message;
-                    self.branches = branch_index(&self.snapshot);
+                    let previous = std::mem::replace(&mut self.snapshot.messages[index], message);
+                    let previous_parent = (previous.role == MessageRole::Assistant)
+                        .then_some(previous.parent_id)
+                        .flatten();
+                    for part in previous.parts {
+                        self.part_index.remove(&part.id);
+                    }
+                    for (part_index, part) in self.snapshot.messages[index].parts.iter().enumerate()
+                    {
+                        self.part_index.insert(part.id, (id, part_index));
+                    }
+                    if previous_parent != parent {
+                        self.branches = branch_index(&self.snapshot);
+                    }
                 } else {
                     let index = self.snapshot.messages.len();
+                    for (part_index, part) in message.parts.iter().enumerate() {
+                        self.part_index.insert(part.id, (id, part_index));
+                    }
                     self.snapshot.messages.push(message);
                     self.message_index.insert(id, index);
                     self.structure_dirty = true;
@@ -984,19 +1076,21 @@ impl ConversationView {
             }
             ConversationChange::UpsertPart { message_id, part } => {
                 if self
-                    .snapshot
-                    .messages
-                    .iter()
-                    .filter(|message| message.id != message_id)
-                    .any(|message| message.parts.iter().any(|existing| existing.id == part.id))
+                    .part_index
+                    .get(&part.id)
+                    .is_some_and(|(owner, _)| *owner != message_id)
                 {
                     return Err(StreamError::InvalidTarget);
                 }
+                let part_id = part.id;
+                let existing_index = self.part_index.get(&part_id).map(|(_, index)| *index);
                 let message = self.message_mut(message_id)?;
-                if let Some(existing) = message.parts.iter_mut().find(|p| p.id == part.id) {
-                    *existing = part;
+                if let Some(index) = existing_index {
+                    message.parts[index] = part;
                 } else {
+                    let index = message.parts.len();
                     message.parts.push(part);
+                    self.part_index.insert(part_id, (message_id, index));
                 }
                 self.dirty_messages.insert(message_id);
             }
@@ -1005,12 +1099,7 @@ impl ConversationView {
                 part_id,
                 text,
             } => {
-                let part = self
-                    .message_mut(message_id)?
-                    .parts
-                    .iter_mut()
-                    .find(|p| p.id == part_id)
-                    .ok_or(StreamError::InvalidTarget)?;
+                let part = self.part_mut(message_id, part_id)?;
                 if !part.content.append_text(&text) {
                     return Err(StreamError::InvalidTarget);
                 }
@@ -1078,16 +1167,12 @@ impl ConversationView {
                 self.snapshot
                     .messages
                     .retain(|message| !removed.contains(&message.id));
-                self.rebuild_message_index();
+                self.rebuild_indexes();
                 self.branches = branch_index(&self.snapshot);
                 self.selected_branches
                     .retain(|_, selected| self.message_index.contains_key(selected));
-                self.expanded_reasoning.retain(|part_id| {
-                    self.snapshot
-                        .messages
-                        .iter()
-                        .any(|message| message.parts.iter().any(|part| part.id == *part_id))
-                });
+                self.expanded_reasoning
+                    .retain(|part_id| self.part_index.contains_key(part_id));
                 self.structure_dirty = true;
             }
         }
@@ -1106,12 +1191,34 @@ impl ConversationView {
             .ok_or(StreamError::InvalidTarget)
     }
 
+    fn part_mut(
+        &mut self,
+        message_id: MessageId,
+        part_id: PartId,
+    ) -> Result<&mut MessagePart, StreamError> {
+        let &(owner, part_index) = self
+            .part_index
+            .get(&part_id)
+            .ok_or(StreamError::InvalidTarget)?;
+        if owner != message_id {
+            return Err(StreamError::InvalidTarget);
+        }
+        self.message_mut(message_id)?
+            .parts
+            .get_mut(part_index)
+            .ok_or(StreamError::InvalidTarget)
+    }
+
     fn active_reasoning_mut(
         &mut self,
         message_id: MessageId,
         part_id: PartId,
         run_id: RunId,
     ) -> Result<&mut ReasoningSummary, StreamError> {
+        let part_index = self
+            .part_index
+            .get(&part_id)
+            .and_then(|(owner, index)| (*owner == message_id).then_some(*index));
         let message = self
             .message_mut(message_id)
             .map_err(|_| StreamError::StaleRun)?;
@@ -1120,8 +1227,7 @@ impl ConversationView {
         }
         let part = message
             .parts
-            .iter_mut()
-            .find(|part| part.id == part_id)
+            .get_mut(part_index.ok_or(StreamError::InvalidTarget)?)
             .ok_or(StreamError::InvalidTarget)?;
         let PartContent::ReasoningSummary(summary) = &mut part.content else {
             return Err(StreamError::InvalidTarget);
@@ -1138,13 +1244,25 @@ impl ConversationView {
             .and_then(|index| self.snapshot.messages.get(*index))
     }
 
-    fn rebuild_message_index(&mut self) {
+    fn rebuild_indexes(&mut self) {
         self.message_index = self
             .snapshot
             .messages
             .iter()
             .enumerate()
             .map(|(index, message)| (message.id, index))
+            .collect();
+        self.part_index = self
+            .snapshot
+            .messages
+            .iter()
+            .flat_map(|message| {
+                message
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .map(move |(index, part)| (part.id, (message.id, index)))
+            })
             .collect();
     }
 
@@ -1284,21 +1402,13 @@ impl ConversationView {
                 match (verb, event) {
                     ("reasoning", WidgetEvent::Activated { .. }) => {
                         let part_id = PartId(id);
-                        let message_id = self
-                            .snapshot
-                            .messages
-                            .iter()
-                            .find(|message| {
-                                message.parts.iter().any(|part| {
-                                    part.id == part_id
-                                        && matches!(
-                                            &part.content,
-                                            PartContent::Reasoning(_)
-                                                | PartContent::ReasoningSummary(_)
-                                        )
-                                })
-                            })?
-                            .id;
+                        let (message_id, part) = self.part(part_id)?;
+                        if !matches!(
+                            &part.content,
+                            PartContent::Reasoning(_) | PartContent::ReasoningSummary(_)
+                        ) {
+                            return None;
+                        }
                         if !self.expanded_reasoning.insert(part_id) {
                             self.expanded_reasoning.remove(&part_id);
                         }
@@ -1396,15 +1506,14 @@ impl ConversationView {
                             })
                     }
                     ("approve" | "reject", WidgetEvent::Activated { .. }) => {
-                        let message = self
-                            .snapshot
-                            .messages
-                            .iter()
-                            .find(|message| message.parts.iter().any(|part| part.id == PartId(id)
-                                && matches!(&part.content, PartContent::Tool(tool) if tool.status == ToolStatus::AwaitingApproval)))?;
+                        let (message_id, part) = self.part(PartId(id))?;
+                        if !matches!(&part.content, PartContent::Tool(tool) if tool.status == ToolStatus::AwaitingApproval)
+                        {
+                            return None;
+                        }
                         Some(ConversationAction::ApproveTool {
                             thread_id,
-                            message_id: message.id,
+                            message_id,
                             part_id: PartId(id),
                             approved: verb == "approve",
                         })
@@ -1451,14 +1560,7 @@ impl ConversationView {
                         )
                     }
                     ("source", WidgetEvent::Activated { .. }) => {
-                        let (message_id, part) =
-                            self.snapshot.messages.iter().find_map(|message| {
-                                message
-                                    .parts
-                                    .iter()
-                                    .find(|part| part.id == PartId(id))
-                                    .map(|part| (message.id, part))
-                            })?;
+                        let (message_id, part) = self.part(PartId(id))?;
                         let PartContent::Source(source) = &part.content else {
                             return None;
                         };
@@ -1501,13 +1603,18 @@ impl ConversationView {
         }
     }
 
+    fn part(&self, id: PartId) -> Option<(MessageId, &MessagePart)> {
+        let &(message_id, part_index) = self.part_index.get(&id)?;
+        let part = self.message(message_id)?.parts.get(part_index)?;
+        Some((message_id, part))
+    }
+
     fn generated_part(&self, id: PartId) -> Option<(MessageId, &GeneratedControl)> {
-        self.snapshot.messages.iter().find_map(|message| {
-            message.parts.iter().find_map(|part| match &part.content {
-                PartContent::Generated(control) if part.id == id => Some((message.id, control)),
-                _ => None,
-            })
-        })
+        let (message_id, part) = self.part(id)?;
+        let PartContent::Generated(control) = &part.content else {
+            return None;
+        };
+        Some((message_id, control))
     }
 
     fn route_generated_node_event(
@@ -1525,12 +1632,10 @@ impl ConversationView {
         if ids.next().is_some() {
             return None;
         }
-        let (message_id, root) = self.snapshot.messages.iter().find_map(|message| {
-            message.parts.iter().find_map(|part| match &part.content {
-                PartContent::GeneratedTree(root) if part.id == part_id => Some((message.id, root)),
-                _ => None,
-            })
-        })?;
+        let (message_id, part) = self.part(part_id)?;
+        let PartContent::GeneratedTree(root) = &part.content else {
+            return None;
+        };
         if !catalog.accepts_tree(root) {
             return None;
         }
@@ -1560,6 +1665,13 @@ impl ConversationView {
                 if text.len() <= 65_536 =>
             {
                 GeneratedValue::Text(text.clone())
+            }
+            (GeneratedNodeKind::Custom { props, .. }, event) => {
+                let action = catalog.component(&node.catalog_key)?.action(props, event)?;
+                if !serde_json::to_vec(&action).is_ok_and(|payload| payload.len() <= 16_384) {
+                    return None;
+                }
+                GeneratedValue::Custom(action)
             }
             _ => return None,
         };
@@ -1630,16 +1742,8 @@ fn thread_node(
     meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
     let mut viewport_layout = UiLayoutNode::column(18.0);
     viewport_layout.align_items = UiAlign::Center;
-    if empty {
-        viewport_layout.justify_content = UiJustify::Center;
-    }
     let mut composer_row = UiLayoutNode::row(0.0);
     composer_row.justify_content = UiJustify::Center;
-    let mut body_layout = UiLayoutNode::column(12.0);
-    if empty {
-        body_layout.justify_content = UiJustify::Center;
-        body_layout.translation[1] = -64.0;
-    }
     let mut toolbar_layout = UiLayoutNode::row(8.0);
     toolbar_layout.align_items = UiAlign::Center;
     let compact = reading_width < 420.0;
@@ -1735,6 +1839,33 @@ fn thread_node(
         148.0
     }))
     .with_width(UiLength::Fill(1.0));
+    let body_children = if empty {
+        let mut upper_layout = UiLayoutNode::column(0.0);
+        upper_layout.align_items = UiAlign::Center;
+        upper_layout.justify_content = UiJustify::End;
+        vec![
+            WidgetNode::column(transcript_children)
+                .with_key("assistant-empty-region")
+                .with_layout(upper_layout)
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Fill(1.0)),
+            composer,
+            WidgetNode::column([])
+                .with_key("assistant-empty-spacer")
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Fill(1.0)),
+        ]
+    } else {
+        vec![
+            WidgetNode::scroll(transcript_children)
+                .with_key("transcript")
+                .with_role("assistant-transcript")
+                .with_layout(viewport_layout)
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Fill(1.0)),
+            composer,
+        ]
+    };
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
@@ -1745,23 +1876,11 @@ fn thread_node(
         .with_key("assistant-header")
         .with_height(UiLength::Px(38.0))
         .with_width(UiLength::Fill(1.0)),
-        WidgetNode::column([
-            WidgetNode::scroll(transcript_children)
-                .with_key("transcript")
-                .with_role("assistant-transcript")
-                .with_layout(viewport_layout)
-                .with_width(UiLength::Fill(1.0))
-                .with_height(if empty {
-                    UiLength::Px(130.0)
-                } else {
-                    UiLength::Fill(1.0)
-                }),
-            composer,
-        ])
-        .with_key("assistant-body")
-        .with_layout(body_layout)
-        .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Fill(1.0)),
+        WidgetNode::column(body_children)
+            .with_key("assistant-body")
+            .with_gap(12.0)
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Fill(1.0)),
     ])
     .with_key("assistant-thread")
     .with_gap(12.0)
@@ -1949,7 +2068,7 @@ fn message_node_with_media(
     world: &mut World,
 ) -> WidgetNode {
     let mut node = message_node(message, presentation);
-    if message.status == MessageStatus::Streaming || presentation.editing.is_some() {
+    if presentation.editing.is_some() {
         return node;
     }
     for (index, part) in message.parts.iter().enumerate() {
@@ -2145,9 +2264,11 @@ fn part_node(
             GeneratedValue::Text(value) => {
                 WidgetNode::text_field(control.label.clone(), value.clone())
             }
+            GeneratedValue::Custom(_) => WidgetNode::label("Unavailable interactive content")
+                .with_role("assistant-unavailable"),
         },
         PartContent::GeneratedTree(root) if catalog.accepts_tree(root) => {
-            generated_tree_node(root, part.id)
+            generated_tree_node(root, part.id, catalog)
         }
         PartContent::GeneratedTree(_) => {
             WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
@@ -2167,12 +2288,16 @@ fn part_node(
         .with_width(width)
 }
 
-fn generated_tree_node(node: &GeneratedUiNode, part_id: PartId) -> WidgetNode {
+fn generated_tree_node(
+    node: &GeneratedUiNode,
+    part_id: PartId,
+    catalog: &GeneratedCatalog,
+) -> WidgetNode {
     let children = || {
         node.kind
             .children()
             .iter()
-            .map(|child| generated_tree_node(child, part_id))
+            .map(|child| generated_tree_node(child, part_id, catalog))
     };
     let widget = match &node.kind {
         GeneratedNodeKind::Panel { title, .. } => WidgetNode::column(
@@ -2210,6 +2335,13 @@ fn generated_tree_node(node: &GeneratedUiNode, part_id: PartId) -> WidgetNode {
         GeneratedNodeKind::Text { label, value } => {
             WidgetNode::text_field(label.clone(), value.clone()).with_width(UiLength::Px(260.0))
         }
+        GeneratedNodeKind::Custom { props, .. } => catalog
+            .component(&node.catalog_key)
+            .map(|component| component.render(props, children().collect()))
+            .unwrap_or_else(|| {
+                WidgetNode::label("Unavailable interactive content")
+                    .with_role("assistant-unavailable")
+            }),
     };
     let key = match &node.kind {
         GeneratedNodeKind::Toggle { .. } => format!("g-wrap-{}-{}", part_id.0, node.id),
@@ -2325,6 +2457,28 @@ fn flush_markdown_text(children: &mut Vec<WidgetNode>, text: &mut String, headin
 mod tests {
     use super::*;
 
+    #[derive(Debug)]
+    struct TestGeneratedComponent;
+
+    impl GeneratedComponent for TestGeneratedComponent {
+        fn validate(&self, props: &serde_json::Value) -> bool {
+            props.get("label").and_then(serde_json::Value::as_str) == Some("Ready")
+        }
+
+        fn render(&self, _props: &serde_json::Value, children: Vec<WidgetNode>) -> WidgetNode {
+            WidgetNode::column(children).with_role("host-component")
+        }
+
+        fn action(
+            &self,
+            _props: &serde_json::Value,
+            event: &WidgetEvent,
+        ) -> Option<serde_json::Value> {
+            matches!(event, WidgetEvent::Activated { .. })
+                .then(|| serde_json::json!({"accepted": true}))
+        }
+    }
+
     fn activate(
         view: &mut ConversationView,
         key: &str,
@@ -2355,17 +2509,177 @@ mod tests {
     }
 
     #[test]
+    fn part_index_tracks_replacement_addition_removal_and_snapshot() {
+        let message = |id, part_id| Message {
+            id: MessageId(id),
+            role: MessageRole::User,
+            status: MessageStatus::Complete,
+            run_id: None,
+            parent_id: None,
+            parts: vec![MessagePart {
+                id: PartId(part_id),
+                content: PartContent::Text("value".into()),
+            }],
+        };
+        let mut view = empty();
+        push_change(&mut view, ConversationChange::UpsertMessage(message(1, 10))).unwrap();
+        assert_eq!(view.part_index.get(&PartId(10)), Some(&(MessageId(1), 0)));
+        push_change(&mut view, ConversationChange::UpsertMessage(message(1, 11))).unwrap();
+        assert!(!view.part_index.contains_key(&PartId(10)));
+        push_change(&mut view, ConversationChange::UpsertMessage(message(2, 10))).unwrap();
+        push_change(
+            &mut view,
+            ConversationChange::UpsertPart {
+                message_id: MessageId(2),
+                part: MessagePart {
+                    id: PartId(12),
+                    content: PartContent::Text("next".into()),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(view.part_index.get(&PartId(12)), Some(&(MessageId(2), 1)));
+        push_change(&mut view, ConversationChange::RemoveMessage(MessageId(2))).unwrap();
+        assert!(!view.part_index.contains_key(&PartId(10)));
+        assert!(!view.part_index.contains_key(&PartId(12)));
+        view.apply(ConversationInput::Snapshot(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![message(3, 10)],
+        }))
+        .unwrap();
+        assert_eq!(view.part_index.get(&PartId(10)), Some(&(MessageId(3), 0)));
+        assert!(!view.part_index.contains_key(&PartId(11)));
+    }
+
+    #[test]
+    fn custom_component_is_validated_rendered_and_routes_its_own_action() {
+        let root = GeneratedUiNode {
+            id: 1,
+            catalog_key: "host.component".into(),
+            kind: GeneratedNodeKind::Custom {
+                props: serde_json::json!({"label": "Ready"}),
+                children: vec![GeneratedUiNode {
+                    id: 2,
+                    catalog_key: "host.action".into(),
+                    kind: GeneratedNodeKind::Action {
+                        label: "Apply".into(),
+                    },
+                }],
+            },
+        };
+        let mut catalog = GeneratedCatalog::default();
+        catalog.register("host.component", TestGeneratedComponent);
+        catalog.allow("host.action", GeneratedKind::Action);
+        assert!(catalog.accepts_tree(&root));
+        assert!(
+            format!("{:?}", generated_tree_node(&root, PartId(10), &catalog))
+                .contains("host-component")
+        );
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Complete,
+                run_id: None,
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(10),
+                    content: PartContent::GeneratedTree(root.clone()),
+                }],
+            }],
+        });
+        assert_eq!(
+            activate(&mut view, "g-10-1", &catalog),
+            Some(ConversationAction::GeneratedNode {
+                thread_id: ThreadId(1),
+                message_id: MessageId(1),
+                part_id: PartId(10),
+                node_id: 1,
+                value: GeneratedValue::Custom(serde_json::json!({"accepted": true})),
+            })
+        );
+        assert!(matches!(
+            activate(&mut view, "g-10-2", &catalog),
+            Some(ConversationAction::GeneratedNode {
+                node_id: 2,
+                value: GeneratedValue::Action,
+                ..
+            })
+        ));
+        assert!(!GeneratedCatalog::default().accepts_tree(&root));
+        let mut invalid = root;
+        if let GeneratedNodeKind::Custom { props, .. } = &mut invalid.kind {
+            *props = serde_json::json!({"label": "Rejected"});
+        }
+        assert!(!catalog.accepts_tree(&invalid));
+    }
+
+    #[test]
+    fn complete_media_part_renders_while_message_is_streaming() {
+        let mut view = ConversationView::new(ConversationSnapshot {
+            thread_id: ThreadId(1),
+            sequence: 0,
+            messages: vec![Message {
+                id: MessageId(1),
+                role: MessageRole::Assistant,
+                status: MessageStatus::Streaming,
+                run_id: Some(RunId(1)),
+                parent_id: None,
+                parts: vec![MessagePart {
+                    id: PartId(2),
+                    content: PartContent::Math {
+                        source: "E = mc^2".into(),
+                        display: true,
+                    },
+                }],
+            }],
+        });
+        let mut world = World::new();
+        world.insert_resource(bbui_render::ImageRegistry::default());
+        world.insert_resource(bevy_asset::Assets::<bevy_image::Image>::default());
+        let mut cache = RichMediaCache::default();
+        let tree =
+            view.widget_tree_with_media(&GeneratedCatalog::default(), &mut cache, &mut world);
+        assert!(format!("{tree:?}").contains("assistant-rich-media"));
+        assert_eq!(cache.render_count, 1);
+        assert_eq!(
+            push_change(
+                &mut view,
+                ConversationChange::AppendText {
+                    message_id: MessageId(1),
+                    part_id: PartId(2),
+                    text: "invalid".into(),
+                },
+            ),
+            Err(StreamError::InvalidTarget)
+        );
+    }
+
+    #[test]
     fn empty_thread_centers_composer_then_docks_it_after_first_message() {
         let mut view = empty();
         let catalog = GeneratedCatalog::default();
         let tree = view.widget_tree(&catalog);
         let body = &tree.root.children[1];
         assert_eq!(body.key.as_deref(), Some("assistant-body"));
-        assert_eq!(body.layout.unwrap().justify_content, UiJustify::Center);
-        assert_eq!(body.children[0].key.as_deref(), Some("transcript"));
+        assert_eq!(
+            body.children[0].key.as_deref(),
+            Some("assistant-empty-region")
+        );
+        assert_eq!(
+            body.children[0].layout.unwrap().justify_content,
+            UiJustify::End
+        );
         assert_eq!(
             body.children[0].layout.unwrap().size.height,
-            UiLength::Px(130.0)
+            UiLength::Fill(1.0)
+        );
+        assert_eq!(
+            body.children[2].layout.unwrap().size.height,
+            UiLength::Fill(1.0)
         );
         assert_eq!(
             body.children[1].children[0].key.as_deref(),
@@ -2868,6 +3182,7 @@ mod tests {
                 }),
             }],
         });
+        view.rebuild_indexes();
         assert_eq!(
             activate(&mut view, "part-2", &GeneratedCatalog::default()),
             None
@@ -3008,6 +3323,7 @@ mod tests {
                 }),
             }],
         });
+        view.rebuild_indexes();
         assert_eq!(
             activate(&mut view, "approve-2", &GeneratedCatalog::default()),
             None
@@ -3044,7 +3360,7 @@ mod tests {
             parent_id: None,
             parts: vec![],
         });
-        view.rebuild_message_index();
+        view.rebuild_indexes();
         assert_eq!(
             activate(&mut view, "speak-1", &catalog),
             Some(ConversationAction::Voice {
@@ -3076,7 +3392,7 @@ mod tests {
             });
         }
         view.branches = branch_index(&view.snapshot);
-        view.rebuild_message_index();
+        view.rebuild_indexes();
         assert_eq!(
             view.displayed_messages()
                 .iter()

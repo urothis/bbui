@@ -101,6 +101,8 @@ fn generated_child_actions_update_host_owned_tree() {
     catalog.allow("demo.row", GeneratedKind::Row);
     catalog.allow("demo.choice", GeneratedKind::Choice);
     catalog.allow("demo.toggle", GeneratedKind::Toggle);
+    catalog.allow("demo.label", GeneratedKind::Label);
+    catalog.register("demo.status_tag", DemoStatusComponent);
     let mut showcase = Showcase {
         view,
         catalog,
@@ -474,10 +476,27 @@ fn capture_mock_conversation() {
                 assert!(top < HEIGHT as f32 * 0.7, "empty composer is not centered");
             } else {
                 assert!(
-                    top > HEIGHT as f32 * 0.75,
-                    "composer did not dock after Enter"
+                    top > HEIGHT as f32 * 0.75 && top < HEIGHT as f32 - 100.0,
+                    "composer did not dock visibly after Enter: y={top}"
                 );
             }
+        }
+        if index == 178 {
+            let showcase = app.world().resource::<Showcase>();
+            assert_eq!(
+                showcase
+                    .view
+                    .snapshot()
+                    .messages
+                    .iter()
+                    .find(|message| message.id == MessageId(5))
+                    .map(|message| message.status),
+                Some(MessageStatus::Streaming)
+            );
+            assert!(
+                showcase.media.render_count > 0,
+                "diagram did not render during stream"
+            );
         }
         save_png(
             &frames_dir.join(format!("frame-{index:03}.png")),

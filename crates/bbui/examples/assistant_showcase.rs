@@ -43,6 +43,33 @@ struct ActiveRun {
     started_at: f64,
 }
 
+#[derive(Debug)]
+struct DemoStatusComponent;
+
+impl GeneratedComponent for DemoStatusComponent {
+    fn validate(&self, props: &serde_json::Value) -> bool {
+        props
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|label| !label.is_empty() && label.len() <= 32)
+    }
+
+    fn render(&self, props: &serde_json::Value, children: Vec<WidgetNode>) -> WidgetNode {
+        let label = props
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        WidgetNode::row(
+            std::iter::once(WidgetNode::tag(
+                Tag::new(label).tone(IndicatorTone::Success),
+            ))
+            .chain(children)
+            .collect::<Vec<_>>(),
+        )
+        .with_gap(8.0)
+    }
+}
+
 fn part(id: u64, content: PartContent) -> MessagePart {
     MessagePart {
         id: PartId(id),
@@ -57,31 +84,47 @@ fn generated_preferences() -> GeneratedUiNode {
         catalog_key: "demo.panel".into(),
         kind: GeneratedNodeKind::Panel {
             title: "View preferences".into(),
-            children: vec![GeneratedUiNode {
-                id: 2,
-                catalog_key: "demo.row".into(),
-                kind: GeneratedNodeKind::Row {
-                    children: vec![
-                        GeneratedUiNode {
-                            id: 3,
-                            catalog_key: "demo.choice".into(),
-                            kind: GeneratedNodeKind::Choice {
-                                label: "View mode".into(),
-                                options: vec!["Compact".into(), "Comfortable".into()],
-                                selected: Some(1),
+            children: vec![
+                GeneratedUiNode {
+                    id: 2,
+                    catalog_key: "demo.row".into(),
+                    kind: GeneratedNodeKind::Row {
+                        children: vec![
+                            GeneratedUiNode {
+                                id: 3,
+                                catalog_key: "demo.choice".into(),
+                                kind: GeneratedNodeKind::Choice {
+                                    label: "View mode".into(),
+                                    options: vec!["Compact".into(), "Comfortable".into()],
+                                    selected: Some(1),
+                                },
                             },
-                        },
-                        GeneratedUiNode {
-                            id: 4,
-                            catalog_key: "demo.toggle".into(),
-                            kind: GeneratedNodeKind::Toggle {
-                                label: "Show details".into(),
-                                value: false,
+                            GeneratedUiNode {
+                                id: 4,
+                                catalog_key: "demo.toggle".into(),
+                                kind: GeneratedNodeKind::Toggle {
+                                    label: "Show details".into(),
+                                    value: false,
+                                },
                             },
-                        },
-                    ],
+                        ],
+                    },
                 },
-            }],
+                GeneratedUiNode {
+                    id: 5,
+                    catalog_key: "demo.status_tag".into(),
+                    kind: GeneratedNodeKind::Custom {
+                        props: serde_json::json!({"label": "Ready"}),
+                        children: vec![GeneratedUiNode {
+                            id: 6,
+                            catalog_key: "demo.label".into(),
+                            kind: GeneratedNodeKind::Label {
+                                text: "Host-approved BBUI component".into(),
+                            },
+                        }],
+                    },
+                },
+            ],
         },
     }
 }
@@ -156,6 +199,8 @@ fn install_ui(world: &mut World, window: Entity) {
     catalog.allow("demo.row", GeneratedKind::Row);
     catalog.allow("demo.choice", GeneratedKind::Choice);
     catalog.allow("demo.toggle", GeneratedKind::Toggle);
+    catalog.allow("demo.label", GeneratedKind::Label);
+    catalog.register("demo.status_tag", DemoStatusComponent);
     let mut view = empty_view();
     let mut media = RichMediaCache::default();
     let tree = view.widget_tree_with_media(&catalog, &mut media, world);
