@@ -20,6 +20,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Check terminal-enabled browser library
         run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
+      - name: Check assistant browser showcase
+        run: cargo check -p bbui --example assistant_showcase --target wasm32-unknown-unknown --locked
 
   mobile-library-checks:
     strategy:
@@ -132,6 +134,12 @@ jobs:
         run: >-
           cargo test -p bbui --features terminal --example terminal_demo --locked
           -- --ignored --nocapture --test-threads=1
+      - name: Exercise assistant and text-effect benchmark invariants
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test -p bbui --example assistant_showcase --locked benchmark_assistant_frames -- --ignored --nocapture --test-threads=1
+          cargo test -p bbui --example text_effects --locked benchmark_ -- --ignored --nocapture --test-threads=1
       - name: Upload NodeGraph GPU review captures
         if: always()
         uses: actions/upload-artifact@v4

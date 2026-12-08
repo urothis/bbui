@@ -122,6 +122,7 @@ impl UiEdgeGlow {
 pub struct UiVisualEffects {
     pub border: Option<UiBorderEffect>,
     pub edge_glow: Option<UiEdgeGlow>,
+    pub text: Option<UiTextEffects>,
 }
 
 impl UiVisualEffects {
@@ -132,6 +133,56 @@ impl UiVisualEffects {
 
     pub fn with_edge_glow(mut self, edge_glow: UiEdgeGlow) -> Self {
         self.edge_glow = Some(edge_glow);
+        self
+    }
+
+    pub fn with_text(mut self, text: UiTextEffects) -> Self {
+        self.text = Some(text);
+        self
+    }
+}
+
+/// An opt-in gradient that follows display text glyphs rather than the label bounds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiTextEffects {
+    pub colors: [UiEffectColor; 4],
+    pub fill: bool,
+    pub outline_width: f32,
+    pub glow_radius: f32,
+    pub glow_strength: f32,
+    pub cycle_seconds: f32,
+}
+
+impl UiTextEffects {
+    pub fn gradient(colors: [impl Into<UiEffectColor>; 4]) -> Self {
+        Self {
+            colors: colors.map(Into::into),
+            fill: true,
+            outline_width: 0.0,
+            glow_radius: 0.0,
+            glow_strength: 0.0,
+            cycle_seconds: 2.0,
+        }
+    }
+
+    pub fn with_outline(mut self, width: f32) -> Self {
+        self.outline_width = width.max(0.0);
+        self
+    }
+
+    pub fn with_fill(mut self, enabled: bool) -> Self {
+        self.fill = enabled;
+        self
+    }
+
+    pub fn with_glow(mut self, radius: f32, strength: f32) -> Self {
+        self.glow_radius = radius.max(0.0);
+        self.glow_strength = strength.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn with_cycle(mut self, seconds: f32) -> Self {
+        self.cycle_seconds = seconds.max(0.0);
         self
     }
 }

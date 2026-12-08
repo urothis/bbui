@@ -36,8 +36,8 @@ use bbui_layout::{
     UiLayoutRoot, UiWheelHandled,
 };
 use bbui_render::{
-    ClipRect, DisplayList, DrawItem, Primitive, TextRenderStyle, WidgetFragmentBatchGroup,
-    WidgetRenderFragment,
+    ClipRect, DisplayList, DrawItem, Primitive, TextEffectRender, TextRenderStyle,
+    WidgetFragmentBatchGroup, WidgetRenderFragment,
 };
 use bbui_style::{
     EditorRole, Rgba, Theme, ThemeColorToken, ThemeMotionToken, UiClasses, UiComputedStyle,
@@ -45,8 +45,8 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    TextBuffer, TextLayout, UiFontAsset, UiReadOnly, UiTextBuffer, UiTextLayout, resolve_text_font,
-    ui_default_text_font,
+    TextBuffer, TextLayout, UiFontAsset, UiReadOnly, UiSubmitOnEnter, UiTextBuffer, UiTextLayout,
+    resolve_text_font, ui_default_text_font,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;

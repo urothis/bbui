@@ -110,6 +110,14 @@ impl TextBuffer {
         &self.text
     }
 
+    /// Append externally supplied display text without creating edit history.
+    pub fn append_presentation_text(&mut self, text: &str) {
+        self.text.push_str(text);
+        self.anchor = self.text.len();
+        self.caret = self.anchor;
+        self.composition = None;
+    }
+
     pub fn len_bytes(&self) -> usize {
         self.text.len()
     }
@@ -561,6 +569,10 @@ pub struct UiTextBuffer(pub TextBuffer);
 
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiMultiline;
+
+/// Submit a text widget with Enter while keeping Shift+Enter for a newline.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UiSubmitOnEnter;
 
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[component(summary_tick)]

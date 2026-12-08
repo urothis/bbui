@@ -5,6 +5,23 @@ use bbui_core::{UiChildren, UiFocusable, UiParent};
 use bbui_style::{ThemeColorToken, UiAnimationSpec};
 
 #[test]
+fn disabled_button_state_survives_reconciliation() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::button("Voice").with_enabled(false))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(world.get::<UiEnabled>(root), Some(&UiEnabled(false)));
+    WidgetTree::new(WidgetNode::button("Voice").with_enabled(false))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiEnabled>(root), Some(&UiEnabled(false)));
+    WidgetTree::new(WidgetNode::button("Voice").with_enabled(true))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiEnabled>(root), Some(&UiEnabled(true)));
+}
+
+#[test]
 fn auto_animations_follow_declarative_reconcile() {
     let mut world = World::new();
     let mut enter = UiAutoAnimations::default();

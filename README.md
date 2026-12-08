@@ -18,6 +18,26 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Assistant conversations
+
+![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
+
+The [four-second mock exchange](docs/visuals/animations/assistant-conversation.webp) is captured from the BBUI renderer at 60 Hz. It shows composing and sending a prompt, an assistant reply arriving through host events, a tool approval, and a rendered diagram with an interactive choice.
+
+![Empty assistant conversation with a centered composer](docs/visuals/examples/assistant-empty.png)
+
+![Assistant conversation with host-owned streaming, a rendered diagram, math, tool approval, generated choice control, and composer](docs/visuals/examples/assistant-showcase.png)
+
+![Assistant reply streaming over two seconds at 60 fps](docs/visuals/animations/assistant-stream.webp)
+
+The [assistant showcase](crates/bbui/examples/assistant_showcase.rs) starts with an empty thread and a centered composer. Sending the first turn animates the composer into its bottom dock and starts the deterministic local stream. The user turn has a compact bubble; one assistant response pane contains distinct sections for the answer, thinking summary, diagram, math, tool, source, and a host-approved generated UI tree. The example tree composes a panel, row, choice, and switch with stable child IDs, plus a BBUI tag rendered by a host-registered component. The mock reply shows animated thinking dots until the first summary update, then streams the summary before its answer and adds a diagram while the reply is still streaming. Send, Stop, Edit, Retry, tool approval, and generated controls act on the local conversation; Enter sends and Shift+Enter adds a newline. `ConversationView` accepts sequenced updates or a replacement snapshot; `ConversationMount` appends streaming text to its mounted label and reconciles changed message structure only when needed. The host owns conversation state, persistence, tool execution, and generated-control admission. Math and Mermaid diagrams use one SVG-to-image path on desktop and WebGPU; native cold renders run on a worker and browser hosts can publish prepared images. Voice controls are disabled placeholders. See the [assistant integration guide](docs/assistant.md) for the event and action API. Run `cargo run -p bbui --example assistant_showcase` or use `scripts/build_assistant_web.sh` to package the [browser page](web/assistant_showcase/index.html).
+
+## Letter-shaped text effects
+
+![Gradient fill, outline, glow, and wrapped display text through one full 60 fps palette cycle](docs/visuals/animations/text-effects.webp)
+
+Opt-in `UiTextEffects` adds a four-color gradient fill, a hollow outline-only mode, and soft glow to display labels. The two-second capture samples the real GPU renderer at 60 Hz. The effect reuses Bevy's shaped glyphs and atlas; settled labels animate in the shader without rebuilding text or uploading masks each frame. The [gallery screenshot](docs/visuals/examples/text-effects.png) shows wrapped text and separate treatments. Run `cargo run -p bbui --example text_effects`, or see the [widget guide](docs/widgets.md#display-text-effects).
+
 ## Tags, badges, and keyboard hints
 
 | Dark | Light |

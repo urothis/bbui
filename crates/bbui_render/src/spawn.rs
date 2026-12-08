@@ -236,48 +236,72 @@ pub(super) fn spawn_primitive(
             && *max_width > 0.0
             && !text.is_empty() =>
         {
-            output.push(spawn_item_node(
-                parent,
-                (
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(origin[0] - item.clip.x),
-                        top: Val::Px(origin[1] - item.clip.y),
-                        width: Val::Px(*max_width),
-                        ..Default::default()
-                    },
-                    Text::new(text.clone()),
+            let bundle = (
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(origin[0] - item.clip.x),
+                    top: Val::Px(origin[1] - item.clip.y),
+                    width: Val::Px(*max_width),
+                    ..Default::default()
+                },
+                Text::new(text.clone()),
+                style
+                    .as_ref()
+                    .and_then(|style| style.font.clone())
+                    .unwrap_or_else(|| context.default_text_font.clone()),
+                style
+                    .as_ref()
+                    .and_then(|style| style.line_height)
+                    .unwrap_or(LineHeight::RelativeToFont(context.text_line_height)),
+                style
+                    .as_ref()
+                    .map_or(LetterSpacing::default(), |style| style.letter_spacing),
+                TextColor(color_to_bevy(*color)),
+                TextBounds::new_horizontal(*max_width),
+                TextLayout::new(
                     style
                         .as_ref()
-                        .and_then(|style| style.font.clone())
-                        .unwrap_or_else(|| context.default_text_font.clone()),
-                    style
-                        .as_ref()
-                        .and_then(|style| style.line_height)
-                        .unwrap_or(LineHeight::RelativeToFont(context.text_line_height)),
-                    style
-                        .as_ref()
-                        .map_or(LetterSpacing::default(), |style| style.letter_spacing),
-                    TextColor(color_to_bevy(*color)),
-                    TextBounds::new_horizontal(*max_width),
-                    TextLayout::new(
-                        style
-                            .as_ref()
-                            .map_or(Justify::default(), |style| style.justify),
-                        style.as_ref().map_or(
-                            if *wrap {
-                                LineBreak::WordBoundary
-                            } else {
-                                LineBreak::NoWrap
-                            },
-                            |style| style.line_break,
-                        ),
+                        .map_or(Justify::default(), |style| style.justify),
+                    style.as_ref().map_or(
+                        if *wrap {
+                            LineBreak::WordBoundary
+                        } else {
+                            LineBreak::NoWrap
+                        },
+                        |style| style.line_break,
                     ),
                 ),
-                item.z,
-                context.local_z,
-                true,
-            ));
+            );
+            let entity =
+                if let Some(effect) = style.as_ref().and_then(|style| style.effect.as_ref()) {
+                    let source = spawn_item_node(parent, bundle, item.z, context.local_z, true);
+                    let sibling = spawn_item_node(
+                        parent,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(origin[0] - item.clip.x),
+                            top: Val::Px(origin[1] - item.clip.y),
+                            width: Val::Px(0.0),
+                            height: Val::Px(0.0),
+                            ..Default::default()
+                        },
+                        item.z,
+                        context.local_z,
+                        true,
+                    );
+                    parent.commands().entity(source).insert(EffectTextSource {
+                        effect: effect.clone(),
+                        node: sibling,
+                        left: origin[0] - item.clip.x,
+                        top: origin[1] - item.clip.y,
+                        original_color: color_to_bevy(*color),
+                    });
+                    output.push(sibling);
+                    source
+                } else {
+                    spawn_item_node(parent, bundle, item.z, context.local_z, true)
+                };
+            output.push(entity);
         }
         Primitive::Image { rect, asset_id } if valid_clip(*rect) => {
             if let Some(image) = images.get(*asset_id) {

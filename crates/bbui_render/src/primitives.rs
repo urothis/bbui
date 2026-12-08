@@ -16,6 +16,18 @@ pub struct TextRenderStyle {
     pub letter_spacing: LetterSpacing,
     pub justify: Justify,
     pub line_break: LineBreak,
+    /// Optional glyph-shaped gradient effect for display text.
+    pub effect: Option<TextEffectRender>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextEffectRender {
+    pub colors: [Rgba; 4],
+    pub fill: bool,
+    pub outline_width: f32,
+    pub glow_radius: f32,
+    pub glow_strength: f32,
+    pub cycle_seconds: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -33,6 +33,34 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Display text effects
+
+Apply `UiTextEffects` to a display label to color the shapes of its letters. Fill, outline, and glow may be combined. The four colors can be fixed `Rgba` values or `ThemeColorToken`s. The gradient covers the shaped text block, including wrapped lines, and completes one cycle in `cycle_seconds`. A zero duration or `UiReducedMotion(true)` holds the palette still. This is intended for short display text; editable fields and message body text keep their normal text rendering.
+
+```rust
+let effect = UiTextEffects::gradient([blue, violet, pink, cyan])
+    .with_outline(1.0)
+    .with_glow(6.0, 0.25)
+    .with_cycle(2.0);
+WidgetNode::wrapped_label("A colorful heading")
+    .with_text_effects(effect);
+
+// A hollow outline with the center left transparent:
+WidgetNode::label("Outlined heading")
+    .with_text_effects(
+        UiTextEffects::gradient([blue, violet, pink, cyan])
+            .with_fill(false)
+            .with_outline(1.5)
+    );
+```
+
+`UiVisualEffects::with_text` supplies the same effect for an existing declarative node. A host-registered generated component can return a label with `.with_text_effects(...)`; BBUI never accepts arbitrary gradient shader code or unapproved widget types from generated data. Bevy shapes and lays out the text; BBUI caches a glyph mask and GPU material. Color glyphs stay on Bevy's native path. Mask creation runs when text or layout changes, while the palette moves entirely in the shader. Active and recently used masks share a bounded 32 MiB cache. See the [live gallery](visuals/examples/text-effects.png) and [two-second 60 fps cycle](visuals/animations/text-effects.webp). Regenerate them with:
+
+```sh
+BBUI_TEXT_EFFECT_CAPTURE_DIR=/tmp/bbui-text-effects-frames cargo test -p bbui --example text_effects capture_text_effects -- --ignored
+python3 scripts/encode_assistant_animation.py /tmp/bbui-text-effects-frames docs/visuals/animations/text-effects.webp
+```
+
 ## Switches, steppers, and sidebars
 
 `WidgetNode::switch(label, checked)` presents the existing checkbox
