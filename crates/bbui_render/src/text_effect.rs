@@ -14,6 +14,7 @@ use std::{
 };
 
 const MAX_MASK_CACHE_BYTES: usize = 32 * 1024 * 1024;
+const MASK_PADDING: u32 = 36;
 
 #[derive(Component, Clone)]
 pub(super) struct EffectTextSource {
@@ -161,7 +162,7 @@ pub(super) fn update_text_effects(
             materials.remove(old.material.id());
         }
         let key = mask_key(layout, computed.size().x);
-        let padding = 36_u32;
+        let padding = MASK_PADDING;
         cache.clock += 1;
         let used_at = cache.clock;
         let (width, height, image) = if let Some(mask) = cache.masks.get_mut(&key) {
@@ -201,7 +202,7 @@ pub(super) fn update_text_effects(
                 },
                 TextureDimension::D2,
                 rgba,
-                TextureFormat::Rgba8Unorm,
+                TextureFormat::Rg8Unorm,
                 RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
             ));
             if let Some(mut mask) = images.get_mut(&image) {
@@ -260,9 +261,10 @@ pub(super) fn update_text_effects(
                 ((glyph_right - glyph_left) / width as f32).max(0.001),
             ),
         });
-        let width = width as f32 / layout.scale_factor;
-        let height = height as f32 / layout.scale_factor;
-        let inset = padding as f32 / layout.scale_factor;
+        let density = layout.scale_factor;
+        let width = width as f32 / density;
+        let height = height as f32 / density;
+        let inset = padding as f32 / density;
         commands.entity(source.node).insert((
             Node {
                 position_type: PositionType::Absolute,
@@ -303,7 +305,7 @@ fn build_text_effect_mask(
     {
         return None;
     }
-    let padding = 36_u32;
+    let padding = MASK_PADDING;
     let width = (node_width * layout.scale_factor)
         .ceil()
         .max(layout.size.x)
@@ -330,88 +332,186 @@ fn build_text_effect_mask(
         let glyph_height = glyph.atlas_info.rect.height().round().max(0.0) as usize;
         let atlas_x = glyph.atlas_info.rect.min.x.round() as usize;
         let atlas_y = glyph.atlas_info.rect.min.y.round() as usize;
-        let dest_x = (glyph.position.x - glyph_width as f32 * 0.5).round() as i32 + padding as i32;
-        let dest_y = (glyph.position.y - glyph_height as f32 * 0.5).round() as i32 + padding as i32;
-        for y in 0..glyph_height {
-            let dy = dest_y + y as i32;
+        let left = glyph.position.x - glyph_width as f32 * 0.5 + padding as f32;
+        let top = glyph.position.y - glyph_height as f32 * 0.5 + padding as f32;
+        let sample = |x: i32, y: i32| -> f32 {
+            if x < 0 || x >= glyph_width as i32 || y < 0 || y >= glyph_height as i32 {
+                return 0.0;
+            }
+            let offset = ((atlas_y + y as usize) * atlas_width + atlas_x + x as usize) * 4 + 3;
+            data.get(offset).copied().unwrap_or(0) as f32
+        };
+        for dy in top.floor() as i32..(top + glyph_height as f32).ceil() as i32 {
             if dy < 0 || dy >= height as i32 {
                 continue;
             }
-            for x in 0..glyph_width {
-                let dx = dest_x + x as i32;
+            let source_y = dy as f32 - top;
+            let y0 = source_y.floor() as i32;
+            let fy = source_y - y0 as f32;
+            for dx in left.floor() as i32..(left + glyph_width as f32).ceil() as i32 {
                 if dx < 0 || dx >= width as i32 {
                     continue;
                 }
-                let src = ((atlas_y + y) * atlas_width + atlas_x + x) * 4 + 3;
-                let Some(&value) = data.get(src) else {
-                    continue;
-                };
+                let source_x = dx as f32 - left;
+                let x0 = source_x.floor() as i32;
+                let fx = source_x - x0 as f32;
+                let upper = sample(x0, y0) * (1.0 - fx) + sample(x0 + 1, y0) * fx;
+                let lower = sample(x0, y0 + 1) * (1.0 - fx) + sample(x0 + 1, y0 + 1) * fx;
+                let value = (upper * (1.0 - fy) + lower * fy).round() as u8;
                 let dest = dy as usize * width as usize + dx as usize;
                 let current = alpha[dest] as u16;
                 alpha[dest] = (255 - ((255 - current) * (255 - value as u16) / 255)) as u8;
             }
         }
     }
-    let foreground = chamfer_distance(&alpha, width as usize, height as usize, true);
-    let background = chamfer_distance(&alpha, width as usize, height as usize, false);
-    let mut rgba = vec![0_u8; alpha.len() * 4];
+    let foreground = euclidean_distance(&alpha, width as usize, height as usize, true);
+    let background = euclidean_distance(&alpha, width as usize, height as usize, false);
+    let mut rg = vec![0_u8; alpha.len() * 2];
     for index in 0..alpha.len() {
-        let signed = foreground[index] - background[index];
-        rgba[index * 4] = alpha[index];
-        rgba[index * 4 + 1] = ((signed / 64.0 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
-        rgba[index * 4 + 3] = 255;
+        // The two distance passes locate the nearest opposite pixel center.
+        // Shift that center distance to the edge between pixels, then use the
+        // atlas coverage to place antialiased edges between those centers.
+        let coverage = alpha[index] as f32 / 255.0;
+        let signed = if alpha[index] >= 128 {
+            1.0 - background[index]
+        } else {
+            foreground[index] - 1.0
+        } + 0.5
+            - coverage;
+        rg[index * 2] = alpha[index];
+        rg[index * 2 + 1] = ((signed / 128.0 + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
     }
-    Some((width, height, padding, rgba))
+    Some((width, height, padding, rg))
 }
 
-fn chamfer_distance(alpha: &[u8], width: usize, height: usize, foreground: bool) -> Vec<f32> {
-    let mut distances: Vec<f32> = alpha
-        .iter()
-        .map(|value| {
-            if (*value >= 128) == foreground {
+fn euclidean_distance(alpha: &[u8], width: usize, height: usize, foreground: bool) -> Vec<f32> {
+    const FAR: f32 = 1_000_000.0;
+    let longest = width.max(height);
+    let mut source = vec![0.0; longest];
+    let mut result = vec![0.0; longest];
+    let mut sites = vec![0; longest];
+    let mut intersections = vec![0.0; longest + 1];
+    let mut vertical = vec![0.0; alpha.len()];
+    for x in 0..width {
+        for y in 0..height {
+            source[y] = if (alpha[y * width + x] >= 128) == foreground {
                 0.0
             } else {
-                64.0
-            }
-        })
-        .collect();
-    for y in 0..height {
-        for x in 0..width {
-            let index = y * width + x;
-            if x > 0 {
-                distances[index] = distances[index].min(distances[index - 1] + 1.0);
-            }
-            if y > 0 {
-                distances[index] = distances[index].min(distances[index - width] + 1.0);
-                if x > 0 {
-                    distances[index] = distances[index]
-                        .min(distances[index - width - 1] + std::f32::consts::SQRT_2);
-                }
-                if x + 1 < width {
-                    distances[index] = distances[index]
-                        .min(distances[index - width + 1] + std::f32::consts::SQRT_2);
-                }
-            }
+                FAR
+            };
+        }
+        distance_transform_1d(
+            &source[..height],
+            &mut result[..height],
+            &mut sites[..height],
+            &mut intersections[..height + 1],
+        );
+        for y in 0..height {
+            vertical[y * width + x] = result[y];
         }
     }
-    for y in (0..height).rev() {
-        for x in (0..width).rev() {
-            let index = y * width + x;
-            if x + 1 < width {
-                distances[index] = distances[index].min(distances[index + 1] + 1.0);
-            }
-            if y + 1 < height {
-                distances[index] = distances[index].min(distances[index + width] + 1.0);
-                if x > 0 {
-                    distances[index] = distances[index]
-                        .min(distances[index + width - 1] + std::f32::consts::SQRT_2);
-                }
-                if x + 1 < width {
-                    distances[index] = distances[index]
-                        .min(distances[index + width + 1] + std::f32::consts::SQRT_2);
-                }
-            }
+    let mut distances = vec![0.0; alpha.len()];
+    for y in 0..height {
+        source[..width].copy_from_slice(&vertical[y * width..(y + 1) * width]);
+        distance_transform_1d(
+            &source[..width],
+            &mut result[..width],
+            &mut sites[..width],
+            &mut intersections[..width + 1],
+        );
+        for x in 0..width {
+            distances[y * width + x] = result[x].sqrt().min(64.0);
         }
     }
     distances
+}
+
+fn distance_transform_1d(
+    source: &[f32],
+    result: &mut [f32],
+    sites: &mut [usize],
+    intersections: &mut [f32],
+) {
+    if source.is_empty() {
+        return;
+    }
+    let mut last = 0;
+    sites[0] = 0;
+    intersections[0] = f32::NEG_INFINITY;
+    intersections[1] = f32::INFINITY;
+    for q in 1..source.len() {
+        let mut s = parabola_intersection(source, q, sites[last]);
+        while s <= intersections[last] && last > 0 {
+            last -= 1;
+            s = parabola_intersection(source, q, sites[last]);
+        }
+        if s <= intersections[last] {
+            sites[0] = q;
+            intersections[1] = f32::INFINITY;
+        } else {
+            last += 1;
+            sites[last] = q;
+            intersections[last] = s;
+            intersections[last + 1] = f32::INFINITY;
+        }
+    }
+    let mut selected = 0;
+    for (q, value) in result.iter_mut().enumerate().take(source.len()) {
+        while intersections[selected + 1] < q as f32 {
+            selected += 1;
+        }
+        let delta = q as f32 - sites[selected] as f32;
+        *value = delta * delta + source[sites[selected]];
+    }
+}
+
+fn parabola_intersection(source: &[f32], right: usize, left: usize) -> f32 {
+    let right_position = right as f32;
+    let left_position = left as f32;
+    ((source[right] + right_position * right_position)
+        - (source[left] + left_position * left_position))
+        / (2.0 * (right_position - left_position))
+}
+
+#[cfg(test)]
+mod distance_tests {
+    use super::euclidean_distance;
+
+    #[test]
+    fn euclidean_distance_follows_diagonals_and_curves() {
+        let mut alpha = vec![0; 7 * 7];
+        alpha[8] = 255;
+        let distances = euclidean_distance(&alpha, 7, 7, true);
+        assert!((distances[5 * 7 + 4] - 5.0).abs() < 0.001);
+        assert!((distances[4 * 7 + 4] - (18.0_f32).sqrt()).abs() < 0.001);
+    }
+
+    #[test]
+    fn euclidean_distance_matches_brute_force_for_both_sides() {
+        let width = 9;
+        let height = 7;
+        let mut alpha = vec![0; width * height];
+        for (x, y) in [(1, 1), (2, 4), (6, 2), (7, 5)] {
+            alpha[y * width + x] = 255;
+        }
+        for foreground in [false, true] {
+            let actual = euclidean_distance(&alpha, width, height, foreground);
+            for y in 0..height {
+                for x in 0..width {
+                    let expected = (0..height)
+                        .flat_map(|other_y| (0..width).map(move |other_x| (other_x, other_y)))
+                        .filter(|(other_x, other_y)| {
+                            (alpha[other_y * width + other_x] >= 128) == foreground
+                        })
+                        .map(|(other_x, other_y)| {
+                            let dx = x as f32 - other_x as f32;
+                            let dy = y as f32 - other_y as f32;
+                            (dx * dx + dy * dy).sqrt()
+                        })
+                        .fold(f32::INFINITY, f32::min);
+                    assert!((actual[y * width + x] - expected).abs() < 0.001);
+                }
+            }
+        }
+    }
 }

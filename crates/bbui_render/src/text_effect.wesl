@@ -38,12 +38,28 @@ fn palette_color(position: f32) -> vec4<f32> {
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let sample = textureSample(mask_texture, mask_sampler, input.uv);
     let coverage = sample.r;
-    let distance = (sample.g * 2.0 - 1.0) * 32.0 / max(flags.y, 0.01);
+    let distance = (sample.g * 2.0 - 1.0) * 64.0 / max(flags.y, 0.01);
     let outside = max(distance, 0.0);
-    let outline = (1.0 - smoothstep(parameters.x - 0.75, parameters.x + 0.75, outside))
-        * (1.0 - coverage) * select(0.0, 1.0, parameters.x > 0.0);
+    var outline = 0.0;
+    if parameters.x > 0.0 {
+        let texel = vec2<f32>(parameters.x * flags.y) / vec2<f32>(textureDimensions(mask_texture));
+        let diagonal = 0.70710678;
+        var expanded = coverage;
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv + vec2<f32>(texel.x, 0.0)).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv - vec2<f32>(texel.x, 0.0)).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv + vec2<f32>(0.0, texel.y)).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv - vec2<f32>(0.0, texel.y)).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv + diagonal * texel).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv - diagonal * texel).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv + vec2<f32>(diagonal * texel.x, -diagonal * texel.y)).r);
+        expanded = max(expanded, textureSample(mask_texture, mask_sampler, input.uv + vec2<f32>(-diagonal * texel.x, diagonal * texel.y)).r);
+        // Keep the ring outside the original glyph coverage. Otherwise the
+        // neighborhood maximum amplifies tiny antialiased holes inside stems.
+        outline = max(expanded - coverage, 0.0)
+            * (1.0 - smoothstep(0.1, 0.9, coverage));
+    }
     let glow = exp(-2.0 * pow(outside / max(parameters.y, 0.01), 2.0))
-        * parameters.z * (1.0 - coverage) * select(0.0, 1.0, parameters.y > 0.0);
+        * parameters.z * select(0.0, 1.0, parameters.y > 0.0);
     let fill = coverage * flags.x;
     let alpha = max(fill, max(outline, glow));
     let phase = select(0.0, globals.time / max(parameters.w, 0.001), parameters.w > 0.0);
