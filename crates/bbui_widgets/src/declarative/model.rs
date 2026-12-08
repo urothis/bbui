@@ -978,6 +978,12 @@ impl WidgetNode {
         self.visual_effects = Some(effects);
         self
     }
+    pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {
+        self.visual_effects
+            .get_or_insert_with(UiVisualEffects::default)
+            .text = Some(effects);
+        self
+    }
     /// Attach state-aware track and thumb effects to either switch shape.
     pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
         self.switch_visuals = Some(visuals);

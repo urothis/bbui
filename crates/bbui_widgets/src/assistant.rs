@@ -12,15 +12,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
 use crate::declarative::{WidgetElement, WidgetSpec};
-use crate::{EmptyState, Label, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue};
+use crate::{
+    EmptyState, Label, UiTextEffects, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError,
+    WidgetValue,
+};
 use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiKey, UiLiveRegion, UiParent};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_motion::{
     Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
 };
 use bbui_style::{
-    Theme, ThemeColorToken, ThemeKind, ThemeMotionToken, UiInlineStyle, UiReducedMotion, UiRole,
-    UiStyleProperty, UiStyleValue, style_motion_binding,
+    Rgba, Theme, ThemeColorToken, ThemeKind, ThemeMotionToken, UiInlineStyle, UiReducedMotion,
+    UiRole, UiStyleProperty, UiStyleValue, style_motion_binding,
 };
 use bbui_text::TextBuffer;
 use bevy_ecs::world::World;
@@ -2180,6 +2183,15 @@ fn thread_node(
                 "Ask a question to see BBUI stream an assistant reply.",
             )
             .id("assistant-start")
+            .title_effects(
+                UiTextEffects::gradient([
+                    Rgba(0.28, 0.68, 1.0, 1.0),
+                    Rgba(0.66, 0.42, 1.0, 1.0),
+                    Rgba(1.0, 0.37, 0.7, 1.0),
+                    Rgba(0.27, 0.91, 0.88, 1.0),
+                ])
+                .with_glow(5.0, 0.18),
+            )
             .view()
             .with_width(UiLength::Px(reading_width.min(500.0)))
             .with_role("assistant-empty-state"),

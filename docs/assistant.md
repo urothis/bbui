@@ -27,6 +27,8 @@ Interactive generated parts name host-approved catalog keys. `PartContent::Gener
 
 `RequestAttachment` asks the host to stage files with `set_composer_attachments`; Send includes their IDs. `OpenSource` returns a citation URL for the host to open or copy. The offline showcase stages a sample text attachment and copies citation URLs. `set_voice_state` drives unavailable, idle, listening, transcribing, playback, and error visuals; `Voice` actions tell the host which dictation, read-aloud, or playback command was requested. The showcase leaves voice unavailable, and microphone capture and playback are outside this PR.
 
+The empty thread's display headline opts into the reusable letter-shaped gradient effect. The effect is visual only; the label retains its normal text semantics. Host-approved generated components can return a BBUI label with the same `UiTextEffects` modifier. See the [text effects gallery](visuals/examples/text-effects.png) for fill, outline, glow, and wrapped examples.
+
 ## Showcase
 
 Desktop:

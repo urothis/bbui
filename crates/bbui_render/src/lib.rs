@@ -93,6 +93,25 @@ struct BezierBatchMaterial {
     parameters: Vec4,
 }
 
+#[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
+struct TextEffectMaterial {
+    #[texture(0)]
+    #[sampler(1)]
+    mask: Handle<Image>,
+    #[uniform(2)]
+    color_0: Vec4,
+    #[uniform(3)]
+    color_1: Vec4,
+    #[uniform(4)]
+    color_2: Vec4,
+    #[uniform(5)]
+    color_3: Vec4,
+    #[uniform(6)]
+    parameters: Vec4,
+    #[uniform(7)]
+    flags: Vec4,
+}
+
 impl UiMaterial for HsvWheelMaterial {
     fn fragment_shader() -> ShaderRef {
         "embedded://bbui_render/hsv_wheel.wesl".into()
@@ -111,6 +130,12 @@ impl UiMaterial for BezierBatchMaterial {
     }
 }
 
+impl UiMaterial for TextEffectMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://bbui_render/text_effect.wesl".into()
+    }
+}
+
 impl Plugin for BbuiRenderPlugin {
     fn build(&self, app: &mut App) {
         if app.get_sub_app(RenderApp).is_some() {
@@ -120,6 +145,8 @@ impl Plugin for BbuiRenderPlugin {
             app.add_plugins(UiMaterialPlugin::<BezierMaterial>::default());
             bevy::asset::embedded_asset!(app, "bezier_batch.wesl");
             app.add_plugins(UiMaterialPlugin::<BezierBatchMaterial>::default());
+            bevy::asset::embedded_asset!(app, "text_effect.wesl");
+            app.add_plugins(UiMaterialPlugin::<TextEffectMaterial>::default());
         }
         app.init_resource::<DisplayList>()
             .init_resource::<UiDirty>()
@@ -127,6 +154,8 @@ impl Plugin for BbuiRenderPlugin {
             .init_resource::<RenderTargetCamera>()
             .init_resource::<RenderCache>()
             .init_resource::<RenderSyncStats>()
+            .init_resource::<TextEffectCache>()
+            .init_resource::<TextEffectStats>()
             .add_systems(
                 Update,
                 register_default_ui_font
@@ -138,6 +167,10 @@ impl Plugin for BbuiRenderPlugin {
                 (collect_render_changes, sync_display_list)
                     .chain()
                     .in_set(UiSystems::Render),
+            )
+            .add_systems(
+                bevy::app::PostUpdate,
+                update_text_effects.after(bevy::ui::UiSystems::PostLayout),
             );
         register_default_ui_font(app.world_mut());
     }
@@ -641,6 +674,10 @@ use bezier::*;
 
 mod spawn;
 use spawn::*;
+
+mod text_effect;
+pub use text_effect::TextEffectStats;
+use text_effect::*;
 
 #[cfg(test)]
 #[path = "render/tests.rs"]

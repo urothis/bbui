@@ -3,7 +3,7 @@
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
-use crate::{WidgetNode, WidgetSpec};
+use crate::{UiTextEffects, WidgetNode, WidgetSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EmptyAlignment {
@@ -31,6 +31,7 @@ pub struct EmptyState {
     pub alignment: EmptyAlignment,
     pub surface: EmptySurface,
     pub compact: bool,
+    pub title_effects: Option<UiTextEffects>,
 }
 
 impl EmptyState {
@@ -44,6 +45,7 @@ impl EmptyState {
             alignment: EmptyAlignment::Center,
             surface: EmptySurface::Plain,
             compact: false,
+            title_effects: None,
         }
     }
 
@@ -103,6 +105,11 @@ impl EmptyState {
         self
     }
 
+    pub fn title_effects(mut self, effects: UiTextEffects) -> Self {
+        self.title_effects = Some(effects);
+        self
+    }
+
     pub fn view(&self) -> WidgetNode {
         let mut heading = UiInlineStyle::default();
         heading.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Text);
@@ -122,10 +129,12 @@ impl EmptyState {
             };
             children.push(self.keyed(media, "media"));
         }
-        children.push(self.keyed(
-            self.text_aligned(WidgetNode::wrapped_label(&self.title).with_style(heading)),
-            "title",
-        ));
+        let mut title =
+            self.text_aligned(WidgetNode::wrapped_label(&self.title).with_style(heading));
+        if let Some(effects) = &self.title_effects {
+            title = title.with_text_effects(effects.clone());
+        }
+        children.push(self.keyed(title, "title"));
         if !self.description.is_empty() {
             children.push(self.keyed(
                 self.text_aligned(WidgetNode::wrapped_label(&self.description).with_style(detail)),

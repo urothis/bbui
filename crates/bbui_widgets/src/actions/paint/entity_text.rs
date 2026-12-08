@@ -178,16 +178,30 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 theme,
                 wrapped_label,
             );
-            if wrapped_label
-                && let Primitive::TextWrapped {
-                    max_width,
-                    style: Some(style),
-                    ..
-                } = &mut primitive
+            if let Primitive::TextWrapped {
+                max_width,
+                style: Some(style),
+                ..
+            } = &mut primitive
             {
-                *max_width = rect.width.max(1.0);
-                if centered_label {
-                    style.justify = bevy_text::Justify::Center;
+                if wrapped_label {
+                    *max_width = rect.width.max(1.0);
+                    if centered_label {
+                        style.justify = bevy_text::Justify::Center;
+                    }
+                }
+                if let Some(effect) = world
+                    .get::<UiVisualEffects>(entity)
+                    .and_then(|effects| effects.text.as_ref())
+                {
+                    style.effect = Some(TextEffectRender {
+                        colors: effect.colors.map(|color| color.resolve(theme)),
+                        fill: effect.fill,
+                        outline_width: effect.outline_width,
+                        glow_radius: effect.glow_radius,
+                        glow_strength: effect.glow_strength,
+                        cycle_seconds: effect.cycle_seconds,
+                    });
                 }
             }
             camera_items.push(item(clip, z, primitive));

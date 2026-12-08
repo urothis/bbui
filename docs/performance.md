@@ -18,6 +18,14 @@ The message and part ID indexes keep steady-state replacement cost flat as histo
 
 For the completed response path, mounting a 5,000-word styled Markdown message measured about 422 µs. The Markdown builder bounds adjacent text chunks instead of creating one widget for every word. The fixed showcase diagram measured about 218 µs to decode from its checked-in PNG, versus about 3.97 ms to render a Mermaid source cold. These Criterion `--quick` measurements exclude paint and GPU upload; the PNG decode occurs during showcase setup, not in its frame update.
 
+The opt-in display text gallery has four animated labels, including a wrapped label. Its release-mode offscreen benchmark on this machine's Vulkan llvmpipe software adapter averaged **7.746 ms per settled frame** over 600 frames, with no mask rebuilds or render-entry updates. The 120-frame animation capture averaged 8.304 ms per app update, with a 10.829 ms slowest sample. The four cold masks took 9.889 ms of aggregate CPU time and uploaded 1.40 MiB; recoloring a label hit the shared mask cache without another build. The same debug build averaged 17.309 ms per frame and spent 83.239 ms on cold masks, so use an optimized build for frame-budget comparisons. These timings include the entire Bevy app update and software renderer; they do not predict a particular discrete GPU's frame time. Reproduce the focused measurement with:
+
+The signed-distance mask is computed once on the CPU when glyph layout changes. Color cycling, fill, outline, and glow are drawn by the GPU material; no per-frame CPU mask, shape, upload, or paint work occurs for a settled label.
+
+```sh
+cargo test -p bbui --example text_effects --release benchmark_text_effects_idle --locked -- --ignored --nocapture
+```
+
 Functional performance gates are the workspace tests and GPU readbacks:
 
 ```sh

@@ -36,8 +36,8 @@ use bbui_layout::{
     UiLayoutRoot, UiWheelHandled,
 };
 use bbui_render::{
-    ClipRect, DisplayList, DrawItem, Primitive, TextRenderStyle, WidgetFragmentBatchGroup,
-    WidgetRenderFragment,
+    ClipRect, DisplayList, DrawItem, Primitive, TextEffectRender, TextRenderStyle,
+    WidgetFragmentBatchGroup, WidgetRenderFragment,
 };
 use bbui_style::{
     EditorRole, Rgba, Theme, ThemeColorToken, ThemeMotionToken, UiClasses, UiComputedStyle,
