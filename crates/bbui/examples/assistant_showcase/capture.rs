@@ -429,8 +429,12 @@ fn benchmark_assistant_frames() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
     ];
-    for frame in 0..150 {
+    let mut layout_nodes = [0_usize; 7];
+    let mut render_entries = [0_usize; 7];
+    let mut frame_counts = [0_usize; 7];
+    for frame in 0..180 {
         if frame == 20 {
             let target = find_key(&app, "draft").expect("mounted composer input");
             let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
@@ -489,11 +493,11 @@ fn benchmark_assistant_frames() {
                 .expect("history snapshot");
             app.world_mut().insert_resource(showcase);
         }
-        if frame > 120
+        if frame >= 150
             && let Some(transcript) = find_key(&app, "transcript")
             && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
         {
-            scroll.offset[1] = (frame - 120) as f32 * 70.0;
+            scroll.offset[1] = (frame - 150) as f32 * 70.0;
         }
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -508,33 +512,47 @@ fn benchmark_assistant_frames() {
             65..90 => 2,
             90..120 => 3,
             120 => 4,
-            _ => 5,
+            121..150 => 5,
+            _ => 6,
         };
         samples[phase].push(elapsed);
+        layout_nodes[phase] += app
+            .world()
+            .resource::<bbui_layout::UiLayoutStats>()
+            .nodes_processed;
+        render_entries[phase] += app
+            .world()
+            .resource::<bbui_render::RenderSyncStats>()
+            .updated_render_entries;
+        frame_counts[phase] += 1;
     }
     assert!(find_key(&app, "part-21").is_some(), "tool was not mounted");
     assert!(
         find_key(&app, "part-23").is_some(),
         "generated UI was not mounted"
     );
-    for (name, mut values) in [
+    for (phase, (name, mut values)) in [
         "empty",
         "send-and-stream",
         "tool",
         "generated-ui",
         "history-mount",
+        "history-idle",
         "history-scroll",
     ]
     .into_iter()
     .zip(samples)
+    .enumerate()
     {
         values.sort_by(f64::total_cmp);
         let mean = values.iter().sum::<f64>() / values.len() as f64;
         eprintln!(
-            "assistant {name}: mean={mean:.3}ms p95={:.3}ms max={:.3}ms n={}",
+            "assistant {name}: mean={mean:.3}ms p95={:.3}ms max={:.3}ms n={} layout_nodes/frame={:.1} render_entries/frame={:.1}",
             values[values.len() * 95 / 100],
             values[values.len() - 1],
-            values.len()
+            values.len(),
+            layout_nodes[phase] as f64 / frame_counts[phase] as f64,
+            render_entries[phase] as f64 / frame_counts[phase] as f64,
         );
     }
 }
