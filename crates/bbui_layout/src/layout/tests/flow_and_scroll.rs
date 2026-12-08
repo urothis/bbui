@@ -373,6 +373,18 @@ pub(super) fn scroll_offsets_clamp_to_content_and_viewport_resize_without_idle_r
             .y,
         0.0
     );
+    app.world_mut()
+        .get_mut::<UiScroll>(scroll)
+        .unwrap()
+        .set_offset(-5.0, f32::NAN);
+    app.update();
+    assert_eq!(app.world().resource::<UiLayoutStats>().roots_processed, 0);
+    assert_eq!(
+        app.world()
+            .resource::<UiLayoutStats>()
+            .scroll_translated_nodes,
+        0
+    );
 }
 
 #[test]
@@ -444,6 +456,46 @@ pub(super) fn nested_scroll_clips_translate_descendant_hitboxes_together() {
     assert_eq!(content_hit.clip, content_layout.clip);
     assert!(content_hit.contains([5.0, 5.0]));
     assert!(!content_hit.contains([5.0, 35.0]));
+
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(outer)
+        .unwrap()
+        .size
+        .height = UiLength::Px(20.0);
+    app.update();
+    app.world_mut()
+        .get_mut::<UiScroll>(outer)
+        .unwrap()
+        .set_offset(0.0, 10.0);
+    app.update();
+    assert!(
+        app.world()
+            .resource::<UiLayoutStats>()
+            .scroll_translated_nodes
+            > 0
+    );
+    let translated_layout = *app.world().get::<UiLayoutResult>(content).unwrap();
+    let translated_hit = *app.world().get::<UiHitBox>(content).unwrap();
+    assert_eq!(translated_layout.rect.y, -25.0);
+    assert_eq!(
+        translated_layout.clip,
+        Some(Rect::new(0.0, 0.0, 60.0, 20.0))
+    );
+    assert!(translated_hit.contains([5.0, 5.0]));
+    assert!(!translated_hit.contains([5.0, 25.0]));
+
+    app.world_mut()
+        .resource_mut::<UiDirty>()
+        .mark_all(UiDirtyDomain::Layout);
+    app.update();
+    assert_eq!(
+        *app.world().get::<UiLayoutResult>(content).unwrap(),
+        translated_layout
+    );
+    assert_eq!(
+        *app.world().get::<UiHitBox>(content).unwrap(),
+        translated_hit
+    );
 }
 
 #[path = "flow_and_scroll/scroll_input.rs"]

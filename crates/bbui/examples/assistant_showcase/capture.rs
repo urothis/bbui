@@ -430,11 +430,15 @@ fn benchmark_assistant_frames() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
     ];
-    let mut layout_nodes = [0_usize; 7];
-    let mut render_entries = [0_usize; 7];
-    let mut frame_counts = [0_usize; 7];
-    for frame in 0..180 {
+    let mut layout_nodes = [0_usize; 10];
+    let mut translated_nodes = [0_usize; 10];
+    let mut render_entries = [0_usize; 10];
+    let mut frame_counts = [0_usize; 10];
+    for frame in 0..240 {
         if frame == 20 {
             let target = find_key(&app, "draft").expect("mounted composer input");
             let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
@@ -493,11 +497,24 @@ fn benchmark_assistant_frames() {
                 .expect("history snapshot");
             app.world_mut().insert_resource(showcase);
         }
-        if frame >= 150
-            && let Some(transcript) = find_key(&app, "transcript")
-            && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
-        {
-            scroll.offset[1] = (frame - 150) as f32 * 70.0;
+        if frame == 180 {
+            let target = find_key(&app, "load-earlier").expect("history pagination control");
+            app.world_mut()
+                .resource_mut::<WidgetEventQueue>()
+                .0
+                .push(WidgetEvent::Activated { target });
+        }
+        if (150..180).contains(&frame) || frame >= 210 {
+            let step = if frame < 180 {
+                frame - 150
+            } else {
+                frame - 210
+            };
+            if let Some(transcript) = find_key(&app, "transcript")
+                && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
+            {
+                scroll.offset[1] = step as f32 * 70.0;
+            }
         }
         app.world_mut()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -513,13 +530,15 @@ fn benchmark_assistant_frames() {
             90..120 => 3,
             120 => 4,
             121..150 => 5,
-            _ => 6,
+            150..180 => 6,
+            180 => 7,
+            181..210 => 8,
+            _ => 9,
         };
         samples[phase].push(elapsed);
-        layout_nodes[phase] += app
-            .world()
-            .resource::<bbui_layout::UiLayoutStats>()
-            .nodes_processed;
+        let layout = app.world().resource::<bbui_layout::UiLayoutStats>();
+        layout_nodes[phase] += layout.nodes_processed;
+        translated_nodes[phase] += layout.scroll_translated_nodes;
         render_entries[phase] += app
             .world()
             .resource::<bbui_render::RenderSyncStats>()
@@ -539,6 +558,9 @@ fn benchmark_assistant_frames() {
         "history-mount",
         "history-idle",
         "history-scroll",
+        "expanded-history-mount",
+        "expanded-history-idle",
+        "expanded-history-scroll",
     ]
     .into_iter()
     .zip(samples)
@@ -547,11 +569,12 @@ fn benchmark_assistant_frames() {
         values.sort_by(f64::total_cmp);
         let mean = values.iter().sum::<f64>() / values.len() as f64;
         eprintln!(
-            "assistant {name}: mean={mean:.3}ms p95={:.3}ms max={:.3}ms n={} layout_nodes/frame={:.1} render_entries/frame={:.1}",
+            "assistant {name}: mean={mean:.3}ms p95={:.3}ms max={:.3}ms n={} layout_nodes/frame={:.1} translated_nodes/frame={:.1} render_entries/frame={:.1}",
             values[values.len() * 95 / 100],
             values[values.len() - 1],
             values.len(),
             layout_nodes[phase] as f64 / frame_counts[phase] as f64,
+            translated_nodes[phase] as f64 / frame_counts[phase] as f64,
             render_entries[phase] as f64 / frame_counts[phase] as f64,
         );
     }

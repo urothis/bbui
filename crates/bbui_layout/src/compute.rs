@@ -20,6 +20,14 @@ pub fn compute_layout(world: &mut World) {
     });
     let rediscover_roots =
         !initialized || invalidate_all || viewports_changed || root_structure_changed;
+    if !rediscover_roots
+        && input_changes.len() == 1
+        && entities.len() == 1
+        && entities.contains(&input_changes[0].entity)
+        && super::scroll_translate::translate_scroll_only(world, &input_changes[0])
+    {
+        return;
+    }
     let previous_root_configs =
         std::mem::take(&mut world.resource_mut::<UiLayoutCache>().root_configs);
     let mut changed_root_configs = HashSet::new();
@@ -338,6 +346,7 @@ pub fn compute_layout(world: &mut World) {
         let mut stats = world.resource_mut::<UiLayoutStats>();
         stats.roots_processed = processed_roots;
         stats.nodes_processed = processed_nodes;
+        stats.scroll_translated_nodes = 0;
         stats.frames += 1;
         stats.total_roots_processed += processed_roots as u64;
         stats.total_nodes_processed += processed_nodes as u64;

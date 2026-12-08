@@ -53,6 +53,7 @@ pub struct ConversationMount {
 
 const COMPOSER_DOCK_BINDING: u64 = 0x4242_5549_000E;
 const THINKING_PULSE: Duration = Duration::from_millis(900);
+const HISTORY_PAGE_SIZE: usize = 32;
 
 fn media_theme(world: &World) -> Option<ThemeKind> {
     world.get_resource::<Theme>().map(|theme| theme.kind)
@@ -1227,7 +1228,7 @@ impl ConversationView {
             force_reconcile: HashSet::new(),
             structure_dirty: true,
             media_dirty: false,
-            visible_limit: 100,
+            visible_limit: HISTORY_PAGE_SIZE,
             composer_attachments: Vec::new(),
             editing: None,
             selected_branches: HashMap::new(),
@@ -1337,7 +1338,7 @@ impl ConversationView {
                     self.draft.clear();
                     self.composer_attachments.clear();
                     self.editing = None;
-                    self.visible_limit = 100;
+                    self.visible_limit = HISTORY_PAGE_SIZE;
                 }
                 self.snapshot = snapshot;
                 self.selected_branches.clear();
@@ -1762,7 +1763,7 @@ impl ConversationView {
         let thread_id = self.snapshot.thread_id;
         match (key, event) {
             ("load-earlier", WidgetEvent::Activated { .. }) if self.visible_start() > 0 => {
-                self.visible_limit = self.visible_limit.saturating_add(100);
+                self.visible_limit = self.visible_limit.saturating_add(HISTORY_PAGE_SIZE);
                 self.structure_dirty = true;
                 self.revision = self.revision.wrapping_add(1);
                 None
@@ -4631,11 +4632,11 @@ mod tests {
                 parts: vec![],
             });
         }
-        assert_eq!(view.visible_start(), 902);
+        assert_eq!(view.visible_start(), 970);
         assert_eq!(
             activate(&mut view, "load-earlier", &GeneratedCatalog::default()),
             None
         );
-        assert_eq!(view.visible_start(), 802);
+        assert_eq!(view.visible_start(), 938);
     }
 }
