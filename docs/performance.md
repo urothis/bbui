@@ -18,13 +18,20 @@ The message and part ID indexes keep steady-state replacement cost flat as histo
 
 For the completed response path, mounting a 5,000-word styled Markdown message measured about 422 µs. The Markdown builder bounds adjacent text chunks instead of creating one widget for every word. The fixed showcase diagram measured about 218 µs to decode from its checked-in PNG, versus about 3.97 ms to render a Mermaid source cold. These Criterion `--quick` measurements exclude paint and GPU upload; the PNG decode occurs during showcase setup, not in its frame update.
 
-The opt-in display text gallery has five animated labels, including an outline-only label and a wrapped label. Its release-mode offscreen benchmark on this machine's Vulkan llvmpipe software adapter averaged **8.709 ms per settled frame** over 600 frames, with no mask rebuilds or render-entry updates. The 120-frame animation capture averaged 8.649 ms per app update, with a 10.660 ms slowest sample. The five cold masks took about 7.1 ms of aggregate CPU time and uploaded 0.89 MiB; recoloring a label hit the shared mask cache without another build. These timings include the entire Bevy app update and software renderer; they do not predict a particular discrete GPU's frame time. Reproduce the focused measurement with:
+The opt-in display text gallery has five animated labels, including an outline-only label and a wrapped label. Its release-mode offscreen benchmark on this machine's Vulkan llvmpipe software adapter averaged **8.709 ms per settled frame** over 600 frames, with no mask rebuilds or render-entry updates. The 120-frame animation capture averaged 8.649 ms per app update, with a 10.660 ms slowest sample. The five cold masks took about 7.1 ms of aggregate CPU time and uploaded 0.89 MiB; recoloring a label hit the shared mask cache without another build. These timings include the entire Bevy app update; they do not predict a particular hardware GPU's frame time.
 
 The signed-distance mask is computed once on the CPU when glyph layout changes. The mask preserves fractional glyph positions, and its glow distances use an exact Euclidean transform. The GPU material samples original glyph coverage for the outline rather than expanding a thresholded pixel grid. Color cycling, fill, outline, and glow stay in the shader; no per-frame CPU mask, shape, upload, or paint work occurs for a settled label.
 
 ```sh
 cargo test -p bbui --example text_effects --release benchmark_text_effects_idle --locked -- --ignored --nocapture
+cargo test -p bbui --example text_effects --release benchmark_text_effect_gpu_variants --locked -- --ignored --nocapture
+cargo test -p bbui --example text_effects --release benchmark_text_effect_cold_changes --locked -- --ignored --nocapture
+cargo test -p bbui --example assistant_showcase --release benchmark_assistant_frames --locked -- --ignored --nocapture
 ```
+
+The assistant offscreen benchmark measures `app.update()` for an empty composer, first send and stream, tool section, generated UI, a 120-message history mount, and subsequent scroll updates. It reports mean, p95, and maximum CPU update times for each phase. On the local Vulkan llvmpipe adapter, the release run measured 55.7 ms for the one-time history mount and 14.3 ms mean / 16.7 ms p95 for its following scroll updates. The text effect GPU benchmark holds the same six labels and geometry across fill, outline, and glow, reporting CPU updates and Bevy's `render/ui/elapsed_gpu` pass timestamp when the adapter supports queries. This is a whole UI-pass timestamp, not an isolated shader invocation or a display-present measurement. The local software adapter measured about 1.7 ms for fill, 2.5 ms for outline, and 1.8 ms for glow per UI pass. The cold workload changes long wrapped text 72 times, resizes it 12 times, and changes UI scale three times; it asserts mask rebuilds and cache eviction while reporting CPU mask time and uploaded bytes.
+
+The Linux GPU CI job runs these benchmarks as invariant checks: mounted assistant sections, GPU readback, stable animated masks, and edit/resize/scale rebuilding must pass. CI does not enforce machine-specific timing thresholds. Compare release measurements on the same adapter and toolchain before treating small differences as regressions.
 
 Functional performance gates are the workspace tests and GPU readbacks:
 

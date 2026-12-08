@@ -54,6 +54,7 @@ pub struct TextEffectStats {
     pub mask_bytes: usize,
     pub mask_build_nanos: u128,
     pub cache_hits: u64,
+    pub cache_evictions: u64,
 }
 
 fn mask_key(layout: &TextLayoutInfo, node_width: f32) -> u64 {
@@ -85,7 +86,12 @@ fn release_mask(cache: &mut TextEffectCache, key: u64) {
     }
 }
 
-fn make_room(cache: &mut TextEffectCache, images: &mut Assets<Image>, needed: usize) -> bool {
+fn make_room(
+    cache: &mut TextEffectCache,
+    images: &mut Assets<Image>,
+    stats: &mut TextEffectStats,
+    needed: usize,
+) -> bool {
     while cache.mask_bytes.saturating_add(needed) > MAX_MASK_CACHE_BYTES {
         let Some((&key, _)) = cache
             .masks
@@ -98,6 +104,7 @@ fn make_room(cache: &mut TextEffectCache, images: &mut Assets<Image>, needed: us
         if let Some(mask) = cache.masks.remove(&key) {
             cache.mask_bytes -= mask.bytes;
             images.remove(mask.image.id());
+            stats.cache_evictions += 1;
         }
     }
     true
@@ -185,7 +192,7 @@ pub(super) fn update_text_effects(
             };
             stats.mask_build_nanos += started.elapsed().as_nanos();
             let bytes = rgba.len();
-            if !make_room(&mut cache, images, bytes) {
+            if !make_room(&mut cache, images, &mut stats, bytes) {
                 commands
                     .entity(entity)
                     .insert(TextColor(source.original_color));
@@ -289,7 +296,7 @@ pub(super) fn update_text_effects(
         );
     }
     if !changed.is_empty() || !cache.entries.is_empty() {
-        let _ = make_room(&mut cache, images, 0);
+        let _ = make_room(&mut cache, images, &mut stats, 0);
     }
 }
 

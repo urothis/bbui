@@ -413,6 +413,132 @@ fn find_key(app: &App, key: &str) -> Option<Entity> {
         .map(|entity| entity.id())
 }
 
+/// Measures the actual Bevy/BBUI update path used by the showcase. Rendering
+/// runs on Bevy's render thread, so these are CPU frame times, not GPU latency.
+#[test]
+#[ignore = "measure assistant showcase frame phases on the offscreen renderer"]
+fn benchmark_assistant_frames() {
+    let (mut app, _) = new_app();
+    for _ in 0..8 {
+        app.update();
+    }
+    let mut samples = [
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
+    for frame in 0..150 {
+        if frame == 20 {
+            let target = find_key(&app, "draft").expect("mounted composer input");
+            let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
+            showcase.view.draft = MOCK_PROMPT.into();
+            app.world_mut().insert_resource(showcase);
+            app.world_mut()
+                .resource_mut::<WidgetEventQueue>()
+                .0
+                .push(WidgetEvent::Activated { target });
+        }
+        if frame == 65 {
+            mock_change(
+                &mut app,
+                ConversationChange::UpsertPart {
+                    message_id: MessageId(5),
+                    part: part(
+                        21,
+                        PartContent::Tool(ToolCall {
+                            name: "Read project notes".into(),
+                            summary: "May I inspect the local summary?".into(),
+                            status: ToolStatus::AwaitingApproval,
+                        }),
+                    ),
+                },
+            );
+        }
+        if frame == 90 {
+            mock_change(
+                &mut app,
+                ConversationChange::UpsertPart {
+                    message_id: MessageId(5),
+                    part: part(23, PartContent::GeneratedTree(generated_preferences())),
+                },
+            );
+        }
+        if frame == 120 {
+            let mut showcase = app.world_mut().remove_resource::<Showcase>().unwrap();
+            let mut snapshot = showcase.view.snapshot().clone();
+            snapshot.messages.splice(
+                0..0,
+                (0..120).map(|index| AssistantMessage {
+                    id: MessageId(1_000 + index),
+                    role: MessageRole::User,
+                    status: MessageStatus::Complete,
+                    run_id: None,
+                    parent_id: None,
+                    parts: vec![part(
+                        1_000 + index,
+                        PartContent::Text(format!("Earlier conversation turn {index}")),
+                    )],
+                }),
+            );
+            showcase
+                .view
+                .apply(ConversationInput::Snapshot(snapshot))
+                .expect("history snapshot");
+            app.world_mut().insert_resource(showcase);
+        }
+        if frame > 120
+            && let Some(transcript) = find_key(&app, "transcript")
+            && let Some(mut scroll) = app.world_mut().get_mut::<UiScroll>(transcript)
+        {
+            scroll.offset[1] = (frame - 120) as f32 * 70.0;
+        }
+        app.world_mut()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_secs_f64(1.0 / 60.0),
+            ));
+        let started = Instant::now();
+        app.update();
+        let elapsed = started.elapsed().as_secs_f64() * 1_000.0;
+        let phase = match frame {
+            0..20 => 0,
+            20..65 => 1,
+            65..90 => 2,
+            90..120 => 3,
+            120 => 4,
+            _ => 5,
+        };
+        samples[phase].push(elapsed);
+    }
+    assert!(find_key(&app, "part-21").is_some(), "tool was not mounted");
+    assert!(
+        find_key(&app, "part-23").is_some(),
+        "generated UI was not mounted"
+    );
+    for (name, mut values) in [
+        "empty",
+        "send-and-stream",
+        "tool",
+        "generated-ui",
+        "history-mount",
+        "history-scroll",
+    ]
+    .into_iter()
+    .zip(samples)
+    {
+        values.sort_by(f64::total_cmp);
+        let mean = values.iter().sum::<f64>() / values.len() as f64;
+        eprintln!(
+            "assistant {name}: mean={mean:.3}ms p95={:.3}ms max={:.3}ms n={}",
+            values[values.len() * 95 / 100],
+            values[values.len() - 1],
+            values.len()
+        );
+    }
+}
+
 #[test]
 #[ignore = "run explicitly to capture a scripted four-second mock conversation"]
 fn capture_mock_conversation() {
