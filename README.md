@@ -36,7 +36,7 @@ The [assistant showcase](crates/bbui/examples/assistant_showcase.rs) starts with
 
 ![Gradient fill, outline, glow, and wrapped display text through one full 60 fps palette cycle](docs/visuals/animations/text-effects.webp)
 
-Opt-in `UiTextEffects` adds a four-color gradient fill, letter outline, and soft glow to display labels. The two-second capture samples the real GPU renderer at 60 Hz. The effect reuses Bevy's shaped glyphs and atlas; settled labels animate in the shader without rebuilding text or uploading masks each frame. The [gallery screenshot](docs/visuals/examples/text-effects.png) shows wrapped text and separate treatments. Run `cargo run -p bbui --example text_effects`, or see the [widget guide](docs/widgets.md#display-text-effects).
+Opt-in `UiTextEffects` adds a four-color gradient fill, a hollow outline-only mode, and soft glow to display labels. The two-second capture samples the real GPU renderer at 60 Hz. The effect reuses Bevy's shaped glyphs and atlas; settled labels animate in the shader without rebuilding text or uploading masks each frame. The [gallery screenshot](docs/visuals/examples/text-effects.png) shows wrapped text and separate treatments. Run `cargo run -p bbui --example text_effects`, or see the [widget guide](docs/widgets.md#display-text-effects).
 
 ## Tags, badges, and keyboard hints
 

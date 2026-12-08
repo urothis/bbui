@@ -69,6 +69,13 @@ fn install_ui(world: &mut World, window: Entity) {
                 32.0,
                 gradient().with_outline(1.0),
             ),
+            WidgetNode::label("OUTLINE ONLY / NO FILL").with_height(UiLength::Px(24.0)),
+            display(
+                "Hollow lettering",
+                780.0,
+                32.0,
+                gradient().with_fill(false).with_outline(1.5),
+            ),
             WidgetNode::label("SOFT GLOW").with_height(UiLength::Px(24.0)),
             display(
                 "Light follows every glyph",

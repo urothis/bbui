@@ -25,7 +25,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Floating toasts | [60 fps animation](animations/toasts.webp) · [Dark](examples/toasts-dark.png) · [Light](examples/toasts-light.png) · [long error](examples/toasts-long-dark.png) · [empty](examples/toasts-empty-dark.png) · [dismiss hover](examples/toasts-hover-dark.png) · [text dismiss](examples/toasts-dismiss-copy-dark.png) · [entering](examples/toasts-enter-dark.png) · [exiting](examples/toasts-exit-dark.png) |
 | Toast gradient borders | [60 fps animation](animations/toast-gradient-borders.webp) · [Dark](examples/toast-gradient-borders-dark.png) |
 | Visual effects | [Gradient border and edge glow](examples/visual-effects-dark.png) · [rotated border](examples/visual-effects-rotated.png) · [eight variants](examples/visual-effect-variants.png) |
-| Display text effects | [Gradient fill, outline, glow, and wrapped text](examples/text-effects.png) · [full 60 fps cycle](animations/text-effects.webp) |
+| Display text effects | [Gradient fill, outline plus fill, hollow outline, glow, and wrapped text](examples/text-effects.png) · [full 60 fps cycle](animations/text-effects.webp) |
 | Progress bars | [Six-style gallery with corner options](examples/progress-gallery.png) |
 | Small indicators | [Tags, badges, and shortcut hints in dark](examples/indicators-dark.png) · [light](examples/indicators-light.png) · [animated gradient effects](animations/indicators-gradient.webp) |
 | Alerts | [Dark](examples/alert-gallery-dark.png) · [Light](examples/alert-gallery-light.png) |
@@ -67,7 +67,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Skeleton pulse](animations/skeleton-pulse.webp) | Reusable placeholders sampled at 60 fps over a full two-second cycle |
 | [Assistant stream](animations/assistant-stream.webp) | Thinking dots yielding to a deterministic reply, sampled from the offscreen renderer at 60 fps |
 | [Mock conversation](animations/assistant-conversation.webp) | Compose, send, show thinking dots, stream, approve, and render a diagram across four seconds at 60 Hz |
-| [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse filled, outlined, glowing, and wrapped labels over 120 GPU samples |
+| [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse fill, hollow outline, glow, and wrapped labels over 120 GPU samples |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 

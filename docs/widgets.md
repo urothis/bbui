@@ -44,6 +44,14 @@ let effect = UiTextEffects::gradient([blue, violet, pink, cyan])
     .with_cycle(2.0);
 WidgetNode::wrapped_label("A colorful heading")
     .with_text_effects(effect);
+
+// A hollow outline with the center left transparent:
+WidgetNode::label("Outlined heading")
+    .with_text_effects(
+        UiTextEffects::gradient([blue, violet, pink, cyan])
+            .with_fill(false)
+            .with_outline(1.5)
+    );
 ```
 
 `UiVisualEffects::with_text` supplies the same effect for an existing declarative node. A host-registered generated component can return a label with `.with_text_effects(...)`; BBUI never accepts arbitrary gradient shader code or unapproved widget types from generated data. Bevy shapes and lays out the text; BBUI caches a glyph mask and GPU material. Color glyphs stay on Bevy's native path. Mask creation runs when text or layout changes, while the palette moves entirely in the shader. Active and recently used masks share a bounded 32 MiB cache. See the [live gallery](visuals/examples/text-effects.png) and [two-second 60 fps cycle](visuals/animations/text-effects.webp). Regenerate them with:
