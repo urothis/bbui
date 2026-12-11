@@ -266,7 +266,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[expect(clippy::expect_used, reason = "fixed test model must be valid")]
+    #[allow(clippy::expect_used)]
     fn sync_model_bounds_input_and_hysteresis() {
         let channel = SyncChannel::new(
             "link-1",
