@@ -396,8 +396,13 @@ mod tests {
     fn alert_dialog_marks_only_the_destructive_action() {
         let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
         let dialog = alert_dialog(
-            &theme, "Stop?", "Disconnect this channel?",
-            vec![ModalAction::new("cancel", "Cancel"), ModalAction::new("stop", "Stop")],
+            &theme,
+            "Stop?",
+            "Disconnect this channel?",
+            vec![
+                ModalAction::new("cancel", "Cancel"),
+                ModalAction::new("stop", "Stop"),
+            ],
             &EvangelionVisuals::default(),
         );
         let appearance = dialog.appearance.unwrap_or_default();
