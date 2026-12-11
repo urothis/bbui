@@ -15,6 +15,7 @@ use bbui_core::{
 };
 use bbui_layout::UiLayoutResult;
 use bbui_render::UiWorldSurface;
+use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::{
@@ -344,6 +345,12 @@ pub fn sync_accessibility(world: &mut World) {
             }
             continue;
         }
+        if decorative_in_hierarchy(world, entity) {
+            if world.get::<AccessibilityNode>(entity).is_some() {
+                world.entity_mut(entity).remove::<AccessibilityNode>();
+            }
+            continue;
+        }
         let Some(mut node) = node_for(world, entity) else {
             if world.get::<AccessibilityNode>(entity).is_some() {
                 world.entity_mut(entity).remove::<AccessibilityNode>();
@@ -406,6 +413,24 @@ pub fn sync_accessibility(world: &mut World) {
                 .insert(AccessibilityNode::from(node));
         }
     }
+}
+
+fn decorative_in_hierarchy(world: &World, entity: Entity) -> bool {
+    let mut current = Some(entity);
+    let mut depth = 0;
+    while let Some(at) = current {
+        if world.get::<UiRole>(at).is_some_and(|role| {
+            role.0 == "decorative" || (at == entity && role.0 == "presentation")
+        }) {
+            return true;
+        }
+        current = world.get::<UiParent>(at).map(|parent| parent.0);
+        depth += 1;
+        if depth > 1024 {
+            return true;
+        }
+    }
+    false
 }
 
 mod nodes;

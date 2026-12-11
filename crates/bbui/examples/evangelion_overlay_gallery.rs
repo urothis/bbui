@@ -2,7 +2,7 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    overlays::{self, AlarmLevel},
+    overlays::{self, AlarmLevel, EmergencyHexOptions, EmergencyHexTone},
 };
 use bbui::prelude::*;
 use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
@@ -80,16 +80,41 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
         .with_key(format!("alert-{name}"))
         .with_height(UiLength::Px(140.0)),
         WidgetNode::row([
-            overlays::emergency_hex(&theme, "UNIT 01", AlarmLevel::Emergency, &alarm)
-                .with_key(format!("hex-{name}"))
-                .with_width(UiLength::Px(174.0))
-                .with_height(UiLength::Px(110.0)),
-            overlays::emergency_hex(&theme, "UNIT 02", AlarmLevel::Alert, &plain)
-                .with_width(UiLength::Px(174.0))
-                .with_height(UiLength::Px(110.0)),
+            overlays::emergency_hex_with(
+                &theme,
+                "ALERT",
+                EmergencyHexOptions {
+                    size: 112.0,
+                    strike_progress: (preset == EvangelionPreset::Original).then_some(1.0),
+                    ..Default::default()
+                },
+                &plain,
+            )
+            .with_key(format!("hex-{name}")),
+            overlays::emergency_hex_with(
+                &theme,
+                "AMBER",
+                EmergencyHexOptions {
+                    size: 112.0,
+                    tone: EmergencyHexTone::Amber,
+                    lit: preset != EvangelionPreset::Original,
+                    ..Default::default()
+                },
+                &plain,
+            ),
+            overlays::emergency_hex_with(
+                &theme,
+                "GREY",
+                EmergencyHexOptions {
+                    size: 112.0,
+                    tone: EmergencyHexTone::Grey,
+                    ..Default::default()
+                },
+                &plain,
+            ),
         ])
-        .with_gap(12.0)
-        .with_height(UiLength::Px(130.0)),
+        .with_gap(8.0)
+        .with_height(UiLength::Px(110.0)),
         toast,
         WidgetNode::row([
             overlays::popover(
@@ -200,12 +225,15 @@ fn main() {
 fn animate(world: &mut World, frame: usize) {
     let phase = frame as f32 / 120.0;
     let beat = (frame / 30) % 2 == 0;
-    for key in [
-        "hex-original",
-        "alert-original",
-        "hex-modern",
-        "alert-modern",
-    ] {
+    if let Some(entity) = capture::keyed(world, "hex-original")
+        && let Some(mut paint) = world.get_mut::<UiPaint>(entity)
+        && let Primitive::HexTile {
+            strike_progress, ..
+        } = &mut paint.0
+    {
+        *strike_progress = overlays::emergency_hex_strike_progress(frame as f32 / 60.0, false);
+    }
+    for key in ["alert-original", "alert-modern"] {
         if let Some(entity) = capture::keyed(world, key)
             && let Some(mut effects) = world.get_mut::<UiVisualEffects>(entity)
         {

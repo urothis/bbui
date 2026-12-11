@@ -414,7 +414,7 @@ pub(super) fn spawn_primitive(
                 ));
             }
         }
-        Primitive::HexField { rect, .. } if valid_clip(*rect) => {
+        Primitive::HexField { rect, .. } | Primitive::HexTile { rect, .. } if valid_clip(*rect) => {
             if let Some(material) = context.hex_material {
                 output.push(spawn_item_node(
                     parent,

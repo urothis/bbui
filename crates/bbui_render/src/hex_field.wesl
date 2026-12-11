@@ -35,8 +35,68 @@ fn hash_cell(cell: vec2<f32>) -> f32 {
     return fract(sin(dot(cell, vec2<f32>(127.1, 311.7))) * 43758.5453);
 }
 
+// The tile uses the source SVG's 200 x sqrt(3)*100 flat-top geometry.
+// Distances are expressed in pixels so the outline stays thin at any size.
+fn tile_edge(uv: vec2<f32>, size: vec2<f32>) -> f32 {
+    let side = min(uv.x - 0.5 * abs(uv.y - 0.5),
+                   1.0 - uv.x - 0.5 * abs(uv.y - 0.5));
+    return min(min(uv.y, 1.0 - uv.y) * size.y, side * size.x * 0.8660254);
+}
+
+fn triangle_edge(uv: vec2<f32>, size: vec2<f32>, up: bool) -> f32 {
+    var top = 0.1;
+    var bottom = 0.38;
+    var width = 0.15 * (uv.y - top) / (bottom - top);
+    if !up {
+        top = 0.62;
+        bottom = 0.9;
+        width = 0.15 * (bottom - uv.y) / (bottom - top);
+    }
+    let vertical = min(uv.y - top, bottom - uv.y) * size.y;
+    let sloped = (width - abs(uv.x - 0.5)) * size.x * 0.85;
+    return min(vertical, sloped);
+}
+
+fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let size = input.size;
+    let uv = input.uv;
+    let aa = max(fwidth(uv.x) * size.x, 0.8);
+    let edge = tile_edge(uv, size);
+    let plate = smoothstep(-aa, aa, edge);
+    let border = plate * (1.0 - smoothstep(parameters.y - aa, parameters.y + aa, edge));
+
+    let settle = clamp(parameters.x, 0.0, 1.0);
+    let plate_rgb = mix(background.rgb, active_color.rgb, settle);
+    let plate_alpha = mix(background.a, active_color.a, settle) * plate;
+    var premul = plate_rgb * plate_alpha;
+    var alpha = plate_alpha;
+
+    let outline_alpha = grid_color.a * border;
+    premul = grid_color.rgb * outline_alpha + premul * (1.0 - outline_alpha);
+    alpha = outline_alpha + alpha * (1.0 - outline_alpha);
+
+    let triangle = max(triangle_edge(uv, size, true), triangle_edge(uv, size, false));
+    let mark = smoothstep(-aa, aa, triangle) * plate;
+    let mark_border = mark * (1.0 - smoothstep(parameters.y - aa, parameters.y + aa, triangle));
+    let mark_fill_alpha = active_end.a * mark;
+    premul = active_end.rgb * mark_fill_alpha + premul * (1.0 - mark_fill_alpha);
+    alpha = mark_fill_alpha + alpha * (1.0 - mark_fill_alpha);
+    let mark_outline_alpha = accent.a * mark_border;
+    premul = accent.rgb * mark_outline_alpha + premul * (1.0 - mark_outline_alpha);
+    alpha = mark_outline_alpha + alpha * (1.0 - mark_outline_alpha);
+
+    let pixel = floor(uv * size);
+    let noise = hash_cell(pixel);
+    premul *= 1.0 + (noise - 0.5) * clamp(parameters.z, 0.0, 1.0) * 0.36;
+    let rgb = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(srgb_to_linear(rgb), alpha);
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 3.0 {
+        return tile_fragment(input);
+    }
     let point = input.uv * input.size;
     let radius = parameters.x;
     let row_step = radius * 1.5;

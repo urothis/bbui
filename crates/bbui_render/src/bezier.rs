@@ -48,6 +48,46 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::HexTile {
+        rect,
+        fill,
+        outline,
+        mark_fill,
+        mark_outline,
+        strike,
+        border_width,
+        grain,
+        strike_progress,
+    } = primitive
+    {
+        let colors = [fill, outline, mark_fill, mark_outline, strike];
+        if !valid_clip(*rect)
+            || !border_width.is_finite()
+            || !(0.0..=12.0).contains(border_width)
+            || !grain.is_finite()
+            || !strike_progress.is_finite()
+            || !colors.iter().all(|color| color.is_finite())
+        {
+            return None;
+        }
+        let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(
+                strike_progress.clamp(0.0, 1.0),
+                *border_width,
+                grain.clamp(0.0, 1.0),
+                3.0,
+            ),
+            pointer: Vec4::ZERO,
+            background: color(strike),
+            grid: color(outline),
+            active: color(fill),
+            active_end: color(mark_fill),
+            accent: color(mark_outline),
+            ripple: Vec4::ZERO,
+        });
+    }
     let Primitive::HexField {
         rect,
         cell_radius,

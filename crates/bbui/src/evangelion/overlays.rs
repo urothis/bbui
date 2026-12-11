@@ -3,12 +3,16 @@
 use bevy::ecs::entity::Entity;
 
 use bbui_core::UiLiveRegion;
-use bbui_layout::{UiEdges, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
+use bbui_motion::MotionCurve;
 use bbui_render::{ClipRect, Primitive};
-use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     UiBorderEffect, UiVisualEffects, WidgetNode,
-    evangelion::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate},
+    evangelion::{
+        EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
+        plate,
+    },
     menus::MenuEntry,
 };
 
@@ -305,42 +309,215 @@ pub fn alert_flash(
     .with_height(UiLength::Fill(1.0))
 }
 
-/// A compact, reusable emergency cell. The symbol remains legible in Mono.
+/// Published emergency tile tone. Grey is distinct from the alarm wall's danger state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EmergencyHexTone {
+    #[default]
+    Red,
+    Amber,
+    Grey,
+}
+
+/// Source tile variants. `strike_progress` is a host-clocked one-shot value: `Some(0)`
+/// starts the overexposed strike and `Some(1)` settles on the normal fill.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EmergencyHexOptions {
+    pub tone: EmergencyHexTone,
+    pub size: f32,
+    pub lit: bool,
+    pub strike_progress: Option<f32>,
+    pub grain: f32,
+    pub decorative: bool,
+}
+
+impl Default for EmergencyHexOptions {
+    fn default() -> Self {
+        Self {
+            tone: EmergencyHexTone::Red,
+            size: 200.0,
+            lit: false,
+            strike_progress: None,
+            grain: 0.26,
+            decorative: false,
+        }
+    }
+}
+
+/// Sample the published 220 ms one-shot strike curve from host-owned elapsed time.
+/// Reduced motion settles immediately and no clock is scheduled after the strike.
+pub fn emergency_hex_strike_progress(elapsed_seconds: f32, reduced_motion: bool) -> f32 {
+    if reduced_motion || !elapsed_seconds.is_finite() {
+        return 1.0;
+    }
+    let fraction = (elapsed_seconds / 0.22).clamp(0.0, 1.0);
+    MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0)
+        .unwrap_or(MotionCurve::EaseOut)
+        .sample(fraction)
+}
+
+/// Source-proportioned flat-top hexagon with GPU-painted plate and triangle marks.
+pub fn emergency_hex_with(
+    theme: &EvangelionTheme,
+    word: impl Into<String>,
+    options: EmergencyHexOptions,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let word = word.into();
+    let strike_progress = options
+        .strike_progress
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 1.0));
+    let grain = if options.grain.is_finite() {
+        options.grain.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let size = if options.size.is_finite() {
+        options.size.clamp(32.0, 2048.0)
+    } else {
+        200.0
+    } * theme.density;
+    let height = size * (3.0_f32.sqrt() * 0.5);
+    let semantic_tone = match options.tone {
+        EmergencyHexTone::Red => theme.palette.danger,
+        EmergencyHexTone::Amber => theme.palette.caution,
+        EmergencyHexTone::Grey => theme.palette.muted.with_alpha(1.0),
+    };
+    // The published Original tile uses brighter independent SVG colors than the
+    // shell's danger/caution tokens. A custom palette still owns all three tones.
+    let source_original = theme.preset == EvangelionPreset::Original
+        && theme.kind == ThemeKind::Dark
+        && theme.palette == EvangelionPalette::preset(theme.preset, theme.kind);
+    let source_color = |hex: u32| {
+        Rgba(
+            ((hex >> 16) & 255) as f32 / 255.0,
+            ((hex >> 8) & 255) as f32 / 255.0,
+            (hex & 255) as f32 / 255.0,
+            1.0,
+        )
+    };
+    let tone = if source_original {
+        source_color(match options.tone {
+            EmergencyHexTone::Red => 0xff2214,
+            EmergencyHexTone::Amber => 0xff9a1a,
+            EmergencyHexTone::Grey => 0x9a9a9a,
+        })
+    } else {
+        semantic_tone
+    };
+    let accent = visuals.accent.unwrap_or(tone).with_alpha(1.0);
+    let fui = theme.preset != EvangelionPreset::Original;
+    let fill = visuals.background.unwrap_or(if fui {
+        accent.with_alpha(if options.lit { 0.72 } else { 0.18 })
+    } else {
+        accent
+    });
+    let outline = visuals.border.unwrap_or(if fui {
+        accent.with_alpha(if options.lit { 1.0 } else { 0.7 })
+    } else {
+        Rgba::TRANSPARENT
+    });
+    let ink = if source_original {
+        source_color(0x120100)
+    } else {
+        theme.palette.background.with_alpha(1.0)
+    };
+    let mark_fill = if fui {
+        if options.lit {
+            accent.with_alpha(0.85)
+        } else {
+            Rgba::TRANSPARENT
+        }
+    } else {
+        ink
+    };
+    let mark_outline = if fui && !options.lit {
+        accent.with_alpha(0.8)
+    } else {
+        Rgba::TRANSPARENT
+    };
+    let strike = if fui || strike_progress.is_none() {
+        fill
+    } else {
+        if source_original {
+            source_color(match options.tone {
+                EmergencyHexTone::Red => 0xfff3ee,
+                EmergencyHexTone::Amber => 0xffe0b0,
+                EmergencyHexTone::Grey => 0xe6e6e6,
+            })
+        } else {
+            theme.palette.text.with_alpha(1.0)
+        }
+    };
+    let text_color = visuals.foreground.unwrap_or(if fui {
+        if options.lit {
+            theme.palette.text
+        } else {
+            accent
+        }
+    } else {
+        ink
+    });
+    let mut text_style = colored_style(theme, text_color, Rgba::TRANSPARENT, Rgba::TRANSPARENT);
+    text_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(if fui { 24.0 } else { 30.0 } * size / 200.0 * theme.font_scale),
+    );
+    let layout = UiLayoutNode {
+        align_items: UiAlign::Center,
+        justify_content: UiJustify::Center,
+        ..Default::default()
+    };
+    WidgetNode::column([WidgetNode::label(word.clone())
+        .with_style(text_style)
+        .with_font_face(theme.typography.wide.clone())
+        .with_role("presentation")])
+    .with_layout(layout)
+    .with_width(UiLength::Px(size))
+    .with_height(UiLength::Px(height))
+    .with_paint(Primitive::HexTile {
+        rect: ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: size,
+            height,
+        },
+        fill,
+        outline,
+        mark_fill,
+        mark_outline,
+        strike,
+        border_width: if fui { 1.0 } else { 0.0 },
+        grain,
+        strike_progress: strike_progress.unwrap_or(1.0),
+    })
+    .with_role(if options.decorative {
+        "decorative"
+    } else {
+        "img"
+    })
+    .with_accessible_name(word)
+}
+
+/// Compatibility adapter from alarm level to the source tile tone.
 pub fn emergency_hex(
     theme: &EvangelionTheme,
     code: impl Into<String>,
     level: AlarmLevel,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let code = code.into();
-    let accent = visuals.accent.unwrap_or(theme.palette.tone(level.tone()));
-    let mut symbol_style = colored_style(theme, accent, theme.palette.surface, accent);
-    symbol_style.set(
-        UiStyleProperty::FontSize,
-        UiStyleValue::Scalar(30.0 * theme.font_scale),
-    );
-    plate(
+    emergency_hex_with(
         theme,
-        level.tone(),
-        [
-            WidgetNode::label("⬡").with_style(symbol_style),
-            WidgetNode::label(code.clone()).with_style(colored_style(
-                theme,
-                accent,
-                theme.palette.surface,
-                accent,
-            )),
-        ],
+        code,
+        EmergencyHexOptions {
+            tone: match level {
+                AlarmLevel::Alert => EmergencyHexTone::Amber,
+                AlarmLevel::Danger | AlarmLevel::Emergency => EmergencyHexTone::Red,
+            },
+            ..Default::default()
+        },
         visuals,
     )
-    .with_accessible_name(format!(
-        "{}: {code}",
-        match level {
-            AlarmLevel::Alert => "Alert",
-            AlarmLevel::Danger => "Danger",
-            AlarmLevel::Emergency => "Emergency",
-        }
-    ))
 }
 
 /// A bounded alarm wall assembled from host-specified emergency IDs.
@@ -353,10 +530,22 @@ pub fn emergency(
 ) -> WidgetNode {
     let title = title.into();
     let cells = codes.into_iter().take(24).map(|code| {
-        emergency_hex(theme, code.clone(), level, visuals)
-            .with_key(code)
-            .with_width(UiLength::Px(108.0 * theme.density))
-            .with_height(UiLength::Px(86.0 * theme.density))
+        emergency_hex_with(
+            theme,
+            code.clone(),
+            EmergencyHexOptions {
+                tone: if level == AlarmLevel::Alert {
+                    EmergencyHexTone::Amber
+                } else {
+                    EmergencyHexTone::Red
+                },
+                size: 108.0,
+                decorative: true,
+                ..Default::default()
+            },
+            visuals,
+        )
+        .with_key(code)
     });
     plate(
         theme,
@@ -390,6 +579,98 @@ mod tests {
         );
         assert_eq!(node.children[1].children.len(), 24);
         assert_eq!(node.children[1].children[0].key.as_deref(), Some("UNIT-0"));
+        assert_eq!(
+            node.children[1].children[0].role.as_deref(),
+            Some("decorative")
+        );
+    }
+
+    #[test]
+    fn emergency_hex_uses_source_geometry_and_mode_colors() {
+        let visuals = EvangelionVisuals::default();
+        let original = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let tile = emergency_hex_with(
+            &original,
+            "EMERGENCY",
+            EmergencyHexOptions {
+                size: 200.0,
+                strike_progress: Some(0.0),
+                ..Default::default()
+            },
+            &visuals,
+        );
+        assert_eq!(tile.role.as_deref(), Some("img"));
+        assert_eq!(tile.accessible_name.as_deref(), Some("EMERGENCY"));
+        let Some(bbui_render::UiPaint(Primitive::HexTile {
+            rect,
+            fill,
+            mark_fill,
+            strike_progress,
+            ..
+        })) = tile.paint
+        else {
+            panic!("source tile must use one native GPU primitive");
+        };
+        assert_eq!(rect.width, 200.0);
+        assert!((rect.height - 173.20508).abs() < 0.01);
+        assert_eq!(fill, Rgba(1.0, 34.0 / 255.0, 20.0 / 255.0, 1.0));
+        assert_eq!(fill.3, 1.0);
+        assert_eq!(mark_fill.3, 1.0);
+        assert_eq!(strike_progress, 0.0);
+
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        let outline =
+            emergency_hex_with(&modern, "ALERT", EmergencyHexOptions::default(), &visuals);
+        let lit = emergency_hex_with(
+            &modern,
+            "ALERT",
+            EmergencyHexOptions {
+                lit: true,
+                ..Default::default()
+            },
+            &visuals,
+        );
+        let (
+            Some(bbui_render::UiPaint(Primitive::HexTile {
+                fill: outline_fill,
+                mark_fill: outline_mark,
+                ..
+            })),
+            Some(bbui_render::UiPaint(Primitive::HexTile {
+                fill: lit_fill,
+                mark_fill: lit_mark,
+                ..
+            })),
+        ) = (outline.paint, lit.paint)
+        else {
+            panic!("FUI variants must use native GPU primitives");
+        };
+        assert_eq!(outline_fill.3, 0.18);
+        assert_eq!(outline_mark.3, 0.0);
+        assert_eq!(lit_fill.3, 0.72);
+        assert_eq!(lit_mark.3, 0.85);
+
+        let mut palette = original.palette;
+        palette.danger = Rgba(0.2, 0.4, 0.6, 1.0);
+        let recolored = emergency_hex_with(
+            &original.with_palette(palette),
+            "ALERT",
+            EmergencyHexOptions::default(),
+            &visuals,
+        );
+        assert!(
+            matches!(recolored.paint, Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+            if fill == palette.danger)
+        );
+    }
+
+    #[test]
+    fn emergency_hex_strike_settles_once_and_respects_reduced_motion() {
+        assert_eq!(emergency_hex_strike_progress(0.0, false), 0.0);
+        assert!(emergency_hex_strike_progress(0.11, false) > 0.5);
+        assert_eq!(emergency_hex_strike_progress(0.22, false), 1.0);
+        assert_eq!(emergency_hex_strike_progress(9.0, false), 1.0);
+        assert_eq!(emergency_hex_strike_progress(0.0, true), 1.0);
     }
 
     #[test]

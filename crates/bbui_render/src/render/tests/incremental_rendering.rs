@@ -1,6 +1,70 @@
 use super::*;
 
 #[test]
+fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 173.20508,
+    };
+    let tile = |strike_progress| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::HexTile {
+            rect: clip,
+            fill: Rgba(1.0, 0.13, 0.08, 1.0),
+            outline: Rgba::TRANSPARENT,
+            mark_fill: Rgba(0.07, 0.0, 0.0, 1.0),
+            mark_outline: Rgba::TRANSPARENT,
+            strike: Rgba(1.0, 0.95, 0.93, 1.0),
+            border_width: 0.0,
+            grain: 0.26,
+            strike_progress,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![tile(0.0)]);
+    app.update();
+    let (entity, handle) = {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![tile(1.0)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (updated_entity, material_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(material_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.parameters.x, 1.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
 pub(super) fn z_order_updates_reuse_unchanged_item_entities() {
     let mut app = App::new();
     app.add_plugins(BbuiRenderPlugin);

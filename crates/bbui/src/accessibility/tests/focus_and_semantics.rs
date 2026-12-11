@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
+    use crate::evangelion::overlays::{EmergencyHexOptions, emergency_hex_with};
+    use bbui_widgets::{
+        WidgetTree,
+        evangelion::{EvangelionTheme, EvangelionVisuals},
+    };
+
+    let theme = EvangelionTheme::default();
+    let visuals = EvangelionVisuals::default();
+    let mut world = World::new();
+    let tile = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions::default(),
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(tile).unwrap().0;
+    assert_eq!(node.role(), Role::Image);
+    assert_eq!(node.label(), Some("EMERGENCY"));
+    let child = world.get::<UiChildren>(tile).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+
+    let decorative = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions {
+            decorative: true,
+            ..Default::default()
+        },
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert!(world.get::<AccessibilityNode>(decorative).is_none());
+    let child = world.get::<UiChildren>(decorative).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+}
+
+#[test]
 fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
     use bbui_widgets::{MeterValue, WidgetNode, WidgetTree};
 

@@ -14,7 +14,7 @@ The [42-entry source audit](evangelion-source-audit.md) records which implementa
 
 The core controls parity slice adds the source's Primary, Secondary, Nominal, Emergency, and Monolith button variants, plus explicit disabled behavior through native BBUI button state. A validated, host-owned `ToggleGroupModel` supports single or multiple pressed IDs, and keyed toggle buttons expose pressed state to AccessKit. Selected segmented items may use per-option semantic colors without losing BBUI's native keyboard and transition behavior. Clearable input and keyed checkbox-group composition reuse existing BBUI controls. The [core controls gallery](../crates/bbui/examples/evangelion_core_controls_gallery.rs) shows all three presets in dark and light contexts with a 120-frame controlled-circuit and gradient cycle.
 
-The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. The source-specific sweep and flash motion and exact hex geometry remain completion work.
+The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. Emergency Hex now has the source's flat-top GPU geometry and tone/mode choices. The larger Emergency takeover sweep, Alert Flash behavior, SVG text stretching, exact hard-light grain, and optional tile gradients remain completion work.
 
 The telemetry readouts slice adds a host-fed seven-segment Countdown with centiseconds, internal/external/off power states, a final-seconds label, and a pure tempo helper; threshold-aware Meter; and Level Bars in all three presets and light/dark contexts. Their values only change when the host supplies a snapshot; they have no internal timer or every-frame work. The [telemetry gallery](../crates/bbui/examples/evangelion_telemetry_gallery.rs) includes a deterministic 120-sample animation with a paused power-off interval. Countdown draws its five digits and separators in one retained fragment. Level Bars draws up to 16 columns and 24 segments in one retained fragment, with source-style low-threshold danger, optional threshold line and labels, per-column max/tone/color, and a reusable AccessKit meter value for each column.
 
@@ -104,6 +104,27 @@ Badge release CPU measurements on this host with Criterion's quick mode: build a
 
 Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
 
+Emergency Hex release Criterion measurements (`cargo bench -p bbui --bench performance --locked -- 'evangelion_overlays/hex_' --noplot`): build the red, amber, and grey variants **2.178 µs**; idle app update with 48 mounted tiles **18.871 µs**; build/reconcile/update one host-clocked strike among 48 **21.236 µs**. The tile is one retained shader material; a renderer regression verifies the material and node are reused when strike progress changes, with zero idle render entries updated. CPU measurements exclude GPU submission and presentation. The overlay WebP contains 120 frames over 2.000 seconds, with 119 changing transitions.
+
+The host can start one strike when an alarm arrives, sample the source curve during its 220 ms life, then stop publishing changes. Pass `reduced_motion` to settle immediately:
+
+```rust
+use bbui::evangelion::overlays::{
+    EmergencyHexOptions, EmergencyHexTone, emergency_hex_strike_progress, emergency_hex_with,
+};
+
+let tile = emergency_hex_with(
+    &theme,
+    "EMERGENCY",
+    EmergencyHexOptions {
+        tone: EmergencyHexTone::Red,
+        strike_progress: Some(emergency_hex_strike_progress(elapsed_seconds, reduced_motion)),
+        ..Default::default()
+    },
+    &visuals,
+);
+```
+
 Catalog and modal release CPU measurements (`cargo bench -p bbui --bench performance --locked -- 'evangelion/catalog|evangelion_overlays/(dialog_build|alert_dialog_build)'`): build a five-component catalog with an eight-row Table **4.826 µs**; idle app update **29.70 µs**; rebuild/reconcile/update all five components after changing disclosure, severity, tab, and table data **200.83 µs** (previously **408.76 µs**); construct a Dialog **691 ns** and an Alert Dialog **973 ns**. One changed table cell through declarative reconciliation and update takes **31.04 µs** (previously **187.62 µs**); direct model mutation and update takes **27.11 µs**. A disclosure toggle takes **33.80 µs**. The all-component change is a deliberately broad upper bound. These figures include native layout, text, and data-table work, but exclude GPU submission and presentation. The reduction comes from retaining the Table's unchanged label, role, key, parent links, and layout when its model changes.
 
 Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:
@@ -153,7 +174,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | [Alert Dialog](https://www.ff.bio/ui/evangelion/components/alert-dialog) | `bbui::modal::ModalDialog` | Restyle destructive confirmation and focus handling. |
 | [Alert Flash](https://www.ff.bio/ui/evangelion/components/alert-flash) | Overlay, `bbui_motion` | Build full-screen emergency, danger and alert presentations. |
 | [Dialog](https://www.ff.bio/ui/evangelion/components/dialog) | `bbui::modal::ModalDialog` | Restyle standard modal and its actions. |
-| [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | GPU shape and text primitives | Build reusable alarm hex tile and tone variants. |
+| [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | GPU hex tile and source font role | Implemented: 200:173.2 flat-top polygon, triangle marks, red/amber/grey tones, Original fill, Modern/Mono outline and lit, grain strength, host-clocked one-shot strike, decorative image semantics. Exact SVG text stretching, hard-light grain, and optional tile gradients remain open. |
 | [Emergency](https://www.ff.bio/ui/evangelion/components/emergency) | Overlay plus Emergency Hex | Compose a sweeping full-screen alarm wall. |
 | [Popover](https://www.ff.bio/ui/evangelion/components/popover) | `WidgetNode::popover`, menu overlay | Restyle anchored detail panel. |
 | [Toast](https://www.ff.bio/ui/evangelion/components/toast) | `bbui::toasts::Toast` | Restyle existing toast lifecycle and actions. |

@@ -39,6 +39,12 @@ fn set_numeric_range(node: &mut Node, field: &NumericField) {
 
 pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     let label = world.get::<Label>(entity).map(|label| label.text.clone());
+    if world
+        .get::<bbui_style::UiRole>(entity)
+        .is_some_and(|role| role.0 == "img")
+    {
+        return Some(Node::new(Role::Image));
+    }
     if let Some(dialog) = world.get::<ModalDialogMarker>(entity) {
         let mut node = Node::new(Role::Dialog);
         node.set_label(dialog.0.clone());

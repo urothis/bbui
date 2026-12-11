@@ -157,6 +157,19 @@ pub enum Primitive {
         accent: Rgba,
         ripple: [f32; 3],
     },
+    /// One GPU-painted flat-top emergency tile with source-proportioned triangle marks.
+    /// `strike_progress` is host-clocked: 0 is the hot strike and 1 is settled.
+    HexTile {
+        rect: ClipRect,
+        fill: Rgba,
+        outline: Rgba,
+        mark_fill: Rgba,
+        mark_outline: Rgba,
+        strike: Rgba,
+        border_width: f32,
+        grain: f32,
+        strike_progress: f32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -376,6 +389,27 @@ impl UiPaint {
                 active_end: *active_end,
                 accent: *accent,
                 ripple: *ripple,
+            },
+            Primitive::HexTile {
+                fill,
+                outline,
+                mark_fill,
+                mark_outline,
+                strike,
+                border_width,
+                grain,
+                strike_progress,
+                ..
+            } => Primitive::HexTile {
+                rect,
+                fill: *fill,
+                outline: *outline,
+                mark_fill: *mark_fill,
+                mark_outline: *mark_outline,
+                strike: *strike,
+                border_width: *border_width,
+                grain: *grain,
+                strike_progress: *strike_progress,
             },
         };
         DrawItem {
