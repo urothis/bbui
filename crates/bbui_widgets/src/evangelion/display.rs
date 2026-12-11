@@ -1,11 +1,14 @@
 //! Cards, disclosures, and state readouts assembled from native BBUI widgets.
 
-use super::{EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
-use crate::{Alert, AlertAppearance, AlertSeverity, UiTextEffects, WidgetNode};
+use super::{EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals, plate, rgb};
+use crate::{
+    Alert, AlertAppearance, AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects,
+    UiVisualEffects, WidgetNode,
+};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
-use bbui_style::{ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CardVariant {
@@ -165,25 +168,125 @@ pub fn badge(
     tone: EvangelionTone,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
+    let variant = match tone {
+        EvangelionTone::Nominal => BadgeVariant::Mint,
+        EvangelionTone::Danger => BadgeVariant::Emergency,
+        EvangelionTone::Secondary => BadgeVariant::Blue,
+        _ => BadgeVariant::Default,
+    };
+    badge_variant(theme, text, variant, visuals)
+}
+
+/// The six treatments in the published `eu-badge` stylesheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BadgeVariant {
+    #[default]
+    Default,
+    Blue,
+    Mint,
+    Emergency,
+    RedPlate,
+    Monolith,
+}
+
+/// A single badge surface. Modern and Mono use the source's bare FUI text treatment.
+pub fn badge_variant(
+    theme: &EvangelionTheme,
+    text: impl Into<String>,
+    variant: BadgeVariant,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
     let text = text.into();
+    let fui = theme.preset != EvangelionPreset::Original;
+    let source_blue = match (theme.preset, theme.kind) {
+        (EvangelionPreset::Original, ThemeKind::Light) => rgb(0x315f9d),
+        (EvangelionPreset::Modern, ThemeKind::Light) => rgb(0x405494),
+        (EvangelionPreset::Mono, ThemeKind::Light) => rgb(0x565656),
+        _ => theme.palette.secondary,
+    };
+    let accent = match variant {
+        BadgeVariant::Default => theme.palette.live,
+        BadgeVariant::Blue => source_blue,
+        BadgeVariant::Mint => theme.palette.nominal,
+        BadgeVariant::Emergency | BadgeVariant::RedPlate => theme.palette.danger,
+        BadgeVariant::Monolith => rgb(0xe6e4de),
+    };
+    let border = visuals.border.unwrap_or(visuals.accent.unwrap_or(accent));
+    let background = visuals.background.unwrap_or(match (fui, variant) {
+        (true, _) => Rgba::TRANSPARENT,
+        (_, BadgeVariant::Blue) => rgb(0x3a72d8).with_alpha(0.16),
+        (_, BadgeVariant::RedPlate) => accent,
+        (_, BadgeVariant::Monolith) => rgb(0x050505),
+        _ => theme.palette.surface,
+    });
+    let foreground = visuals.foreground.unwrap_or(match (fui, variant) {
+        (true, BadgeVariant::Default) => theme.palette.live,
+        (true, BadgeVariant::Blue) if theme.kind == ThemeKind::Light => source_blue,
+        (true, BadgeVariant::Blue) => match theme.preset {
+            EvangelionPreset::Modern => rgb(0x8f9bdc),
+            EvangelionPreset::Mono => rgb(0xb4b4b4),
+            EvangelionPreset::Original => source_blue,
+        },
+        (true, BadgeVariant::Mint) => theme.palette.muted,
+        (true, BadgeVariant::Emergency | BadgeVariant::RedPlate) => theme.palette.danger,
+        (true, BadgeVariant::Monolith) => theme.palette.text,
+        (false, BadgeVariant::Blue) if theme.kind == ThemeKind::Dark => rgb(0x7cc0ff),
+        (false, BadgeVariant::RedPlate) if theme.kind == ThemeKind::Dark => rgb(0x4a0700),
+        (false, BadgeVariant::RedPlate) => rgb(0xffffff),
+        (false, BadgeVariant::Monolith) => rgb(0xe6e4de),
+        _ => accent,
+    });
+    let outlined = !fui || visuals.border.is_some() || !visuals.gradient.is_empty();
+    let border_width = if outlined { 1.5 * theme.density } else { 0.0 };
     let mut style = UiInlineStyle::default();
+    style.set(UiStyleProperty::Foreground, UiStyleValue::Color(foreground));
+    style.set(UiStyleProperty::Background, UiStyleValue::Color(background));
+    style.set(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
     style.set(
-        UiStyleProperty::Foreground,
-        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.tone(tone))),
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(border_width),
     );
+    style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(0.0));
     style.set(
         UiStyleProperty::FontSize,
-        UiStyleValue::Scalar(11.0 * theme.font_scale),
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
     );
-    plate(
-        theme,
-        tone,
-        [WidgetNode::label(text.clone()).with_style(style)],
-        visuals,
-    )
-    .with_padding(UiEdges::all(5.0 * theme.density))
-    .with_height(UiLength::Px(28.0 * theme.density))
-    .with_accessible_name(text)
+    let mut effects = UiVisualEffects::default();
+    if outlined {
+        effects.border = Some(if visuals.gradient.is_empty() {
+            UiBorderEffect::solid(border, border_width, 0.0)
+        } else {
+            UiBorderEffect::gradient(visuals.gradient.iter().copied(), border_width, 0.0)
+        });
+    }
+    if let Some(strength) = visuals.glow_strength.filter(|strength| *strength > 0.0) {
+        effects.edge_glow =
+            Some(UiEdgeGlow::solid(accent, 8.0, 0.0).with_strength(strength.clamp(0.0, 1.0)));
+    }
+    let mut node = WidgetNode::label(text.to_uppercase())
+        .with_style(style)
+        .with_padding(if fui && !outlined {
+            UiEdges::all(0.0)
+        } else {
+            UiEdges::horizontal_vertical(8.0 * theme.density, 4.0 * theme.density)
+        })
+        .with_accessible_name(text);
+    if background != Rgba::TRANSPARENT {
+        node = node.with_paint(Primitive::RoundedRect {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+            radius: 0.0,
+            color: background,
+        });
+    }
+    if effects.border.is_some() || effects.edge_glow.is_some() {
+        node = node.with_visual_effects(effects);
+    }
+    node
 }
 
 pub fn stat_tile(
@@ -483,6 +586,98 @@ mod source_readout_tests {
     use super::*;
     use crate::evangelion::EvangelionPreset;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn source_badges_are_single_surfaces_with_distinct_variants() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let visuals = EvangelionVisuals::default();
+        let variants = [
+            BadgeVariant::Default,
+            BadgeVariant::Blue,
+            BadgeVariant::Mint,
+            BadgeVariant::Emergency,
+            BadgeVariant::RedPlate,
+            BadgeVariant::Monolith,
+        ];
+        for variant in variants {
+            let node = badge_variant(&theme, "sync state", variant, &visuals);
+            assert!(node.children.is_empty(), "{variant:?} added a nested box");
+            assert_eq!(node.accessible_name.as_deref(), Some("sync state"));
+            assert_eq!(
+                node.style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::FontSize)),
+                Some(&UiStyleValue::Scalar(12.0)),
+            );
+            assert!(
+                node.visual_effects
+                    .as_ref()
+                    .and_then(|effects| effects.border.as_ref())
+                    .is_some()
+            );
+        }
+        let red = badge_variant(&theme, "DANGER", BadgeVariant::RedPlate, &visuals);
+        assert_eq!(
+            red.style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::Background)),
+            Some(&UiStyleValue::Color(theme.palette.danger)),
+        );
+        let custom = badge_variant(
+            &theme,
+            "CUSTOM",
+            BadgeVariant::Mint,
+            &EvangelionVisuals {
+                background: Some(rgb(0x123456)),
+                gradient: vec![rgb(0x123456), rgb(0xabcdef)],
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            custom
+                .style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::Background)),
+            Some(&UiStyleValue::Color(rgb(0x123456))),
+        );
+        assert!(
+            custom
+                .visual_effects
+                .as_ref()
+                .and_then(|effects| effects.border.as_ref())
+                .is_some()
+        );
+        for preset in [EvangelionPreset::Modern, EvangelionPreset::Mono] {
+            let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+            for variant in variants {
+                let bare = badge_variant(&theme, "READY", variant, &visuals);
+                assert!(bare.paint.is_none(), "{preset:?} {variant:?} has a fill");
+                assert!(
+                    bare.visual_effects.is_none(),
+                    "{preset:?} {variant:?} has an outline"
+                );
+                assert_eq!(
+                    bare.style
+                        .as_ref()
+                        .and_then(|style| style.0.get(&UiStyleProperty::BorderWidth)),
+                    Some(&UiStyleValue::Scalar(0.0)),
+                );
+            }
+            let light = EvangelionTheme::new(preset, ThemeKind::Light);
+            let blue = badge_variant(&light, "READY", BadgeVariant::Blue, &visuals);
+            let expected = match preset {
+                EvangelionPreset::Modern => rgb(0x405494),
+                EvangelionPreset::Mono => rgb(0x565656),
+                EvangelionPreset::Original => unreachable!(),
+            };
+            assert_eq!(
+                blue.style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+                Some(&UiStyleValue::Color(expected)),
+            );
+        }
+    }
 
     #[test]
     fn stat_tile_accepts_optional_source_fields_without_announcing_every_value() {

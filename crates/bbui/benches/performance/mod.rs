@@ -2,6 +2,7 @@ pub mod assistant;
 pub mod chrome;
 pub mod commands;
 pub mod evangelion;
+pub mod evangelion_badges;
 pub mod evangelion_charts;
 pub mod evangelion_connectors;
 pub mod evangelion_core_controls;

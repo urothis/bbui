@@ -136,7 +136,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | --- | --- | --- |
 | [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | `PanelGroup`, `PanelExpansionStore` | Compose a stacked expandable group. |
 | [Alert](https://www.ff.bio/ui/evangelion/components/alert) | `Alert`, `AlertAppearance` | Restyle severity banners; keep semantic severity. |
-| [Badge](https://www.ff.bio/ui/evangelion/components/badge) | `Badge`, `Tag` | Restyle tone and compact status labels. |
+| [Badge](https://www.ff.bio/ui/evangelion/components/badge) | `Badge`, `Tag` | Six published treatments, boxed in Original and bare in Modern/Mono, with semantic palette and per-widget color/gradient overrides. Source font role and letter spacing remain open. |
 | [Card](https://www.ff.bio/ui/evangelion/components/card) | `Panel`, keyed containers | Compose episode, monolith and vote card surfaces. |
 | [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | `Panel` | Compose single disclosure with persistent state. |
 | [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | `Label`, `Panel` | Compose key, value, unit and caption; all optional. |
