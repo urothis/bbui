@@ -21,12 +21,12 @@ use crate::{
     Badge, Button, Canvas, Checkbox, ChoiceTabs, ColorRamp, Combobox, CurveEditor, DataTable,
     Dropdown, FileBrowser, HsvColorEditor, IconButton, IconButtonAsset, IconButtonAssetState,
     InputGroup, KeyboardHint, Label, ListModel, MenuControl, MenuDisplay, MenuItemControl,
-    MenuTree, NodeGraph, NumericField, NumericFieldKind, Panel, PreviewGrid, Progress, RadioGroup,
-    Slider, SwitchVisuals, Tag, TextArea, TextField, Tooltip as TooltipControl, TreeModel,
-    UiVisualEffects,
+    MenuTree, MeterValue, NodeGraph, NumericField, NumericFieldKind, Panel, PreviewGrid, Progress,
+    RadioGroup, Slider, SwitchVisuals, Tag, TextArea, TextField, Tooltip as TooltipControl,
+    TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     evangelion::charts::EvangelionChart,
-    evangelion::telemetry::SevenSegmentReadout,
+    evangelion::telemetry::{LevelBarsPaint, SevenSegmentReadout},
     menus::{MenuEntry, PopupState},
 };
 

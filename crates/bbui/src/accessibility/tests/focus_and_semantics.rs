@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
+    use bbui_widgets::{MeterValue, WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let value = WidgetNode::label("34")
+        .with_meter_value(MeterValue {
+            value: 34.0,
+            min: 0.0,
+            max: 80.0,
+        })
+        .with_accessible_name("Disk 1, below threshold");
+    let root = WidgetTree::new(value).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(root).unwrap().0;
+    assert_eq!(node.role(), Role::Meter);
+    assert_eq!(node.label(), Some("Disk 1, below threshold"));
+    assert_eq!(node.numeric_value(), Some(34.0));
+    assert_eq!(node.min_numeric_value(), Some(0.0));
+    assert_eq!(node.max_numeric_value(), Some(80.0));
+}
+
+#[test]
 pub(super) fn switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

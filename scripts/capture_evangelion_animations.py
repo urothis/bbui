@@ -68,7 +68,7 @@ def main() -> None:
     elif args.charts:
         example, size, prefix = "evangelion_chart_gallery", (1280, 960), "evangelion-chart-gallery"
     elif args.telemetry:
-        example, size, prefix = "evangelion_telemetry_gallery", (1280, 760), "evangelion-telemetry-gallery"
+        example, size, prefix = "evangelion_telemetry_gallery", (1280, 1000), "evangelion-telemetry-gallery"
     elif args.overlay:
         example, size, prefix = "evangelion_overlay_gallery", (1280, 900), "evangelion-overlay-gallery"
     else:

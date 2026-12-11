@@ -271,6 +271,12 @@ pub(super) fn spawn_node(
     if let Some(readout) = node.seven_segment {
         entity.insert(readout);
     }
+    if let Some(bars) = node.level_bars_paint {
+        entity.insert(bars);
+    }
+    if let Some(meter) = node.meter_value {
+        entity.insert(meter);
+    }
     if node.tab_list {
         entity.insert(UiTabList);
     }

@@ -1,8 +1,11 @@
 //! Host-fed Evangelion countdown, meter, and level-bar gallery.
 
 use bbui::evangelion::{
-    EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    telemetry::{self, CountdownPower, CountdownReading, LevelChannel, MeterReading},
+    EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
+    telemetry::{
+        self, CountdownPower, CountdownReading, LevelBarColumn, LevelBarsOptions, LevelChannel,
+        MeterReading,
+    },
 };
 use bbui::prelude::*;
 use bbui_layout::Rect;
@@ -12,7 +15,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 760.0;
+const HEIGHT: f32 = 1000.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-telemetry-gallery";
 #[cfg(test)]
@@ -23,6 +26,74 @@ fn label_style(color: Rgba, size: f32) -> UiInlineStyle {
     style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
     style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
     style
+}
+
+fn level_variant(theme: &EvangelionTheme, preset: EvangelionPreset, frame: usize) -> WidgetNode {
+    let phase = frame as f32 / 120.0 * std::f32::consts::TAU;
+    let (caption, values, options) = match preset {
+        EvangelionPreset::Original => (
+            "BARE / VALUES ONLY",
+            [72.0, 42.0, 90.0, 60.0, 0.0],
+            LevelBarsOptions {
+                accessible_name: Some("Bare channel levels".into()),
+                ..Default::default()
+            },
+        ),
+        EvangelionPreset::Modern => (
+            "THRESHOLD / NO LINE / CUSTOM TONE",
+            [86.0, 34.0, 68.0, 49.0, 0.0],
+            LevelBarsOptions {
+                threshold: Some(55.0),
+                threshold_line: false,
+                accessible_name: Some("Threshold channel levels".into()),
+                ..Default::default()
+            },
+        ),
+        EvangelionPreset::Mono => (
+            "FRAMED / LABELS / MAX OVERRIDE",
+            [82.0, 61.0, 33.0, 94.0, 72.0],
+            LevelBarsOptions {
+                threshold: Some(55.0),
+                threshold_label: Some("MIN 55%".into()),
+                label: Some("KESTREL-04 // FREE SPACE".into()),
+                box_frame: true,
+                ..Default::default()
+            },
+        ),
+    };
+    let count = if preset == EvangelionPreset::Mono {
+        5
+    } else {
+        4
+    };
+    let columns = (0..count)
+        .map(|index| LevelBarColumn {
+            id: format!("disk-{index}"),
+            label: (preset != EvangelionPreset::Original).then(|| format!("D{}", index + 1)),
+            value: (values[index] + phase.sin() * 5.0).clamp(0.0, 100.0),
+            max: (preset == EvangelionPreset::Mono && index == 2).then_some(80.0),
+            tone: (preset == EvangelionPreset::Modern && index == 0)
+                .then_some(EvangelionTone::Secondary),
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    let bars = match telemetry::level_bars_with(
+        theme,
+        &columns,
+        &options,
+        &EvangelionVisuals::default(),
+    ) {
+        Ok(bars) => bars,
+        Err(_) => WidgetNode::label("INVALID LEVEL BARS"),
+    };
+    WidgetNode::column([
+        WidgetNode::label(caption)
+            .with_style(label_style(theme.palette.muted, 11.0))
+            .with_height(UiLength::Px(20.0)),
+        bars.with_key("source-level-variant"),
+    ])
+    .with_gap(6.0)
+    .with_height(UiLength::Px(205.0))
 }
 
 fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -> WidgetNode {
@@ -83,7 +154,8 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
             .with_height(UiLength::Px(105.0)),
         telemetry::level_bars(&theme, &channels, 0.75, &visuals)
             .with_key(format!("levels-{name}"))
-            .with_height(UiLength::Px(242.0)),
+            .with_height(UiLength::Px(215.0)),
+        level_variant(&theme, preset, frame).with_key(format!("variant-{name}")),
         WidgetNode::label("Snapshot updates only; idle view stays retained")
             .with_style(label_style(theme.palette.muted, 11.0))
             .with_height(UiLength::Px(26.0)),
@@ -112,7 +184,7 @@ fn gallery(kind: ThemeKind, frame: usize) -> WidgetNode {
             column("mono", EvangelionPreset::Mono, kind, frame),
         ])
         .with_gap(18.0)
-        .with_height(UiLength::Px(590.0)),
+        .with_height(UiLength::Px(835.0)),
     ])
     .with_key("telemetry-gallery")
     .with_gap(14.0)

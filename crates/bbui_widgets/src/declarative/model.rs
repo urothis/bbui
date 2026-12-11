@@ -231,6 +231,8 @@ pub struct WidgetNode {
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
     pub seven_segment: Option<SevenSegmentReadout>,
+    pub level_bars_paint: Option<LevelBarsPaint>,
+    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -252,6 +254,8 @@ pub(crate) struct WidgetProps {
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
     pub seven_segment: Option<SevenSegmentReadout>,
+    pub level_bars_paint: Option<LevelBarsPaint>,
+    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -274,6 +278,8 @@ impl From<&WidgetNode> for WidgetProps {
             tab_selected: node.tab_selected,
             toggle_pressed: node.toggle_pressed,
             seven_segment: node.seven_segment,
+            level_bars_paint: node.level_bars_paint,
+            meter_value: node.meter_value,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
         }
@@ -301,6 +307,8 @@ impl WidgetNode {
             tab_selected: None,
             toggle_pressed: None,
             seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -556,6 +564,8 @@ impl WidgetNode {
             tab_selected: None,
             toggle_pressed: None,
             seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -594,6 +604,8 @@ impl WidgetNode {
             tab_selected: None,
             toggle_pressed: None,
             seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -752,6 +764,8 @@ impl WidgetNode {
             tab_selected: None,
             toggle_pressed: None,
             seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -1060,6 +1074,11 @@ impl WidgetNode {
     /// Set the name announced by assistive technology without changing the painted text.
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
+        self
+    }
+    /// Attach a numeric meter reading to this node's visible presentation.
+    pub fn with_meter_value(mut self, value: MeterValue) -> Self {
+        self.meter_value = Some(value);
         self
     }
     /// Announce changes to this node using the host accessibility bridge.

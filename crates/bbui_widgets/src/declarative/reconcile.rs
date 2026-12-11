@@ -345,6 +345,32 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.level_bars_paint != props.level_bars_paint)
+        {
+            match props.level_bars_paint {
+                Some(bars) => {
+                    world.entity_mut(entity).insert(bars);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<LevelBarsPaint>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.meter_value != props.meter_value)
+        {
+            match props.meter_value {
+                Some(meter) => {
+                    world.entity_mut(entity).insert(meter);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<MeterValue>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.tab_list != props.tab_list)
         {
             if props.tab_list {

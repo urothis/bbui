@@ -713,6 +713,14 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(meter) = world.get::<MeterValue>(entity) {
+        let mut node = Node::new(Role::Meter);
+        node.set_label(label.unwrap_or_else(|| "Meter".to_owned()));
+        node.set_numeric_value(f64::from(meter.value));
+        node.set_min_numeric_value(f64::from(meter.min));
+        node.set_max_numeric_value(f64::from(meter.max));
+        return Some(node);
+    }
     if let Some(progress) = world.get::<Progress>(entity) {
         let mut node = Node::new(Role::ProgressIndicator);
         node.set_label(label.unwrap_or_else(|| "Progress".to_owned()));

@@ -94,9 +94,9 @@ pub use numeric::{
 };
 pub use panels::{Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PanelState};
 pub use progress::{
-    Progress, ProgressCorners, ProgressFill, ProgressStyle, progress_border_phase_binding,
-    progress_border_strength_binding, progress_glow_phase_binding, progress_glow_strength_binding,
-    progress_palette_phase_binding, progress_value_binding,
+    MeterValue, Progress, ProgressCorners, ProgressFill, ProgressStyle,
+    progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,
+    progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
 };
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::Slider;

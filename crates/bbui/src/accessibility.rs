@@ -22,7 +22,7 @@ use bbui_widgets::{
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,
     DataTableCellControl, DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser,
     FileBrowserItem, HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState,
-    IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, NodeGraph,
+    IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, MeterValue, NodeGraph,
     NodeGraphLinkControl, NodeGraphNodeControl, NodeGraphSocketControl, NumericExpressionVariables,
     NumericField, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup,
     RadioOptionControl, Slider, SocketDirection, TextArea, TextField, ToggleButtonPressed, Tooltip,

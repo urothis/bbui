@@ -1,10 +1,9 @@
 //! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
 
 use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
-use crate::{ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
+use crate::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
-use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::Component;
 
@@ -13,26 +12,6 @@ fn text(color: Rgba, size: f32) -> UiInlineStyle {
     style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
     style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
     style
-}
-
-fn segment(color: Rgba, width: f32, height: f32, radius: f32) -> WidgetNode {
-    let mut style = UiInlineStyle::default();
-    style.set(UiStyleProperty::Background, UiStyleValue::Color(color));
-    style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(radius));
-    WidgetNode::boxed([])
-        .with_paint(Primitive::RoundedRect {
-            rect: ClipRect {
-                x: 0.0,
-                y: 0.0,
-                width: 1.0,
-                height: 1.0,
-            },
-            radius,
-            color,
-        })
-        .with_style(style)
-        .with_width(UiLength::Px(width))
-        .with_height(UiLength::Px(height))
 }
 
 /// Power source controls the countdown chassis and digit palette.
@@ -312,65 +291,265 @@ pub struct LevelChannel {
     pub level: f32,
 }
 
-/// Up to eight channels, each with twelve vertically stacked cells.
+/// One source-style level column. Values use `max`, or the group maximum when
+/// omitted; unlike the legacy normalized adapter, they are not percentages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBarColumn {
+    pub id: String,
+    pub label: Option<String>,
+    pub value: f32,
+    pub max: Option<f32>,
+    pub tone: Option<EvangelionTone>,
+    pub color: Option<Rgba>,
+}
+
+/// Source variants share one bounded, host-owned drawing path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBarsOptions {
+    pub segments: u8,
+    pub max: f32,
+    pub threshold: Option<f32>,
+    pub threshold_line: bool,
+    pub threshold_label: Option<String>,
+    pub label: Option<String>,
+    pub labels: bool,
+    pub box_frame: bool,
+    pub accessible_name: Option<String>,
+}
+
+impl Default for LevelBarsOptions {
+    fn default() -> Self {
+        Self {
+            segments: 8,
+            max: 100.0,
+            threshold: None,
+            threshold_line: true,
+            threshold_label: None,
+            label: None,
+            labels: true,
+            box_frame: false,
+            accessible_name: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelBarsError {
+    Empty,
+    TooManyColumns,
+    InvalidSegments,
+    InvalidMax,
+    InvalidThreshold,
+    InvalidColumn(usize),
+    DuplicateId(usize),
+}
+
+/// Fixed-size paint data avoids allocating or reconciling a widget per cell.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct LevelBarsPaint {
+    pub count: u8,
+    pub segments: u8,
+    pub active: [u8; 16],
+    pub colors: [Rgba; 16],
+    pub gradient_allowed: [bool; 16],
+    pub track: Rgba,
+    pub threshold: Option<f32>,
+    pub threshold_color: Rgba,
+    pub gradient: Option<[Rgba; 2]>,
+}
+
+/// Build the bare, threshold, or framed Level Bars variants from typed data.
+/// Low values below `threshold` receive the danger tone unless overridden.
+pub fn level_bars_with(
+    theme: &EvangelionTheme,
+    columns: &[LevelBarColumn],
+    options: &LevelBarsOptions,
+    visuals: &EvangelionVisuals,
+) -> Result<WidgetNode, LevelBarsError> {
+    if columns.is_empty() {
+        return Err(LevelBarsError::Empty);
+    }
+    if columns.len() > 16 {
+        return Err(LevelBarsError::TooManyColumns);
+    }
+    if !(1..=24).contains(&options.segments) {
+        return Err(LevelBarsError::InvalidSegments);
+    }
+    if !options.max.is_finite() || options.max <= 0.0 {
+        return Err(LevelBarsError::InvalidMax);
+    }
+    if options.threshold.is_some_and(|threshold| {
+        !threshold.is_finite() || threshold < 0.0 || threshold > options.max
+    }) {
+        return Err(LevelBarsError::InvalidThreshold);
+    }
+    let mut paint = LevelBarsPaint {
+        count: columns.len() as u8,
+        segments: options.segments,
+        active: [0; 16],
+        colors: [theme.palette.nominal; 16],
+        gradient_allowed: [false; 16],
+        track: theme.palette.raised,
+        threshold: options
+            .threshold
+            .filter(|_| options.threshold_line)
+            .map(|value| value / options.max),
+        threshold_color: theme.palette.danger,
+        gradient: visuals
+            .gradient
+            .first()
+            .copied()
+            .zip(visuals.gradient.last().copied())
+            .map(|(start, end)| [start, end]),
+    };
+    let mut values = Vec::with_capacity(columns.len());
+    let mut labels = Vec::with_capacity(columns.len());
+    for (index, column) in columns.iter().enumerate() {
+        if column.id.is_empty() || !column.value.is_finite() {
+            return Err(LevelBarsError::InvalidColumn(index));
+        }
+        if columns[..index].iter().any(|prior| prior.id == column.id) {
+            return Err(LevelBarsError::DuplicateId(index));
+        }
+        let max = column.max.unwrap_or(options.max);
+        if !max.is_finite() || max <= 0.0 {
+            return Err(LevelBarsError::InvalidColumn(index));
+        }
+        let low = options
+            .threshold
+            .is_some_and(|threshold| column.value < threshold);
+        let tone = column.tone.unwrap_or(if low {
+            EvangelionTone::Danger
+        } else {
+            EvangelionTone::Nominal
+        });
+        let color = column
+            .color
+            .or(visuals.accent)
+            .unwrap_or(theme.palette.tone(tone));
+        paint.active[index] =
+            ((column.value / max).clamp(0.0, 1.0) * f32::from(options.segments)).round() as u8;
+        paint.colors[index] = color;
+        paint.gradient_allowed[index] =
+            !low && column.tone.is_none() && column.color.is_none() && visuals.accent.is_none();
+        let name = column.label.as_deref().unwrap_or(&column.id);
+        let status = if low { ", below threshold" } else { "" };
+        values.push(
+            WidgetNode::label(format!("{:.0}", column.value))
+                .with_key(format!("{}:value", column.id))
+                .with_style(text(color, 11.0 * theme.font_scale))
+                .with_width(UiLength::Px(30.0 * theme.density))
+                .with_height(UiLength::Px(16.0 * theme.density))
+                .with_meter_value(MeterValue {
+                    value: column.value,
+                    min: 0.0,
+                    max,
+                })
+                .with_accessible_name(format!("{name}: {:.1} of {max:.1}{status}", column.value)),
+        );
+        if options.labels {
+            labels.push(
+                WidgetNode::label(column.label.clone().unwrap_or_default())
+                    .with_key(format!("{}:label", column.id))
+                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale))
+                    .with_width(UiLength::Px(30.0 * theme.density))
+                    .with_height(UiLength::Px(16.0 * theme.density)),
+            );
+        }
+    }
+    let width = (columns.len() as f32 * 30.0 + (columns.len() - 1) as f32 * 12.0) * theme.density;
+    let cells_height = (f32::from(options.segments) * 9.0 - 2.0) * theme.density;
+    let mut bars = WidgetNode::row([])
+        .with_key("level-cells")
+        .with_width(UiLength::Px(width))
+        .with_height(UiLength::Px(cells_height));
+    bars.level_bars_paint = Some(paint);
+    let mut content = Vec::with_capacity(4);
+    if options.label.is_some() || options.threshold_label.is_some() {
+        content.push(
+            WidgetNode::row([
+                WidgetNode::label(options.label.clone().unwrap_or_default())
+                    .with_style(text(theme.palette.live, 11.0 * theme.font_scale)),
+                WidgetNode::label(options.threshold_label.clone().unwrap_or_default())
+                    .with_style(text(theme.palette.danger, 10.0 * theme.font_scale)),
+            ])
+            .with_gap(12.0 * theme.density),
+        );
+    }
+    content.push(WidgetNode::row(values).with_gap(12.0 * theme.density));
+    content.push(bars);
+    if options.labels && columns.iter().any(|column| column.label.is_some()) {
+        content.push(WidgetNode::row(labels).with_gap(12.0 * theme.density));
+    }
+    let root = if options.box_frame {
+        plate(theme, EvangelionTone::Nominal, content, visuals)
+            .with_padding(UiEdges::all(10.0 * theme.density))
+    } else {
+        WidgetNode::column(content).with_gap(5.0 * theme.density)
+    };
+    Ok(root.with_accessible_name(
+        options
+            .accessible_name
+            .as_deref()
+            .or(options.label.as_deref())
+            .unwrap_or("Level bars"),
+    ))
+}
+
+/// Compatibility adapter for normalized host channels. Its threshold follows
+/// source semantics: values below the limit are in danger.
 pub fn level_bars(
     theme: &EvangelionTheme,
     channels: &[LevelChannel],
     threshold: f32,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let channels = channels.iter().take(8).map(|channel| {
-        let level = if channel.level.is_finite() {
-            channel.level.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let active = (level * 12.0).round() as usize;
-        let tone = if level >= threshold {
-            EvangelionTone::Caution
-        } else {
-            EvangelionTone::Nominal
-        };
-        let color = visuals.accent.unwrap_or(theme.palette.tone(tone));
-        let cells = (0..12).rev().map(|index| {
-            segment(
-                if index < active {
-                    color
-                } else {
-                    theme.palette.raised
-                },
-                24.0 * theme.density,
-                7.0 * theme.density,
-                theme.corner_radius.min(2.0),
-            )
-            .with_key(format!("{}-{index}", channel.id))
-        });
-        WidgetNode::column([
-            WidgetNode::label(format!("{:02}", (level * 100.0).round() as u32))
-                .with_style(text(color, 11.0 * theme.font_scale)),
-            WidgetNode::column(cells).with_gap(2.0 * theme.density),
-            WidgetNode::label(channel.label.clone())
-                .with_style(text(theme.palette.muted, 10.0 * theme.font_scale)),
-        ])
-        .with_key(channel.id.clone())
-        .with_gap(5.0 * theme.density)
-        .with_accessible_name(format!(
-            "{}: {} percent",
-            channel.label,
-            (level * 100.0).round() as u32
-        ))
-    });
-    plate(
-        theme,
-        EvangelionTone::Nominal,
-        [
-            WidgetNode::label("CHANNEL LEVELS")
-                .with_style(text(theme.palette.live, 11.0 * theme.font_scale)),
-            WidgetNode::row(channels).with_gap(12.0 * theme.density),
-        ],
-        visuals,
-    )
-    .with_padding(UiEdges::all(10.0 * theme.density))
+    if channels.is_empty() {
+        return plate(
+            theme,
+            EvangelionTone::Nominal,
+            [WidgetNode::label("NO CHANNEL LEVELS")],
+            visuals,
+        )
+        .with_accessible_name("No channel levels");
+    }
+    let columns = channels
+        .iter()
+        .take(8)
+        .enumerate()
+        .map(|(index, channel)| LevelBarColumn {
+            id: format!("{index}:{}", channel.id),
+            label: Some(channel.label.clone()),
+            value: if channel.level.is_finite() {
+                channel.level.clamp(0.0, 1.0) * 100.0
+            } else {
+                0.0
+            },
+            max: None,
+            tone: None,
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    let normalized_threshold = if threshold.is_finite() {
+        threshold.clamp(0.0, 1.0) * 100.0
+    } else {
+        0.0
+    };
+    let options = LevelBarsOptions {
+        segments: 12,
+        threshold: Some(normalized_threshold),
+        threshold_label: Some(format!("MIN {normalized_threshold:.0}%")),
+        label: Some("CHANNEL LEVELS".to_owned()),
+        box_frame: true,
+        ..Default::default()
+    };
+    match level_bars_with(theme, &columns, &options, visuals) {
+        Ok(node) => node,
+        Err(error) => {
+            debug_assert!(false, "normalized level bars must be valid: {error:?}");
+            WidgetNode::label("INVALID CHANNEL LEVELS")
+        }
+    }
 }
 
 #[cfg(test)]
@@ -431,6 +610,86 @@ mod countdown_tests {
         );
         assert_ne!(internal, external);
         assert_ne!(internal, final_seconds);
+    }
+}
+
+#[cfg(test)]
+mod level_bars_tests {
+    use super::*;
+
+    fn columns() -> Vec<LevelBarColumn> {
+        [("low", 34.0, None), ("safe", 86.0, Some(200.0))]
+            .into_iter()
+            .map(|(id, value, max)| LevelBarColumn {
+                id: id.to_owned(),
+                label: Some(id.to_owned()),
+                value,
+                max,
+                tone: None,
+                color: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn low_threshold_and_column_max_follow_source_semantics() {
+        let theme = EvangelionTheme::default();
+        let options = LevelBarsOptions {
+            threshold: Some(55.0),
+            threshold_line: false,
+            ..Default::default()
+        };
+        let node =
+            level_bars_with(&theme, &columns(), &options, &EvangelionVisuals::default()).unwrap();
+        let paint = node
+            .children
+            .iter()
+            .find_map(|child| child.level_bars_paint)
+            .unwrap();
+        assert_eq!(paint.colors[0], theme.palette.danger);
+        assert_eq!(paint.colors[1], theme.palette.nominal);
+        assert_eq!(paint.active[0], 3);
+        assert_eq!(paint.active[1], 3, "per-column max scales the value");
+        assert_eq!(paint.threshold, None);
+        let visuals = EvangelionVisuals {
+            gradient: vec![theme.palette.live, theme.palette.secondary],
+            ..Default::default()
+        };
+        let gradient_node = level_bars_with(&theme, &columns(), &options, &visuals).unwrap();
+        let gradient_paint = gradient_node
+            .children
+            .iter()
+            .find_map(|child| child.level_bars_paint)
+            .unwrap();
+        assert!(
+            !gradient_paint.gradient_allowed[0],
+            "low status keeps danger color"
+        );
+        assert!(gradient_paint.gradient_allowed[1]);
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_and_invalid_ranges() {
+        let theme = EvangelionTheme::default();
+        let mut duplicate = columns();
+        duplicate[1].id = duplicate[0].id.clone();
+        assert_eq!(
+            level_bars_with(
+                &theme,
+                &duplicate,
+                &LevelBarsOptions::default(),
+                &EvangelionVisuals::default()
+            ),
+            Err(LevelBarsError::DuplicateId(1))
+        );
+        let invalid = LevelBarsOptions {
+            segments: 0,
+            ..Default::default()
+        };
+        assert_eq!(
+            level_bars_with(&theme, &columns(), &invalid, &EvangelionVisuals::default()),
+            Err(LevelBarsError::InvalidSegments)
+        );
     }
 }
 

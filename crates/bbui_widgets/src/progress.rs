@@ -3,6 +3,15 @@
 use crate::{UiBorderEffect, UiEdgeGlow, UiEffectColor};
 use bevy_ecs::prelude::Component;
 
+/// Numeric reading exposed as an AccessKit meter on any visual widget node.
+/// The host owns updates; this component has no timer or painting path.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct MeterValue {
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+}
+
 /// Colors across the filled part of a progress bar.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum ProgressFill {
