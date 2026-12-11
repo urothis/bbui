@@ -2,6 +2,7 @@
 
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
+use bbui_render::Primitive;
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
 use crate::{UiVisualEffects, WidgetNode};
@@ -60,6 +61,7 @@ fn text(size: f32, color: ThemeColorToken) -> UiInlineStyle {
 #[derive(Debug, Clone)]
 pub struct AlertAppearance {
     pub card_style: UiInlineStyle,
+    pub card_paint: Option<Primitive>,
     pub title_style: UiInlineStyle,
     pub message_style: UiInlineStyle,
     pub severity_styles: [UiInlineStyle; 4],
@@ -80,6 +82,7 @@ impl Default for AlertAppearance {
         card_style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(7.0));
         Self {
             card_style,
+            card_paint: None,
             title_style: text(13.0, ThemeColorToken::Text),
             message_style: text(12.0, ThemeColorToken::MutedText),
             severity_styles: [
@@ -209,6 +212,11 @@ impl Alert {
         if let Some(id) = &self.id {
             card = card.with_key(format!("{}:{id}", self.key_prefix));
         }
+        let card = if let Some(paint) = &appearance.card_paint {
+            card.with_paint(paint.clone())
+        } else {
+            card
+        };
         let card = card
             .with_role("alert")
             .with_accessible_name(format!("{}: {}", title, self.message))

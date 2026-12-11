@@ -687,6 +687,7 @@ impl ToastCenter {
         };
         let alert_appearance = AlertAppearance {
             card_style: appearance.card_style.clone(),
+            card_paint: None,
             title_style: appearance.title_style.clone(),
             message_style: appearance.message_style.clone(),
             severity_styles: [

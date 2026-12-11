@@ -4,6 +4,7 @@ use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
 use crate::{Alert, AlertAppearance, AlertSeverity, WidgetNode};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
+use bbui_render::{ClipRect, Primitive};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -122,6 +123,16 @@ pub fn alert(
         UiStyleProperty::CornerRadius,
         UiStyleValue::Scalar(theme.corner_radius),
     );
+    appearance.card_paint = Some(Primitive::RoundedRect {
+        rect: ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        },
+        radius: theme.corner_radius,
+        color: visuals.background.unwrap_or(theme.palette.surface),
+    });
     appearance.card_padding = UiEdges::all(12.0 * theme.density);
     appearance.title_style.set(
         UiStyleProperty::Foreground,
