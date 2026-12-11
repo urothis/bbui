@@ -48,11 +48,17 @@ def main() -> None:
     parser.add_argument("--core-controls", action="store_true", help="capture the core controls gallery")
     parser.add_argument("--readouts", action="store_true", help="capture the source-shaped readout gallery")
     parser.add_argument("--badges", action="store_true", help="capture all six source Badge treatments")
+    parser.add_argument("--catalog", action="store_true", help="capture display and data component states")
+    parser.add_argument("--modals", action="store_true", help="capture Dialog, Alert Dialog and Emergency states")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges)) > 1:
+    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals)) > 1:
         parser.error("choose one gallery")
-    if args.badges:
+    if args.modals:
+        example, size, prefix = "evangelion_modal_gallery", (1280, 700), "evangelion-modal-gallery"
+    elif args.catalog:
+        example, size, prefix = "evangelion_catalog_gallery", (1600, 860), "evangelion-catalog-gallery"
+    elif args.badges:
         example, size, prefix = "evangelion_badges_gallery", (1280, 650), "evangelion-badges-gallery"
     elif args.readouts:
         example, size, prefix = "evangelion_readouts_gallery", (1280, 820), "evangelion-readouts-gallery"
@@ -91,7 +97,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.gauges or args.readouts or args.badges or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [

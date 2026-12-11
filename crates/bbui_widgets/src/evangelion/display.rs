@@ -80,7 +80,12 @@ pub fn collapsible(
     WidgetNode::panel(title, expanded, content)
         .with_key(id)
         .with_style(style)
-        .with_padding(UiEdges::all(8.0 * theme.density))
+        .with_padding(UiEdges {
+            left: 8.0 * theme.density,
+            top: 28.0 * theme.density,
+            right: 8.0 * theme.density,
+            bottom: 8.0 * theme.density,
+        })
 }
 
 pub fn accordion(
@@ -594,6 +599,21 @@ mod source_readout_tests {
     use super::*;
     use crate::evangelion::EvangelionPreset;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn collapsible_keeps_header_space_above_revealed_content() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let node = collapsible(
+            &theme,
+            "diagnostics",
+            "DIAGNOSTICS",
+            true,
+            [WidgetNode::label("Content")],
+            &EvangelionVisuals::default(),
+        );
+        assert_eq!(node.layout.map(|layout| layout.padding.top), Some(28.0));
+        assert_eq!(node.layout.map(|layout| layout.padding.left), Some(8.0));
+    }
 
     #[test]
     fn source_badges_are_single_surfaces_with_distinct_variants() {
