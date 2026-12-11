@@ -39,8 +39,8 @@ The base dark palette and square Modern corners have been compared with the sour
 | [Countdown](https://www.ff.bio/ui/evangelion/components/countdown) | [Registry](https://www.ff.bio/r/eva-countdown.json) | Source compared: digit masks match, but BBUI still paints rounded rectangles where the source uses beveled polygons; geometry and typography correction pending |
 | [Logic Flow](https://www.ff.bio/ui/evangelion/components/flow) | [Registry](https://www.ff.bio/r/eva-flow.json) | Source fetched; detailed parity audit pending |
 | [Waveform](https://www.ff.bio/ui/evangelion/components/waveform) | [Registry](https://www.ff.bio/r/eva-waveform.json) | Source fetched; detailed parity audit pending |
-| [Progress](https://www.ff.bio/ui/evangelion/components/progress) | [Registry](https://www.ff.bio/r/eva-progress.json) | Source reviewed; final verification pending |
-| [Meter](https://www.ff.bio/ui/evangelion/components/meter) | [Registry](https://www.ff.bio/r/eva-meter.json) | Source reviewed; final verification pending |
+| [Progress](https://www.ff.bio/ui/evangelion/components/progress) | [Registry](https://www.ff.bio/r/eva-progress.json) | Source behavior, variants, retained paint, benchmark, and 60 fps capture verified; source font parity remains open |
+| [Meter](https://www.ff.bio/ui/evangelion/components/meter) | [Registry](https://www.ff.bio/r/eva-meter.json) | Source region rules, segments, ticks, marks, retained paint, benchmark, and 60 fps capture verified; source font parity remains open |
 | [Level Bars](https://www.ff.bio/ui/evangelion/components/level-bars) | [Registry](https://www.ff.bio/r/eva-level-bars.json) | Compared and corrected in #52; variants, benchmark, and 60 fps capture verified |
 | [Phase Plot](https://www.ff.bio/ui/evangelion/components/phase-plot) | [Registry](https://www.ff.bio/r/eva-phase-plot.json) | Source fetched; detailed parity audit pending |
 | [Scope](https://www.ff.bio/ui/evangelion/components/scope) | [Registry](https://www.ff.bio/r/eva-scope.json) | Source fetched; detailed parity audit pending |
