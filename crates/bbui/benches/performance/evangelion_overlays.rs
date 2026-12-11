@@ -2,6 +2,7 @@ use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
     overlays::{self, AlarmLevel},
 };
+use bbui::modal::ModalAction;
 use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
 use bbui_style::ThemeKind;
 use bevy::ecs::world::World;
@@ -16,6 +17,31 @@ pub fn bench(c: &mut Criterion) {
             black_box(overlays::dialog_appearance(
                 &theme,
                 bbui::evangelion::EvangelionTone::Danger,
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion_overlays/dialog_build", |b| {
+        b.iter(|| {
+            black_box(overlays::dialog(
+                &theme,
+                "CHANNEL STATUS",
+                "Review the active channel",
+                vec![ModalAction::new("dismiss", "DISMISS")],
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion_overlays/alert_dialog_build", |b| {
+        b.iter(|| {
+            black_box(overlays::alert_dialog(
+                &theme,
+                "STOP CHANNEL",
+                "Confirm the shutdown",
+                vec![
+                    ModalAction::new("cancel", "CANCEL"),
+                    ModalAction::new("stop", "STOP CHANNEL"),
+                ],
                 &visuals,
             ))
         })

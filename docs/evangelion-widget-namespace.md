@@ -104,6 +104,8 @@ Badge release CPU measurements on this host with Criterion's quick mode: build a
 
 Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
 
+Catalog and modal release CPU measurements (`cargo bench -p bbui --bench performance --locked -- 'evangelion/catalog|evangelion_overlays/(dialog_build|alert_dialog_build)'`): build a five-component catalog with an eight-row Table **4.826 µs**; idle app update **29.70 µs**; rebuild/reconcile/update all five components after changing disclosure, severity, tab, and table data **408.76 µs**; construct a Dialog **691 ns** and an Alert Dialog **973 ns**. The all-component change is a deliberately broad upper bound, not the cost of updating one table cell. It includes native layout, text, and data-table reconciliation, but excludes GPU submission and presentation. The broad change path warrants narrower per-component profiling before a high-frequency host uses it every frame.
+
 Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:
 
 | CPU path | Estimate |
