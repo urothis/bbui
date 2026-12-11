@@ -36,6 +36,10 @@ The [telemetry gallery](crates/bbui/examples/evangelion_telemetry_gallery.rs) sh
 
 The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows retained line, stacked bar, and GPU-filled area charts with axes, legends, thresholds, sample tooltips, range controls, and host-fed values. The line row shows Original limit alarms, Modern point markers, and Mono status text. Its area row shows stacked draw, 100% share, and step variants across the presets. The Original tooltip moves between samples while Modern switches between 24, 12, and 6 visible points. Range controls accept pointer clicks and keyboard arrows. Compare [dark](docs/visuals/examples/evangelion-chart-gallery-dark.png) and [light](docs/visuals/examples/evangelion-chart-gallery-light.png) captures. Each chart owns one retained display-list fragment, and pointer motion within one sample does no paint work. Run `python3 scripts/capture_evangelion_animations.py --charts` to regenerate and verify the full 60 fps cycle.
 
+![Original, Modern, and Mono phase convergence and offset histories from one shared host snapshot across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-signal-gallery.webp)
+
+The [signal gallery](crates/bbui/examples/evangelion_signal_gallery.rs) shows six-channel Phase Plot and Offset Strips views reading the same host-owned `SyncModel`. Each preset draws a signed phase limit band, retained curves, history traces, current values, and state tags. Compare [dark](docs/visuals/examples/evangelion-signal-gallery-dark.png) and [light](docs/visuals/examples/evangelion-signal-gallery-light.png) captures. Run `python3 scripts/capture_evangelion_animations.py --signals` to regenerate and verify the two-second 60 fps cycle.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

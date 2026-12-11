@@ -103,4 +103,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::charts::ChartError,
     },
+    InvalidEvangelionSyncView {
+        key: Option<String>,
+        error: crate::evangelion::signals::SyncError,
+    },
 }

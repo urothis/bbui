@@ -16,6 +16,7 @@ use crate::{
 pub mod charts;
 pub mod controls;
 pub mod display;
+pub mod signals;
 pub mod telemetry;
 
 /// The three visual systems from the reference, with the same widget behavior.

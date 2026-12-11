@@ -113,6 +113,8 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
+        EvangelionChart,
+        EvangelionSyncView,
         RadioGroup,
         ChoiceTabs,
         NumericField,

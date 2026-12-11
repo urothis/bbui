@@ -133,6 +133,9 @@ pub enum WidgetSpec {
     EvangelionChart {
         chart: Box<EvangelionChart>,
     },
+    EvangelionSyncView {
+        view: Box<crate::evangelion::signals::EvangelionSyncView>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

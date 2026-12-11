@@ -38,6 +38,9 @@ use progress::*;
 mod evangelion_chart;
 use evangelion_chart::*;
 
+mod evangelion_sync;
+use evangelion_sync::*;
+
 mod dirty;
 pub use dirty::collect_widget_paint;
 pub(super) use dirty::{collect_widget_paint_changes, styled_theme};

@@ -37,13 +37,14 @@ def main() -> None:
     parser.add_argument("--overlay", action="store_true", help="capture the overlay gallery")
     parser.add_argument("--telemetry", action="store_true", help="capture the telemetry gallery")
     parser.add_argument("--charts", action="store_true", help="capture the chart gallery")
+    parser.add_argument("--signals", action="store_true", help="capture the signal gallery")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.charts)) > 1:
+    if sum((args.overlay, args.telemetry, args.charts, args.signals)) > 1:
         parser.error("choose one gallery")
-    example = "evangelion_chart_gallery" if args.charts else ("evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery"))
-    size = (1280, 960) if args.charts else ((1280, 900) if args.overlay else (1280, 760))
-    prefix = "evangelion-chart-gallery" if args.charts else ("evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery"))
+    example = "evangelion_signal_gallery" if args.signals else ("evangelion_chart_gallery" if args.charts else ("evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery")))
+    size = (1280, 960) if args.charts else ((1280, 900) if args.overlay or args.signals else (1280, 760))
+    prefix = "evangelion-signal-gallery" if args.signals else ("evangelion-chart-gallery" if args.charts else ("evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery")))
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     frame_context = (
         nullcontext(args.frames_dir)
@@ -53,7 +54,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [
