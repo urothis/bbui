@@ -9,6 +9,7 @@ pub mod evangelion_gauges;
 pub mod evangelion_hex_field;
 pub mod evangelion_logic_flow;
 pub mod evangelion_overlays;
+pub mod evangelion_readouts;
 pub mod evangelion_signals;
 pub mod evangelion_sync_block;
 pub mod evangelion_system_map;
