@@ -415,9 +415,10 @@ pub fn level_bars_with(
         if !max.is_finite() || max <= 0.0 {
             return Err(LevelBarsError::InvalidColumn(index));
         }
+        let fraction = (column.value / max).clamp(0.0, 1.0);
         let low = options
             .threshold
-            .is_some_and(|threshold| column.value < threshold);
+            .is_some_and(|threshold| fraction < threshold / options.max);
         let tone = column.tone.unwrap_or(if low {
             EvangelionTone::Danger
         } else {
@@ -427,8 +428,11 @@ pub fn level_bars_with(
             .color
             .or(visuals.accent)
             .unwrap_or(theme.palette.tone(tone));
-        paint.active[index] =
-            ((column.value / max).clamp(0.0, 1.0) * f32::from(options.segments)).round() as u8;
+        paint.active[index] = if column.value <= 0.0 {
+            0
+        } else {
+            (fraction * f32::from(options.segments)).round().max(1.0) as u8
+        };
         paint.colors[index] = color;
         paint.gradient_allowed[index] =
             !low && column.tone.is_none() && column.color.is_none() && visuals.accent.is_none();
@@ -441,7 +445,7 @@ pub fn level_bars_with(
                 .with_width(UiLength::Px(30.0 * theme.density))
                 .with_height(UiLength::Px(16.0 * theme.density))
                 .with_meter_value(MeterValue {
-                    value: column.value,
+                    value: column.value.clamp(0.0, max),
                     min: 0.0,
                     max,
                 })
@@ -618,17 +622,22 @@ mod level_bars_tests {
     use super::*;
 
     fn columns() -> Vec<LevelBarColumn> {
-        [("low", 34.0, None), ("safe", 86.0, Some(200.0))]
-            .into_iter()
-            .map(|(id, value, max)| LevelBarColumn {
-                id: id.to_owned(),
-                label: Some(id.to_owned()),
-                value,
-                max,
-                tone: None,
-                color: None,
-            })
-            .collect()
+        [
+            ("low", 34.0, None),
+            ("scaled-low", 86.0, Some(200.0)),
+            ("safe", 120.0, Some(200.0)),
+            ("tiny", 0.1, None),
+        ]
+        .into_iter()
+        .map(|(id, value, max)| LevelBarColumn {
+            id: id.to_owned(),
+            label: Some(id.to_owned()),
+            value,
+            max,
+            tone: None,
+            color: None,
+        })
+        .collect()
     }
 
     #[test]
@@ -647,9 +656,12 @@ mod level_bars_tests {
             .find_map(|child| child.level_bars_paint)
             .unwrap();
         assert_eq!(paint.colors[0], theme.palette.danger);
-        assert_eq!(paint.colors[1], theme.palette.nominal);
+        assert_eq!(paint.colors[1], theme.palette.danger);
+        assert_eq!(paint.colors[2], theme.palette.nominal);
         assert_eq!(paint.active[0], 3);
         assert_eq!(paint.active[1], 3, "per-column max scales the value");
+        assert_eq!(paint.active[2], 5);
+        assert_eq!(paint.active[3], 1, "positive readings light one cell");
         assert_eq!(paint.threshold, None);
         let visuals = EvangelionVisuals {
             gradient: vec![theme.palette.live, theme.palette.secondary],
@@ -665,7 +677,8 @@ mod level_bars_tests {
             !gradient_paint.gradient_allowed[0],
             "low status keeps danger color"
         );
-        assert!(gradient_paint.gradient_allowed[1]);
+        assert!(!gradient_paint.gradient_allowed[1]);
+        assert!(gradient_paint.gradient_allowed[2]);
     }
 
     #[test]
