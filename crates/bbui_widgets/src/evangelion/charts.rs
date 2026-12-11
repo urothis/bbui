@@ -9,6 +9,22 @@ use bevy_ecs::prelude::Component;
 
 pub const MAX_CHART_POINTS: usize = 256;
 pub const MAX_CHART_SERIES: usize = 4;
+pub const MAX_CHART_RANGES: usize = 4;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartRangeOption {
+    pub label: String,
+    pub points: usize,
+}
+
+impl ChartRangeOption {
+    pub fn new(label: impl Into<String>, points: usize) -> Self {
+        Self {
+            label: label.into(),
+            points,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartKind {
@@ -66,6 +82,8 @@ pub enum ChartError {
     NegativeSeriesValue,
     InvalidMaximum,
     InvalidExpansion,
+    InvalidHover,
+    InvalidRange,
 }
 
 /// Chart data and appearance stay with the host. Replacing one component
@@ -88,6 +106,9 @@ pub struct EvangelionChart {
     pub alert: Option<f32>,
     pub highlight: Vec<usize>,
     pub range_points: Option<usize>,
+    pub range_options: Vec<ChartRangeOption>,
+    /// Absolute sample index under the pointer, or a host-selected sample.
+    pub hovered_sample: Option<usize>,
 }
 
 impl EvangelionChart {
@@ -114,6 +135,8 @@ impl EvangelionChart {
             alert: None,
             highlight: Vec::new(),
             range_points: None,
+            range_options: Vec::new(),
+            hovered_sample: None,
         })
     }
 
@@ -149,10 +172,96 @@ impl EvangelionChart {
         if self.expanded && (self.kind != ChartKind::Area || !self.stacked) {
             return Err(ChartError::InvalidExpansion);
         }
+        if self
+            .hovered_sample
+            .is_some_and(|index| index >= self.labels.len())
+        {
+            return Err(ChartError::InvalidHover);
+        }
+        if self.range_options.len() > MAX_CHART_RANGES
+            || self.range_options.iter().any(|option| {
+                option.points < 2
+                    || option.points > self.labels.len()
+                    || option.label.is_empty()
+                    || option.label.chars().count() > 8
+            })
+            || self
+                .range_points
+                .is_some_and(|points| points < 2 || points > self.labels.len())
+        {
+            return Err(ChartError::InvalidRange);
+        }
         Ok(())
     }
 
-    pub fn view(self) -> WidgetNode {
+    pub fn set_range_points(&mut self, points: Option<usize>) -> Result<(), ChartError> {
+        if points.is_some_and(|value| value < 2 || value > self.labels.len()) {
+            return Err(ChartError::InvalidRange);
+        }
+        self.range_points = points;
+        if self
+            .hovered_sample
+            .is_some_and(|sample| sample < self.visible_start())
+        {
+            self.hovered_sample = None;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn range_button_bounds(
+        &self,
+        origin: [f32; 2],
+        size: [f32; 2],
+        index: usize,
+    ) -> [f32; 4] {
+        let gap = 3.0;
+        let count = self.range_options.len().max(1) as f32;
+        let desired_width = self
+            .range_options
+            .iter()
+            .map(|option| option.label.chars().count() as f32 * 8.0 + 10.0)
+            .fold(43.0_f32, f32::max);
+        let available_width = ((size[0] - 16.0 - gap * (count - 1.0)) / count).max(12.0);
+        let width = desired_width.min(available_width);
+        let all_width = self.range_options.len() as f32 * (width + gap) - gap;
+        [
+            origin[0] + size[0] - all_width - 8.0 + index as f32 * (width + gap),
+            origin[1] + 5.0,
+            width,
+            17.0,
+        ]
+    }
+
+    pub fn set_hovered_sample(&mut self, sample: Option<usize>) -> Result<(), ChartError> {
+        if sample.is_some_and(|index| index >= self.labels.len()) {
+            return Err(ChartError::InvalidHover);
+        }
+        self.hovered_sample = sample;
+        Ok(())
+    }
+
+    pub(crate) fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
+        [
+            origin[0] + if self.axes { 42.0 } else { 14.0 },
+            origin[1]
+                + if self.range_options.is_empty() {
+                    16.0
+                } else {
+                    29.0
+                },
+            (size[0] - if self.axes { 56.0 } else { 28.0 }).max(1.0),
+            (size[1]
+                - if self.legend { 68.0 } else { 46.0 }
+                - if self.range_options.is_empty() {
+                    0.0
+                } else {
+                    13.0
+                })
+            .max(1.0),
+        ]
+    }
+
+    pub fn accessible_name(&self) -> String {
         let kind = match self.kind {
             ChartKind::Line => "Line",
             ChartKind::Bar => "Bar",
@@ -164,9 +273,22 @@ impl EvangelionChart {
             .map(|series| series.label.as_str())
             .collect::<Vec<_>>()
             .join(", ");
+        if self.range_options.is_empty() {
+            format!("{kind} chart: {names}")
+        } else {
+            format!(
+                "{kind} chart: {names}; showing last {} points. Use left or right arrow to change range",
+                self.range_points.unwrap_or(self.labels.len())
+            )
+        }
+    }
+
+    pub fn view(self) -> WidgetNode {
+        let has_range_controls = !self.range_options.is_empty();
+        let name = self.accessible_name();
         WidgetNode::new(WidgetSpec::EvangelionChart { chart: self })
-            .with_role("img")
-            .with_accessible_name(format!("{kind} chart: {names}"))
+            .with_role(if has_range_controls { "group" } else { "img" })
+            .with_accessible_name(name)
     }
 
     pub(crate) fn visible_start(&self) -> usize {
@@ -287,5 +409,39 @@ mod tests {
             Err(ChartError::NegativeSeriesValue)
         );
         assert_eq!(chart.series[0].values, vec![20.0, 40.0]);
+    }
+
+    #[test]
+    fn range_options_are_bounded_and_hide_stale_hover() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let mut chart = EvangelionChart::new(
+            ChartKind::Line,
+            theme,
+            (0..8).map(|index| index.to_string()).collect(),
+            vec![ChartSeries::new(
+                "LINK",
+                vec![50.0; 8],
+                EvangelionTone::Live,
+            )],
+        )
+        .expect("valid chart");
+        chart.range_options = vec![
+            ChartRangeOption::new("ALL", 8),
+            ChartRangeOption::new("4", 4),
+        ];
+        assert_eq!(chart.validate(), Ok(()));
+        let [x, _, width, _] = chart.range_button_bounds([0.0, 0.0], [120.0, 220.0], 1);
+        assert!(x >= 0.0 && x + width <= 120.0);
+        chart.set_hovered_sample(Some(1)).expect("valid hover");
+        chart.set_range_points(Some(4)).expect("valid range");
+        assert_eq!(chart.visible_start(), 4);
+        assert_eq!(chart.hovered_sample, None);
+        assert_eq!(
+            chart.set_range_points(Some(1)),
+            Err(ChartError::InvalidRange)
+        );
+        assert_eq!(chart.range_points, Some(4));
+        chart.range_options.push(ChartRangeOption::new("BAD", 9));
+        assert_eq!(chart.validate(), Err(ChartError::InvalidRange));
     }
 }

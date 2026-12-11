@@ -93,6 +93,13 @@ def main() -> None:
                 if raw.size != size:
                     raise RuntimeError(f"{path}: expected {size}, got {raw.size}")
                 frames.append(raw.convert("RGB"))
+        if args.charts:
+            range_strip = (660, 699, 810, 722)
+            for first, second in ((0, 40), (40, 80)):
+                before = frames[first].crop(range_strip)
+                after = frames[second].crop(range_strip)
+                if ImageChops.difference(before, after).getbbox() is None:
+                    raise RuntimeError(f"chart range control did not change between frames {first} and {second}")
         changes = sum(
             ImageChops.difference(a, b).getbbox() is not None
             for a, b in zip(frames, frames[1:], strict=False)

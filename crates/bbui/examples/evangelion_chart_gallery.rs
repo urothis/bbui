@@ -2,7 +2,7 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
-    charts::{ChartCurve, ChartKind, ChartSeries, EvangelionChart},
+    charts::{ChartCurve, ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
 };
 use bbui::prelude::*;
 use bbui_layout::Rect;
@@ -124,6 +124,14 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     } else {
         65.0
     });
+    area.range_options = vec![
+        ChartRangeOption::new("24", 24),
+        ChartRangeOption::new("12", 12),
+        ChartRangeOption::new("6", 6),
+    ];
+    if preset == EvangelionPreset::Original {
+        area.set_hovered_sample(Some(8)).expect("valid sample");
+    }
     [
         line.view()
             .with_key(format!("line-{name}"))
@@ -270,6 +278,16 @@ fn animate(world: &mut World, frame: usize) {
             chart
                 .set_values(0, area_values(phase))
                 .expect("area update");
+            if name == "original" {
+                chart
+                    .set_hovered_sample(Some((frame / 5) % 24))
+                    .expect("hovered sample");
+            }
+            if name == "modern" {
+                chart
+                    .set_range_points(Some([24, 12, 6][frame / 40]))
+                    .expect("selected range");
+            }
         }
     }
 }

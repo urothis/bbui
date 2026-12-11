@@ -1,6 +1,6 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
-    charts::{ChartKind, ChartSeries, EvangelionChart},
+    charts::{ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
@@ -68,6 +68,48 @@ pub fn bench(c: &mut Criterion) {
             },
         );
     }
+    let (mut hover_app, hover_entity) = scene(24, 48, false);
+    let mut hovered = 0;
+    c.bench_function("evangelion/charts_hover_one_of_48_24_points", |b| {
+        b.iter(|| {
+            hovered = (hovered + 1) % 24;
+            if let Some(mut chart) = hover_app
+                .world_mut()
+                .get_mut::<EvangelionChart>(hover_entity)
+            {
+                assert!(chart.set_hovered_sample(Some(hovered)).is_ok());
+            }
+            hover_app.update();
+        })
+    });
+    let (mut range_app, range_entity) = scene(24, 48, false);
+    if let Some(mut chart) = range_app
+        .world_mut()
+        .get_mut::<EvangelionChart>(range_entity)
+    {
+        chart.range_options = vec![
+            ChartRangeOption::new("24", 24),
+            ChartRangeOption::new("12", 12),
+        ];
+    }
+    range_app.update();
+    let mut short_range = false;
+    c.bench_function("evangelion/charts_range_one_of_48_24_points", |b| {
+        b.iter(|| {
+            short_range = !short_range;
+            if let Some(mut chart) = range_app
+                .world_mut()
+                .get_mut::<EvangelionChart>(range_entity)
+            {
+                assert!(
+                    chart
+                        .set_range_points(Some(if short_range { 12 } else { 24 }))
+                        .is_ok()
+                );
+            }
+            range_app.update();
+        })
+    });
     c.bench_function("evangelion/area_build_64_points_2_series", |b| {
         b.iter(|| black_box(area_chart(64)))
     });

@@ -198,6 +198,11 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    ChartRangeChanged {
+        target: Entity,
+        before: Option<usize>,
+        after: usize,
+    },
     ComboboxSelectionChanged {
         target: Entity,
         before: Vec<usize>,

@@ -283,7 +283,8 @@ pub(super) fn spawn_node(
             | WidgetSpec::DataTable { .. }
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
-    ) {
+    ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
+    {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
     let id = entity.id();

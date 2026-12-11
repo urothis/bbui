@@ -34,7 +34,7 @@ The [telemetry gallery](crates/bbui/examples/evangelion_telemetry_gallery.rs) sh
 
 ![Original, Modern, and Mono line, bar, and GPU-filled area charts with host-fed values across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-chart-gallery.webp)
 
-The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows retained line, stacked bar, and GPU-filled area charts with axes, legends, thresholds, and host-fed values. Its area row shows stacked draw, 100% share, and step variants across the presets. Compare [dark](docs/visuals/examples/evangelion-chart-gallery-dark.png) and [light](docs/visuals/examples/evangelion-chart-gallery-light.png) captures. Each chart owns one retained display-list fragment, and an unchanged chart does no paint work. Run `python3 scripts/capture_evangelion_animations.py --charts` to regenerate and verify the full 60 fps cycle.
+The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows retained line, stacked bar, and GPU-filled area charts with axes, legends, thresholds, sample tooltips, range controls, and host-fed values. Its area row shows stacked draw, 100% share, and step variants across the presets. The Original tooltip moves between samples while Modern switches between 24, 12, and 6 visible points. Range controls accept pointer clicks and keyboard arrows. Compare [dark](docs/visuals/examples/evangelion-chart-gallery-dark.png) and [light](docs/visuals/examples/evangelion-chart-gallery-light.png) captures. Each chart owns one retained display-list fragment, and pointer motion within one sample does no paint work. Run `python3 scripts/capture_evangelion_animations.py --charts` to regenerate and verify the full 60 fps cycle.
 
 ## Assistant conversations
 

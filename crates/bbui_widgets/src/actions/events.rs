@@ -40,6 +40,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .unwrap_or([0.0, 0.0]);
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
+                update_chart_hover(world, target, position);
             }
             UiRoutedEvent::PointerMoved {
                 window,
@@ -51,6 +52,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 set_tooltip_hover(world, window, Some(target));
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
+                update_chart_hover(world, target, position);
             }
             UiRoutedEvent::PointerDown {
                 window,
@@ -133,6 +135,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 dragging,
                 ..
             } if dragging => {
+                update_chart_hover(world, target, position);
                 update_menu_pointer(world, target, window, position, true);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
@@ -314,11 +317,13 @@ pub fn process_routed_widget_events(world: &mut World) {
                     finish_curve_editor_drag(world, drag, cancelled, &mut emitted);
                 }
             }
-            UiRoutedEvent::PointerCancel { window, .. } => {
+            UiRoutedEvent::PointerCancel { window, target } => {
+                clear_chart_hover(world, target);
                 cancel_gestures(world, window, &mut emitted)
             }
             UiRoutedEvent::PointerLeave { window, target } => {
                 clear_tooltip_hover(world, window, target);
+                clear_chart_hover(world, target);
             }
             UiRoutedEvent::Click {
                 window,
@@ -327,6 +332,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                if select_chart_range(world, target, position, &mut emitted) {
+                    continue;
+                }
                 if workspace_chrome(world, target) {
                     continue;
                 }
@@ -452,6 +460,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                         || cancel_numeric_scrub(world, window, &mut emitted)
                         || cancel_slider_drag(world, window, &mut emitted))
                 {
+                    continue;
+                }
+                if pressed && select_chart_range_key(world, target, key, &mut emitted) {
                     continue;
                 }
                 if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {

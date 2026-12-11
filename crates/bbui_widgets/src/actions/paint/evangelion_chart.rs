@@ -140,6 +140,11 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
     }
     let clip = paint.clip;
     let z = paint.z;
+    let focused = paint
+        .world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(paint.layout.window))
+        .is_some_and(|state| state.focused == Some(paint.entity));
     let output = &mut *paint.output;
     output.push(item(
         clip,
@@ -156,15 +161,75 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
         Primitive::RoundedBorder {
             rect,
             radius: chart.theme.corner_radius,
-            width: chart.theme.border_width,
-            color: palette.border,
+            width: chart.theme.border_width + if focused { 1.0 } else { 0.0 },
+            color: if focused {
+                palette.live
+            } else {
+                palette.border
+            },
         },
     ));
+    for (index, option) in chart.range_options.iter().enumerate() {
+        let [x, y, width, height] =
+            chart.range_button_bounds([rect.x, rect.y], [rect.width, rect.height], index);
+        let bounds = ClipRect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let selected = chart.range_points.unwrap_or(chart.labels.len()) == option.points;
+        output.push(item(
+            clip,
+            z + 2,
+            Primitive::RoundedRect {
+                rect: bounds,
+                radius: chart.theme.corner_radius.min(3.0),
+                color: if selected {
+                    palette.live.with_alpha(0.18)
+                } else {
+                    palette.surface
+                },
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedBorder {
+                rect: bounds,
+                radius: chart.theme.corner_radius.min(3.0),
+                width: 1.0,
+                color: if selected {
+                    palette.live
+                } else {
+                    palette.border
+                },
+            },
+        ));
+        let visible_chars = ((width - 8.0) / 8.0).floor().max(1.0) as usize;
+        let text = option.label.chars().take(visible_chars).collect::<String>();
+        label(
+            output,
+            clip,
+            z + 4,
+            [
+                x + (width - text.chars().count() as f32 * 8.0) * 0.5,
+                y + 1.0,
+            ],
+            text,
+            if selected {
+                palette.live
+            } else {
+                palette.muted
+            },
+        );
+    }
+    let [x, y, width, height] = chart.plot_bounds([rect.x, rect.y], [rect.width, rect.height]);
     let plot = ClipRect {
-        x: rect.x + if chart.axes { 42.0 } else { 14.0 },
-        y: rect.y + 16.0,
-        width: (rect.width - if chart.axes { 56.0 } else { 28.0 }).max(1.0),
-        height: (rect.height - if chart.legend { 68.0 } else { 46.0 }).max(1.0),
+        x,
+        y,
+        width,
+        height,
     };
     let start = chart.visible_start();
     let count = chart.labels.len() - start;
@@ -426,6 +491,71 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     }
                 }
             }
+        }
+    }
+    if let Some(sample) = chart.hovered_sample.filter(|sample| *sample >= start) {
+        let index = sample - start;
+        let x = plot.x + plot.width * index as f32 / (count - 1) as f32;
+        line(
+            output,
+            clip,
+            z + 9,
+            [x, plot.y],
+            [x, plot.y + plot.height],
+            palette.muted.with_alpha(0.65),
+            1.0,
+        );
+        let tooltip_width = 138.0;
+        let tooltip_height = 28.0 + chart.series.len() as f32 * 17.0;
+        let tooltip_x = (x + 9.0)
+            .min(rect.x + rect.width - tooltip_width - 6.0)
+            .max(rect.x + 6.0);
+        let tooltip_y = (plot.y + 8.0).min(rect.y + rect.height - tooltip_height - 6.0);
+        let tooltip = ClipRect {
+            x: tooltip_x,
+            y: tooltip_y,
+            width: tooltip_width,
+            height: tooltip_height,
+        };
+        output.push(item(
+            clip,
+            z + 10,
+            Primitive::RoundedRect {
+                rect: tooltip,
+                radius: chart.theme.corner_radius.min(4.0),
+                color: palette.surface,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 11,
+            Primitive::RoundedBorder {
+                rect: tooltip,
+                radius: chart.theme.corner_radius.min(4.0),
+                width: chart.theme.border_width.max(1.0),
+                color: palette.border,
+            },
+        ));
+        label(
+            output,
+            clip,
+            z + 12,
+            [tooltip_x + 8.0, tooltip_y + 5.0],
+            chart.labels[sample].clone(),
+            palette.muted,
+        );
+        for (series_index, series) in chart.series.iter().enumerate() {
+            label(
+                output,
+                clip,
+                z + 12,
+                [
+                    tooltip_x + 8.0,
+                    tooltip_y + 22.0 + series_index as f32 * 17.0,
+                ],
+                format!("{} {:.1}", series.label, series.values[sample]),
+                series.color.unwrap_or(palette.tone(series.tone)),
+            );
         }
     }
     for index in [0, (count - 1) / 2, count - 1] {

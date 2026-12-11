@@ -26,8 +26,8 @@ use crate::{
     menus::{PopupSide, PopupState},
 };
 use bbui_core::{
-    TextSelection, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
-    UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
+    TextSelection, UiAccessibleName, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled,
+    UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
     UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
@@ -767,6 +767,9 @@ mod events;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
+
+mod evangelion_chart;
+use evangelion_chart::*;
 
 mod color_ramp;
 use color_ramp::*;
