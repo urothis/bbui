@@ -178,6 +178,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<Tag>,
             Changed<Badge>,
             Changed<KeyboardHint>,
+            Changed<EvangelionChart>,
         )>,
     >,
     models_a: Query<
@@ -373,6 +374,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Tag,
                 Badge,
                 KeyboardHint,
+                EvangelionChart,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

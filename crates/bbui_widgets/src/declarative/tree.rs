@@ -99,4 +99,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         message: String,
     },
+    InvalidEvangelionChart {
+        key: Option<String>,
+        error: crate::evangelion::charts::ChartError,
+    },
 }

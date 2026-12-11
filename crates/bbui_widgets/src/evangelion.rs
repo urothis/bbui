@@ -13,6 +13,7 @@ use crate::{
     SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
 };
 
+pub mod charts;
 pub mod controls;
 pub mod display;
 pub mod telemetry;

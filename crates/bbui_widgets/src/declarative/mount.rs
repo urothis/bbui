@@ -26,6 +26,14 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    if let WidgetSpec::EvangelionChart { chart } = &node.spec {
+        chart
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionChart {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::Image {
         asset_id,
         width,
@@ -404,6 +412,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::ChoiceTabs { .. } => {
             UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
         }
+        WidgetSpec::EvangelionChart { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
         }
@@ -697,6 +708,9 @@ pub(super) fn insert_control(
         }
         WidgetSpec::Progress { progress } => {
             world.entity_mut(entity).insert(progress.clone());
+        }
+        WidgetSpec::EvangelionChart { chart } => {
+            world.entity_mut(entity).insert(chart.clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

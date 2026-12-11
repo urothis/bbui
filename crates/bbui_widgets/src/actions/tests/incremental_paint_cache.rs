@@ -1,6 +1,89 @@
 use super::*;
 
 #[test]
+fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartSeries, EvangelionChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut charts = Vec::new();
+    for index in 0..48 {
+        let chart = EvangelionChart::new(
+            ChartKind::Line,
+            EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+            (0..24).map(|value| value.to_string()).collect(),
+            vec![ChartSeries::new(
+                "LINK",
+                vec![50.0; 24],
+                EvangelionTone::Live,
+            )],
+        )
+        .expect("valid chart");
+        charts.push(
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    chart,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 250.0, 360.0, 240.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [360.0, 240.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id(),
+        );
+    }
+    app.update();
+    app.update();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    let skipped = app.world().resource::<WidgetPaintCache>().skipped_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().skipped_frames,
+        skipped + 1
+    );
+    let changed = charts[24];
+    app.world_mut()
+        .get_mut::<EvangelionChart>(changed)
+        .unwrap()
+        .set_values(0, vec![75.0; 24])
+        .expect("valid update");
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        48
+    );
+}
+
+#[test]
 pub(super) fn background_transition_recolors_retained_checkbox_text() {
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;

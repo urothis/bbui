@@ -35,6 +35,9 @@ use entity_indicators::*;
 mod progress;
 use progress::*;
 
+mod evangelion_chart;
+use evangelion_chart::*;
+
 mod dirty;
 pub use dirty::collect_widget_paint;
 pub(super) use dirty::{collect_widget_paint_changes, styled_theme};

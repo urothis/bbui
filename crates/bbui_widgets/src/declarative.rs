@@ -25,6 +25,7 @@ use crate::{
     Slider, SwitchVisuals, Tag, TextArea, TextField, Tooltip as TooltipControl, TreeModel,
     UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
+    evangelion::charts::EvangelionChart,
     menus::{MenuEntry, PopupState},
 };
 

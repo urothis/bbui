@@ -35,12 +35,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--overlay", action="store_true", help="capture the overlay gallery")
     parser.add_argument("--telemetry", action="store_true", help="capture the telemetry gallery")
+    parser.add_argument("--charts", action="store_true", help="capture the chart gallery")
     args = parser.parse_args()
-    if args.overlay and args.telemetry:
+    if sum((args.overlay, args.telemetry, args.charts)) > 1:
         parser.error("choose one gallery")
-    example = "evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery")
+    example = "evangelion_chart_gallery" if args.charts else ("evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery"))
     size = (1280, 900) if args.overlay else (1280, 760)
-    prefix = "evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery")
+    prefix = "evangelion-chart-gallery" if args.charts else ("evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery"))
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     with tempfile.TemporaryDirectory(prefix="bbui-evangelion-") as temporary:
         frames_dir = Path(temporary)

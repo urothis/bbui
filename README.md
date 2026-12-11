@@ -32,6 +32,10 @@ The [overlay gallery](crates/bbui/examples/evangelion_overlay_gallery.rs) shows 
 
 The [telemetry gallery](crates/bbui/examples/evangelion_telemetry_gallery.rs) shows host-fed countdown, threshold meter, and eight-channel level bars. The [dark](docs/visuals/examples/evangelion-telemetry-gallery-dark.png) and [light](docs/visuals/examples/evangelion-telemetry-gallery-light.png) screenshots show both surfaces. BBUI retains idle readings; the host supplies each new snapshot. Run `python3 scripts/capture_evangelion_animations.py --telemetry` to regenerate and verify the two-second 60 fps WebP and screenshots.
 
+![Original, Modern, and Mono line and stacked bar charts with host-fed values across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-chart-gallery.webp)
+
+The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows retained line and stacked bar charts with axes, legends, thresholds, and host-fed values. Compare [dark](docs/visuals/examples/evangelion-chart-gallery-dark.png) and [light](docs/visuals/examples/evangelion-chart-gallery-light.png) captures. Each chart owns one retained display-list fragment, and an unchanged chart does no paint work. Run `python3 scripts/capture_evangelion_animations.py --charts` to regenerate and verify the full 60 fps cycle.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

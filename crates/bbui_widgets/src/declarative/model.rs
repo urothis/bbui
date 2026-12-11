@@ -130,6 +130,9 @@ pub enum WidgetSpec {
     Progress {
         progress: Progress,
     },
+    EvangelionChart {
+        chart: EvangelionChart,
+    },
     FileBrowser {
         directory: PathBuf,
     },

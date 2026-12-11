@@ -1,6 +1,10 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
+    if paint.world.get::<EvangelionChart>(paint.entity).is_some() {
+        paint_evangelion_chart(paint);
+        return true;
+    }
     if let Some(image) = paint
         .world
         .get::<crate::declarative::WidgetImage>(paint.entity)
