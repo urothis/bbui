@@ -16,6 +16,7 @@ use crate::{
 pub mod charts;
 pub mod controls;
 pub mod display;
+pub mod hex_field;
 pub mod signals;
 pub mod telemetry;
 pub mod waveform;

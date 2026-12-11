@@ -155,6 +155,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<EvangelionChart>(entity).is_none()
             && world.get::<EvangelionSyncView>(entity).is_none()
             && world.get::<EvangelionWaveform>(entity).is_none()
+            && world.get::<EvangelionHexField>(entity).is_none()
             && world.get::<RadioGroup>(entity).is_none()
             && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()

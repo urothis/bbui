@@ -41,6 +41,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
                 update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
             }
             UiRoutedEvent::PointerMoved {
                 window,
@@ -53,6 +54,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
                 update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
             }
             UiRoutedEvent::PointerDown {
                 window,
@@ -136,6 +138,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 ..
             } if dragging => {
                 update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
                 update_menu_pointer(world, target, window, position, true);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
@@ -319,11 +322,13 @@ pub fn process_routed_widget_events(world: &mut World) {
             }
             UiRoutedEvent::PointerCancel { window, target } => {
                 clear_chart_hover(world, target);
+                clear_hex_field_hover(world, target);
                 cancel_gestures(world, window, &mut emitted)
             }
             UiRoutedEvent::PointerLeave { window, target } => {
                 clear_tooltip_hover(world, window, target);
                 clear_chart_hover(world, target);
+                clear_hex_field_hover(world, target);
             }
             UiRoutedEvent::Click {
                 window,
@@ -332,6 +337,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                click_hex_field(world, target, position, &mut emitted);
                 if select_chart_range(world, target, position, &mut emitted) {
                     continue;
                 }

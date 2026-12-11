@@ -48,6 +48,10 @@ The [Sync Block gallery](crates/bbui/examples/evangelion_sync_block_gallery.rs) 
 
 The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) shows a labelled dual-phase card, bare tubes, custom colors, a still reference, and an alert offset. BBUI retains the curve geometry until the host publishes a new clock position or reading; `EvangelionWaveform::advance` is an optional pure clock helper that respects speed and pause. Compare [dark](docs/visuals/examples/evangelion-waveform-gallery-dark.png) and [light](docs/visuals/examples/evangelion-waveform-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --waveform` to regenerate and verify the two-second 60 fps cycle.
 
+![Original, Modern, and Mono Hex Field operation, breach, and spread modes advancing across 120 frames at 60 fps](docs/visuals/animations/evangelion-hex-field-gallery.webp)
+
+The [Hex Field gallery](crates/bbui/examples/evangelion_hex_field_gallery.rs) shows operation density, a breach alarm and ripple, spreading cells, a bare grid, an active-cell gradient, and pointer glow. The grid is one GPU material. Hosts supply progress and optional ripple position; BBUI routes pointer hover and click coordinates. Idle fields schedule no animation work. Compare [dark](docs/visuals/examples/evangelion-hex-field-gallery-dark.png) and [light](docs/visuals/examples/evangelion-hex-field-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --hex-field` to regenerate and verify the two-second 60 fps cycle.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

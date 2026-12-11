@@ -181,6 +181,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<EvangelionChart>,
             Changed<EvangelionSyncView>,
             Changed<EvangelionWaveform>,
+            Changed<EvangelionHexField>,
         )>,
     >,
     models_a: Query<
@@ -379,6 +380,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 EvangelionChart,
                 EvangelionSyncView,
                 EvangelionWaveform,
+                EvangelionHexField,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

@@ -6,6 +6,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
         display_list,
         images,
         mut hsv_wheel_materials,
+        mut hex_field_materials,
         mut bezier_materials,
         mut bezier_batch_materials,
         mut shader_buffers,
@@ -156,6 +157,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
     }
     rebuild_layout_order_labels(&mut cache, &desired);
     let mut retired_hsv_materials = Vec::new();
+    let mut retired_hex_materials = Vec::new();
     let mut retired_bezier_materials = Vec::new();
     let mut retired_bezier_batches = Vec::new();
     let mut updated_render_entries = 0usize;
@@ -400,6 +402,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             }
             _ => None,
         };
+        let hex_values = clip_group_entity.and_then(|_| hex_field_values(&item.primitive));
         let bezier_values = match (&item.primitive, clip_group_entity) {
             (
                 Primitive::Bezier { .. }
@@ -419,6 +422,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 && cached.text_line_height == item_line_height
                 && cached.image == resolved_image
                 && cached.hsv_wheel_values == wheel_values
+                && cached.hex_values == hex_values
                 && cached.bezier_values == bezier_values
         });
         if unchanged {
@@ -513,10 +517,53 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             continue;
         }
 
+        let reusable_hex_material = cache.items.get(&key).and_then(|cached| {
+            (hex_values.is_some()
+                && cached.target_camera == target
+                && cached.clip_group == clip_group
+                && cached.image == resolved_image)
+                .then(|| cached.hex_material.clone())
+                .flatten()
+        });
+        let hex_updated_in_place =
+            reusable_hex_material
+                .as_ref()
+                .zip(hex_values)
+                .is_some_and(|(handle, values)| {
+                    hex_field_materials.as_mut().is_some_and(|materials| {
+                        materials.get_mut(handle).is_some_and(|mut material| {
+                            *material = values.material();
+                            true
+                        })
+                    })
+                });
+        if hex_updated_in_place {
+            if let Some(cached) = cache.items.get_mut(&key) {
+                cached.item = item.clone();
+                cached.hex_values = hex_values;
+                if let Some(values) = hex_values
+                    && let Some(node) = cached.nodes.first()
+                {
+                    commands
+                        .entity(node)
+                        .insert(positioned_node(values.rect, item.clip));
+                }
+                if cached.local_z != local_z {
+                    cached.nodes.set_local_z(&mut commands, local_z);
+                    cached.local_z = local_z;
+                }
+                cached.generation = generation;
+            }
+            updated_render_entries = updated_render_entries.saturating_add(1);
+            continue;
+        }
+
         let mut previous_hsv_material = None;
+        let mut previous_hex_material = None;
         let mut previous_bezier_material = None;
         if let Some(previous) = cache.items.remove(&key) {
             previous_hsv_material = previous.hsv_material.clone();
+            previous_hex_material = previous.hex_material.clone();
             previous_bezier_material = previous.bezier_material.clone();
             previous.nodes.despawn(&mut commands);
         }
@@ -536,6 +583,20 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
         });
         if let Some(handle) = previous_hsv_material.filter(|_| hsv_material.is_none()) {
             retired_hsv_materials.push(handle);
+        }
+        let hex_material = hex_values.and_then(|values| {
+            if let Some(handle) = previous_hex_material.as_ref() {
+                let materials = hex_field_materials.as_mut()?;
+                *materials.get_mut(handle)? = values.material();
+                Some(handle.clone())
+            } else {
+                hex_field_materials
+                    .as_mut()
+                    .map(|materials| materials.add(values.material()))
+            }
+        });
+        if let Some(handle) = previous_hex_material.filter(|_| hex_material.is_none()) {
+            retired_hex_materials.push(handle);
         }
         let bezier_material = bezier_values.and_then(|values| {
             bezier_materials.as_mut().map(|materials| {
@@ -561,6 +622,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                         text_line_height,
                         default_text_font: default_text_font.clone(),
                         hsv_material: hsv_material.as_ref(),
+                        hex_material: hex_material.as_ref(),
                         bezier_material: bezier_material.as_ref(),
                         local_z,
                     },
@@ -582,6 +644,8 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 image_asset_id: resolved_image_asset_id,
                 hsv_wheel_values: wheel_values,
                 hsv_material,
+                hex_values,
+                hex_material,
                 bezier_values,
                 bezier_material,
                 generation,
@@ -599,6 +663,9 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
         });
         if let Some(material) = &cached.hsv_material {
             retired_hsv_materials.push(material.clone());
+        }
+        if let Some(material) = &cached.hex_material {
+            retired_hex_materials.push(material.clone());
         }
         if let Some(material) = &cached.bezier_material {
             retired_bezier_materials.push(material.clone());
@@ -648,6 +715,11 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
     }
     if let Some(materials) = hsv_wheel_materials.as_mut() {
         for handle in retired_hsv_materials {
+            materials.remove(handle.id());
+        }
+    }
+    if let Some(materials) = hex_field_materials.as_mut() {
+        for handle in retired_hex_materials {
             materials.remove(handle.id());
         }
     }

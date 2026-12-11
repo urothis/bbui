@@ -139,6 +139,9 @@ pub enum WidgetSpec {
     EvangelionWaveform {
         waveform: Box<crate::evangelion::waveform::EvangelionWaveform>,
     },
+    EvangelionHexField {
+        field: Box<crate::evangelion::hex_field::EvangelionHexField>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

@@ -40,11 +40,14 @@ def main() -> None:
     parser.add_argument("--signals", action="store_true", help="capture the signal gallery")
     parser.add_argument("--sync-block", action="store_true", help="capture the sync block gallery")
     parser.add_argument("--waveform", action="store_true", help="capture the waveform gallery")
+    parser.add_argument("--hex-field", action="store_true", help="capture the hex field gallery")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform)) > 1:
+    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field)) > 1:
         parser.error("choose one gallery")
-    if args.waveform:
+    if args.hex_field:
+        example, size, prefix = "evangelion_hex_field_gallery", (1280, 800), "evangelion-hex-field-gallery"
+    elif args.waveform:
         example, size, prefix = "evangelion_waveform_gallery", (1280, 800), "evangelion-waveform-gallery"
     elif args.sync_block:
         example, size, prefix = "evangelion_sync_block_gallery", (1320, 1120), "evangelion-sync-block-gallery"
@@ -67,7 +70,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform or args.hex_field else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [

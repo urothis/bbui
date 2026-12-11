@@ -111,4 +111,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::waveform::WaveformError,
     },
+    InvalidEvangelionHexField {
+        key: Option<String>,
+        error: crate::evangelion::hex_field::HexFieldError,
+    },
 }

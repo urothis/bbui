@@ -1,0 +1,96 @@
+struct UiVertexOutput {
+    @location(0) uv: vec2<f32>,
+    @location(1) border_widths: vec4<f32>,
+    @location(2) border_radius_x: vec4<f32>,
+    @location(3) border_radius_y: vec4<f32>,
+    @location(4) @interpolate(flat) size: vec2<f32>,
+    @builtin(position) position: vec4<f32>,
+}
+
+@group(1) @binding(0) var<uniform> parameters: vec4<f32>;
+@group(1) @binding(1) var<uniform> pointer_state: vec4<f32>;
+@group(1) @binding(2) var<uniform> background: vec4<f32>;
+@group(1) @binding(3) var<uniform> grid_color: vec4<f32>;
+@group(1) @binding(4) var<uniform> active_color: vec4<f32>;
+@group(1) @binding(5) var<uniform> accent: vec4<f32>;
+@group(1) @binding(6) var<uniform> active_end: vec4<f32>;
+@group(1) @binding(7) var<uniform> ripple: vec4<f32>;
+
+fn srgb_channel_to_linear(channel: f32) -> f32 {
+    if channel <= 0.04045 { return channel / 12.92; }
+    return pow((channel + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(srgb_channel_to_linear(color.r),
+        srgb_channel_to_linear(color.g), srgb_channel_to_linear(color.b));
+}
+
+fn hex_distance(point: vec2<f32>, radius: f32) -> f32 {
+    let p = abs(point);
+    return max(p.x * 0.57735027 + p.y, p.x * 1.15470054) * 0.75 - radius * 0.75;
+}
+
+fn hash_cell(cell: vec2<f32>) -> f32 {
+    return fract(sin(dot(cell, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+@fragment
+fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    let point = input.uv * input.size;
+    let radius = parameters.x;
+    let row_step = radius * 1.5;
+    let col_step = radius * 1.7320508;
+    let base_row = floor(point.y / row_step);
+    var nearest = 1e6;
+    var cell_id = vec2<f32>(0.0);
+    var center = vec2<f32>(0.0);
+    for (var row_offset = -1; row_offset <= 1; row_offset += 1) {
+        let row = base_row + f32(row_offset);
+        let stagger = (row - floor(row * 0.5) * 2.0) * 0.5;
+        let col = floor(point.x / col_step - stagger + 0.5);
+        let candidate = vec2<f32>((col + stagger) * col_step, row * row_step);
+        let distance = hex_distance(point - candidate, radius);
+        if distance < nearest {
+            nearest = distance;
+            cell_id = vec2<f32>(col, row);
+            center = candidate;
+        }
+    }
+
+    let aa = max(fwidth(nearest), 0.7);
+    let outline = 1.0 - smoothstep(-parameters.y - aa, aa, abs(nearest));
+    let inside = 1.0 - smoothstep(-aa, aa, nearest);
+    let progress = parameters.z;
+    let mode = parameters.w;
+    var selected = 0.0;
+    if mode < 0.5 {
+        selected = select(0.0, 1.0, hash_cell(cell_id) < progress);
+    } else if mode < 1.5 {
+        let radial = length((center - input.size * 0.5) / max(input.size.x, input.size.y));
+        selected = select(0.0, 1.0, radial < progress * 0.75 && hash_cell(cell_id) < 0.76);
+    } else {
+        let front = (center.x + center.y * 0.36) / (input.size.x + input.size.y * 0.36);
+        selected = select(0.0, 1.0, front < progress);
+    }
+    let pointer = pointer_state.xy;
+    var glow = 0.0;
+    if pointer.x >= 0.0 && pointer.y >= 0.0 {
+        let pixel_pointer = pointer * input.size;
+        glow = exp(-length(point - pixel_pointer) / (radius * 2.3)) * 0.28;
+    }
+    let base = background;
+    let grid = grid_color;
+    var rgb = base.rgb;
+    rgb = mix(rgb, grid.rgb, outline * grid.a);
+    let fill_color = mix(active_color.rgb, active_end.rgb, input.uv.x);
+    rgb = mix(rgb, fill_color, inside * selected * active_color.a * 0.32);
+    rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
+    if ripple.z >= 0.0 && ripple.z <= 1.0 {
+        let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;
+        let ring_distance = abs(length(point - ripple.xy * input.size) - ring_radius);
+        let ring = (1.0 - smoothstep(1.0, 5.0, ring_distance)) * (1.0 - ripple.z);
+        rgb = mix(rgb, accent.rgb, ring * inside * accent.a * 0.8);
+    }
+    return vec4<f32>(srgb_to_linear(rgb), base.a);
+}

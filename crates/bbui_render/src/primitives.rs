@@ -142,6 +142,21 @@ pub enum Primitive {
         saturation: f32,
         value: f32,
     },
+    /// A single GPU-shaded hex grid. Progress and pointer positions are host-owned.
+    HexField {
+        rect: ClipRect,
+        cell_radius: f32,
+        line_width: f32,
+        progress: f32,
+        mode: f32,
+        pointer: [f32; 2],
+        background: Rgba,
+        grid: Rgba,
+        active: Rgba,
+        active_end: Rgba,
+        accent: Rgba,
+        ripple: [f32; 3],
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -334,6 +349,33 @@ impl UiPaint {
                 hue_degrees: *hue_degrees,
                 saturation: *saturation,
                 value: *value,
+            },
+            Primitive::HexField {
+                cell_radius,
+                line_width,
+                progress,
+                mode,
+                pointer,
+                background,
+                grid,
+                active,
+                active_end,
+                accent,
+                ripple,
+                ..
+            } => Primitive::HexField {
+                rect,
+                cell_radius: *cell_radius,
+                line_width: *line_width,
+                progress: *progress,
+                mode: *mode,
+                pointer: *pointer,
+                background: *background,
+                grid: *grid,
+                active: *active,
+                active_end: *active_end,
+                accent: *accent,
+                ripple: *ripple,
             },
         };
         DrawItem {

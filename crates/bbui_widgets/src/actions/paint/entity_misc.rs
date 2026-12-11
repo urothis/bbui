@@ -3,6 +3,14 @@ use super::*;
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if paint
         .world
+        .get::<EvangelionHexField>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_hex_field(paint);
+        return true;
+    }
+    if paint
+        .world
         .get::<EvangelionWaveform>(paint.entity)
         .is_some()
     {

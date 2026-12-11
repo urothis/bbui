@@ -40,7 +40,9 @@ use evangelion_chart::*;
 
 mod evangelion_sync;
 use evangelion_sync::*;
+mod evangelion_hex_field;
 mod evangelion_waveform;
+use evangelion_hex_field::*;
 use evangelion_waveform::*;
 
 mod dirty;

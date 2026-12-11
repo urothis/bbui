@@ -198,6 +198,10 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    HexFieldClicked {
+        target: Entity,
+        position: [f32; 2],
+    },
     ChartRangeChanged {
         target: Entity,
         before: Option<usize>,

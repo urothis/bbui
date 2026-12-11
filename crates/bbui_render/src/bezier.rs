@@ -47,6 +47,52 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
     ))
 }
 
+pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    let Primitive::HexField {
+        rect,
+        cell_radius,
+        line_width,
+        progress,
+        mode,
+        pointer,
+        background,
+        grid,
+        active,
+        active_end,
+        accent,
+        ripple,
+    } = primitive
+    else {
+        return None;
+    };
+    let colors = [background, grid, active, active_end, accent];
+    if !valid_clip(*rect)
+        || !cell_radius.is_finite()
+        || !(4.0..=64.0).contains(cell_radius)
+        || !line_width.is_finite()
+        || !(0.25..=8.0).contains(line_width)
+        || !progress.is_finite()
+        || !mode.is_finite()
+        || !pointer.iter().all(|value| value.is_finite())
+        || !ripple.iter().all(|value| value.is_finite())
+        || !colors.iter().all(|color| color.is_finite())
+    {
+        return None;
+    }
+    let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+    Some(HexFieldValues {
+        rect: *rect,
+        parameters: Vec4::new(*cell_radius, *line_width, progress.clamp(0.0, 1.0), *mode),
+        pointer: Vec4::new(pointer[0], pointer[1], 0.0, 0.0),
+        background: color(background),
+        grid: color(grid),
+        active: color(active),
+        active_end: color(active_end),
+        accent: color(accent),
+        ripple: Vec4::new(ripple[0], ripple[1], ripple[2], 0.0),
+    })
+}
+
 pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialValues> {
     let (points, width, color, end_color, baseline_y) = match &item.primitive {
         Primitive::Bezier {

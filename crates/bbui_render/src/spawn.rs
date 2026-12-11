@@ -414,6 +414,20 @@ pub(super) fn spawn_primitive(
                 ));
             }
         }
+        Primitive::HexField { rect, .. } if valid_clip(*rect) => {
+            if let Some(material) = context.hex_material {
+                output.push(spawn_item_node(
+                    parent,
+                    (
+                        positioned_node(*rect, item.clip),
+                        MaterialNode(material.clone()),
+                    ),
+                    item.z,
+                    context.local_z,
+                    true,
+                ));
+            }
+        }
         _ => {}
     }
 }
