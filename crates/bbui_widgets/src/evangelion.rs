@@ -18,6 +18,7 @@ pub mod controls;
 pub mod display;
 pub mod signals;
 pub mod telemetry;
+pub mod waveform;
 
 /// The three visual systems from the reference, with the same widget behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

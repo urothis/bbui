@@ -40,6 +40,8 @@ use evangelion_chart::*;
 
 mod evangelion_sync;
 use evangelion_sync::*;
+mod evangelion_waveform;
+use evangelion_waveform::*;
 
 mod dirty;
 pub use dirty::collect_widget_paint;

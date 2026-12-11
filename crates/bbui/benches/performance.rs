@@ -28,6 +28,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::evangelion_charts::bench(c);
     suite::evangelion_signals::bench(c);
     suite::evangelion_sync_block::bench(c);
+    suite::evangelion_waveform::bench(c);
 }
 
 criterion_group! {

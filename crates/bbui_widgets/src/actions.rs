@@ -21,7 +21,9 @@ use crate::{
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
         NodeGraphSocketControl, RadioOptionControl,
     },
-    evangelion::{charts::EvangelionChart, signals::EvangelionSyncView},
+    evangelion::{
+        charts::EvangelionChart, signals::EvangelionSyncView, waveform::EvangelionWaveform,
+    },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
 };

@@ -7,6 +7,7 @@ pub mod evangelion_overlays;
 pub mod evangelion_signals;
 pub mod evangelion_sync_block;
 pub mod evangelion_telemetry;
+pub mod evangelion_waveform;
 pub mod exact_numeric;
 pub mod input;
 pub mod integration;

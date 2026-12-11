@@ -3,6 +3,14 @@ use super::*;
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if paint
         .world
+        .get::<EvangelionWaveform>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_waveform(paint);
+        return true;
+    }
+    if paint
+        .world
         .get::<EvangelionSyncView>(paint.entity)
         .is_some()
     {

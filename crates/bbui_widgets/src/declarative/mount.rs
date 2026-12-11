@@ -41,6 +41,14 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 error,
             })?;
     }
+    if let WidgetSpec::EvangelionWaveform { waveform } = &node.spec {
+        waveform
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionWaveform {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::Image {
         asset_id,
         width,
@@ -426,6 +434,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::EvangelionSyncView { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
+        WidgetSpec::EvangelionWaveform { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
         }
@@ -725,6 +736,9 @@ pub(super) fn insert_control(
         }
         WidgetSpec::EvangelionSyncView { view } => {
             world.entity_mut(entity).insert(view.as_ref().clone());
+        }
+        WidgetSpec::EvangelionWaveform { waveform } => {
+            world.entity_mut(entity).insert(waveform.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

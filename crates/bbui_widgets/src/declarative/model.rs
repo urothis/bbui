@@ -136,6 +136,9 @@ pub enum WidgetSpec {
     EvangelionSyncView {
         view: Box<crate::evangelion::signals::EvangelionSyncView>,
     },
+    EvangelionWaveform {
+        waveform: Box<crate::evangelion::waveform::EvangelionWaveform>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

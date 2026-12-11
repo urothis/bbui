@@ -115,6 +115,7 @@ pub fn install_widget_systems(app: &mut App) {
         KeyboardHint,
         EvangelionChart,
         EvangelionSyncView,
+        EvangelionWaveform,
         RadioGroup,
         ChoiceTabs,
         NumericField,

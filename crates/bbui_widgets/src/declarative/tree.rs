@@ -107,4 +107,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::signals::SyncError,
     },
+    InvalidEvangelionWaveform {
+        key: Option<String>,
+        error: crate::evangelion::waveform::WaveformError,
+    },
 }

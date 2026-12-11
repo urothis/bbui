@@ -44,6 +44,10 @@ The [signal gallery](crates/bbui/examples/evangelion_signal_gallery.rs) shows si
 
 The [Sync Block gallery](crates/bbui/examples/evangelion_sync_block_gallery.rs) composes status, ratio and drift readouts, Phase Plot, Reference Scope, and Offset Strips from one bounded model. The Scope draws an 8×4 grid, reference trace, six offset traces, scale, and limit alarm. The block can hide its header, readouts, plot, scope, or strips as a whole. Compare [dark](docs/visuals/examples/evangelion-sync-block-gallery-dark.png) and [light](docs/visuals/examples/evangelion-sync-block-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --sync-block` to regenerate the two-second 60 fps cycle.
 
+![Original, Modern, and Mono host-clocked Waveform variants completing one full 60 fps tube cycle](docs/visuals/animations/evangelion-waveform-gallery.webp)
+
+The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) shows a labelled dual-phase card, bare tubes, custom colors, a still reference, and an alert offset. BBUI retains the curve geometry until the host publishes a new clock position or reading; `EvangelionWaveform::advance` is an optional pure clock helper that respects speed and pause. Compare [dark](docs/visuals/examples/evangelion-waveform-gallery-dark.png) and [light](docs/visuals/examples/evangelion-waveform-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --waveform` to regenerate and verify the two-second 60 fps cycle.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
