@@ -46,9 +46,12 @@ pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
         UiStyleProperty::FontSize,
         bbui_style::UiStyleValue::Scalar(32.0),
     );
+    let mut text_layout = UiTextLayout::default();
+    text_layout.line_break = Some(LineBreak::AnyCharacter);
     app.world_mut().spawn((
         UiNode,
         Label::new("READOUT"),
+        text_layout,
         style,
         UiLayoutResult {
             window,
@@ -71,6 +74,7 @@ pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
                     Primitive::TextWrapped { style: Some(style), .. }
                         if style.font.as_ref().is_some_and(|font|
                             matches!(font.font_size, FontSize::Px(32.0)))
+                            && style.line_break == LineBreak::AnyCharacter
                 )
             })
     );

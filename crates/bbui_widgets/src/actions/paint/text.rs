@@ -69,11 +69,13 @@ pub(in crate::actions) fn styled_text_primitive_for_entity(
         if let Some(layout) = text_layout {
             style.letter_spacing = layout.letter_spacing;
             style.justify = layout.justify;
-            style.line_break = if layout.multiline && layout.wrap {
-                LineBreak::WordBoundary
-            } else {
-                LineBreak::NoWrap
-            };
+            style.line_break = layout
+                .line_break
+                .unwrap_or(if layout.multiline && layout.wrap {
+                    LineBreak::WordBoundary
+                } else {
+                    LineBreak::NoWrap
+                });
         }
     }
     primitive
