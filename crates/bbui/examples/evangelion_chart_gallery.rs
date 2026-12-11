@@ -1,4 +1,4 @@
-//! Retained Evangelion line and bar charts across three scoped presets.
+//! Retained Evangelion line, bar, and area charts across three scoped presets.
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 760.0;
+const HEIGHT: f32 = 960.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-chart-gallery";
 #[cfg(test)]
@@ -43,11 +43,20 @@ fn bar_values(phase: f32) -> Vec<f32> {
         .collect()
 }
 
+fn area_values(phase: f32) -> Vec<f32> {
+    (0..24)
+        .map(|index| {
+            let x = index as f32 / 23.0 * std::f32::consts::TAU;
+            36.0 + 13.0 * (x + phase).sin() + 5.0 * (x * 2.0 - phase).sin()
+        })
+        .collect()
+}
+
 #[expect(
     clippy::expect_used,
     reason = "fixed gallery data must validate before display"
 )]
-fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode; 2] {
+fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode; 3] {
     let theme = EvangelionTheme::new(preset, kind);
     let line_labels = (0..24).map(|index| format!("{index:02}")).collect();
     let mut line = EvangelionChart::new(
@@ -72,7 +81,7 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     let bar_labels = (0..12).map(|index| format!("{index:02}")).collect();
     let mut bar = EvangelionChart::new(
         ChartKind::Bar,
-        theme,
+        theme.clone(),
         bar_labels,
         vec![
             ChartSeries::new("CORE", bar_values(0.0), EvangelionTone::Nominal),
@@ -85,23 +94,58 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     bar.warn = Some(76.0);
     bar.alert = Some(96.0);
     bar.highlight = vec![3, 8];
+    let mut area = EvangelionChart::new(
+        ChartKind::Area,
+        theme,
+        (0..24).map(|index| format!("D-{index:02}")).collect(),
+        vec![
+            ChartSeries::new("EXTERNAL", area_values(0.0), EvangelionTone::Secondary),
+            ChartSeries::new(
+                "INTERNAL",
+                (0..24)
+                    .map(|index| 24.0 + 9.0 * (index as f32 * 0.38).sin())
+                    .collect(),
+                EvangelionTone::Live,
+            ),
+        ],
+    )
+    .expect("valid area chart");
+    area.stacked = preset != EvangelionPreset::Mono;
+    area.expanded = preset == EvangelionPreset::Modern;
+    area.curve = if preset == EvangelionPreset::Mono {
+        ChartCurve::Step
+    } else {
+        ChartCurve::Natural
+    };
+    area.max = Some(if area.expanded {
+        100.0
+    } else if area.stacked {
+        90.0
+    } else {
+        65.0
+    });
     [
         line.view()
             .with_key(format!("line-{name}"))
             .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(230.0))
+            .with_height(UiLength::Px(205.0))
             .with_accessible_name(format!("{name} link monitor")),
         bar.view()
             .with_key(format!("bar-{name}"))
             .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(230.0))
+            .with_height(UiLength::Px(205.0))
             .with_accessible_name(format!("{name} energy output")),
+        area.view()
+            .with_key(format!("area-{name}"))
+            .with_width(UiLength::Px(374.0))
+            .with_height(UiLength::Px(205.0))
+            .with_accessible_name(format!("{name} power draw")),
     ]
 }
 
 fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
     let theme = EvangelionTheme::new(preset, kind);
-    let [line, bar] = charts(preset, kind, name);
+    let [line, bar, area] = charts(preset, kind, name);
     WidgetNode::column([
         WidgetNode::label(name.to_uppercase())
             .with_style(style(theme.palette.live, 24.0))
@@ -114,6 +158,14 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             .with_style(style(theme.palette.muted, 11.0))
             .with_height(UiLength::Px(24.0)),
         bar,
+        WidgetNode::label(match preset {
+            EvangelionPreset::Original => "POWER DRAW / STACKED",
+            EvangelionPreset::Modern => "POWER SHARE / EXPANDED",
+            EvangelionPreset::Mono => "POWER DRAW / STEP",
+        })
+        .with_style(style(theme.palette.muted, 11.0))
+        .with_height(UiLength::Px(24.0)),
+        area,
     ])
     .with_width(UiLength::Px(390.0))
     .with_gap(8.0)
@@ -163,7 +215,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             column("mono", EvangelionPreset::Mono, kind),
         ])
         .with_gap(18.0)
-        .with_height(UiLength::Px(580.0)),
+        .with_height(UiLength::Px(790.0)),
     ])
     .with_gap(12.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
@@ -211,6 +263,13 @@ fn animate(world: &mut World, frame: usize) {
             && let Some(mut chart) = world.get_mut::<EvangelionChart>(entity)
         {
             chart.set_values(0, bar_values(phase)).expect("bar update");
+        }
+        if let Some(entity) = capture::keyed(world, &format!("area-{name}"))
+            && let Some(mut chart) = world.get_mut::<EvangelionChart>(entity)
+        {
+            chart
+                .set_values(0, area_values(phase))
+                .expect("area update");
         }
     }
 }

@@ -23,6 +23,35 @@ pub(super) fn bezier_gradient_keeps_distinct_endpoint_uniforms() {
 }
 
 #[test]
+pub(super) fn bezier_area_requires_linear_x_controls_and_keeps_fill_uniforms() {
+    let mut item = DrawItem {
+        clip: ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        },
+        z: 0,
+        primitive: Primitive::BezierArea {
+            points: [[10.0, 20.0], [20.0, 10.0], [30.0, 30.0], [40.0, 40.0]],
+            baseline_y: 80.0,
+            top_color: Rgba(0.8, 0.2, 0.1, 0.9),
+            bottom_color: Rgba(0.3, 0.2, 0.1, 0.2),
+        },
+    };
+    let values = bezier_material_values(&item).unwrap();
+    assert_eq!(values.style.y, 1.0);
+    assert_eq!(values.style.z, 71.25);
+    assert_eq!(values.color, Vec4::new(0.8, 0.2, 0.1, 0.9));
+    assert_eq!(values.end_color, Vec4::new(0.3, 0.2, 0.1, 0.2));
+
+    if let Primitive::BezierArea { points, .. } = &mut item.primitive {
+        points[1][0] = 19.0;
+    }
+    assert!(bezier_material_values(&item).is_none());
+}
+
+#[test]
 pub(super) fn camera_presence_changes_invalidate_only_layouts_for_that_window() {
     const ITEMS_PER_WINDOW: usize = 32;
     let mut app = App::new();

@@ -382,7 +382,9 @@ pub(super) fn spawn_primitive(
                 ));
             }
         }
-        Primitive::Bezier { .. } | Primitive::BezierGradient { .. } => {
+        Primitive::Bezier { .. }
+        | Primitive::BezierGradient { .. }
+        | Primitive::BezierArea { .. } => {
             if let (Some(values), Some(material)) =
                 (bezier_material_values(item), context.bezier_material)
             {

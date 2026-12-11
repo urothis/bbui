@@ -127,6 +127,14 @@ pub enum Primitive {
         start_color: Rgba,
         end_color: Rgba,
     },
+    /// GPU-filled area below a cubic curve with evenly spaced x controls,
+    /// clipped at `baseline_y`.
+    BezierArea {
+        points: [[f32; 2]; 4],
+        baseline_y: f32,
+        top_color: Rgba,
+        bottom_color: Rgba,
+    },
     /// GPU-shaded hue ring and saturation/value disk with hue and saturation selectors.
     HsvWheel {
         rect: ClipRect,
@@ -304,6 +312,17 @@ impl UiPaint {
                 width: *width,
                 start_color: *start_color,
                 end_color: *end_color,
+            },
+            Primitive::BezierArea {
+                points,
+                baseline_y,
+                top_color,
+                bottom_color,
+            } => Primitive::BezierArea {
+                points: *points,
+                baseline_y: *baseline_y,
+                top_color: *top_color,
+                bottom_color: *bottom_color,
             },
             Primitive::HsvWheel {
                 hue_degrees,

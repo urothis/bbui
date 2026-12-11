@@ -401,9 +401,12 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             _ => None,
         };
         let bezier_values = match (&item.primitive, clip_group_entity) {
-            (Primitive::Bezier { .. } | Primitive::BezierGradient { .. }, Some(_)) => {
-                bezier_material_values(item)
-            }
+            (
+                Primitive::Bezier { .. }
+                | Primitive::BezierGradient { .. }
+                | Primitive::BezierArea { .. },
+                Some(_),
+            ) => bezier_material_values(item),
             _ => None,
         };
         let item_font_size = uses_theme_font_size(&item.primitive).then_some(text_font_size);

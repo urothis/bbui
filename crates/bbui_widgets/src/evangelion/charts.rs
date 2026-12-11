@@ -14,6 +14,7 @@ pub const MAX_CHART_SERIES: usize = 4;
 pub enum ChartKind {
     Line,
     Bar,
+    Area,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -62,8 +63,9 @@ pub enum ChartError {
     TooManySeries,
     LengthMismatch,
     NonFiniteValue,
-    NegativeBarValue,
+    NegativeSeriesValue,
     InvalidMaximum,
+    InvalidExpansion,
 }
 
 /// Chart data and appearance stay with the host. Replacing one component
@@ -77,6 +79,7 @@ pub struct EvangelionChart {
     pub series: Vec<ChartSeries>,
     pub curve: ChartCurve,
     pub stacked: bool,
+    pub expanded: bool,
     pub axes: bool,
     pub legend: bool,
     pub max: Option<f32>,
@@ -102,6 +105,7 @@ impl EvangelionChart {
             series,
             curve: ChartCurve::Natural,
             stacked: false,
+            expanded: false,
             axes: true,
             legend: true,
             max: None,
@@ -123,8 +127,10 @@ impl EvangelionChart {
         if values.iter().any(|value| !value.is_finite()) {
             return Err(ChartError::NonFiniteValue);
         }
-        if self.kind == ChartKind::Bar && values.iter().any(|value| *value < 0.0) {
-            return Err(ChartError::NegativeBarValue);
+        if matches!(self.kind, ChartKind::Bar | ChartKind::Area)
+            && values.iter().any(|value| *value < 0.0)
+        {
+            return Err(ChartError::NegativeSeriesValue);
         }
         if series.values != values {
             self.series[series_index].values = values;
@@ -140,6 +146,9 @@ impl EvangelionChart {
         {
             return Err(ChartError::InvalidMaximum);
         }
+        if self.expanded && (self.kind != ChartKind::Area || !self.stacked) {
+            return Err(ChartError::InvalidExpansion);
+        }
         Ok(())
     }
 
@@ -147,6 +156,7 @@ impl EvangelionChart {
         let kind = match self.kind {
             ChartKind::Line => "Line",
             ChartKind::Bar => "Bar",
+            ChartKind::Area => "Area",
         };
         let names = self
             .series
@@ -166,10 +176,13 @@ impl EvangelionChart {
     }
 
     pub(crate) fn y_max(&self, start: usize) -> f32 {
+        if self.expanded {
+            return 100.0;
+        }
         if let Some(max) = self.max.filter(|max| max.is_finite() && *max > 0.0) {
             return max;
         }
-        let observed = if self.kind == ChartKind::Bar && self.stacked {
+        let observed = if matches!(self.kind, ChartKind::Bar | ChartKind::Area) && self.stacked {
             (start..self.labels.len())
                 .map(|index| {
                     self.series
@@ -210,8 +223,10 @@ fn validate(kind: ChartKind, labels: &[String], series: &[ChartSeries]) -> Resul
         if item.values.iter().any(|value| !value.is_finite()) {
             return Err(ChartError::NonFiniteValue);
         }
-        if kind == ChartKind::Bar && item.values.iter().any(|value| *value < 0.0) {
-            return Err(ChartError::NegativeBarValue);
+        if matches!(kind, ChartKind::Bar | ChartKind::Area)
+            && item.values.iter().any(|value| *value < 0.0)
+        {
+            return Err(ChartError::NegativeSeriesValue);
         }
     }
     Ok(())
@@ -234,7 +249,7 @@ mod tests {
                 vec![ChartSeries::new("A", vec![1.0, -1.0], EvangelionTone::Live)]
             )
             .unwrap_err(),
-            ChartError::NegativeBarValue
+            ChartError::NegativeSeriesValue
         );
         assert_eq!(
             EvangelionChart::new(
@@ -250,5 +265,27 @@ mod tests {
             .unwrap_err(),
             ChartError::TooManyPoints
         );
+    }
+
+    #[test]
+    fn area_expansion_requires_stacking_and_uses_percent_axis() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let labels = vec!["A".into(), "B".into()];
+        let series = vec![
+            ChartSeries::new("EXTERNAL", vec![20.0, 40.0], EvangelionTone::Secondary),
+            ChartSeries::new("INTERNAL", vec![30.0, 10.0], EvangelionTone::Live),
+        ];
+        let mut chart =
+            EvangelionChart::new(ChartKind::Area, theme, labels, series).expect("valid area chart");
+        chart.expanded = true;
+        assert_eq!(chart.validate(), Err(ChartError::InvalidExpansion));
+        chart.stacked = true;
+        assert_eq!(chart.validate(), Ok(()));
+        assert_eq!(chart.y_max(0), 100.0);
+        assert_eq!(
+            chart.set_values(0, vec![20.0, -1.0]),
+            Err(ChartError::NegativeSeriesValue)
+        );
+        assert_eq!(chart.series[0].values, vec![20.0, 40.0]);
     }
 }

@@ -51,6 +51,24 @@ fn srgb_to_linear(rgb: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let point = input.uv * input.size;
+    if style.y > 0.5 {
+        let left = points_01.x;
+        let right = points_23.z;
+        if point.x < left || point.x > right {
+            return vec4<f32>(0.0);
+        }
+        // Area control points have evenly spaced x coordinates, so x(t) is linear.
+        let t = clamp((point.x - left) / (right - left), 0.0, 1.0);
+        let top = bezier_point(t).y;
+        let bottom = style.z;
+        let aa = clamp(fwidth(point.y - top), 0.65, 1.25);
+        let top_coverage = smoothstep(top - aa, top + aa, point.y);
+        let bottom_coverage = 1.0 - smoothstep(bottom - aa, bottom + aa, point.y);
+        let fraction = clamp((point.y - top) / max(bottom - top, 0.0001), 0.0, 1.0);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * top_coverage * bottom_coverage);
+    }
     var previous = bezier_point(0.0);
     var distance = 1.0e20;
     var curve_fraction = 0.0;

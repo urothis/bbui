@@ -81,6 +81,26 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
             .len(),
         48
     );
+    app.world_mut()
+        .get_mut::<EvangelionChart>(changed)
+        .unwrap()
+        .kind = ChartKind::Area;
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::BezierArea { .. }))
+            .count(),
+        23
+    );
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
 }
 
 #[test]

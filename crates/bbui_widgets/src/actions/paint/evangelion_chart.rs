@@ -91,6 +91,37 @@ fn tangent(values: &[f32], index: usize) -> f32 {
     }
 }
 
+fn area_points(
+    values: &[f32],
+    index: usize,
+    plot: ClipRect,
+    max: f32,
+    curve: ChartCurve,
+) -> [[f32; 2]; 4] {
+    let last = (values.len() - 1) as f32;
+    let x0 = plot.x + plot.width * index as f32 / last;
+    let x1 = plot.x + plot.width * (index + 1) as f32 / last;
+    let y = |value: f32| plot.y + plot.height * (1.0 - (value / max).clamp(0.0, 1.0));
+    let a = [x0, y(values[index])];
+    let b = [x1, y(values[index + 1])];
+    match curve {
+        ChartCurve::Linear => cubic_linear(a, b),
+        ChartCurve::Step => cubic_linear(a, [x1, a[1]]),
+        ChartCurve::Natural => {
+            let dx = (x1 - x0) / 3.0;
+            let scale = -plot.height / max;
+            let left = tangent(values, index) * scale;
+            let right = tangent(values, index + 1) * scale;
+            [
+                a,
+                [x0 + dx, a[1] + left / 3.0],
+                [x1 - dx, b[1] - right / 3.0],
+                b,
+            ]
+        }
+    }
+}
+
 pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
     let Some(chart) = paint.world.get::<EvangelionChart>(paint.entity) else {
         return;
@@ -321,15 +352,95 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                 }
             }
         }
+        ChartKind::Area => {
+            let totals = (start..chart.labels.len())
+                .map(|sample| {
+                    chart
+                        .series
+                        .iter()
+                        .map(|series| series.values[sample])
+                        .sum::<f32>()
+                })
+                .collect::<Vec<_>>();
+            for series_index in (0..chart.series.len()).rev() {
+                let series = &chart.series[series_index];
+                let values = (0..count)
+                    .map(|sample| {
+                        let raw = if chart.stacked {
+                            chart.series[..=series_index]
+                                .iter()
+                                .map(|layer| layer.values[start + sample])
+                                .sum::<f32>()
+                        } else {
+                            series.values[start + sample]
+                        };
+                        if chart.expanded && totals[sample] > 0.0 {
+                            raw / totals[sample] * 100.0
+                        } else {
+                            raw
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let color = series.color.unwrap_or(palette.tone(series.tone));
+                let [fill_top, fill_bottom] = series.gradient.unwrap_or([color, color]);
+                let top_color = if chart.stacked {
+                    fill_top
+                } else {
+                    fill_top.with_alpha(fill_top.3 * 0.7)
+                };
+                let bottom_color = if chart.stacked {
+                    fill_bottom
+                } else {
+                    fill_bottom.with_alpha(fill_bottom.3 * 0.08)
+                };
+                for index in 0..count - 1 {
+                    let points = area_points(&values, index, plot, max, chart.curve);
+                    let gradient = series.gradient.map(|[first, last]| {
+                        [
+                            first.mix(last, index as f32 / (count - 1) as f32),
+                            first.mix(last, (index + 1) as f32 / (count - 1) as f32),
+                        ]
+                    });
+                    output.push(item(
+                        clip,
+                        z + 6,
+                        Primitive::BezierArea {
+                            points,
+                            baseline_y: plot.y + plot.height,
+                            top_color,
+                            bottom_color,
+                        },
+                    ));
+                    stroke(output, clip, z + 7, points, color, gradient);
+                    if chart.curve == ChartCurve::Step {
+                        let x = points[3][0];
+                        line(
+                            output,
+                            clip,
+                            z + 7,
+                            [x, points[3][1]],
+                            [x, y(values[index + 1])],
+                            color,
+                            2.0,
+                        );
+                    }
+                }
+            }
+        }
     }
     for index in [0, (count - 1) / 2, count - 1] {
         let x = plot.x + plot.width * index as f32 / (count - 1) as f32;
+        let tick = &chart.labels[start + index];
+        let estimated_width = tick.chars().count() as f32 * 8.5;
+        let label_x = (x - estimated_width * 0.5)
+            .max(rect.x + 6.0)
+            .min(rect.x + rect.width - estimated_width - 6.0);
         label(
             output,
             clip,
             z + 8,
-            [x - 12.0, plot.y + plot.height + 4.0],
-            chart.labels[start + index].clone(),
+            [label_x, plot.y + plot.height + 4.0],
+            tick.clone(),
             palette.muted,
         );
     }

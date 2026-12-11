@@ -48,23 +48,30 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialValues> {
-    let (points, width, color, end_color) = match &item.primitive {
+    let (points, width, color, end_color, baseline_y) = match &item.primitive {
         Primitive::Bezier {
             points,
             width,
             color,
-        } => (points, width, color, color),
+        } => (points, *width, color, color, None),
         Primitive::BezierGradient {
             points,
             width,
             start_color,
             end_color,
-        } => (points, width, start_color, end_color),
+        } => (points, *width, start_color, end_color, None),
+        Primitive::BezierArea {
+            points,
+            baseline_y,
+            top_color,
+            bottom_color,
+        } => (points, 0.0, top_color, bottom_color, Some(*baseline_y)),
         _ => return None,
     };
     if !points.iter().flatten().all(|value| value.is_finite())
         || !width.is_finite()
-        || *width <= 0.0
+        || (baseline_y.is_none() && width <= 0.0)
+        || baseline_y.is_some_and(|value| !value.is_finite())
         || ![color.0, color.1, color.2, color.3]
             .iter()
             .all(|channel| channel.is_finite())
@@ -73,6 +80,22 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
             .all(|channel| channel.is_finite())
     {
         return None;
+    }
+    if baseline_y.is_some()
+        && !(points[0][0] < points[1][0]
+            && points[1][0] < points[2][0]
+            && points[2][0] < points[3][0])
+    {
+        return None;
+    }
+    if baseline_y.is_some() {
+        let third = (points[3][0] - points[0][0]) / 3.0;
+        let tolerance = third.abs() * 0.001 + 0.001;
+        if (points[1][0] - points[0][0] - third).abs() > tolerance
+            || (points[2][0] - points[1][0] - third).abs() > tolerance
+        {
+            return None;
+        }
     }
 
     let padding = width * 0.5 + 1.25;
@@ -85,6 +108,7 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
         .iter()
         .map(|point| point[1])
         .fold(f32::INFINITY, f32::min)
+        .min(baseline_y.unwrap_or(f32::INFINITY))
         - padding;
     let max_x = points
         .iter()
@@ -95,6 +119,7 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
         .iter()
         .map(|point| point[1])
         .fold(f32::NEG_INFINITY, f32::max)
+        .max(baseline_y.unwrap_or(f32::NEG_INFINITY))
         + padding;
     let rect = ClipRect {
         x: min_x,
@@ -123,7 +148,12 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
             end_color.2.clamp(0.0, 1.0),
             end_color.3.clamp(0.0, 1.0),
         ),
-        style: Vec4::new(*width, 0.0, 0.0, 0.0),
+        style: Vec4::new(
+            width,
+            f32::from(baseline_y.is_some()),
+            baseline_y.map_or(0.0, |value| value - rect.y),
+            0.0,
+        ),
     })
 }
 

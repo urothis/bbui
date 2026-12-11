@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import argparse
+from contextlib import nullcontext
 from pathlib import Path
 import subprocess
 import tempfile
@@ -36,26 +37,36 @@ def main() -> None:
     parser.add_argument("--overlay", action="store_true", help="capture the overlay gallery")
     parser.add_argument("--telemetry", action="store_true", help="capture the telemetry gallery")
     parser.add_argument("--charts", action="store_true", help="capture the chart gallery")
+    parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
     if sum((args.overlay, args.telemetry, args.charts)) > 1:
         parser.error("choose one gallery")
     example = "evangelion_chart_gallery" if args.charts else ("evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery"))
-    size = (1280, 900) if args.overlay else (1280, 760)
+    size = (1280, 960) if args.charts else ((1280, 900) if args.overlay else (1280, 760))
     prefix = "evangelion-chart-gallery" if args.charts else ("evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery"))
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
-    with tempfile.TemporaryDirectory(prefix="bbui-evangelion-") as temporary:
+    frame_context = (
+        nullcontext(args.frames_dir)
+        if args.frames_dir
+        else tempfile.TemporaryDirectory(prefix="bbui-evangelion-")
+    )
+    with frame_context as temporary:
         frames_dir = Path(temporary)
-        subprocess.run(
-            [
-                "cargo", "test", "-p", "bbui", "--example", example,
-                "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
-            ],
-            cwd=ROOT,
-            env={**os.environ, "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
-                 "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
-            check=True,
-        )
-        if args.overlay:
+        if not args.frames_dir:
+            subprocess.run(
+                [
+                    "cargo", "test", "-p", "bbui", "--example", example,
+                    "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
+                    "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
+                },
+                check=True,
+            )
+        if args.overlay and not args.frames_dir:
             subprocess.run(
                 [
                     "cargo", "test", "-p", "bbui", "--example", example,
@@ -66,6 +77,14 @@ def main() -> None:
                 check=True,
             )
         paths = sorted(frames_dir.glob("[0-9][0-9][0-9].png"))
+        if args.charts:
+            screenshot = ROOT / "docs/visuals/examples/evangelion-chart-gallery-dark.png"
+            with Image.open(screenshot) as dark:
+                background = dark.getpixel((50, 840))[:3]
+                for x in (100, 180, 260, 340):
+                    fill = dark.getpixel((x, 840))[:3]
+                    if max(abs(a - b) for a, b in zip(fill, background, strict=True)) < 18:
+                        raise RuntimeError(f"area fill gap near ({x}, 840) in {screenshot}")
         if len(paths) != FRAME_COUNT:
             raise RuntimeError(f"expected {FRAME_COUNT} frames, got {len(paths)}")
         frames = []
@@ -84,7 +103,7 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         frames[0].save(
             output, format="WEBP", save_all=True, append_images=frames[1:],
-            duration=durations, loop=0, lossless=True, method=5,
+            duration=durations, loop=0, lossless=True, method=4,
         )
         stored = encoded_durations(output)
         if len(stored) != FRAME_COUNT or sum(stored) != 2000 or set(stored) != {16, 17}:
