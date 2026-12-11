@@ -3,6 +3,7 @@ pub mod chrome;
 pub mod commands;
 pub mod evangelion;
 pub mod evangelion_overlays;
+pub mod evangelion_telemetry;
 pub mod exact_numeric;
 pub mod input;
 pub mod integration;

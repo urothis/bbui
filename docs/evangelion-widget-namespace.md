@@ -10,6 +10,10 @@ The first code slice now exposes `bbui::evangelion` and `bbui_widgets::evangelio
 
 The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. The source-specific sweep and flash motion and exact hex geometry remain completion work.
 
+The telemetry readouts slice adds host-fed Countdown, threshold-aware Meter, and bounded Level Bars in all three presets and light/dark contexts. Their values only change when the host supplies a snapshot; they have no internal timer or every-frame work. The [telemetry gallery](../crates/bbui/examples/evangelion_telemetry_gallery.rs) includes a deterministic 120-sample animation. Charts, waveform, signal plots, graphs, connectors, hex field, and Sync Block still need dedicated drawing and interaction paths.
+
+Telemetry release CPU measurements on the same host: build one segmented meter **1.79 µs**, build eight level bars **43.8 µs**, idle app update with 48 mounted meters **21.8 µs**, and reconcile a changed meter plus app update among 48 **113.1 µs**. The meter uses one retained progress fragment each for inactive and active cells; the level bars still use bounded per-cell nodes. Larger live telemetry views need a single-fragment drawing path before claiming streaming scale. These measurements do not include GPU presentation time.
+
 Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
 
 Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:

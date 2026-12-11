@@ -28,6 +28,10 @@ The [Evangelion gallery](crates/bbui/examples/evangelion_gallery.rs) compares sc
 
 The [overlay gallery](crates/bbui/examples/evangelion_overlay_gallery.rs) shows alerts, emergency tiles, toasts, popovers, and tooltips. Its [dark](docs/visuals/examples/evangelion-overlay-gallery-dark.png) and [light](docs/visuals/examples/evangelion-overlay-gallery-light.png) captures sit beside actual [dark](docs/visuals/examples/evangelion-alert-dialog-dark.png) and [light](docs/visuals/examples/evangelion-alert-dialog-light.png) alert-dialog captures. The modal adapter keeps BBUI's focus trap and host action IDs; the toast adapter keeps its queue and motion. Run `python3 scripts/capture_evangelion_animations.py --overlay` to regenerate the 120-frame clip and all four screenshots.
 
+![Original, Modern, and Mono countdown, meter, and level-bar readings changing across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-telemetry-gallery.webp)
+
+The [telemetry gallery](crates/bbui/examples/evangelion_telemetry_gallery.rs) shows host-fed countdown, threshold meter, and eight-channel level bars. The [dark](docs/visuals/examples/evangelion-telemetry-gallery-dark.png) and [light](docs/visuals/examples/evangelion-telemetry-gallery-light.png) screenshots show both surfaces. BBUI retains idle readings; the host supplies each new snapshot. Run `python3 scripts/capture_evangelion_animations.py --telemetry` to regenerate and verify the two-second 60 fps WebP and screenshots.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

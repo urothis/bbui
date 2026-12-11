@@ -15,6 +15,7 @@ use crate::{
 
 pub mod controls;
 pub mod display;
+pub mod telemetry;
 
 /// The three visual systems from the reference, with the same widget behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

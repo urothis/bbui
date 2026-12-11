@@ -24,6 +24,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::assistant::bench(c);
     suite::evangelion::bench(c);
     suite::evangelion_overlays::bench(c);
+    suite::evangelion_telemetry::bench(c);
 }
 
 criterion_group! {

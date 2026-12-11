@@ -34,10 +34,13 @@ def encoded_durations(path: Path) -> list[int]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--overlay", action="store_true", help="capture the overlay gallery")
+    parser.add_argument("--telemetry", action="store_true", help="capture the telemetry gallery")
     args = parser.parse_args()
-    example = "evangelion_overlay_gallery" if args.overlay else "evangelion_gallery"
+    if args.overlay and args.telemetry:
+        parser.error("choose one gallery")
+    example = "evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery")
     size = (1280, 900) if args.overlay else (1280, 760)
-    prefix = "evangelion-overlay-gallery" if args.overlay else "evangelion-gallery"
+    prefix = "evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery")
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     with tempfile.TemporaryDirectory(prefix="bbui-evangelion-") as temporary:
         frames_dir = Path(temporary)
