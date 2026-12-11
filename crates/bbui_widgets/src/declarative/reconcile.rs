@@ -94,6 +94,9 @@ pub(super) fn reconcile_node(
     let props = WidgetProps::from(node);
     let old_props = world.get::<WidgetProps>(entity).cloned();
     let spec_changed = previous.spec != node.spec;
+    let inferred_layout_changed = spec_changed
+        && props.layout.is_none()
+        && layout_for(&previous.spec) != layout_for(&node.spec);
     if previous.key != node.key || spec_changed {
         if spec_changed {
             // A changed declaration is an explicit replacement of the control's value and
@@ -144,16 +147,18 @@ pub(super) fn reconcile_node(
             key: node.key.clone(),
             spec: node.spec.clone(),
         });
-        match &node.key {
-            Some(key) => {
-                world.entity_mut(entity).insert(UiKey(key.clone()));
-            }
-            None => {
-                world.entity_mut(entity).remove::<UiKey>();
+        if previous.key != node.key {
+            match &node.key {
+                Some(key) => {
+                    world.entity_mut(entity).insert(UiKey(key.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiKey>();
+                }
             }
         }
     }
-    if old_props.as_ref() != Some(&props) || (spec_changed && props.layout.is_none()) {
+    if old_props.as_ref() != Some(&props) || inferred_layout_changed {
         if old_props
             .as_ref()
             .is_none_or(|old| old.enabled != props.enabled)
@@ -167,7 +172,7 @@ pub(super) fn reconcile_node(
         if old_props
             .as_ref()
             .is_none_or(|old| old.layout != props.layout || old.scrollable != props.scrollable)
-            || (spec_changed && props.layout.is_none())
+            || inferred_layout_changed
         {
             if world.get::<UiBaseLayoutNode>(entity).is_some() {
                 world.entity_mut(entity).insert(UiBaseLayoutNode(layout));

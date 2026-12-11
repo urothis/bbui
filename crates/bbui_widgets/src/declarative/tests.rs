@@ -759,6 +759,95 @@ fn data_table_declaration_spawns_validated_focusable_model() {
 }
 
 #[test]
+fn changing_table_cells_preserves_label_role_key_and_layout() {
+    let mut world = World::new();
+    let mut table = DataTable {
+        columns: vec![crate::TableColumn::new("Name", 160.0)],
+        rows: vec![crate::TableRow {
+            id: 17,
+            cells: vec!["Cube".into()],
+        }],
+        ..DataTable::default()
+    };
+    let view = |table: DataTable| WidgetNode::data_table("Objects", table).with_key("objects");
+    let entity = WidgetTree::new(view(table.clone()))
+        .spawn(&mut world, None)
+        .unwrap();
+    let label_tick = world
+        .entity(entity)
+        .get_change_ticks::<Label>()
+        .unwrap()
+        .changed;
+    let role_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiRole>()
+        .unwrap()
+        .changed;
+    let key_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiKey>()
+        .unwrap()
+        .changed;
+    let layout_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiLayoutNode>()
+        .unwrap()
+        .changed;
+    let model_tick = world
+        .entity(entity)
+        .get_change_ticks::<DataTable>()
+        .unwrap()
+        .changed;
+
+    world.increment_change_tick();
+    table.rows[0].cells[0] = "Sphere".into();
+    WidgetTree::new(view(table.clone()))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(world.get::<DataTable>(entity), Some(&table));
+    assert_ne!(
+        world
+            .entity(entity)
+            .get_change_ticks::<DataTable>()
+            .unwrap()
+            .changed,
+        model_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<Label>()
+            .unwrap()
+            .changed,
+        label_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiRole>()
+            .unwrap()
+            .changed,
+        role_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiKey>()
+            .unwrap()
+            .changed,
+        key_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiLayoutNode>()
+            .unwrap()
+            .changed,
+        layout_tick
+    );
+}
+
+#[test]
 fn node_graph_declaration_spawns_focusable_editor_and_validates_before_spawn() {
     let mut world = World::new();
     let mut model = NodeGraph::default();

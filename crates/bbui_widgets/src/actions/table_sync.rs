@@ -354,7 +354,12 @@ pub fn sync_data_table_views(world: &mut World) {
                     set_ui_style_state(world, entity, UiStyleState::ACTIVE, cell.active);
                     remove_component_if_present::<DataTableHeaderControl>(world, entity);
                 }
-                let _ = set_parent(world, entity, view.owner);
+                if world
+                    .get::<UiParent>(entity)
+                    .is_none_or(|parent| parent.0 != view.owner)
+                {
+                    let _ = set_parent(world, entity, view.owner);
+                }
                 current_items.insert(view_item.key, entity);
             }
         }

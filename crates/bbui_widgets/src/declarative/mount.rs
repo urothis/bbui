@@ -881,12 +881,19 @@ pub(super) fn insert_control(
             ));
         }
         WidgetSpec::DataTable { label, model } => {
-            world.entity_mut(entity).insert((
-                Label::new(label.clone()),
-                model.clone(),
-                UiRole::new("table"),
-                UiWheelHandled,
-            ));
+            if world
+                .get::<Label>(entity)
+                .is_none_or(|current| current.text != *label)
+            {
+                world.entity_mut(entity).insert(Label::new(label.clone()));
+            }
+            world.entity_mut(entity).insert(model.clone());
+            if world.get::<UiRole>(entity).is_none() {
+                world.entity_mut(entity).insert(UiRole::new("table"));
+            }
+            if world.get::<UiWheelHandled>(entity).is_none() {
+                world.entity_mut(entity).insert(UiWheelHandled);
+            }
         }
         WidgetSpec::NodeGraph { label, model } => {
             world.entity_mut(entity).insert((
