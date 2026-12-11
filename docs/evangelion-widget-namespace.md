@@ -100,6 +100,8 @@ Progress and Meter source-parity release CPU measurements: build one framed Prog
 
 Stat Tile and Status Plate source-parity release CPU measurements on the same host: build a fully populated Stat Tile **1.369 µs** or a live Status Plate with Japanese label **1.112 µs**; idle app update with 48 mounted tiles **19.687 µs** or 48 plates **19.591 µs**; build/reconcile/update one changed tile among 48 **75.514 µs** or one changed plate among 48 **93.989 µs**. The changed-plate case switches tone and default word with live semantics. Neither widget schedules an idle clock. The opt-in gradient animation runs in the GPU effect path; these CPU measurements exclude GPU submission, presentation, and the capture harness.
 
+Badge release CPU measurements on this host with Criterion's quick mode: build all six source variants **2.348 µs**; idle app update with 48 mounted gradient-ready badges **16.657 µs**; build/reconcile/update one badge with a new border phase among 48 **21.456 µs**. Static badges schedule no clock or per-frame rebuild. The one-change case advances a host-owned phase, while the dark WebP records 120 visual samples over two seconds. These CPU measurements exclude GPU submission and presentation.
+
 Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
 
 Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:

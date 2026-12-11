@@ -204,14 +204,15 @@ pub fn badge_variant(
         (EvangelionPreset::Mono, ThemeKind::Light) => rgb(0x565656),
         _ => theme.palette.secondary,
     };
-    let accent = match variant {
+    let source_accent = match variant {
         BadgeVariant::Default => theme.palette.live,
         BadgeVariant::Blue => source_blue,
         BadgeVariant::Mint => theme.palette.nominal,
         BadgeVariant::Emergency | BadgeVariant::RedPlate => theme.palette.danger,
         BadgeVariant::Monolith => rgb(0xe6e4de),
     };
-    let border = visuals.border.unwrap_or(visuals.accent.unwrap_or(accent));
+    let accent = visuals.accent.unwrap_or(source_accent);
+    let border = visuals.border.unwrap_or(accent);
     let background = visuals.background.unwrap_or(match (fui, variant) {
         (true, _) => Rgba::TRANSPARENT,
         (_, BadgeVariant::Blue) => rgb(0x3a72d8).with_alpha(0.16),
@@ -219,7 +220,7 @@ pub fn badge_variant(
         (_, BadgeVariant::Monolith) => rgb(0x050505),
         _ => theme.palette.surface,
     });
-    let foreground = visuals.foreground.unwrap_or(match (fui, variant) {
+    let source_foreground = match (fui, variant) {
         (true, BadgeVariant::Default) => theme.palette.live,
         (true, BadgeVariant::Blue) if theme.kind == ThemeKind::Light => source_blue,
         (true, BadgeVariant::Blue) => match theme.preset {
@@ -235,7 +236,14 @@ pub fn badge_variant(
         (false, BadgeVariant::RedPlate) => rgb(0xffffff),
         (false, BadgeVariant::Monolith) => rgb(0xe6e4de),
         _ => accent,
-    });
+    };
+    let foreground = visuals.foreground.unwrap_or(
+        if visuals.accent.is_some() && variant != BadgeVariant::RedPlate {
+            accent
+        } else {
+            source_foreground
+        },
+    );
     let outlined = !fui || visuals.border.is_some() || !visuals.gradient.is_empty();
     let border_width = if outlined { 1.5 * theme.density } else { 0.0 };
     let mut style = UiInlineStyle::default();
@@ -647,6 +655,38 @@ mod source_readout_tests {
                 .and_then(|effects| effects.border.as_ref())
                 .is_some()
         );
+        let recolored = badge_variant(
+            &theme,
+            "CUSTOM",
+            BadgeVariant::Mint,
+            &EvangelionVisuals {
+                accent: Some(rgb(0x123456)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            recolored
+                .style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+            Some(&UiStyleValue::Color(rgb(0x123456))),
+        );
+        let red_recolored = badge_variant(
+            &theme,
+            "CUSTOM",
+            BadgeVariant::RedPlate,
+            &EvangelionVisuals {
+                accent: Some(rgb(0x123456)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            red_recolored
+                .style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::Background)),
+            Some(&UiStyleValue::Color(rgb(0x123456))),
+        );
         for preset in [EvangelionPreset::Modern, EvangelionPreset::Mono] {
             let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
             for variant in variants {
@@ -665,10 +705,10 @@ mod source_readout_tests {
             }
             let light = EvangelionTheme::new(preset, ThemeKind::Light);
             let blue = badge_variant(&light, "READY", BadgeVariant::Blue, &visuals);
-            let expected = match preset {
-                EvangelionPreset::Modern => rgb(0x405494),
-                EvangelionPreset::Mono => rgb(0x565656),
-                EvangelionPreset::Original => unreachable!(),
+            let expected = if preset == EvangelionPreset::Modern {
+                rgb(0x405494)
+            } else {
+                rgb(0x565656)
             };
             assert_eq!(
                 blue.style
