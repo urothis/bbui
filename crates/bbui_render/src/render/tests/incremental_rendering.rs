@@ -65,6 +65,53 @@ fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
 }
 
 #[test]
+fn countdown_updates_one_material_for_a_changed_digit_and_skips_idle_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 205.0,
+        height: 63.0,
+    };
+    let display = |last_mask| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::SevenSegmentDisplay {
+            rect: clip,
+            masks: [0b0111111, 0b1011011, 0b1001111, 0b0111111, last_mask],
+            on: Rgba(1.0, 0.1, 0.0, 1.0),
+            off: Rgba(0.2, 0.02, 0.0, 1.0),
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![display(0b0111111)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, node) = query.single(app.world()).unwrap();
+    let handle = node.0.clone();
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![display(0b0000110)]);
+    app.update();
+    let (updated_entity, updated_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(updated_node.0, handle);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
 pub(super) fn z_order_updates_reuse_unchanged_item_entities() {
     let mut app = App::new();
     app.add_plugins(BbuiRenderPlugin);

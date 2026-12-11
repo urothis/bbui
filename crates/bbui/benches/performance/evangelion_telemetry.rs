@@ -11,7 +11,7 @@ use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::{app::App, ecs::entity::Entity, time::Time};
-use criterion::Criterion;
+use criterion::{BatchSize, Criterion};
 use std::hint::black_box;
 
 fn reading(value: f32) -> MeterReading {
@@ -130,11 +130,21 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/countdown_host_advance", |b| {
         b.iter(|| black_box(countdown.advanced(black_box(1_500), 1.0)))
     });
-    let (mut countdown_idle, _) = countdown_scene();
+    c.bench_function("evangelion/countdown_first_paint_12", |b| {
+        b.iter_batched(
+            || countdown_scene(false).0,
+            |mut app| {
+                app.update();
+                let _ = black_box(app);
+            },
+            BatchSize::SmallInput,
+        )
+    });
+    let (mut countdown_idle, _) = countdown_scene(true);
     c.bench_function("evangelion/countdown_idle_12", |b| {
         b.iter(|| countdown_idle.update())
     });
-    let (mut countdown_changed, target) = countdown_scene();
+    let (mut countdown_changed, target) = countdown_scene(true);
     let mut ticks = 0u64;
     c.bench_function("evangelion/countdown_change_one_of_12", |b| {
         b.iter(|| {
@@ -231,7 +241,7 @@ fn level_scene(count: usize) -> (App, Entity) {
     (app, target.unwrap_or(root))
 }
 
-fn countdown_scene() -> (App, Entity) {
+fn countdown_scene(paint: bool) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -269,7 +279,9 @@ fn countdown_scene() -> (App, Entity) {
             .spawn(app.world_mut(), Some(root))
             .is_ok()
     );
-    app.update();
+    if paint {
+        app.update();
+    }
     let changed = app.world().iter_entities().find_map(|entry| {
         entry
             .get::<UiKey>()

@@ -48,6 +48,34 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::SevenSegmentDisplay {
+        rect,
+        masks,
+        on,
+        off,
+    } = primitive
+    {
+        if !valid_clip(*rect) || !on.is_finite() || !off.is_finite() {
+            return None;
+        }
+        let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(0.0, 0.0, 0.0, 5.0),
+            pointer: Vec4::new(
+                masks[0] as f32,
+                masks[1] as f32,
+                masks[2] as f32,
+                masks[3] as f32,
+            ),
+            background: color(on),
+            grid: color(off),
+            active: Vec4::ZERO,
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::new(masks[4] as f32, 0.0, 0.0, 0.0),
+        });
+    }
     if let Primitive::HexTile {
         rect,
         fill,

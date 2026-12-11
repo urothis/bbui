@@ -127,7 +127,7 @@ pub fn countdown_reading(
     let mut row = WidgetNode::row([])
         .with_key("seven-segment-digits")
         .with_width(UiLength::Px(205.0 * theme.density))
-        .with_height(UiLength::Px(60.0 * theme.density));
+        .with_height(UiLength::Px(205.0 * 104.0 / 338.0 * theme.density));
     row.seven_segment = Some(SevenSegmentReadout {
         masks: digits.map(seven_segment_mask),
         on,

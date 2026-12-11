@@ -33,6 +33,8 @@ The assistant offscreen benchmark measures `app.update()` for an empty composer,
 
 The Linux GPU CI job runs these benchmarks as invariant checks: mounted assistant sections, GPU readback, stable animated masks, and edit/resize/scale rebuilding must pass. CI does not enforce machine-specific timing thresholds. Compare release measurements on the same adapter and toolchain before treating small differences as regressions.
 
+The Evangelion Countdown now paints all five beveled digits and both separators through one retained GPU material. On this machine, `evangelion/countdown_change_one_of_12` measured 28.20 µs per host reading update, compared with 30.03 µs for the previous rounded-bar renderer. `countdown_idle_12` measured 21.36 µs; `countdown_first_paint_12` measured 2.96 ms. These Criterion measurements cover the host/widget update path, not shader execution or presentation. The dark and light telemetry gallery captures validate the material on Vulkan llvmpipe.
+
 Functional performance gates are the workspace tests and GPU readbacks:
 
 ```sh

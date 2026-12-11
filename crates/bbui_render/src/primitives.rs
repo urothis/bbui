@@ -172,6 +172,13 @@ pub enum Primitive {
         grain: f32,
         strike_progress: f32,
     },
+    /// Source-proportioned Evangelion countdown digits painted by one GPU node.
+    SevenSegmentDisplay {
+        rect: ClipRect,
+        masks: [u8; 5],
+        on: Rgba,
+        off: Rgba,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -413,6 +420,14 @@ impl UiPaint {
                 grain: *grain,
                 strike_progress: *strike_progress,
             },
+            Primitive::SevenSegmentDisplay { masks, on, off, .. } => {
+                Primitive::SevenSegmentDisplay {
+                    rect,
+                    masks: *masks,
+                    on: *on,
+                    off: *off,
+                }
+            }
         };
         DrawItem {
             clip,

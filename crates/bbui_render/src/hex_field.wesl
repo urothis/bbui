@@ -96,8 +96,82 @@ fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(rgb), alpha);
 }
 
+// Published EvaCountdownDigits polygons in their 338 x 104 SVG viewBox.
+fn segment_point(segment: i32, index: i32) -> vec2<f32> {
+    switch segment {
+        case 0: { return array<vec2<f32>, 4>(vec2<f32>(8.0, 2.0), vec2<f32>(48.0, 2.0), vec2<f32>(40.0, 14.0), vec2<f32>(16.0, 14.0))[index]; }
+        case 1: { return array<vec2<f32>, 6>(vec2<f32>(51.0, 5.0), vec2<f32>(54.0, 10.0), vec2<f32>(54.0, 46.0), vec2<f32>(47.0, 49.0), vec2<f32>(41.0, 42.0), vec2<f32>(42.0, 16.0))[index]; }
+        case 2: { return array<vec2<f32>, 6>(vec2<f32>(47.0, 51.0), vec2<f32>(54.0, 54.0), vec2<f32>(54.0, 90.0), vec2<f32>(51.0, 95.0), vec2<f32>(42.0, 84.0), vec2<f32>(41.0, 58.0))[index]; }
+        case 3: { return array<vec2<f32>, 4>(vec2<f32>(16.0, 86.0), vec2<f32>(40.0, 86.0), vec2<f32>(48.0, 98.0), vec2<f32>(8.0, 98.0))[index]; }
+        case 4: { return array<vec2<f32>, 6>(vec2<f32>(9.0, 51.0), vec2<f32>(15.0, 58.0), vec2<f32>(14.0, 84.0), vec2<f32>(5.0, 95.0), vec2<f32>(2.0, 90.0), vec2<f32>(2.0, 54.0))[index]; }
+        case 5: { return array<vec2<f32>, 6>(vec2<f32>(5.0, 5.0), vec2<f32>(14.0, 16.0), vec2<f32>(15.0, 42.0), vec2<f32>(9.0, 49.0), vec2<f32>(2.0, 46.0), vec2<f32>(2.0, 10.0))[index]; }
+        default: { return array<vec2<f32>, 6>(vec2<f32>(11.0, 50.0), vec2<f32>(18.0, 43.0), vec2<f32>(38.0, 43.0), vec2<f32>(45.0, 50.0), vec2<f32>(38.0, 57.0), vec2<f32>(18.0, 57.0))[index]; }
+    }
+}
+
+fn segment_coverage(point: vec2<f32>, segment: i32) -> f32 {
+    let count = select(6, 4, segment == 0 || segment == 3);
+    var distance = 1e6;
+    for (var edge_index = 0; edge_index < count; edge_index += 1) {
+        let a = segment_point(segment, edge_index);
+        let b = segment_point(segment, (edge_index + 1) % count);
+        let edge = b - a;
+        distance = min(distance, (edge.x * (point.y - a.y) - edge.y * (point.x - a.x)) / length(edge));
+    }
+    return smoothstep(-0.7, 0.7, distance);
+}
+
+fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let scale = min(input.size.x / 338.0, input.size.y / 104.0);
+    let offset = (input.size - vec2<f32>(338.0, 104.0) * scale) * 0.5;
+    let source = (input.uv * input.size - offset) / scale;
+    // Inverse of the source group: translate(8, 2) skewX(-5).
+    let y = source.y - 2.0;
+    let x = source.x - 8.0 + 0.0874887 * y;
+    let point = vec2<f32>(x, y);
+    let positions = array<vec3<f32>, 5>(
+        vec3<f32>(6.0, 0.0, 1.0), vec3<f32>(86.0, 0.0, 1.0),
+        vec3<f32>(150.0, 0.0, 1.0), vec3<f32>(230.0, 22.0, 0.78),
+        vec3<f32>(280.0, 22.0, 0.78),
+    );
+    let masks = array<u32, 5>(u32(pointer_state.x), u32(pointer_state.y),
+        u32(pointer_state.z), u32(pointer_state.w), u32(ripple.x));
+    var on_coverage = 0.0;
+    var off_coverage = 0.0;
+    for (var digit = 0; digit < 5; digit += 1) {
+        let spec = positions[digit];
+        let local = (point - spec.xy) / spec.z;
+        if local.x < 0.0 || local.x > 56.0 || local.y < 0.0 || local.y > 100.0 { continue; }
+        for (var segment = 0; segment < 7; segment += 1) {
+            let coverage = segment_coverage(local, segment);
+            if (masks[digit] & (1u << u32(segment))) != 0u {
+                on_coverage = max(on_coverage, coverage);
+            } else {
+                off_coverage = max(off_coverage, coverage);
+            }
+        }
+        break;
+    }
+    let colon_one = vec2<f32>(66.0, 0.0);
+    let colon_two = vec2<f32>(212.0, 22.0);
+    let dot_one = max(5.2 - length(point - colon_one - vec2<f32>(9.0, 31.0)),
+                      5.2 - length(point - colon_one - vec2<f32>(9.0, 69.0)));
+    let dot_two = max(5.2 - length((point - colon_two) / 0.78 - vec2<f32>(9.0, 31.0)),
+                      5.2 - length((point - colon_two) / 0.78 - vec2<f32>(9.0, 69.0)));
+    on_coverage = max(on_coverage, smoothstep(-0.7, 0.7, max(dot_one, dot_two)));
+    let on_alpha = background.a * on_coverage;
+    let off_alpha = grid_color.a * off_coverage;
+    let alpha = clamp(on_alpha + off_alpha, 0.0, 1.0);
+    let premul = background.rgb * on_alpha + grid_color.rgb * off_alpha;
+    let rgb = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(srgb_to_linear(rgb), alpha);
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 5.0 {
+        return seven_segment_fragment(input);
+    }
     if parameters.w >= 3.0 {
         return tile_fragment(input);
     }
