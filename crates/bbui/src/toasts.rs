@@ -7,6 +7,7 @@ use bbui_core::UiKey;
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_motion::MotionCurve;
+use bbui_render::Primitive;
 use bbui_style::{
     Theme, ThemeColorToken, UiAnimationSpec, UiAutoAnimations, UiBoxShadow, UiInlineStyle,
     UiReducedMotion, UiStyleProperty, UiStyleValue,
@@ -184,6 +185,7 @@ pub struct ToastAppearance {
     pub message_max_lines: usize,
     pub center_style: UiInlineStyle,
     pub card_style: UiInlineStyle,
+    pub card_paint: Option<Primitive>,
     pub title_style: UiInlineStyle,
     pub message_style: UiInlineStyle,
     pub dismiss_style: UiInlineStyle,
@@ -232,6 +234,7 @@ impl Default for ToastAppearance {
             message_max_lines: 3,
             center_style: UiInlineStyle::default(),
             card_style,
+            card_paint: None,
             title_style: toast_text(12.5, ThemeColorToken::Text),
             message_style: toast_text(11.5, ThemeColorToken::MutedText),
             dismiss_style,
@@ -687,7 +690,7 @@ impl ToastCenter {
         };
         let alert_appearance = AlertAppearance {
             card_style: appearance.card_style.clone(),
-            card_paint: None,
+            card_paint: appearance.card_paint.clone(),
             title_style: appearance.title_style.clone(),
             message_style: appearance.message_style.clone(),
             severity_styles: [

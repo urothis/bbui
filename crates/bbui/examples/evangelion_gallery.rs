@@ -16,6 +16,10 @@ use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 760.0;
+#[cfg(test)]
+const CAPTURE_PREFIX: &str = "evangelion-gallery";
+#[cfg(test)]
+const CAPTURE_FRAMES_ENV: &str = "BBUI_EVANGELION_CAPTURE_DIR";
 
 fn label_style(color: Rgba, size: f32) -> UiInlineStyle {
     let mut style = UiInlineStyle::default();
@@ -180,6 +184,22 @@ fn main() {
         .add_plugins(BbuiPlugin)
         .add_systems(Startup, setup)
         .run();
+}
+
+#[cfg(test)]
+fn animate(world: &mut World, frame: usize) {
+    let phase = frame as f32 / 120.0;
+    if let Some(status) = capture::keyed(world, "status-original")
+        && let Some(mut effects) = world.get_mut::<UiVisualEffects>(status)
+        && let Some(border) = effects.border.as_mut()
+    {
+        border.phase = phase;
+    }
+    if let Some(progress) = capture::keyed(world, "progress-original")
+        && let Some(mut value) = world.get_mut::<Progress>(progress)
+    {
+        value.palette_phase = phase;
+    }
 }
 
 #[cfg(test)]

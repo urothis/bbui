@@ -7,8 +7,11 @@ use bbui_core::{
     UiRoutedEvents, UiSystems, cleanup_removed_node,
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
+use bbui_render::Primitive;
 use bbui_style::{Rgba, ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
-use bbui_widgets::{WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError};
+use bbui_widgets::{
+    UiVisualEffects, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError,
+};
 use bevy::prelude::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +36,54 @@ pub struct ModalDialog {
     pub message: String,
     pub actions: Vec<ModalAction>,
     pub dismiss_on_escape: bool,
+    pub appearance: Option<ModalDialogAppearance>,
+}
+
+/// Optional window modal styling. The modal still owns focus and action routing.
+#[derive(Debug, Clone)]
+pub struct ModalDialogAppearance {
+    pub backdrop_style: UiInlineStyle,
+    pub card_style: UiInlineStyle,
+    pub content_style: UiInlineStyle,
+    pub action_style: UiInlineStyle,
+    pub action_styles: HashMap<String, UiInlineStyle>,
+    pub card_paint: Option<Primitive>,
+    pub backdrop_paint: Option<Primitive>,
+    pub card_effects: Option<UiVisualEffects>,
+    pub padding: UiEdges,
+    pub gap: f32,
+}
+
+impl Default for ModalDialogAppearance {
+    fn default() -> Self {
+        let mut backdrop_style = UiInlineStyle::default();
+        backdrop_style.set(
+            UiStyleProperty::Background,
+            UiStyleValue::Color(Rgba(0.0, 0.0, 0.0, 0.62)),
+        );
+        backdrop_style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(0.0));
+        let mut card_style = UiInlineStyle::default();
+        card_style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
+        card_style.set_color_token(UiStyleProperty::BorderColor, ThemeColorToken::Border);
+        card_style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(1.0));
+        card_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_002));
+        let mut content_style = UiInlineStyle::default();
+        content_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
+        let mut action_style = content_style.clone();
+        action_style.set_color_token(UiStyleProperty::Background, ThemeColorToken::HoverSurface);
+        Self {
+            backdrop_style,
+            card_style,
+            content_style,
+            action_style,
+            action_styles: HashMap::new(),
+            card_paint: None,
+            backdrop_paint: None,
+            card_effects: None,
+            padding: UiEdges::all(20.0),
+            gap: 12.0,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -49,11 +100,17 @@ impl ModalDialog {
             message: message.into(),
             actions,
             dismiss_on_escape: true,
+            appearance: None,
         }
     }
 
     pub fn with_escape_dismissal(mut self, enabled: bool) -> Self {
         self.dismiss_on_escape = enabled;
+        self
+    }
+
+    pub fn with_appearance(mut self, appearance: ModalDialogAppearance) -> Self {
+        self.appearance = Some(appearance);
         self
     }
 
@@ -81,43 +138,46 @@ impl ModalDialog {
         {
             return Err(ModalError::AlreadyOpen);
         }
-        let mut backdrop_style = UiInlineStyle::default();
-        backdrop_style.set(
-            UiStyleProperty::Background,
-            UiStyleValue::Color(Rgba(0.0, 0.0, 0.0, 0.62)),
-        );
-        backdrop_style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(0.0));
-        let mut dialog_style = UiInlineStyle::default();
-        dialog_style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
-        dialog_style.set_color_token(UiStyleProperty::BorderColor, ThemeColorToken::Border);
-        dialog_style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(1.0));
-        dialog_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_002));
-        let mut content_style = UiInlineStyle::default();
-        content_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
-        let mut action_style = content_style.clone();
-        action_style.set_color_token(UiStyleProperty::Background, ThemeColorToken::HoverSurface);
+        let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
             WidgetNode::button(action.label.clone())
                 .with_key(format!("modal:action:{index}"))
-                .with_style(action_style.clone())
+                .with_style(
+                    appearance
+                        .action_styles
+                        .get(&action.id)
+                        .cloned()
+                        .unwrap_or_else(|| appearance.action_style.clone()),
+                )
         });
         let mut dialog_layout = UiLayoutNode::column(12.0);
         dialog_layout.max_size[0] = Some(520.0);
         let card = WidgetNode::column([
             WidgetNode::label(&self.title)
                 .with_role("modal-title")
-                .with_style(content_style.clone()),
+                .with_style(appearance.content_style.clone()),
             WidgetNode::label(&self.message)
                 .with_role("modal-message")
-                .with_style(content_style.clone()),
+                .with_style(appearance.content_style.clone()),
             WidgetNode::row(buttons)
                 .with_gap(8.0)
-                .with_style(content_style),
+                .with_style(appearance.content_style.clone()),
         ])
         .with_role("box")
-        .with_style(dialog_style)
+        .with_style(appearance.card_style.clone())
         .with_width(UiLength::Fill(1.0))
-        .with_padding(UiEdges::all(20.0));
+        .with_padding(appearance.padding)
+        .with_gap(appearance.gap);
+        let card = if let Some(paint) = appearance.card_paint {
+            card.with_paint(paint)
+        } else {
+            card
+        };
+        let card = if let Some(effects) = appearance.card_effects {
+            card.with_visual_effects(effects)
+        } else {
+            card
+        };
         dialog_layout.z_index = 10_001;
         let dialog = WidgetNode::column([card])
             .with_key("modal:dialog")
@@ -129,17 +189,21 @@ impl ModalDialog {
         root_layout.align_items = UiAlign::Center;
         root_layout.justify_content = UiJustify::Center;
         root_layout.z_index = 10_000;
-        let root = WidgetTree::new(
-            WidgetNode::column([dialog])
-                .with_key("modal:backdrop")
-                .with_role("box")
-                .with_layout(root_layout)
-                .with_style(backdrop_style)
-                .with_width(UiLength::Fill(1.0))
-                .with_height(UiLength::Fill(1.0)),
-        )
-        .spawn(world, None)
-        .map_err(ModalError::Widget)?;
+        let backdrop = WidgetNode::column([dialog])
+            .with_key("modal:backdrop")
+            .with_role("box")
+            .with_layout(root_layout)
+            .with_style(appearance.backdrop_style)
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Fill(1.0));
+        let backdrop = if let Some(paint) = appearance.backdrop_paint {
+            backdrop.with_paint(paint)
+        } else {
+            backdrop
+        };
+        let root = WidgetTree::new(backdrop)
+            .spawn(world, None)
+            .map_err(ModalError::Widget)?;
         world.entity_mut(root).insert(UiLayoutRoot::new(
             window,
             Rect::new(0.0, 0.0, dimensions[0], dimensions[1]),

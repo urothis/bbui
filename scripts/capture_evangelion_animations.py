@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import argparse
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,8 +14,6 @@ from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parent.parent
 FRAME_COUNT = 120
-SIZE = (1280, 760)
-OUTPUT = ROOT / "docs/visuals/animations/evangelion-gallery.webp"
 
 
 def encoded_durations(path: Path) -> list[int]:
@@ -33,26 +32,43 @@ def encoded_durations(path: Path) -> list[int]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--overlay", action="store_true", help="capture the overlay gallery")
+    args = parser.parse_args()
+    example = "evangelion_overlay_gallery" if args.overlay else "evangelion_gallery"
+    size = (1280, 900) if args.overlay else (1280, 760)
+    prefix = "evangelion-overlay-gallery" if args.overlay else "evangelion-gallery"
+    output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     with tempfile.TemporaryDirectory(prefix="bbui-evangelion-") as temporary:
         frames_dir = Path(temporary)
         subprocess.run(
             [
-                "cargo", "test", "-p", "bbui", "--example", "evangelion_gallery",
-                "capture_evangelion_gallery", "--locked", "--", "--ignored", "--nocapture",
+                "cargo", "test", "-p", "bbui", "--example", example,
+                "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
             ],
             cwd=ROOT,
             env={**os.environ, "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
                  "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
             check=True,
         )
+        if args.overlay:
+            subprocess.run(
+                [
+                    "cargo", "test", "-p", "bbui", "--example", example,
+                    "capture_dialogs", "--locked", "--", "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={**os.environ, "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
+                check=True,
+            )
         paths = sorted(frames_dir.glob("[0-9][0-9][0-9].png"))
         if len(paths) != FRAME_COUNT:
             raise RuntimeError(f"expected {FRAME_COUNT} frames, got {len(paths)}")
         frames = []
         for path in paths:
             with Image.open(path) as raw:
-                if raw.size != SIZE:
-                    raise RuntimeError(f"{path}: expected {SIZE}, got {raw.size}")
+                if raw.size != size:
+                    raise RuntimeError(f"{path}: expected {size}, got {raw.size}")
                 frames.append(raw.convert("RGB"))
         changes = sum(
             ImageChops.difference(a, b).getbbox() is not None
@@ -61,15 +77,15 @@ def main() -> None:
         if changes < 110:
             raise RuntimeError(f"only {changes} of 119 frame transitions changed")
         durations = [(17, 17, 16)[index % 3] for index in range(FRAME_COUNT)]
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
         frames[0].save(
-            OUTPUT, format="WEBP", save_all=True, append_images=frames[1:],
+            output, format="WEBP", save_all=True, append_images=frames[1:],
             duration=durations, loop=0, lossless=True, method=5,
         )
-        stored = encoded_durations(OUTPUT)
+        stored = encoded_durations(output)
         if len(stored) != FRAME_COUNT or sum(stored) != 2000 or set(stored) != {16, 17}:
-            raise RuntimeError(f"{OUTPUT}: incorrect 60 fps timing")
-        print(f"{OUTPUT}: {FRAME_COUNT} frames / 2.000 s / {changes} changing transitions")
+            raise RuntimeError(f"{output}: incorrect 60 fps timing")
+        print(f"{output}: {FRAME_COUNT} frames / 2.000 s / {changes} changing transitions")
 
 
 if __name__ == "__main__":

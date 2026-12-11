@@ -23,6 +23,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::modal::bench(c);
     suite::assistant::bench(c);
     suite::evangelion::bench(c);
+    suite::evangelion_overlays::bench(c);
 }
 
 criterion_group! {

@@ -25,7 +25,7 @@ use std::{
 struct Frames(HashMap<usize, Vec<u8>>);
 
 #[allow(clippy::expect_used)]
-fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) -> Vec<u8> {
+pub(super) fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) -> Vec<u8> {
     let readback = app
         .world_mut()
         .spawn(Readback::texture(target.clone()))
@@ -53,7 +53,7 @@ fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) -> Vec<u8> {
 }
 
 #[allow(clippy::expect_used)]
-fn save_png(path: &std::path::Path, padded: &[u8]) {
+pub(super) fn save_png(path: &std::path::Path, padded: &[u8]) {
     let width = WIDTH as usize;
     let height = HEIGHT as usize;
     let row_stride = (width * 4).div_ceil(256) * 256;
@@ -72,7 +72,7 @@ fn save_png(path: &std::path::Path, padded: &[u8]) {
     .expect("save evangelion gallery capture");
 }
 
-fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
+pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -123,7 +123,7 @@ fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     (app, target)
 }
 
-fn keyed(world: &World, key: &str) -> Option<Entity> {
+pub(super) fn keyed(world: &World, key: &str) -> Option<Entity> {
     world.iter_entities().find_map(|entry| {
         entry
             .get::<UiKey>()
@@ -135,7 +135,7 @@ fn keyed(world: &World, key: &str) -> Option<Entity> {
 #[test]
 #[ignore = "writes docs/visuals/examples and optional BBUI_EVANGELION_CAPTURE_DIR frames"]
 #[allow(clippy::expect_used)]
-fn capture_evangelion_gallery() {
+fn capture_gallery() {
     let output =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
     std::fs::create_dir_all(&output).expect("create gallery output");
@@ -145,33 +145,17 @@ fn capture_evangelion_gallery() {
             app.update();
         }
         let bytes = read_frame(&mut app, &target, 0);
-        save_png(
-            &output.join(format!("evangelion-gallery-{name}.png")),
-            &bytes,
-        );
+        save_png(&output.join(format!("{CAPTURE_PREFIX}-{name}.png")), &bytes);
         if kind == ThemeKind::Light {
             continue;
         }
-        let Some(frames_dir) = std::env::var_os("BBUI_EVANGELION_CAPTURE_DIR") else {
+        let Some(frames_dir) = std::env::var_os(CAPTURE_FRAMES_ENV) else {
             continue;
         };
         let frames_dir = std::path::PathBuf::from(frames_dir);
         std::fs::create_dir_all(&frames_dir).expect("create animation frames");
-        let status = keyed(app.world(), "status-original").expect("status panel");
-        let progress = keyed(app.world(), "progress-original").expect("progress bar");
         for frame in 0..120 {
-            let phase = frame as f32 / 120.0;
-            app.world_mut()
-                .get_mut::<UiVisualEffects>(status)
-                .expect("status visuals")
-                .border
-                .as_mut()
-                .expect("gradient border")
-                .phase = phase;
-            app.world_mut()
-                .get_mut::<Progress>(progress)
-                .expect("progress")
-                .palette_phase = phase;
+            animate(app.world_mut(), frame);
             app.update();
             app.update();
             let bytes = read_frame(&mut app, &target, frame + 1);

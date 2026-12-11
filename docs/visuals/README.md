@@ -69,6 +69,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Mock conversation](animations/assistant-conversation.webp) | Compose, send, show thinking dots, stream, approve, and render a diagram across four seconds at 60 Hz |
 | [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse fill, hollow outline, glow, and wrapped labels over 120 GPU samples |
 | [Evangelion presets](animations/evangelion-gallery.webp) | Original, Modern, and Mono with a complete two-second gradient cycle at 60 fps; [dark](examples/evangelion-gallery-dark.png) and [light](examples/evangelion-gallery-light.png) captures |
+| [Evangelion overlays](animations/evangelion-overlay-gallery.webp) | Alert, emergency, and toast surfaces over a complete two-second cycle at 60 fps; [dark](examples/evangelion-overlay-gallery-dark.png), [light](examples/evangelion-overlay-gallery-light.png), and [alert dialog](examples/evangelion-alert-dialog-dark.png) |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 

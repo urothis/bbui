@@ -6,7 +6,11 @@ The inventory is a delivery checklist, not a claim that source parity is complet
 
 ## Implementation status
 
-The first code slice now exposes `bbui::evangelion` and `bbui_widgets::evangelion` with scoped Original, Modern, and Mono palettes in dark and light contexts. It includes initial native adapters for the nine Inputs, seven Display entries, Tabs, and Table, along with a painted surface API for declarative containers. These adapters are the starting point for the documented variants and interactions; the overlays, specialized telemetry widgets, Sync Block, and optional atmosphere effects remain to be built in stacked PRs. The [gallery](../crates/bbui/examples/evangelion_gallery.rs) and [60 fps capture script](../scripts/capture_evangelion_animations.py) demonstrate the current visuals.
+The first code slice now exposes `bbui::evangelion` and `bbui_widgets::evangelion` with scoped Original, Modern, and Mono palettes in dark and light contexts. It includes initial native adapters for the nine Inputs, seven Display entries, Tabs, and Table, along with a painted surface API for declarative containers. These adapters are the starting point for the documented variants and interactions; specialized telemetry widgets, Sync Block, and optional atmosphere effects remain to be built in stacked PRs. The [gallery](../crates/bbui/examples/evangelion_gallery.rs) and [60 fps capture script](../scripts/capture_evangelion_animations.py) demonstrate the current visuals.
+
+The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. The source-specific sweep and flash motion and exact hex geometry remain completion work.
+
+Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
 
 Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:
 
