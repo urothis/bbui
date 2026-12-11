@@ -1,6 +1,46 @@
 use super::*;
 
 #[test]
+pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut style = UiComputedStyle::default();
+    style.properties.insert(
+        UiStyleProperty::FontSize,
+        bbui_style::UiStyleValue::Scalar(32.0),
+    );
+    app.world_mut().spawn((
+        UiNode,
+        Label::new("READOUT"),
+        style,
+        UiLayoutResult {
+            window,
+            rect: UiRect::new(0.0, 0.0, 240.0, 48.0),
+            clip: None,
+            z: 0,
+            content_size: [240.0, 48.0],
+            dpi_scale: 1.0,
+        },
+    ));
+    app.update();
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_items()
+            .iter()
+            .any(|item| {
+                matches!(
+                    &item.primitive,
+                    Primitive::TextWrapped { style: Some(style), .. }
+                        if style.font.as_ref().is_some_and(|font|
+                            matches!(font.font_size, FontSize::Px(32.0)))
+                )
+            })
+    );
+}
+
+#[test]
 pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

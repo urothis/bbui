@@ -48,9 +48,33 @@ pub(in crate::actions) fn styled_text_primitive_for_entity(
     if let Primitive::TextWrapped {
         style: Some(style), ..
     } = &mut primitive
-        && let Some(font) = style.font.take()
     {
+        let computed = world.get::<UiComputedStyle>(entity);
+        let text_layout = world.get::<UiTextLayout>(entity);
+        let font_size = computed
+            .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+            .unwrap_or(theme.font_size);
+        let font = text_layout
+            .and_then(|layout| layout.font.clone())
+            .unwrap_or_else(|| ui_default_text_font(font_size));
         style.font = Some(resolve_text_font(world, entity, font));
+        style.line_height = text_layout
+            .and_then(|layout| layout.line_height)
+            .or_else(|| {
+                computed
+                    .and_then(|style| style.scalar(UiStyleProperty::LineHeight))
+                    .map(LineHeight::RelativeToFont)
+            })
+            .or(Some(LineHeight::RelativeToFont(theme.line_height)));
+        if let Some(layout) = text_layout {
+            style.letter_spacing = layout.letter_spacing;
+            style.justify = layout.justify;
+            style.line_break = if layout.multiline && layout.wrap {
+                LineBreak::WordBoundary
+            } else {
+                LineBreak::NoWrap
+            };
+        }
     }
     primitive
 }
