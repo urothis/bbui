@@ -60,6 +60,10 @@ The [Connectors gallery](crates/bbui/examples/evangelion_connectors_gallery.rs) 
 
 The [Logic Flow gallery](crates/bbui/examples/evangelion_logic_flow_gallery.rs) shows register stacks, a listing node, breach-aware links, pan/zoom controls, and host-driven packets. The graph and intrusion timeline are indexed and retained; idle graphs do no paint work. Compare [dark](docs/visuals/examples/evangelion-logic-flow-gallery-dark.png) and [light](docs/visuals/examples/evangelion-logic-flow-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --logic-flow` to regenerate and verify its two-second 60 fps capture.
 
+![Original, Modern, and Mono System Map triads, Kubernetes nodes, and fleet relays advancing a failure cascade over 120 frames at 60 fps](docs/visuals/animations/evangelion-system-map-gallery.webp)
+
+The [System Map gallery](crates/bbui/examples/evangelion_system_map_gallery.rs) shows contact and berserk triads, grouped Kubernetes health, and a failed fleet relay. The host owns node status, selection, flicker steps, and packet phase; a cached cascade produces the two-second animation. BBUI retains indexed topology and geometry, routes pointer and keyboard selection, and does no idle animation work. Compare [dark](docs/visuals/examples/evangelion-system-map-gallery-dark.png) and [light](docs/visuals/examples/evangelion-system-map-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --system-map` to regenerate and verify the 120-frame 60 fps WebP.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

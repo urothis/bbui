@@ -43,11 +43,14 @@ def main() -> None:
     parser.add_argument("--hex-field", action="store_true", help="capture the hex field gallery")
     parser.add_argument("--connectors", action="store_true", help="capture the connectors gallery")
     parser.add_argument("--logic-flow", action="store_true", help="capture the logic flow gallery")
+    parser.add_argument("--system-map", action="store_true", help="capture the system map gallery")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow)) > 1:
+    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map)) > 1:
         parser.error("choose one gallery")
-    if args.logic_flow:
+    if args.system_map:
+        example, size, prefix = "evangelion_system_map_gallery", (1320, 1720), "evangelion-system-map-gallery"
+    elif args.logic_flow:
         example, size, prefix = "evangelion_logic_flow_gallery", (1320, 1000), "evangelion-logic-flow-gallery"
     elif args.connectors:
         example, size, prefix = "evangelion_connectors_gallery", (1320, 1120), "evangelion-connectors-gallery"
@@ -76,7 +79,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [

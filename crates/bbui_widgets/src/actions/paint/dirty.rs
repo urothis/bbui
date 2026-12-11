@@ -184,6 +184,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<EvangelionHexField>,
             Changed<EvangelionConnectors>,
             Changed<EvangelionLogicFlow>,
+            Changed<EvangelionSystemMap>,
         )>,
     >,
     models_a: Query<
@@ -385,6 +386,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 EvangelionHexField,
                 EvangelionConnectors,
                 EvangelionLogicFlow,
+                EvangelionSystemMap,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

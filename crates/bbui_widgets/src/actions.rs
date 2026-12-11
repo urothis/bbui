@@ -23,7 +23,8 @@ use crate::{
     },
     evangelion::{
         charts::EvangelionChart, connectors::EvangelionConnectors, flow::EvangelionLogicFlow,
-        hex_field::EvangelionHexField, signals::EvangelionSyncView, waveform::EvangelionWaveform,
+        hex_field::EvangelionHexField, signals::EvangelionSyncView,
+        system_map::EvangelionSystemMap, waveform::EvangelionWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
@@ -779,6 +780,8 @@ mod evangelion_connectors;
 use evangelion_connectors::*;
 mod evangelion_logic_flow;
 use evangelion_logic_flow::*;
+mod evangelion_system_map;
+use evangelion_system_map::*;
 
 mod color_ramp;
 use color_ramp::*;

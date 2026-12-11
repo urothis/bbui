@@ -27,6 +27,9 @@ pub fn process_routed_widget_events(world: &mut World) {
     let mut emitted = Vec::new();
 
     for event in events {
+        if process_system_map_event(world, &event, &mut emitted) {
+            continue;
+        }
         if process_logic_flow_event(world, &event, &mut emitted) {
             continue;
         }

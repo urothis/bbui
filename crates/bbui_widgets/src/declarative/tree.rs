@@ -123,4 +123,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::flow::FlowError,
     },
+    InvalidEvangelionSystemMap {
+        key: Option<String>,
+        error: crate::evangelion::system_map::SystemMapError,
+    },
 }

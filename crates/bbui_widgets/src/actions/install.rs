@@ -120,6 +120,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvangelionHexField,
         EvangelionConnectors,
         EvangelionLogicFlow,
+        EvangelionSystemMap,
         RadioGroup,
         ChoiceTabs,
         NumericField,

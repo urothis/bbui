@@ -71,6 +71,13 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 error,
             })?;
     }
+    if let WidgetSpec::EvangelionSystemMap { map } = &node.spec {
+        map.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionSystemMap {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::Image {
         asset_id,
         width,
@@ -322,6 +329,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::Canvas { .. }
     ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
         || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
+        || matches!(&node.spec, WidgetSpec::EvangelionSystemMap { map } if map.interactive)
     {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
@@ -467,6 +475,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLayoutNode::leaf(UiLength::Px(1060.0), UiLength::Px(520.0))
         }
         WidgetSpec::EvangelionLogicFlow { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
+        }
+        WidgetSpec::EvangelionSystemMap { .. } => {
             UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
         }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
@@ -780,6 +791,9 @@ pub(super) fn insert_control(
         }
         WidgetSpec::EvangelionLogicFlow { flow } => {
             world.entity_mut(entity).insert(flow.as_ref().clone());
+        }
+        WidgetSpec::EvangelionSystemMap { map } => {
+            world.entity_mut(entity).insert(map.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

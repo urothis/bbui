@@ -198,6 +198,10 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    SystemMapSelected {
+        target: Entity,
+        id: Option<String>,
+    },
     LogicFlowBreached {
         target: Entity,
         id: String,

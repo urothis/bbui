@@ -148,6 +148,9 @@ pub enum WidgetSpec {
     EvangelionLogicFlow {
         flow: Box<crate::evangelion::flow::EvangelionLogicFlow>,
     },
+    EvangelionSystemMap {
+        map: Box<crate::evangelion::system_map::EvangelionSystemMap>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

@@ -33,6 +33,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 | Attachments | [Dark](examples/attachments-dark.png) · [Light](examples/attachments-light.png) |
 | Assistant conversation | [Full mock conversation at 60 Hz](animations/assistant-conversation.webp) · [Empty state](examples/assistant-empty.png) · [Active thread](examples/assistant-showcase.png) · [focused stream](animations/assistant-stream.webp) |
+| Evangelion System Map | [120-frame cascade at 60 fps](animations/evangelion-system-map-gallery.webp) · [Dark](examples/evangelion-system-map-gallery-dark.png) · [Light](examples/evangelion-system-map-gallery-light.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -70,6 +71,7 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse fill, hollow outline, glow, and wrapped labels over 120 GPU samples |
 | [Evangelion presets](animations/evangelion-gallery.webp) | Original, Modern, and Mono with a complete two-second gradient cycle at 60 fps; [dark](examples/evangelion-gallery-dark.png) and [light](examples/evangelion-gallery-light.png) captures |
 | [Evangelion overlays](animations/evangelion-overlay-gallery.webp) | Alert, emergency, and toast surfaces over a complete two-second cycle at 60 fps; [dark](examples/evangelion-overlay-gallery-dark.png), [light](examples/evangelion-overlay-gallery-light.png), and [alert dialog](examples/evangelion-alert-dialog-dark.png) |
+| [Evangelion System Map](animations/evangelion-system-map-gallery.webp) | Triad, Kubernetes, and fleet status with a host-clocked failure cascade over 120 changing samples at 60 fps; [dark](examples/evangelion-system-map-gallery-dark.png) and [light](examples/evangelion-system-map-gallery-light.png) captures |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
@@ -124,6 +126,8 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 `capture_toast_gradient_borders.py` captures the toast gradient example through offscreen GPU readback and writes a full-size still plus a 120-frame, 60 fps WebP clip. Pass `--frames-dir` to encode an existing set of capture frames.
 
 `capture_visual_effect_variants.py` writes the eight-case overview and one WebP per variant. Animated variants sample 120 frames over two seconds; static variants are single-frame WebPs. Set `BBUI_VISUAL_VARIANTS=1` when running the `visual_effects` example to inspect the gallery live.
+
+`python3 scripts/capture_evangelion_animations.py --system-map` runs the native System Map gallery in three 40-frame batches, refreshes the dark and light screenshots, and verifies the 120-frame WebP duration and changing transitions.
 
 The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
 

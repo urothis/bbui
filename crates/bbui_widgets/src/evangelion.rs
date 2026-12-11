@@ -20,6 +20,7 @@ pub mod display;
 pub mod flow;
 pub mod hex_field;
 pub mod signals;
+pub mod system_map;
 pub mod telemetry;
 pub mod waveform;
 

@@ -3,6 +3,14 @@ use super::*;
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if paint
         .world
+        .get::<EvangelionSystemMap>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_system_map(paint);
+        return true;
+    }
+    if paint
+        .world
         .get::<EvangelionLogicFlow>(paint.entity)
         .is_some()
     {
