@@ -268,6 +268,7 @@ pub(in crate::actions) fn paint_text_editor(
                     },
                 ),
                 effect: None,
+                horizontal_scale: 1.0,
             }),
         },
     ));

@@ -350,6 +350,8 @@ struct WidgetPaintCache {
     node_graph_output_measurements:
         HashMap<Entity, HashMap<NodeId, NodeGraphOutputLabelMeasurements>>,
     text_measurements: HashMap<Entity, (String, f32)>,
+    shared_text_measurements: HashMap<String, f32>,
+    shared_text_measurement_order: VecDeque<String>,
     fragments: HashSet<Entity>,
     checkbox_static_stamps: HashMap<Entity, CheckboxPaintStaticStamp>,
     paint_ranks: HashMap<Entity, u64>,

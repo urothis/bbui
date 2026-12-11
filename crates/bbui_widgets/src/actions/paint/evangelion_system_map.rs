@@ -145,6 +145,7 @@ impl MapPaint<'_> {
                     justify: Justify::Left,
                     line_break: LineBreak::NoWrap,
                     effect: None,
+                    horizontal_scale: 1.0,
                 }),
             },
         ));

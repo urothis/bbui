@@ -471,6 +471,8 @@ pub fn emergency_hex_with(
     WidgetNode::column([WidgetNode::label(word.clone())
         .with_style(text_style)
         .with_font_face(theme.typography.wide.clone())
+        .with_width(UiLength::Px(size))
+        .with_height(UiLength::Px(36.0 * size / 200.0 * theme.font_scale))
         .with_role("presentation")])
     .with_layout(layout)
     .with_width(UiLength::Px(size))
@@ -488,7 +490,7 @@ pub fn emergency_hex_with(
         mark_outline,
         strike,
         border_width: if fui { 1.0 } else { 0.0 },
-        grain,
+        grain: if fui { grain * 0.6 } else { grain },
         strike_progress: strike_progress.unwrap_or(1.0),
     })
     .with_role(if options.decorative {

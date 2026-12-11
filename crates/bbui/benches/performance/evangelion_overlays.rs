@@ -11,7 +11,7 @@ use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::ecs::world::World;
 use bevy::{app::App, ecs::entity::Entity, time::Time};
-use criterion::Criterion;
+use criterion::{BatchSize, Criterion};
 use std::hint::black_box;
 
 pub fn bench(c: &mut Criterion) {
@@ -84,11 +84,21 @@ pub fn bench(c: &mut Criterion) {
             )
         })
     });
-    let (mut idle_tiles, _) = hex_scene(48);
+    c.bench_function("evangelion_overlays/hex_first_paint_48", |b| {
+        b.iter_batched(
+            || hex_scene(48, false).0,
+            |mut app| {
+                app.update();
+                let _ = black_box(app);
+            },
+            BatchSize::SmallInput,
+        )
+    });
+    let (mut idle_tiles, _) = hex_scene(48, true);
     c.bench_function("evangelion_overlays/hex_idle_48", |b| {
         b.iter(|| idle_tiles.update())
     });
-    let (mut changing_tiles, target) = hex_scene(48);
+    let (mut changing_tiles, target) = hex_scene(48, true);
     let mut tick = 0u64;
     c.bench_function("evangelion_overlays/hex_strike_one_of_48", |b| {
         b.iter(|| {
@@ -128,7 +138,7 @@ pub fn bench(c: &mut Criterion) {
     });
 }
 
-fn hex_scene(count: usize) -> (App, Entity) {
+fn hex_scene(count: usize, paint: bool) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -166,7 +176,9 @@ fn hex_scene(count: usize) -> (App, Entity) {
             .spawn(app.world_mut(), Some(root))
             .is_ok()
     );
-    app.update();
+    if paint {
+        app.update();
+    }
     let target = app.world().iter_entities().find_map(|entry| {
         entry
             .get::<UiKey>()

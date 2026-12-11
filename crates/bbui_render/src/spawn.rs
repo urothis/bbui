@@ -301,6 +301,16 @@ pub(super) fn spawn_primitive(
                 } else {
                     spawn_item_node(parent, bundle, item.z, context.local_z, true)
                 };
+            if let Some(scale) = style
+                .as_ref()
+                .map(|style| style.horizontal_scale)
+                .filter(|scale| scale.is_finite() && *scale > 0.0 && *scale != 1.0)
+            {
+                parent
+                    .commands()
+                    .entity(entity)
+                    .insert(UiTransform::from_scale(Vec2::new(scale, 1.0)));
+            }
             output.push(entity);
         }
         Primitive::Image { rect, asset_id } if valid_clip(*rect) => {

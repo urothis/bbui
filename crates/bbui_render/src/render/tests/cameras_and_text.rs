@@ -174,6 +174,7 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
                     justify: Justify::Right,
                     line_break: LineBreak::AnyCharacter,
                     effect: None,
+                    horizontal_scale: 1.8,
                 }),
             },
         }]);
@@ -183,11 +184,12 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
     assert_eq!(layout.justify, Justify::Right);
     let mut style_query = app
         .world_mut()
-        .query_filtered::<(&TextFont, &LineHeight, &LetterSpacing), With<Text>>();
-    let (font, line_height, spacing) = style_query.single(app.world()).unwrap();
+        .query_filtered::<(&TextFont, &LineHeight, &LetterSpacing, &UiTransform), With<Text>>();
+    let (font, line_height, spacing, transform) = style_query.single(app.world()).unwrap();
     assert_eq!(font.font_size, bevy::text::FontSize::Px(22.0));
     assert_eq!(*line_height, LineHeight::RelativeToFont(1.8));
     assert_eq!(*spacing, LetterSpacing::Px(2.0));
+    assert_eq!(transform.scale, Vec2::new(1.8, 1.0));
 }
 
 #[test]

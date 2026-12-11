@@ -86,9 +86,13 @@ fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
     alpha = mark_outline_alpha + alpha * (1.0 - mark_outline_alpha);
 
     let pixel = floor(uv * size);
-    let noise = hash_cell(pixel);
-    premul *= 1.0 + (noise - 0.5) * clamp(parameters.z, 0.0, 1.0) * 0.36;
-    let rgb = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
+    let noise = clamp(hash_cell(pixel) * 2.4 - 0.7, 0.0, 1.0);
+    let base = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
+    var hard_light = 2.0 * base * noise;
+    if noise >= 0.5 {
+        hard_light = 1.0 - 2.0 * (1.0 - base) * (1.0 - noise);
+    }
+    let rgb = mix(base, hard_light, clamp(parameters.z, 0.0, 1.0));
     return vec4<f32>(srgb_to_linear(rgb), alpha);
 }
 

@@ -18,6 +18,8 @@ pub struct TextRenderStyle {
     pub line_break: LineBreak,
     /// Optional glyph-shaped gradient effect for display text.
     pub effect: Option<TextEffectRender>,
+    /// Paint-time horizontal glyph stretch; shaping and layout retain natural width.
+    pub horizontal_scale: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]

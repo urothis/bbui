@@ -107,6 +107,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             } else {
                 full_text
             };
+            let hex_word = world
+                .get::<UiParent>(entity)
+                .and_then(|parent| world.get::<bbui_render::UiPaint>(parent.0))
+                .is_some_and(|paint| matches!(&paint.0, Primitive::HexTile { .. }));
+            let natural_hex_width =
+                hex_word.then(|| measured_text_width(world, entity, &label_text, theme));
             let property_label = world
                 .get::<UiRole>(entity)
                 .is_some_and(|role| role.0 == "property-label");
@@ -179,11 +185,18 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 wrapped_label,
             );
             if let Primitive::TextWrapped {
+                origin,
                 max_width,
                 style: Some(style),
                 ..
             } = &mut primitive
             {
+                if let Some(natural_width) = natural_hex_width {
+                    let source_width = (natural_width + 2.0).max(1.0);
+                    origin[0] = rect.x + (rect.width - source_width) * 0.5;
+                    *max_width = source_width;
+                    style.horizontal_scale = (rect.width * 0.82 / source_width).clamp(0.1, 20.0);
+                }
                 if wrapped_label {
                     *max_width = rect.width.max(1.0);
                     if centered_label {

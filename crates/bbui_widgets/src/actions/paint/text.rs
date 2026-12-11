@@ -25,6 +25,7 @@ pub(in crate::actions) fn styled_text_primitive(
                 LineBreak::NoWrap
             },
             effect: None,
+            horizontal_scale: 1.0,
         }),
     }
 }
@@ -87,14 +88,28 @@ pub(in crate::actions) fn measured_text_width(
     text: &str,
     theme: &Theme,
 ) -> f32 {
-    let font = resolve_text_font(world, entity, ui_default_text_font(theme.font_size));
-    let signature = format!("{font:?};size={:08x};{text}", theme.font_size.to_bits());
+    let font_size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    let font = resolve_text_font(world, entity, ui_default_text_font(font_size));
+    let signature = format!("{font:?};size={:08x};{text}", font_size.to_bits());
     if let Some((cached_signature, width)) = world
         .get_resource::<WidgetPaintCache>()
         .and_then(|cache| cache.text_measurements.get(&entity))
         && *cached_signature == signature
     {
         return *width;
+    }
+    if let Some(width) = world
+        .get_resource::<WidgetPaintCache>()
+        .and_then(|cache| cache.shared_text_measurements.get(&signature))
+        .copied()
+    {
+        if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>() {
+            cache.text_measurements.insert(entity, (signature, width));
+        }
+        return width;
     }
     let available = world.contains_resource::<TextPipeline>()
         && world.contains_resource::<Assets<Font>>()
@@ -123,8 +138,20 @@ pub(in crate::actions) fn measured_text_width(
     } else {
         None
     }
-    .unwrap_or_else(|| text.chars().count() as f32 * theme.font_size * 0.55);
+    .unwrap_or_else(|| text.chars().count() as f32 * font_size * 0.55);
     if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>() {
+        const MAX_SHARED_TEXT_MEASUREMENTS: usize = 512;
+        if cache.shared_text_measurement_order.len() >= MAX_SHARED_TEXT_MEASUREMENTS
+            && let Some(oldest) = cache.shared_text_measurement_order.pop_front()
+        {
+            cache.shared_text_measurements.remove(&oldest);
+        }
+        cache
+            .shared_text_measurements
+            .insert(signature.clone(), width);
+        cache
+            .shared_text_measurement_order
+            .push_back(signature.clone());
         cache.text_measurements.insert(entity, (signature, width));
     }
     width
