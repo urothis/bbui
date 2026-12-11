@@ -488,6 +488,7 @@ pub struct TextField {
 pub struct InputGroup {
     pub leading_icon: Option<String>,
     pub clearable: bool,
+    pub clear_label: Option<String>,
     pub shortcut_hint: Option<String>,
 }
 
@@ -496,12 +497,18 @@ impl InputGroup {
         Self {
             leading_icon: Some("search".into()),
             clearable: true,
+            clear_label: None,
             shortcut_hint: None,
         }
     }
 
     pub fn with_shortcut(mut self, hint: impl Into<String>) -> Self {
         self.shortcut_hint = Some(hint.into());
+        self
+    }
+
+    pub fn with_clear_label(mut self, label: impl Into<String>) -> Self {
+        self.clear_label = Some(label.into());
         self
     }
 }

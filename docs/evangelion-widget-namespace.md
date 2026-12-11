@@ -8,6 +8,8 @@ The inventory is a delivery checklist, not a claim that source parity is complet
 
 The first code slice exposes `bbui::evangelion` and `bbui_widgets::evangelion` with scoped Original, Modern, and Mono palettes in dark and light contexts. It includes initial native adapters for the nine Inputs, seven Display entries, Tabs, and Table, along with a painted surface API for declarative containers. These adapters remain starting points for the documented variants and interactions; optional atmosphere effects and several specialized telemetry entries remain completion work. The [gallery](../crates/bbui/examples/evangelion_gallery.rs) and [60 fps capture script](../scripts/capture_evangelion_animations.py) demonstrate the foundation visuals.
 
+The core controls parity slice adds the source's Primary, Secondary, Nominal, Emergency, and Monolith button variants, plus explicit disabled behavior through native BBUI button state. A validated, host-owned `ToggleGroupModel` supports single or multiple pressed IDs, and keyed toggle buttons expose pressed state to AccessKit. Selected segmented items may use per-option semantic colors without losing BBUI's native keyboard and transition behavior. Clearable input and keyed checkbox-group composition reuse existing BBUI controls. The [core controls gallery](../crates/bbui/examples/evangelion_core_controls_gallery.rs) shows all three presets in dark and light contexts with a 120-frame controlled-circuit and gradient cycle.
+
 The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. The source-specific sweep and flash motion and exact hex geometry remain completion work.
 
 The telemetry readouts slice adds host-fed Countdown, threshold-aware Meter, and bounded Level Bars in all three presets and light/dark contexts. Their values only change when the host supplies a snapshot; they have no internal timer or every-frame work. The [telemetry gallery](../crates/bbui/examples/evangelion_telemetry_gallery.rs) includes a deterministic 120-sample animation. Larger live telemetry views still need a single-fragment drawing path before claiming streaming scale.
@@ -54,6 +56,8 @@ Logic Flow release CPU measurements: build and index a five-node, 40-cell graph 
 
 System Map release CPU measurements: build and index the triad **1.05 µs** or a generated 200-unit fleet **95.60 µs**; build retained geometry **96.52 ns** or **8.72 µs** respectively; construct the fleet failure schedule **984.71 ns** and publish a stepped snapshot **298.42 ns**. Idle app update with 12 triads costs **16.46 µs**; changing one triad among 12 costs **21.14 µs**; changing one 200-unit fleet among four costs **54.64 µs**. Link endpoints and node placements are indexed once, so status and paint updates avoid string lookups and temporary placement tables. These CPU numbers exclude host data acquisition, renderer submission, and GPU presentation.
 
+Core control release CPU measurements: construct all five Button variants **1.82 µs**; build a five-option validated Toggle Group model **334.69 ns**; press one ID in place with the resulting set observed **12.63 ns**; build its five-button keyed view **2.14 µs**. Idle app update with 48 mounted groups (240 buttons) costs **19.04 µs**; build, reconcile, and update one changed group among 48 costs **58.52 µs**. The group has no timer or idle selection work. These CPU figures exclude host event processing outside the group, renderer submission, and GPU presentation.
+
 Telemetry release CPU measurements on the same host: build one segmented meter **1.79 µs**, build eight level bars **43.8 µs**, idle app update with 48 mounted meters **21.8 µs**, and reconcile a changed meter plus app update among 48 **113.1 µs**. The meter uses one retained progress fragment each for inactive and active cells; the level bars still use bounded per-cell nodes. Larger live telemetry views need a single-fragment drawing path before claiming streaming scale. These measurements do not include GPU presentation time.
 
 Overlay release CPU measurements on the same host: build dialog appearance **707 ns**, compose a 24-cell emergency wall **31.86 µs**, and build a three-entry toast view **10.63 µs**. These are construction costs; `ToastCenter::generation()` allows hosts to reconcile only when its visible state changes. The animated capture measures visual output, not GPU frame time.
@@ -74,15 +78,15 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 
 | Source widget | BBUI starting point | Work |
 | --- | --- | --- |
-| [Button](https://www.ff.bio/ui/evangelion/components/button) | `Button`, `WidgetNode::button` | Restyle: primary, secondary, ghost, alarm and state feedback. |
-| [Checkbox](https://www.ff.bio/ui/evangelion/components/checkbox) | `Checkbox` | Restyle: square checked, mixed and disabled states. |
-| [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | `TextField`, `TextArea`, `InputGroup` | Restyle and compose: clear action, focus frame, multiline. |
+| [Button](https://www.ff.bio/ui/evangelion/components/button) | Native `Button` and scoped border effects | Implemented: Primary, Secondary, Nominal, Emergency, Monolith, and disabled action states. |
+| [Checkbox](https://www.ff.bio/ui/evangelion/components/checkbox) | Native `Checkbox` | Keyed checked group composition; native mixed and disabled states remain available. |
+| [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | `TextField`, `TextArea`, `InputGroup` | Implemented: clearable field with shared focus frame and native multiline text. |
 | [Radio Group](https://www.ff.bio/ui/evangelion/components/radio) | `RadioGroup` | Restyle: single selection and keyboard focus. |
-| [Segmented Control](https://www.ff.bio/ui/evangelion/components/segmented-control) | `ChoiceTabs` | Restyle: compact exclusive modes. |
+| [Segmented Control](https://www.ff.bio/ui/evangelion/components/segmented-control) | `ChoiceTabs` | Implemented: exclusive selection, native keyboard and transition, per-option mint or alert fill. |
 | [Select](https://www.ff.bio/ui/evangelion/components/select) | `Dropdown`, `Combobox` | Restyle: trigger, list, selected and disabled states. |
 | [Slider](https://www.ff.bio/ui/evangelion/components/slider) | `Slider` | Restyle: track, ticks, thumb and readout. |
 | [Switch](https://www.ff.bio/ui/evangelion/components/switch) | `WidgetNode::switch`, `SwitchVisuals` | Restyle: themed on/off, square option, outline and glow. |
-| [Toggle Group](https://www.ff.bio/ui/evangelion/components/toggle-group) | `ChoiceTabs` and button events | Build multi-select group behavior; keep keyboard and state semantics. |
+| [Toggle Group](https://www.ff.bio/ui/evangelion/components/toggle-group) | Native buttons with pressed AccessKit state | Implemented: validated host-owned single or multiple selection, stable keyed events, and wrapped layout. |
 
 ## Display (7)
 

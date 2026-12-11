@@ -22,6 +22,29 @@ fn disabled_button_state_survives_reconciliation() {
 }
 
 #[test]
+fn toggle_button_pressed_state_follows_reconciliation() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::button("Channel 01").with_toggle_pressed(true))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<ToggleButtonPressed>(root),
+        Some(&ToggleButtonPressed(true))
+    );
+    WidgetTree::new(WidgetNode::button("Channel 01").with_toggle_pressed(false))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<ToggleButtonPressed>(root),
+        Some(&ToggleButtonPressed(false))
+    );
+    WidgetTree::new(WidgetNode::button("Channel 01"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<ToggleButtonPressed>(root).is_none());
+}
+
+#[test]
 fn auto_animations_follow_declarative_reconcile() {
     let mut world = World::new();
     let mut enter = UiAutoAnimations::default();

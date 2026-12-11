@@ -44,11 +44,14 @@ def main() -> None:
     parser.add_argument("--connectors", action="store_true", help="capture the connectors gallery")
     parser.add_argument("--logic-flow", action="store_true", help="capture the logic flow gallery")
     parser.add_argument("--system-map", action="store_true", help="capture the system map gallery")
+    parser.add_argument("--core-controls", action="store_true", help="capture the core controls gallery")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map)) > 1:
+    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls)) > 1:
         parser.error("choose one gallery")
-    if args.system_map:
+    if args.core_controls:
+        example, size, prefix = "evangelion_core_controls_gallery", (1280, 1020), "evangelion-core-controls-gallery"
+    elif args.system_map:
         example, size, prefix = "evangelion_system_map_gallery", (1320, 1720), "evangelion-system-map-gallery"
     elif args.logic_flow:
         example, size, prefix = "evangelion_logic_flow_gallery", (1320, 1000), "evangelion-logic-flow-gallery"
@@ -79,7 +82,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [
@@ -115,6 +118,12 @@ def main() -> None:
                     fill = dark.getpixel((x, 840))[:3]
                     if max(abs(a - b) for a, b in zip(fill, background, strict=True)) < 18:
                         raise RuntimeError(f"area fill gap near ({x}, 840) in {screenshot}")
+        if args.core_controls:
+            screenshot = ROOT / "docs/visuals/examples/evangelion-core-controls-gallery-light.png"
+            with Image.open(screenshot) as light:
+                for x in (90, 500, 900):
+                    if min(light.getpixel((x, 710))[:3]) < 190:
+                        raise RuntimeError(f"low-contrast light input fill near ({x}, 710) in {screenshot}")
         if len(paths) != FRAME_COUNT:
             raise RuntimeError(f"expected {FRAME_COUNT} frames, got {len(paths)}")
         frames = []

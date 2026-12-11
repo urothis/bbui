@@ -28,6 +28,33 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if role.as_deref() == Some("input-group-clear") {
+            let clear_label = world
+                .get::<UiParent>(entity)
+                .and_then(|parent| world.get::<InputGroup>(parent.0))
+                .and_then(|group| group.clear_label.clone());
+            if let Some(clear_label) = clear_label {
+                let width = measured_text_width(world, entity, &clear_label, theme);
+                camera_items.push(item(
+                    clip,
+                    z,
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + (rect.width - width) * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: clear_label,
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+                return true;
+            }
             let center = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
             for slope in [-1.0, 1.0] {
                 camera_items.push(item(

@@ -124,6 +124,11 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
         }
         let x = rect.x + cell * tabs.visual_index;
+        let selected_color = tabs
+            .selected_colors
+            .get(tabs.selected)
+            .and_then(|color| *color)
+            .unwrap_or(theme.accent);
         match tabs.variant {
             ChoiceTabsVariant::Pill | ChoiceTabsVariant::Outline => {
                 let selected = ClipRect {
@@ -138,10 +143,12 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     Primitive::RoundedRect {
                         rect: selected,
                         radius: (radius - 2.0).max(0.0),
-                        color: if tabs.variant == ChoiceTabsVariant::Pill {
-                            theme.accent
+                        color: if tabs.variant == ChoiceTabsVariant::Pill
+                            || !tabs.selected_colors.is_empty()
+                        {
+                            selected_color
                         } else {
-                            theme.accent.mix(theme.surface, 0.72)
+                            selected_color.mix(theme.surface, 0.72)
                         },
                     },
                 ));
@@ -154,7 +161,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             height: selected.height,
                         },
                         (radius - 2.0).max(0.0),
-                        theme.accent,
+                        selected_color,
                         clip,
                         z.saturating_add(3),
                         camera_items,
@@ -173,7 +180,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             height: 3.0,
                         },
                         radius: 1.5,
-                        color: theme.accent,
+                        color: selected_color,
                     },
                 ));
             }
@@ -182,7 +189,9 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             let width = measured_text_width(world, entity, label, theme);
             let color = if !tabs.enabled {
                 theme.disabled
-            } else if index == tabs.selected && tabs.variant == ChoiceTabsVariant::Pill {
+            } else if index == tabs.selected
+                && (tabs.variant == ChoiceTabsVariant::Pill || !tabs.selected_colors.is_empty())
+            {
                 theme.background
             } else {
                 theme.text

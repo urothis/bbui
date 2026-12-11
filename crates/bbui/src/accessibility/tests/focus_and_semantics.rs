@@ -26,6 +26,28 @@ pub(super) fn switch_uses_switch_semantics_and_row_label() {
 }
 
 #[test]
+pub(super) fn toggle_group_buttons_expose_pressed_state() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let button = WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(true))
+        .spawn(&mut world, None)
+        .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(button).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(node.toggled(), Some(Toggled::True));
+    WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(false))
+        .reconcile(&mut world, button)
+        .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(button).unwrap().0.toggled(),
+        Some(Toggled::False)
+    );
+}
+
+#[test]
 pub(super) fn compact_choice_tabs_expose_current_choice() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 

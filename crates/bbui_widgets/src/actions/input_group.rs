@@ -61,7 +61,7 @@ pub(super) fn sync_input_group_layout(world: &mut World) {
     }
     let theme = world.resource::<Theme>().clone();
     for entity in targets {
-        let Some((hint, clearable, can_clear, children)) = world
+        let Some((hint, clearable, clear_label, can_clear, children)) = world
             .get::<InputGroup>(entity)
             .zip(world.get::<TextField>(entity))
             .zip(world.get::<TextBuffer>(entity))
@@ -69,6 +69,7 @@ pub(super) fn sync_input_group_layout(world: &mut World) {
                 (
                     group.shortcut_hint.clone(),
                     group.clearable,
+                    group.clear_label.is_some(),
                     field.enabled && !field.read_only && !buffer.is_empty(),
                     world
                         .get::<UiChildren>(entity)
@@ -92,7 +93,11 @@ pub(super) fn sync_input_group_layout(world: &mut World) {
         {
             node.padding.right = right_padding;
         }
-        let trailing = if clearable { 24.0 } else { 4.0 };
+        let trailing = if clearable {
+            if clear_label { 44.0 } else { 24.0 }
+        } else {
+            4.0
+        };
         if let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
             && layout.trailing_inset != Some(trailing)
         {
@@ -188,6 +193,41 @@ mod tests {
         ));
         sync_input_group_layout(&mut world);
         assert!(!world.get::<UiVisible>(clear).unwrap().0);
+    }
+
+    #[test]
+    fn clear_label_reserves_room_for_text_and_keeps_clear_action() {
+        let mut world = World::new();
+        world.insert_resource(Theme::default());
+        let owner = world
+            .spawn((
+                InputGroup::search().with_clear_label("CLR"),
+                TextField::new("query"),
+                TextBuffer::new("query"),
+                UiTextLayout::text_field(""),
+                UiLayoutNode::row(0.0),
+            ))
+            .id();
+        let clear = world
+            .spawn((
+                UiRole::new("input-group-clear"),
+                UiParent(owner),
+                UiVisible(true),
+                Button::new("CLR"),
+            ))
+            .id();
+        world.entity_mut(owner).insert(UiChildren(vec![clear]));
+        sync_input_group_layout(&mut world);
+        assert_eq!(
+            world.get::<UiTextLayout>(owner).unwrap().right_inset(),
+            44.0
+        );
+        let mut events = Vec::new();
+        activate_target(&mut world, clear, 1, &mut events);
+        assert!(world.get::<TextBuffer>(owner).unwrap().is_empty());
+        assert!(
+            matches!(events.as_slice(), [WidgetEvent::TextChanged { target, .. }] if *target == owner)
+        );
     }
 
     #[test]

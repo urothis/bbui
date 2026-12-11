@@ -1,0 +1,130 @@
+use bbui::evangelion::{
+    EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+    controls::{self, ButtonVariant, ToggleGroupModel},
+};
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+use bbui_style::{StylePlugin, ThemeKind};
+use bbui_text::TextPlugin;
+use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+use bevy::{app::App, ecs::entity::Entity, time::Time};
+use criterion::Criterion;
+use std::hint::black_box;
+#[expect(
+    clippy::expect_used,
+    reason = "the benchmark uses fixed, validated fixture IDs"
+)]
+fn model(pressed: &[&str]) -> ToggleGroupModel {
+    ToggleGroupModel::new(
+        [
+            ("01".into(), "AMYGDALA".into()),
+            ("02".into(), "HIPPOCAMPUS".into()),
+            ("03".into(), "PARIETAL".into()),
+            ("04".into(), "MOTOR".into()),
+            ("05".into(), "A10 SYNAPSE".into()),
+        ],
+        pressed.iter().map(|id| (*id).to_owned()),
+        true,
+    )
+    .expect("benchmark fixture IDs are valid")
+}
+fn scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 100.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|at| {
+        model(&["01", "05"])
+            .view(&theme, &visuals)
+            .with_key(format!("toggle:{at}"))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == format!("toggle:{}", count / 2))
+            .then_some(entry.id())
+    });
+    assert!(target.is_some(), "bench scene must include target group");
+    (app, target.unwrap_or(root))
+}
+pub fn bench(c: &mut Criterion) {
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    c.bench_function("evangelion/core_five_button_variants_build", |b| {
+        b.iter(|| {
+            black_box(
+                [
+                    ButtonVariant::Primary,
+                    ButtonVariant::Secondary,
+                    ButtonVariant::Nominal,
+                    ButtonVariant::Emergency,
+                    ButtonVariant::Monolith,
+                ]
+                .map(|variant| controls::button(&theme, "ACTION", variant, &visuals)),
+            )
+        })
+    });
+    c.bench_function("evangelion/core_toggle_model_build", |b| {
+        b.iter(|| black_box(model(&["01", "05"])))
+    });
+    let start = model(&["01", "05"]);
+    let mut pressed = start.clone();
+    c.bench_function("evangelion/core_toggle_model_press", |b| {
+        b.iter(|| {
+            let _ = black_box(pressed.press("02"));
+            black_box(pressed.pressed());
+        })
+    });
+    c.bench_function("evangelion/core_toggle_view_build", |b| {
+        b.iter(|| black_box(start.view(&theme, &visuals)))
+    });
+    let (mut idle, _) = scene(48);
+    c.bench_function("evangelion/core_toggle_idle_48", |b| {
+        b.iter(|| idle.update())
+    });
+    let (mut changed, target) = scene(48);
+    let mut at = 0usize;
+    c.bench_function("evangelion/core_toggle_change_one_of_48", |b| {
+        b.iter(|| {
+            at += 1;
+            let pressed = if at.is_multiple_of(2) {
+                &["01", "05"][..]
+            } else {
+                &["02", "05"][..]
+            };
+            let node = model(pressed).view(&theme, &visuals).with_key("toggle:24");
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed.world_mut(), target)
+                    .is_ok()
+            );
+            changed.update();
+        })
+    });
+}

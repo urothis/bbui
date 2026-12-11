@@ -201,6 +201,10 @@ pub struct WidgetImage {
     pub asset_id: u64,
 }
 
+/// Pressed state for a host-controlled toggle button, exposed to AccessKit.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToggleButtonPressed(pub bool);
+
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WidgetElement {
     pub key: Option<String>,
@@ -225,6 +229,7 @@ pub struct WidgetNode {
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -244,6 +249,7 @@ pub(crate) struct WidgetProps {
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -264,6 +270,7 @@ impl From<&WidgetNode> for WidgetProps {
             live_region: node.live_region,
             submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
+            toggle_pressed: node.toggle_pressed,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
         }
@@ -289,6 +296,7 @@ impl WidgetNode {
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -542,6 +550,7 @@ impl WidgetNode {
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -578,6 +587,7 @@ impl WidgetNode {
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -734,6 +744,7 @@ impl WidgetNode {
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -765,6 +776,7 @@ impl WidgetNode {
         group: InputGroup,
     ) -> Self {
         let clearable = group.clearable;
+        let clear_label = group.clear_label.clone();
         let mut node = Self::new(WidgetSpec::InputGroup {
             value: value.into(),
             placeholder: placeholder.into(),
@@ -772,13 +784,16 @@ impl WidgetNode {
         });
         if clearable {
             node.children.push(
-                Self::button("Clear text")
+                Self::button(clear_label.as_deref().unwrap_or("Clear text"))
                     .with_key("clear")
                     .with_role("input-group-clear")
                     .with_accessible_name("Clear text")
                     .with_layout(UiLayoutNode {
                         z_index: 5,
-                        ..UiLayoutNode::leaf(UiLength::Px(20.0), UiLength::Px(28.0))
+                        ..UiLayoutNode::leaf(
+                            UiLength::Px(if clear_label.is_some() { 40.0 } else { 20.0 }),
+                            UiLength::Px(28.0),
+                        )
                     }),
             );
         }
@@ -1052,6 +1067,11 @@ impl WidgetNode {
     /// Mark this control as a selectable tab.
     pub fn with_tab_selected(mut self, selected: bool) -> Self {
         self.tab_selected = Some(selected);
+        self
+    }
+    /// Expose a host-controlled toggle button's pressed state to assistive technology.
+    pub fn with_toggle_pressed(mut self, pressed: bool) -> Self {
+        self.toggle_pressed = Some(pressed);
         self
     }
     /// Mark a container as a tab list.

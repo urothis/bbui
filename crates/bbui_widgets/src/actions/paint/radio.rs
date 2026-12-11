@@ -67,11 +67,19 @@ pub(in crate::actions) fn paint_radio_group(
                 color,
             },
         ));
+        output.push(item(
+            clip,
+            z.saturating_add(2 + index as i32 * 2),
+            Primitive::Ellipse {
+                rect: ClipRect::from(circle.inset(2.0, 2.0, 2.0, 2.0)),
+                color: theme.surface,
+            },
+        ));
         if group.selected == Some(index) {
-            let inset = (diameter * 0.28).max(2.0);
+            let inset = (diameter * 0.30).max(3.0);
             output.push(item(
                 clip,
-                z.saturating_add(2 + index as i32 * 2),
+                z.saturating_add(3 + index as i32 * 2),
                 Primitive::Ellipse {
                     rect: ClipRect::from(circle.inset(inset, inset, inset, inset)),
                     color: if option_enabled {

@@ -317,6 +317,21 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.toggle_pressed != props.toggle_pressed)
+        {
+            match props.toggle_pressed {
+                Some(pressed) => {
+                    world
+                        .entity_mut(entity)
+                        .insert(ToggleButtonPressed(pressed));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<ToggleButtonPressed>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.tab_list != props.tab_list)
         {
             if props.tab_list {

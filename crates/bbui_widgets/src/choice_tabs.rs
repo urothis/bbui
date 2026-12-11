@@ -1,7 +1,7 @@
 //! Compact, single-choice tabs for settings and view modes.
 
 use bbui_core::{UiDirty, UiDirtyDomain};
-use bbui_style::{Theme, UiReducedMotion};
+use bbui_style::{Rgba, Theme, UiReducedMotion};
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Component;
 use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
@@ -28,6 +28,8 @@ pub struct ChoiceTabs {
     pub variant: ChoiceTabsVariant,
     pub corners: ChoiceTabsCorners,
     pub enabled: bool,
+    /// Optional selected fill for each option; the theme accent is the fallback.
+    pub selected_colors: Vec<Option<Rgba>>,
     /// Rendered selection position in option units; smoothly approaches `selected`.
     pub visual_index: f32,
 }
@@ -42,6 +44,7 @@ impl ChoiceTabs {
             variant: ChoiceTabsVariant::Pill,
             corners: ChoiceTabsCorners::Rounded,
             enabled: true,
+            selected_colors: Vec::new(),
             visual_index: selected as f32,
         }
     }
@@ -53,6 +56,11 @@ impl ChoiceTabs {
 
     pub fn with_corners(mut self, corners: ChoiceTabsCorners) -> Self {
         self.corners = corners;
+        self
+    }
+
+    pub fn with_selected_colors(mut self, colors: impl IntoIterator<Item = Option<Rgba>>) -> Self {
+        self.selected_colors = colors.into_iter().collect();
         self
     }
 

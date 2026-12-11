@@ -1,0 +1,272 @@
+//! Original, Modern, and Mono native controls with source variants and host-owned state.
+use bbui::evangelion::{
+    self as eva, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
+    controls::{self, ButtonVariant, ToggleGroupModel},
+};
+use bbui::prelude::*;
+use bbui_layout::Rect;
+use bbui_render::{ClipRect, Primitive, UiPaint};
+use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bevy::prelude::*;
+use bevy::window::{PrimaryWindow, WindowResolution};
+const WIDTH: f32 = 1280.0;
+const HEIGHT: f32 = 1020.0;
+#[cfg(test)]
+const CAPTURE_PREFIX: &str = "evangelion-core-controls-gallery";
+#[cfg(test)]
+const CAPTURE_FRAMES_ENV: &str = "BBUI_EVANGELION_CAPTURE_DIR";
+fn text(color: Rgba, size: f32) -> UiInlineStyle {
+    let mut style = UiInlineStyle::default();
+    style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
+    style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
+    style
+}
+fn heading(label: &str, theme: &EvangelionTheme) -> WidgetNode {
+    WidgetNode::label(label)
+        .with_style(text(theme.palette.muted, 11.0))
+        .with_height(UiLength::Px(20.0))
+}
+fn toggles(theme: &EvangelionTheme, visuals: &EvangelionVisuals, stage: usize) -> WidgetNode {
+    let selected = match stage % 4 {
+        0 => vec!["01".into(), "05".into()],
+        1 => vec!["02".into(), "05".into()],
+        2 => vec!["02".into(), "04".into()],
+        _ => vec!["01".into(), "04".into(), "05".into()],
+    };
+    let Ok(model) = ToggleGroupModel::new(
+        [
+            ("01".into(), "01 AMYGDALA".into()),
+            ("02".into(), "02 HIPPOCAMPUS".into()),
+            ("04".into(), "04 MOTOR".into()),
+            ("05".into(), "05 A10".into()),
+        ],
+        selected,
+        true,
+    ) else {
+        return WidgetNode::row([]);
+    };
+    model
+        .view(theme, visuals)
+        .with_width(UiLength::Px(348.0))
+        .with_height(UiLength::Px(86.0))
+}
+fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
+    let theme = EvangelionTheme::new(preset, kind);
+    let plain = EvangelionVisuals::default();
+    let gradient = EvangelionVisuals {
+        gradient: vec![
+            theme.palette.live,
+            theme.palette.danger,
+            theme.palette.nominal,
+            theme.palette.live,
+        ],
+        ..Default::default()
+    };
+    let tone = |name: &str, color: EvangelionTone| {
+        WidgetNode::label(name)
+            .with_style(text(theme.palette.tone(color), 11.0))
+            .with_height(UiLength::Px(18.0))
+    };
+    WidgetNode::column([
+        WidgetNode::label(name.to_uppercase())
+            .with_style(text(theme.palette.live, 23.0))
+            .with_height(UiLength::Px(36.0)),
+        eva::plate(
+            &theme,
+            EvangelionTone::Live,
+            [
+                heading("01 / ACTIONS     PRIMARY · SECONDARY · NOMINAL", &theme),
+                WidgetNode::row([
+                    controls::button(&theme, "PRIMARY", ButtonVariant::Primary, &plain)
+                        .with_width(UiLength::Px(108.0)),
+                    controls::button(&theme, "SECONDARY", ButtonVariant::Secondary, &plain)
+                        .with_width(UiLength::Px(108.0)),
+                    controls::button(&theme, "NOMINAL", ButtonVariant::Nominal, &plain)
+                        .with_width(UiLength::Px(108.0)),
+                ])
+                .with_gap(6.0)
+                .with_height(UiLength::Px(36.0)),
+                WidgetNode::row([
+                    controls::button(&theme, "EMERGENCY", ButtonVariant::Emergency, &plain)
+                        .with_width(UiLength::Px(108.0)),
+                    controls::button(&theme, "MONOLITH", ButtonVariant::Monolith, &plain)
+                        .with_width(UiLength::Px(108.0)),
+                    controls::button(&theme, "LOCKED", ButtonVariant::Primary, &plain)
+                        .with_enabled(false)
+                        .with_width(UiLength::Px(108.0)),
+                ])
+                .with_gap(6.0)
+                .with_height(UiLength::Px(36.0)),
+                heading("02 / CONTROLLED CIRCUITS", &theme),
+                toggles(&theme, &plain, 0).with_key(format!("toggles-{name}")),
+                WidgetNode::row([
+                    tone("01 · 05 ACTIVE", EvangelionTone::Nominal)
+                        .with_key(format!("channels-{name}")),
+                    controls::checkbox(&theme, "ARM", true, &plain),
+                    eva::switch(&theme, "POWER", true, &plain),
+                ])
+                .with_gap(8.0)
+                .with_height(UiLength::Px(36.0)),
+                heading("03 / TARGET AND MODE", &theme),
+                controls::segmented_control_with_tones(
+                    &theme,
+                    [
+                        ("STANDBY".into(), EvangelionTone::Live),
+                        ("SYNC".into(), EvangelionTone::Nominal),
+                        ("CRITICAL".into(), EvangelionTone::Danger),
+                    ],
+                    if preset == EvangelionPreset::Modern {
+                        1
+                    } else {
+                        2
+                    },
+                    &plain,
+                )
+                .with_height(UiLength::Px(36.0)),
+                controls::radio_group(&theme, "POWER", ["Internal", "External"], Some(0), &plain)
+                    .with_height(UiLength::Px(67.0)),
+                controls::select(
+                    &theme,
+                    "UNIT",
+                    ["KESTREL-04", "KESTREL-05"],
+                    Some(0),
+                    &plain,
+                )
+                .with_height(UiLength::Px(38.0)),
+                heading("04 / INPUT AND OUTPUT", &theme),
+                controls::input_with_clear(&theme, "MARDUK REPORT", "SEARCH DIRECTIVE", &plain)
+                    .with_height(UiLength::Px(38.0)),
+                controls::textarea(
+                    &theme,
+                    "REPORT",
+                    "Connection stable. Awaiting directive.",
+                    &plain,
+                )
+                .with_height(UiLength::Px(74.0)),
+                controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &plain)
+                    .with_height(UiLength::Px(55.0)),
+                heading("05 / HOST-CLOCKED GRADIENT", &theme),
+                eva::progress(&theme, 0.68, EvangelionTone::Live, &gradient)
+                    .with_key(format!("progress-{name}"))
+                    .with_height(UiLength::Px(20.0)),
+            ],
+            &plain,
+        )
+        .with_width(UiLength::Px(374.0))
+        .with_height(UiLength::Px(800.0)),
+    ])
+    .with_gap(8.0)
+    .with_width(UiLength::Px(390.0))
+}
+fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
+    let background = if kind == ThemeKind::Dark {
+        Rgba(0.035, 0.04, 0.04, 1.0)
+    } else {
+        Rgba(0.88, 0.88, 0.85, 1.0)
+    };
+    let heading_color = if kind == ThemeKind::Dark {
+        Rgba(0.94, 0.93, 0.86, 1.0)
+    } else {
+        Rgba(0.12, 0.14, 0.12, 1.0)
+    };
+    let root = world
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                padding: UiEdges::all(28.0),
+                ..default()
+            },
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, WIDTH, HEIGHT), 1.0),
+            UiPaint(Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+                radius: 0.0,
+                color: background,
+            }),
+        ))
+        .id();
+    let gallery = WidgetNode::column([
+        WidgetNode::label("EVANGELION / NATIVE CONTROLS")
+            .with_style(text(heading_color, 28.0))
+            .with_height(UiLength::Px(42.0)),
+        WidgetNode::label(
+            "Five action variants · controlled circuits · native fields and selection",
+        )
+        .with_style(text(heading_color, 14.0))
+        .with_height(UiLength::Px(30.0)),
+        WidgetNode::row([
+            column("original", EvangelionPreset::Original, kind),
+            column("modern", EvangelionPreset::Modern, kind),
+            column("mono", EvangelionPreset::Mono, kind),
+        ])
+        .with_gap(18.0),
+    ])
+    .with_gap(12.0);
+    if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
+        eprintln!("core controls gallery setup: {error:?}");
+    }
+}
+fn setup(world: &mut World) {
+    world.spawn(Camera2d);
+    if let Ok(window) = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+    {
+        install_ui(world, window, ThemeKind::Dark);
+    }
+}
+fn main() {
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "BBUI Evangelion Core Controls Gallery".into(),
+                resolution: WindowResolution::new(WIDTH as u32, HEIGHT as u32),
+                ..default()
+            }),
+            ..default()
+        }))
+        .add_plugins(BbuiPlugin)
+        .add_systems(Startup, setup)
+        .run();
+}
+#[cfg(test)]
+fn animate(world: &mut World, frame: usize) {
+    let phase = frame as f32 / 120.0;
+    if let Some(progress) = capture::keyed(world, "progress-original")
+        && let Some(mut value) = world.get_mut::<Progress>(progress)
+    {
+        value.palette_phase = phase;
+    }
+    if frame.is_multiple_of(30) {
+        let caption = match frame / 30 {
+            0 => "01 · 05 ACTIVE",
+            1 => "02 · 05 ACTIVE",
+            2 => "02 · 04 ACTIVE",
+            _ => "01 · 04 · 05 ACTIVE",
+        };
+        for (name, preset) in [
+            ("original", EvangelionPreset::Original),
+            ("modern", EvangelionPreset::Modern),
+            ("mono", EvangelionPreset::Mono),
+        ] {
+            if let Some(entity) = capture::keyed(world, &format!("channels-{name}"))
+                && let Some(mut label) = world.get_mut::<bbui_widgets::Label>(entity)
+            {
+                label.text = caption.into();
+            }
+            if let Some(entity) = capture::keyed(world, &format!("toggles-{name}")) {
+                let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+                let node = toggles(&theme, &EvangelionVisuals::default(), frame / 30)
+                    .with_key(format!("toggles-{name}"));
+                let _ = WidgetTree::new(node).reconcile(world, entity);
+            }
+        }
+    }
+}
+#[cfg(test)]
+#[path = "evangelion_gallery/capture.rs"]
+mod capture;

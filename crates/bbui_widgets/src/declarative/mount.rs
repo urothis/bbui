@@ -265,6 +265,9 @@ pub(super) fn spawn_node(
     if let Some(selected) = node.tab_selected {
         entity.insert(UiTab { selected });
     }
+    if let Some(pressed) = node.toggle_pressed {
+        entity.insert(ToggleButtonPressed(pressed));
+    }
     if node.tab_list {
         entity.insert(UiTabList);
     }

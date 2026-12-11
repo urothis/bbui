@@ -66,8 +66,8 @@ pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
     DataTableCellControl, DataTableHeaderControl, DropdownOptionControl, DropdownPopupState,
     FileBrowserItem, NodeGraphEditorState, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, RadioOptionControl, WidgetContainer, WidgetElement, WidgetNode,
-    WidgetSpec, WidgetTree, WidgetTreeError,
+    NodeGraphSocketControl, RadioOptionControl, ToggleButtonPressed, WidgetContainer,
+    WidgetElement, WidgetNode, WidgetSpec, WidgetTree, WidgetTreeError,
 };
 pub use editor_chrome::EditorChrome;
 pub use editors::{

@@ -431,11 +431,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             Primitive::RoundedRect {
                 rect: ClipRect::from(rect),
                 radius: theme.corner_radius,
-                color: if focused {
-                    theme.focus
-                } else {
-                    base_theme.text_muted.mix(base_theme.border, 0.5)
-                },
+                color: if focused { theme.focus } else { theme.border },
             },
         ));
         camera_items.push(item(
@@ -449,7 +445,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     height: (rect.height - 2.0).max(0.0),
                 },
                 radius: (theme.corner_radius - 1.0).max(0.0),
-                color: theme.background.mix(base_theme.background, 0.65),
+                color: theme.background,
             },
         ));
         let live_text = world
@@ -509,7 +505,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                                 width: 8.0,
                                 height: 8.0,
                             },
-                            color: theme.background.mix(base_theme.background, 0.65),
+                            color: theme.background,
                         },
                     ));
                     camera_items.push(item(

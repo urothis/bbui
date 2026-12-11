@@ -641,6 +641,13 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         if let Some(tab) = tab {
             node.set_selected(tab.selected);
         }
+        if let Some(pressed) = world.get::<ToggleButtonPressed>(entity) {
+            node.set_toggled(if pressed.0 {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
+        }
         if let Some(dock) = world.get::<WorkspaceDockSemantic>(entity) {
             node.set_description(dock.0.clone());
         }
