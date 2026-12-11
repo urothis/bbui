@@ -9,6 +9,7 @@ use bbui_layout::{
     Rect, UiContentReveal, UiEdges, UiFlexDirection, UiLayoutMode, UiLayoutNode, UiLength,
     UiScroll, UiWheelHandled,
 };
+use bbui_render::{Primitive, UiPaint};
 use bbui_style::{
     Rgba, UiAutoAnimations, UiBaseLayoutNode, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue,
 };

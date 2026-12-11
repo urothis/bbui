@@ -1,6 +1,7 @@
 pub mod assistant;
 pub mod chrome;
 pub mod commands;
+pub mod evangelion;
 pub mod exact_numeric;
 pub mod input;
 pub mod integration;

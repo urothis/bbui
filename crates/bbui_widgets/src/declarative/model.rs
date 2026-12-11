@@ -198,6 +198,7 @@ pub struct WidgetNode {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub paint: Option<UiPaint>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
@@ -216,6 +217,7 @@ pub(crate) struct WidgetProps {
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub paint: Option<UiPaint>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
@@ -235,6 +237,7 @@ impl From<&WidgetNode> for WidgetProps {
             style: node.style.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
+            paint: node.paint.clone(),
             switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
@@ -259,6 +262,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
@@ -511,6 +515,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
@@ -546,6 +551,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
@@ -701,6 +707,7 @@ impl WidgetNode {
             style: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
@@ -976,6 +983,11 @@ impl WidgetNode {
     }
     pub fn with_visual_effects(mut self, effects: UiVisualEffects) -> Self {
         self.visual_effects = Some(effects);
+        self
+    }
+    /// Paint a native primitive behind this node's children.
+    pub fn with_paint(mut self, paint: Primitive) -> Self {
+        self.paint = Some(UiPaint(paint));
         self
     }
     pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {

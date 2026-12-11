@@ -49,6 +49,39 @@ fn auto_animations_follow_declarative_reconcile() {
 }
 
 #[test]
+fn painted_surface_follows_declarative_reconcile() {
+    let mut world = World::new();
+    let rect = bbui_render::ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1.0,
+        height: 1.0,
+    };
+    let first = Primitive::RoundedRect {
+        rect,
+        radius: 0.0,
+        color: Rgba(0.1, 0.1, 0.1, 1.0),
+    };
+    let second = Primitive::RoundedRect {
+        rect,
+        radius: 4.0,
+        color: Rgba(0.2, 0.2, 0.2, 1.0),
+    };
+    let root = WidgetTree::new(WidgetNode::boxed([]).with_paint(first.clone()))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(world.get::<UiPaint>(root), Some(&UiPaint(first)));
+    WidgetTree::new(WidgetNode::boxed([]).with_paint(second.clone()))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiPaint>(root), Some(&UiPaint(second)));
+    WidgetTree::new(WidgetNode::boxed([]))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<UiPaint>(root).is_none());
+}
+
+#[test]
 fn switch_visuals_follow_declarative_reconcile() {
     let mut world = World::new();
     let first = crate::SwitchVisuals::default().with_track_outline(crate::SwitchOutline::new(

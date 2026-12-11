@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 mod accessibility;
 pub mod chrome;
+pub use bbui_widgets::evangelion;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
 mod cursor_bridge;

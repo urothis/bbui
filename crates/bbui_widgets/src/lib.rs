@@ -21,6 +21,7 @@ pub mod declarative;
 pub mod editor_chrome;
 pub mod editors;
 pub mod empty_state;
+pub mod evangelion;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;

@@ -2,7 +2,23 @@
 
 This is the scope draft for a public `bbui::evangelion` widget namespace, based on the [Evangelion UI overview](https://www.ff.bio/ui/evangelion), its [component index](https://www.ff.bio/ui/evangelion/components), [block index](https://www.ff.bio/ui/evangelion/blocks), and [published registry](https://www.ff.bio/r/eva-all.json), inspected on 11 December 2026. The site lists **41 components in five categories and one composed block**. Its aggregate registry lists specialized packages; the component index is the complete source for the conventional controls too. Of the 42 individual registry entries, 21 include source files and 21 point to base styling and documentation markup. The source states an [MIT license](https://www.ff.bio/ui/evangelion/docs/installation).
 
-The inventory is a delivery checklist, not a claim that these widgets already exist in BBUI. “Restyle” means use an existing BBUI behavior model with a scoped Evangelion appearance. “Compose” means build a new public widget from existing BBUI parts. “Build” means add a new behavior, data model, or drawing path. The exact API and order remain reviewable in this draft PR.
+The inventory is a delivery checklist, not a claim that source parity is complete. “Restyle” means use an existing BBUI behavior model with a scoped Evangelion appearance. “Compose” means build a new public widget from existing BBUI parts. “Build” means add a new behavior, data model, or drawing path.
+
+## Implementation status
+
+The first code slice now exposes `bbui::evangelion` and `bbui_widgets::evangelion` with scoped Original, Modern, and Mono palettes in dark and light contexts. It includes initial native adapters for the nine Inputs, seven Display entries, Tabs, and Table, along with a painted surface API for declarative containers. These adapters are the starting point for the documented variants and interactions; the overlays, specialized telemetry widgets, Sync Block, and optional atmosphere effects remain to be built in stacked PRs. The [gallery](../crates/bbui/examples/evangelion_gallery.rs) and [60 fps capture script](../scripts/capture_evangelion_animations.py) demonstrate the current visuals.
+
+Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo bench -p bbui --bench performance --locked -- evangelion/ --noplot`:
+
+| CPU path | Estimate |
+| --- | ---: |
+| Construct Original dark theme | 10.9 ns |
+| Build one status plate | 745 ns |
+| Build one representative card | 1.44 µs |
+| Idle app update with 100 mounted status plates | 18.37 µs |
+| App update after changing one of 100 plates | 23.66 µs |
+
+The mounted cases include BBUI's normal update systems, not GPU submission or presentation. Later telemetry PRs need separate UI/GPU frame measurements and larger streaming workloads.
 
 ## Inputs (9)
 
@@ -92,4 +108,4 @@ The inventory is a delivery checklist, not a claim that these widgets already ex
 - **Live telemetry:** charts, Hex Field, Connectors, Waveform, Logic Flow, System Map, then the shared sync model with Phase Plot, Scope and Offset Strips.
 - **Assembly:** Sync Block, with the same host-owned readings and no duplicate clocks.
 
-This draft records the full source inventory and the proposed namespace boundary. It does not mark any of the 42 source entries as implemented.
+This document records the full source inventory and the namespace boundary. Completion means every listed entry has its documented native variants, interactions, visual evidence, tests, and performance measurements; an initial adapter alone does not satisfy that gate.

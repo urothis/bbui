@@ -215,6 +215,19 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.paint != props.paint)
+        {
+            match &props.paint {
+                Some(paint) => {
+                    world.entity_mut(entity).insert(paint.clone());
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiPaint>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.switch_visuals != props.switch_visuals)
         {
             match &props.switch_visuals {

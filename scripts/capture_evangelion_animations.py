@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Capture and verify a complete 60 fps Evangelion gallery gradient cycle."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from PIL import Image, ImageChops
+
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAME_COUNT = 120
+SIZE = (1280, 760)
+OUTPUT = ROOT / "docs/visuals/animations/evangelion-gallery.webp"
+
+
+def encoded_durations(path: Path) -> list[int]:
+    data = path.read_bytes()
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise RuntimeError(f"{path}: invalid WebP")
+    durations = []
+    offset = 12
+    while offset + 8 <= len(data):
+        kind = data[offset:offset + 4]
+        size = int.from_bytes(data[offset + 4:offset + 8], "little")
+        if kind == b"ANMF":
+            durations.append(int.from_bytes(data[offset + 20:offset + 23], "little"))
+        offset += 8 + size + (size & 1)
+    return durations
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="bbui-evangelion-") as temporary:
+        frames_dir = Path(temporary)
+        subprocess.run(
+            [
+                "cargo", "test", "-p", "bbui", "--example", "evangelion_gallery",
+                "capture_evangelion_gallery", "--locked", "--", "--ignored", "--nocapture",
+            ],
+            cwd=ROOT,
+            env={**os.environ, "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
+                 "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
+            check=True,
+        )
+        paths = sorted(frames_dir.glob("[0-9][0-9][0-9].png"))
+        if len(paths) != FRAME_COUNT:
+            raise RuntimeError(f"expected {FRAME_COUNT} frames, got {len(paths)}")
+        frames = []
+        for path in paths:
+            with Image.open(path) as raw:
+                if raw.size != SIZE:
+                    raise RuntimeError(f"{path}: expected {SIZE}, got {raw.size}")
+                frames.append(raw.convert("RGB"))
+        changes = sum(
+            ImageChops.difference(a, b).getbbox() is not None
+            for a, b in zip(frames, frames[1:], strict=False)
+        )
+        if changes < 110:
+            raise RuntimeError(f"only {changes} of 119 frame transitions changed")
+        durations = [(17, 17, 16)[index % 3] for index in range(FRAME_COUNT)]
+        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        frames[0].save(
+            OUTPUT, format="WEBP", save_all=True, append_images=frames[1:],
+            duration=durations, loop=0, lossless=True, method=5,
+        )
+        stored = encoded_durations(OUTPUT)
+        if len(stored) != FRAME_COUNT or sum(stored) != 2000 or set(stored) != {16, 17}:
+            raise RuntimeError(f"{OUTPUT}: incorrect 60 fps timing")
+        print(f"{OUTPUT}: {FRAME_COUNT} frames / 2.000 s / {changes} changing transitions")
+
+
+if __name__ == "__main__":
+    main()

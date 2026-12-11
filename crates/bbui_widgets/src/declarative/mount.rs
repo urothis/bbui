@@ -237,6 +237,9 @@ pub(super) fn spawn_node(
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
+    if let Some(paint) = &node.paint {
+        entity.insert(paint.clone());
+    }
     if let Some(visuals) = &node.switch_visuals {
         entity.insert(visuals.clone());
     }

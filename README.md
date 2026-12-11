@@ -18,6 +18,12 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Evangelion visual namespace
+
+![Original, Modern, and Mono BBUI presets with a full gradient cycle at 60 fps](docs/visuals/animations/evangelion-gallery.webp)
+
+The [Evangelion gallery](crates/bbui/examples/evangelion_gallery.rs) compares scoped Original, Modern, and Mono palettes in native BBUI controls. The two-second clip contains 120 renderer samples and one complete border and progress gradient rotation. Compare [dark](docs/visuals/examples/evangelion-gallery-dark.png) and [light](docs/visuals/examples/evangelion-gallery-light.png) screenshots. The [42-entry inventory](docs/evangelion-widget-namespace.md) tracks the full widget effort; this first implementation adds the appearance foundation, core control adapters, cards, status readouts, and progress. Run `python3 scripts/capture_evangelion_animations.py` to regenerate and verify the captures.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
