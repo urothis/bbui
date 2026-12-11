@@ -38,13 +38,23 @@ def main() -> None:
     parser.add_argument("--telemetry", action="store_true", help="capture the telemetry gallery")
     parser.add_argument("--charts", action="store_true", help="capture the chart gallery")
     parser.add_argument("--signals", action="store_true", help="capture the signal gallery")
+    parser.add_argument("--sync-block", action="store_true", help="capture the sync block gallery")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.charts, args.signals)) > 1:
+    if sum((args.overlay, args.telemetry, args.charts, args.signals, args.sync_block)) > 1:
         parser.error("choose one gallery")
-    example = "evangelion_signal_gallery" if args.signals else ("evangelion_chart_gallery" if args.charts else ("evangelion_telemetry_gallery" if args.telemetry else ("evangelion_overlay_gallery" if args.overlay else "evangelion_gallery")))
-    size = (1280, 960) if args.charts else ((1280, 900) if args.overlay or args.signals else (1280, 760))
-    prefix = "evangelion-signal-gallery" if args.signals else ("evangelion-chart-gallery" if args.charts else ("evangelion-telemetry-gallery" if args.telemetry else ("evangelion-overlay-gallery" if args.overlay else "evangelion-gallery")))
+    if args.sync_block:
+        example, size, prefix = "evangelion_sync_block_gallery", (1320, 1120), "evangelion-sync-block-gallery"
+    elif args.signals:
+        example, size, prefix = "evangelion_signal_gallery", (1280, 900), "evangelion-signal-gallery"
+    elif args.charts:
+        example, size, prefix = "evangelion_chart_gallery", (1280, 960), "evangelion-chart-gallery"
+    elif args.telemetry:
+        example, size, prefix = "evangelion_telemetry_gallery", (1280, 760), "evangelion-telemetry-gallery"
+    elif args.overlay:
+        example, size, prefix = "evangelion_overlay_gallery", (1280, 900), "evangelion-overlay-gallery"
+    else:
+        example, size, prefix = "evangelion_gallery", (1280, 760), "evangelion-gallery"
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     frame_context = (
         nullcontext(args.frames_dir)
@@ -54,7 +64,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals else [(0, FRAME_COUNT)]
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts or args.signals or args.sync_block else [(0, FRAME_COUNT)]
             for start, end in batches:
                 subprocess.run(
                     [

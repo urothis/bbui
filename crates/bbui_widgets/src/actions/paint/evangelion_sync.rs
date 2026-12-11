@@ -130,6 +130,16 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
             palette.muted,
         );
     }
+    if let Some(caption_jp) = &view.caption_jp {
+        sync_text(
+            output,
+            clip,
+            z + 3,
+            [rect.x + 145.0, rect.y + 7.0],
+            caption_jp.clone(),
+            palette.muted,
+        );
+    }
     if let Some(unit) = &view.unit {
         let estimated_width = unit.chars().count() as f32 * 8.0;
         sync_text(
@@ -141,11 +151,12 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
             palette.muted,
         );
     }
-    let heading_height = if view.caption.is_some() || view.unit.is_some() {
-        29.0
-    } else {
-        10.0
-    };
+    let heading_height =
+        if view.caption.is_some() || view.caption_jp.is_some() || view.unit.is_some() {
+            29.0
+        } else {
+            10.0
+        };
     let plot = ClipRect {
         x: rect.x + if view.show_labels { 78.0 } else { 12.0 },
         y: rect.y + heading_height,
@@ -162,6 +173,163 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
     match view.kind {
         SyncViewKind::PhasePlot => paint_phase_plot(output, clip, z, view, plot),
         SyncViewKind::OffsetStrips => paint_offset_strips(output, clip, z, view, plot),
+        SyncViewKind::Scope => paint_scope(output, clip, z, view, plot),
+    }
+}
+
+fn paint_scope(
+    output: &mut Vec<DrawItem>,
+    clip: ClipRect,
+    z: i32,
+    view: &EvangelionSyncView,
+    plot: ClipRect,
+) {
+    let palette = view.theme.palette;
+    let screen = ClipRect {
+        x: plot.x,
+        y: plot.y,
+        width: plot.width,
+        height: plot.height - 12.0,
+    };
+    if view.show_grid {
+        for division in 0..=8 {
+            let x = screen.x + screen.width * division as f32 / 8.0;
+            sync_line(
+                output,
+                clip,
+                z + 2,
+                [x, screen.y],
+                [x, screen.y + screen.height],
+                palette.grid,
+                1.0,
+            );
+        }
+        for division in 0..=4 {
+            let y = screen.y + screen.height * division as f32 / 4.0;
+            sync_line(
+                output,
+                clip,
+                z + 2,
+                [screen.x, y],
+                [screen.x + screen.width, y],
+                palette.grid,
+                1.0,
+            );
+        }
+    }
+    let trace = |output: &mut Vec<DrawItem>,
+                 offset: f32,
+                 frequency: f32,
+                 amplitude: f32,
+                 color: Rgba,
+                 gradient: Option<[Rgba; 2]>| {
+        let steps = 48;
+        let center_y = screen.y + screen.height * 0.5;
+        let wave_height = screen.height * 0.31 * amplitude;
+        for step in 0..steps {
+            let x0 = step as f32 / steps as f32;
+            let x1 = (step + 1) as f32 / steps as f32;
+            let angle = |x: f32| std::f32::consts::TAU * (x * 2.0 * frequency + offset / 360.0);
+            let y0 = center_y - angle(x0).sin() * wave_height;
+            let y1 = center_y - angle(x1).sin() * wave_height;
+            let dx = screen.width / steps as f32 / 3.0;
+            let dy = (y1 - y0) / 3.0;
+            let px0 = screen.x + screen.width * x0;
+            let px1 = screen.x + screen.width * x1;
+            let segment_gradient =
+                gradient.map(|[first, last]| [first.mix(last, x0), first.mix(last, x1)]);
+            sync_curve(
+                output,
+                clip,
+                z + 4,
+                [
+                    [px0, y0],
+                    [px0 + dx, y0 + dy],
+                    [px1 - dx, y1 - dy],
+                    [px1, y1],
+                ],
+                color,
+                segment_gradient,
+            );
+        }
+    };
+    if view.show_reference {
+        trace(output, 0.0, 1.0, 1.0, palette.muted.with_alpha(0.65), None);
+    }
+    for (index, channel) in view.model.channels.iter().enumerate() {
+        trace(
+            output,
+            channel.offset_degrees,
+            channel.frequency_hz.unwrap_or(view.model.reference_hz) / view.model.reference_hz,
+            channel.amplitude,
+            channel_color(view, index),
+            channel.gradient,
+        );
+    }
+    if view.show_scale {
+        for (division, label) in [
+            (0, "−360"),
+            (2, "−180"),
+            (4, "±0"),
+            (6, "+180"),
+            (8, "+360"),
+        ] {
+            let x = screen.x + screen.width * division as f32 / 8.0;
+            let offset = match division {
+                0 => 0.0,
+                8 => 36.0,
+                _ => 15.0,
+            };
+            sync_text(
+                output,
+                clip,
+                z + 5,
+                [x - offset, screen.y + screen.height + 4.0],
+                label,
+                palette.muted,
+            );
+        }
+    }
+    if let Some(alarm) = &view.alarm
+        && view
+            .model
+            .channels
+            .iter()
+            .any(|channel| channel.offset_degrees.abs() > view.model.threshold_degrees)
+    {
+        let plate = ClipRect {
+            x: screen.x + 8.0,
+            y: screen.y + 8.0,
+            width: 156.0_f32.min(screen.width - 16.0),
+            height: if view.alarm_jp.is_some() { 46.0 } else { 32.0 },
+        };
+        output.push(item(
+            clip,
+            z + 6,
+            Primitive::RoundedRect {
+                rect: plate,
+                radius: 0.0,
+                color: palette.danger,
+            },
+        ));
+        sync_text(
+            output,
+            clip,
+            z + 7,
+            [plate.x + 8.0, plate.y + 8.0],
+            alarm.clone(),
+            palette.surface,
+        );
+        if let Some(alarm_jp) = &view.alarm_jp {
+            sync_text(
+                output,
+                clip,
+                z + 7,
+                [plate.x + 8.0, plate.y + 27.0],
+                alarm_jp.clone(),
+                palette.surface,
+            );
+        }
     }
 }
 
@@ -360,13 +528,15 @@ fn paint_offset_strips(
             );
         }
         if view.show_tags {
-            let state = if channel.offset_degrees.abs() > view.model.threshold_degrees {
-                SyncState::Lost
-            } else if channel.offset_degrees.abs() > view.model.threshold_degrees * 0.5 {
-                SyncState::Drifting
-            } else {
-                SyncState::Locked
-            };
+            let state = channel.status.unwrap_or_else(|| {
+                if channel.offset_degrees.abs() > view.model.threshold_degrees {
+                    SyncState::Lost
+                } else if channel.offset_degrees.abs() > view.model.threshold_degrees * 0.5 {
+                    SyncState::Drifting
+                } else {
+                    SyncState::Locked
+                }
+            });
             let (tag, tone) = match state {
                 SyncState::Locked => ("LOCK", palette.live),
                 SyncState::Drifting => ("DRIFT", palette.caution),

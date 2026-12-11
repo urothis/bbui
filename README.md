@@ -40,6 +40,10 @@ The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows reta
 
 The [signal gallery](crates/bbui/examples/evangelion_signal_gallery.rs) shows six-channel Phase Plot and Offset Strips views reading the same host-owned `SyncModel`. Each preset draws a signed phase limit band, retained curves, history traces, current values, and state tags. Compare [dark](docs/visuals/examples/evangelion-signal-gallery-dark.png) and [light](docs/visuals/examples/evangelion-signal-gallery-light.png) captures. Run `python3 scripts/capture_evangelion_animations.py --signals` to regenerate and verify the two-second 60 fps cycle.
 
+![A full Original synchronization dashboard and compact Modern and Mono variants driven by one host snapshot over 120 frames at 60 fps](docs/visuals/animations/evangelion-sync-block-gallery.webp)
+
+The [Sync Block gallery](crates/bbui/examples/evangelion_sync_block_gallery.rs) composes status, ratio and drift readouts, Phase Plot, Reference Scope, and Offset Strips from one bounded model. The Scope draws an 8×4 grid, reference trace, six offset traces, scale, and limit alarm. The block can hide its header, readouts, plot, scope, or strips as a whole. Compare [dark](docs/visuals/examples/evangelion-sync-block-gallery-dark.png) and [light](docs/visuals/examples/evangelion-sync-block-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --sync-block` to regenerate the two-second 60 fps cycle.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
