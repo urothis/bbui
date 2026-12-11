@@ -61,6 +61,36 @@ pub fn bench(c: &mut Criterion) {
             changed.update();
         })
     });
+    let (mut plate_idle, _) = plate_scene(48);
+    c.bench_function("evangelion/readout_status_plate_idle_48", |b| {
+        b.iter(|| plate_idle.update())
+    });
+    let (mut plate_changed, plate_target) = plate_scene(48);
+    let mut plate_tick = 0u64;
+    c.bench_function("evangelion/readout_status_plate_change_one_of_48", |b| {
+        b.iter(|| {
+            plate_tick = plate_tick.wrapping_add(1);
+            let node = status_plate_with(
+                &theme,
+                &StatusPlateOptions {
+                    tone: if plate_tick.is_multiple_of(2) {
+                        EvangelionTone::Nominal
+                    } else {
+                        EvangelionTone::Danger
+                    },
+                    ..Default::default()
+                },
+                &visuals,
+            )
+            .with_key("plate:24");
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(plate_changed.world_mut(), plate_target)
+                    .is_ok()
+            );
+            plate_changed.update();
+        })
+    });
 }
 
 fn scene(count: usize) -> (App, Entity) {
@@ -101,6 +131,58 @@ fn scene(count: usize) -> (App, Entity) {
         entry
             .get::<UiKey>()
             .is_some_and(|key| key.0 == "stat:24")
+            .then_some(entry.id())
+    });
+    assert!(target.is_some());
+    (app, target.unwrap_or(root))
+}
+
+fn plate_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 48.0),
+                1.0,
+            ),
+            UiLayoutNode::column(2.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|index| {
+        status_plate_with(
+            &theme,
+            &StatusPlateOptions {
+                tone: EvangelionTone::Nominal,
+                ..Default::default()
+            },
+            &visuals,
+        )
+        .with_key(format!("plate:{index}"))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == "plate:24")
             .then_some(entry.id())
     });
     assert!(target.is_some());

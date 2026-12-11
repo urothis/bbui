@@ -141,6 +141,14 @@ fn capture_gallery() {
     std::fs::create_dir_all(&output).expect("create gallery output");
     for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
         let (mut app, target) = new_app(kind);
+        // A gallery can opt into a deterministic GPU animation clock. Keep
+        // the instant fixed during readback's extra app updates, then advance
+        // it once for each output sample.
+        let capture_clock =
+            std::env::var_os("BBUI_EVANGELION_CAPTURE_CLOCK").map(|_| Instant::now());
+        if let Some(start) = capture_clock {
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(start));
+        }
         for _ in 0..10 {
             app.update();
         }
@@ -166,6 +174,11 @@ fn capture_gallery() {
             .min(120)
             .max(start_frame);
         for frame in start_frame..end_frame {
+            if let Some(start) = capture_clock {
+                app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(
+                    start + Duration::from_secs_f64(frame as f64 / 60.0),
+                ));
+            }
             animate(app.world_mut(), frame);
             app.update();
             app.update();

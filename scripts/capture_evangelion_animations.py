@@ -101,6 +101,7 @@ def main() -> None:
                         "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
                         "BBUI_EVANGELION_CAPTURE_START_FRAME": str(start),
                         "BBUI_EVANGELION_CAPTURE_END_FRAME": str(end),
+                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts else {}),
                         "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                     },
                     check=True,

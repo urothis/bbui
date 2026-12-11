@@ -110,6 +110,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
                 label_jp: Some("残時間".into()),
                 value: Some("59".into()),
                 caption: Some("OPTIONAL GPU GLYPH GRADIENT".into()),
+                gradient_cycle_seconds: Some(2.0),
                 ..Default::default()
             },
             &EvangelionVisuals {
