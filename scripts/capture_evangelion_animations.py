@@ -53,19 +53,23 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            subprocess.run(
-                [
-                    "cargo", "test", "-p", "bbui", "--example", example,
-                    "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
-                ],
-                cwd=ROOT,
-                env={
-                    **os.environ,
-                    "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
-                    "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
-                },
-                check=True,
-            )
+            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.charts else [(0, FRAME_COUNT)]
+            for start, end in batches:
+                subprocess.run(
+                    [
+                        "cargo", "test", "-p", "bbui", "--example", example,
+                        "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
+                    ],
+                    cwd=ROOT,
+                    env={
+                        **os.environ,
+                        "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
+                        "BBUI_EVANGELION_CAPTURE_START_FRAME": str(start),
+                        "BBUI_EVANGELION_CAPTURE_END_FRAME": str(end),
+                        "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
+                    },
+                    check=True,
+                )
         if args.overlay and not args.frames_dir:
             subprocess.run(
                 [

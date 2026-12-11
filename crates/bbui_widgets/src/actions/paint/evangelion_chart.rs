@@ -224,6 +224,23 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             },
         );
     }
+    for (index, status) in chart.status.iter().enumerate() {
+        let top = rect.y
+            + if chart.range_options.is_empty() {
+                5.0
+            } else {
+                27.0
+            }
+            + index as f32 * 15.0;
+        label(
+            output,
+            clip,
+            z + 4,
+            [rect.x + 8.0, top],
+            format!("{}  {}", status.label, status.value),
+            palette.tone(status.tone),
+        );
+    }
     let [x, y, width, height] = chart.plot_bounds([rect.x, rect.y], [rect.width, rect.height]);
     let plot = ClipRect {
         x,
@@ -276,14 +293,64 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             .iter()
             .any(|series| series.values[start..].iter().any(|value| *value >= limit))
         {
-            label(
-                output,
-                clip,
-                z + 5,
-                [plot.x + plot.width - 95.0, plot.y + 3.0],
-                "NEAR LIMIT",
-                palette.danger,
-            );
+            let widths = chart
+                .alarm_labels
+                .iter()
+                .map(|text| {
+                    (text.chars().count() as f32 * 8.0 + 12.0)
+                        .max(54.0)
+                        .min((plot.width - 10.0).max(30.0))
+                })
+                .collect::<Vec<_>>();
+            let total_width = widths.iter().sum::<f32>()
+                + chart.alarm_labels.len().saturating_sub(1) as f32 * 4.0;
+            let horizontal = total_width <= plot.width - 10.0;
+            let mut next_x = plot.x + plot.width - total_width - 5.0;
+            for (index, text) in chart.alarm_labels.iter().enumerate() {
+                let box_width = widths[index];
+                let box_x = if horizontal {
+                    let x = next_x;
+                    next_x += box_width + 4.0;
+                    x
+                } else {
+                    plot.x + plot.width - box_width - 5.0
+                };
+                let box_y = plot.y + 3.0 + if horizontal { 0.0 } else { index as f32 * 20.0 };
+                let bounds = ClipRect {
+                    x: box_x,
+                    y: box_y,
+                    width: box_width,
+                    height: 17.0,
+                };
+                output.push(item(
+                    clip,
+                    z + 8,
+                    Primitive::RoundedRect {
+                        rect: bounds,
+                        radius: chart.theme.corner_radius.min(2.0),
+                        color: palette.surface.mix(palette.danger, 0.14),
+                    },
+                ));
+                output.push(item(
+                    clip,
+                    z + 9,
+                    Primitive::RoundedBorder {
+                        rect: bounds,
+                        radius: chart.theme.corner_radius.min(2.0),
+                        width: 1.0,
+                        color: palette.danger,
+                    },
+                ));
+                let visible_chars = ((box_width - 12.0) / 8.0).floor().max(1.0) as usize;
+                label(
+                    output,
+                    clip,
+                    z + 10,
+                    [box_x + 6.0, box_y + 1.0],
+                    text.chars().take(visible_chars).collect::<String>(),
+                    palette.danger,
+                );
+            }
         }
     }
     match chart.kind {
@@ -337,6 +404,28 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                                 gradient,
                             );
                         }
+                    }
+                }
+                if chart.dots {
+                    for (index, value) in values.iter().enumerate() {
+                        let x = plot.x + plot.width * index as f32 / (count - 1) as f32;
+                        let yy = y(*value);
+                        let marker_color = series.gradient.map_or(color, |[first, last]| {
+                            first.mix(last, index as f32 / (count - 1) as f32)
+                        });
+                        output.push(item(
+                            clip,
+                            z + 8,
+                            Primitive::Ellipse {
+                                rect: ClipRect {
+                                    x: x - 2.5,
+                                    y: yy - 2.5,
+                                    width: 5.0,
+                                    height: 5.0,
+                                },
+                                color: marker_color,
+                            },
+                        ));
                     }
                 }
             }

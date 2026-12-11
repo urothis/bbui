@@ -711,7 +711,7 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert(progress.clone());
         }
         WidgetSpec::EvangelionChart { chart } => {
-            world.entity_mut(entity).insert(chart.clone());
+            world.entity_mut(entity).insert(chart.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

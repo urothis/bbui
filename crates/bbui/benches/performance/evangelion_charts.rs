@@ -110,6 +110,24 @@ pub fn bench(c: &mut Criterion) {
             range_app.update();
         })
     });
+    let (mut dots_app, dots_entity) = scene(24, 48, false);
+    if let Some(mut chart) = dots_app.world_mut().get_mut::<EvangelionChart>(dots_entity) {
+        chart.dots = true;
+    }
+    dots_app.update();
+    let mut phase = 0.0_f32;
+    c.bench_function("evangelion/charts_dots_change_one_of_48_24_points", |b| {
+        b.iter(|| {
+            phase = (phase + 0.02).rem_euclid(1.0);
+            let values = (0..24)
+                .map(|index| 50.0 + 20.0 * (index as f32 * 0.08 + phase).sin())
+                .collect();
+            if let Some(mut chart) = dots_app.world_mut().get_mut::<EvangelionChart>(dots_entity) {
+                assert!(chart.set_values(0, values).is_ok());
+            }
+            dots_app.update();
+        })
+    });
     c.bench_function("evangelion/area_build_64_points_2_series", |b| {
         b.iter(|| black_box(area_chart(64)))
     });

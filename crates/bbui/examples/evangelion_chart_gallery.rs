@@ -2,7 +2,9 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
-    charts::{ChartCurve, ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+    charts::{
+        ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, EvangelionChart,
+    },
 };
 use bbui::prelude::*;
 use bbui_layout::Rect;
@@ -77,7 +79,22 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     .expect("valid line chart");
     line.curve = ChartCurve::Natural;
     line.max = Some(100.0);
-    line.limit = Some(80.0);
+    line.limit = Some(if preset == EvangelionPreset::Original {
+        75.0
+    } else {
+        80.0
+    });
+    line.dots = preset == EvangelionPreset::Modern;
+    if preset == EvangelionPreset::Mono {
+        line.status = vec![ChartStatusLine::new(
+            "UNIT",
+            "KESTREL-04",
+            EvangelionTone::Neutral,
+        )];
+    }
+    if preset != EvangelionPreset::Original {
+        line.alarm_labels.clear();
+    }
     let bar_labels = (0..12).map(|index| format!("{index:02}")).collect();
     let mut bar = EvangelionChart::new(
         ChartKind::Bar,
@@ -158,9 +175,16 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
         WidgetNode::label(name.to_uppercase())
             .with_style(style(theme.palette.live, 24.0))
             .with_height(UiLength::Px(40.0)),
-        WidgetNode::label("LINK MONITOR / LIMIT 80")
-            .with_style(style(theme.palette.muted, 11.0))
-            .with_height(UiLength::Px(24.0)),
+        WidgetNode::label(format!(
+            "LINK MONITOR / LIMIT {}",
+            if preset == EvangelionPreset::Original {
+                75
+            } else {
+                80
+            }
+        ))
+        .with_style(style(theme.palette.muted, 11.0))
+        .with_height(UiLength::Px(24.0)),
         line,
         WidgetNode::label("ENERGY OUTPUT / STACKED")
             .with_style(style(theme.palette.muted, 11.0))

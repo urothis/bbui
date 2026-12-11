@@ -17,6 +17,23 @@ pub struct ChartRangeOption {
     pub points: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartStatusLine {
+    pub label: String,
+    pub value: String,
+    pub tone: EvangelionTone,
+}
+
+impl ChartStatusLine {
+    pub fn new(label: impl Into<String>, value: impl Into<String>, tone: EvangelionTone) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            tone,
+        }
+    }
+}
+
 impl ChartRangeOption {
     pub fn new(label: impl Into<String>, points: usize) -> Self {
         Self {
@@ -84,6 +101,7 @@ pub enum ChartError {
     InvalidExpansion,
     InvalidHover,
     InvalidRange,
+    InvalidAnnotations,
 }
 
 /// Chart data and appearance stay with the host. Replacing one component
@@ -107,6 +125,9 @@ pub struct EvangelionChart {
     pub highlight: Vec<usize>,
     pub range_points: Option<usize>,
     pub range_options: Vec<ChartRangeOption>,
+    pub dots: bool,
+    pub alarm_labels: Vec<String>,
+    pub status: Vec<ChartStatusLine>,
     /// Absolute sample index under the pointer, or a host-selected sample.
     pub hovered_sample: Option<usize>,
 }
@@ -136,6 +157,13 @@ impl EvangelionChart {
             highlight: Vec::new(),
             range_points: None,
             range_options: Vec::new(),
+            dots: false,
+            alarm_labels: if kind == ChartKind::Line {
+                vec!["NEAR LIMIT".into(), "DANGER".into()]
+            } else {
+                Vec::new()
+            },
+            status: Vec::new(),
             hovered_sample: None,
         })
     }
@@ -191,6 +219,21 @@ impl EvangelionChart {
         {
             return Err(ChartError::InvalidRange);
         }
+        if self.alarm_labels.len() > 2
+            || self
+                .alarm_labels
+                .iter()
+                .any(|label| label.is_empty() || label.chars().count() > 16)
+            || self.status.len() > 2
+            || self.status.iter().any(|line| {
+                line.label.is_empty()
+                    || line.label.chars().count() > 12
+                    || line.value.is_empty()
+                    || line.value.chars().count() > 18
+            })
+        {
+            return Err(ChartError::InvalidAnnotations);
+        }
         Ok(())
     }
 
@@ -241,23 +284,16 @@ impl EvangelionChart {
     }
 
     pub(crate) fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
+        let header_height = if self.range_options.is_empty() {
+            16.0
+        } else {
+            29.0
+        } + self.status.len() as f32 * 15.0;
         [
             origin[0] + if self.axes { 42.0 } else { 14.0 },
-            origin[1]
-                + if self.range_options.is_empty() {
-                    16.0
-                } else {
-                    29.0
-                },
+            origin[1] + header_height,
             (size[0] - if self.axes { 56.0 } else { 28.0 }).max(1.0),
-            (size[1]
-                - if self.legend { 68.0 } else { 46.0 }
-                - if self.range_options.is_empty() {
-                    0.0
-                } else {
-                    13.0
-                })
-            .max(1.0),
+            (size[1] - if self.legend { 68.0 } else { 46.0 } - (header_height - 16.0)).max(1.0),
         ]
     }
 
@@ -286,9 +322,11 @@ impl EvangelionChart {
     pub fn view(self) -> WidgetNode {
         let has_range_controls = !self.range_options.is_empty();
         let name = self.accessible_name();
-        WidgetNode::new(WidgetSpec::EvangelionChart { chart: self })
-            .with_role(if has_range_controls { "group" } else { "img" })
-            .with_accessible_name(name)
+        WidgetNode::new(WidgetSpec::EvangelionChart {
+            chart: Box::new(self),
+        })
+        .with_role(if has_range_controls { "group" } else { "img" })
+        .with_accessible_name(name)
     }
 
     pub(crate) fn visible_start(&self) -> usize {
@@ -443,5 +481,30 @@ mod tests {
         assert_eq!(chart.range_points, Some(4));
         chart.range_options.push(ChartRangeOption::new("BAD", 9));
         assert_eq!(chart.validate(), Err(ChartError::InvalidRange));
+    }
+
+    #[test]
+    fn line_annotations_are_bounded() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let mut chart = EvangelionChart::new(
+            ChartKind::Line,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new(
+                "LINK",
+                vec![50.0, 75.0],
+                EvangelionTone::Live,
+            )],
+        )
+        .expect("valid chart");
+        chart.dots = true;
+        chart.status = vec![ChartStatusLine::new(
+            "UNIT",
+            "KESTREL-04",
+            EvangelionTone::Neutral,
+        )];
+        assert_eq!(chart.validate(), Ok(()));
+        chart.alarm_labels.push("THIRD ALARM".into());
+        assert_eq!(chart.validate(), Err(ChartError::InvalidAnnotations));
     }
 }

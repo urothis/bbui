@@ -81,6 +81,24 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
             .len(),
         48
     );
+    {
+        let mut chart = app.world_mut().get_mut::<EvangelionChart>(changed).unwrap();
+        chart.dots = true;
+        chart.limit = Some(70.0);
+    }
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::Ellipse { .. }))
+            .count(),
+        24
+    );
+    assert!(fragment.items.iter().any(|item| {
+        matches!(&item.primitive, Primitive::Text { text, .. } if text == "NEAR LIMIT")
+    }));
     app.world_mut()
         .get_mut::<EvangelionChart>(changed)
         .unwrap()

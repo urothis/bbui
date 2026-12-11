@@ -154,7 +154,18 @@ fn capture_gallery() {
         };
         let frames_dir = std::path::PathBuf::from(frames_dir);
         std::fs::create_dir_all(&frames_dir).expect("create animation frames");
-        for frame in 0..120 {
+        let start_frame = std::env::var("BBUI_EVANGELION_CAPTURE_START_FRAME")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0)
+            .min(120);
+        let end_frame = std::env::var("BBUI_EVANGELION_CAPTURE_END_FRAME")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(120)
+            .min(120)
+            .max(start_frame);
+        for frame in start_frame..end_frame {
             animate(app.world_mut(), frame);
             app.update();
             app.update();
