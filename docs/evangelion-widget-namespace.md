@@ -1,0 +1,95 @@
+# Evangelion widget namespace: source inventory and scope
+
+This is the scope draft for a public `bbui::evangelion` widget namespace, based on the [Evangelion UI overview](https://www.ff.bio/ui/evangelion), its [component index](https://www.ff.bio/ui/evangelion/components), [block index](https://www.ff.bio/ui/evangelion/blocks), and [published registry](https://www.ff.bio/r/eva-all.json), inspected on 11 December 2026. The site lists **41 components in five categories and one composed block**. Its aggregate registry lists specialized packages; the component index is the complete source for the conventional controls too. Of the 42 individual registry entries, 21 include source files and 21 point to base styling and documentation markup. The source states an [MIT license](https://www.ff.bio/ui/evangelion/docs/installation).
+
+The inventory is a delivery checklist, not a claim that these widgets already exist in BBUI. “Restyle” means use an existing BBUI behavior model with a scoped Evangelion appearance. “Compose” means build a new public widget from existing BBUI parts. “Build” means add a new behavior, data model, or drawing path. The exact API and order remain reviewable in this draft PR.
+
+## Inputs (9)
+
+| Source widget | BBUI starting point | Work |
+| --- | --- | --- |
+| [Button](https://www.ff.bio/ui/evangelion/components/button) | `Button`, `WidgetNode::button` | Restyle: primary, secondary, ghost, alarm and state feedback. |
+| [Checkbox](https://www.ff.bio/ui/evangelion/components/checkbox) | `Checkbox` | Restyle: square checked, mixed and disabled states. |
+| [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | `TextField`, `TextArea`, `InputGroup` | Restyle and compose: clear action, focus frame, multiline. |
+| [Radio Group](https://www.ff.bio/ui/evangelion/components/radio) | `RadioGroup` | Restyle: single selection and keyboard focus. |
+| [Segmented Control](https://www.ff.bio/ui/evangelion/components/segmented-control) | `ChoiceTabs` | Restyle: compact exclusive modes. |
+| [Select](https://www.ff.bio/ui/evangelion/components/select) | `Dropdown`, `Combobox` | Restyle: trigger, list, selected and disabled states. |
+| [Slider](https://www.ff.bio/ui/evangelion/components/slider) | `Slider` | Restyle: track, ticks, thumb and readout. |
+| [Switch](https://www.ff.bio/ui/evangelion/components/switch) | `WidgetNode::switch`, `SwitchVisuals` | Restyle: themed on/off, square option, outline and glow. |
+| [Toggle Group](https://www.ff.bio/ui/evangelion/components/toggle-group) | `ChoiceTabs` and button events | Build multi-select group behavior; keep keyboard and state semantics. |
+
+## Display (7)
+
+| Source widget | BBUI starting point | Work |
+| --- | --- | --- |
+| [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | `PanelGroup`, `PanelExpansionStore` | Compose a stacked expandable group. |
+| [Alert](https://www.ff.bio/ui/evangelion/components/alert) | `Alert`, `AlertAppearance` | Restyle severity banners; keep semantic severity. |
+| [Badge](https://www.ff.bio/ui/evangelion/components/badge) | `Badge`, `Tag` | Restyle tone and compact status labels. |
+| [Card](https://www.ff.bio/ui/evangelion/components/card) | `Panel`, keyed containers | Compose episode, monolith and vote card surfaces. |
+| [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | `Panel` | Compose single disclosure with persistent state. |
+| [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | `Label`, `Panel` | Compose key, value, unit and caption; all optional. |
+| [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | `Badge`, `Alert`, live-region support | Build a state plate with polite announcements and text/shape state cues. |
+
+## Overlay (8)
+
+| Source widget | BBUI starting point | Work |
+| --- | --- | --- |
+| [Alert Dialog](https://www.ff.bio/ui/evangelion/components/alert-dialog) | `bbui::modal::ModalDialog` | Restyle destructive confirmation and focus handling. |
+| [Alert Flash](https://www.ff.bio/ui/evangelion/components/alert-flash) | Overlay, `bbui_motion` | Build full-screen emergency, danger and alert presentations. |
+| [Dialog](https://www.ff.bio/ui/evangelion/components/dialog) | `bbui::modal::ModalDialog` | Restyle standard modal and its actions. |
+| [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | GPU shape and text primitives | Build reusable alarm hex tile and tone variants. |
+| [Emergency](https://www.ff.bio/ui/evangelion/components/emergency) | Overlay plus Emergency Hex | Compose a sweeping full-screen alarm wall. |
+| [Popover](https://www.ff.bio/ui/evangelion/components/popover) | `WidgetNode::popover`, menu overlay | Restyle anchored detail panel. |
+| [Toast](https://www.ff.bio/ui/evangelion/components/toast) | `bbui::toasts::Toast` | Restyle existing toast lifecycle and actions. |
+| [Tooltip](https://www.ff.bio/ui/evangelion/components/tooltip) | `Tooltip` | Restyle focus and hover hint. |
+
+## Navigation (1)
+
+| Source widget | BBUI starting point | Work |
+| --- | --- | --- |
+| [Tabs](https://www.ff.bio/ui/evangelion/components/tabs) | `ChoiceTabs`, workspace tabs | Restyle content tabs without duplicating navigation state. |
+
+## Telemetry (16)
+
+| Source widget | BBUI starting point | Work |
+| --- | --- | --- |
+| [Area Chart](https://www.ff.bio/ui/evangelion/components/area-chart) | Canvas and GPU path primitives | Build axes, series, stacking, 100% expansion, legend, tooltip and range selection. |
+| [Bar Chart](https://www.ff.bio/ui/evangelion/components/bar-chart) | Canvas and GPU path primitives | Build stacked bars, thresholds, highlights, optional spike and ranges. |
+| [Line Chart](https://www.ff.bio/ui/evangelion/components/line-chart) | Canvas and GPU path primitives | Build curves, dots, ruler, limit, alarm and series controls. |
+| [Hex Field](https://www.ff.bio/ui/evangelion/components/hex-field) | GPU hex geometry, input and motion | Build operation, breach and spread modes with external progress, pointer interaction and labels. |
+| [Connectors](https://www.ff.bio/ui/evangelion/components/connectors) | Button events, scroll and motion | Build controlled connector IDs, slab/coupling skins, sweep and horizontal overflow. |
+| [Countdown](https://www.ff.bio/ui/evangelion/components/countdown) | Text, motion and host clock | Build seven-segment display with power states; host supplies time. |
+| [Logic Flow](https://www.ff.bio/ui/evangelion/components/flow) | `NodeGraph` and GPU links | Build register/listing nodes, breached ports, pan/zoom and host-owned graph updates. |
+| [Waveform](https://www.ff.bio/ui/evangelion/components/waveform) | GPU curves and motion | Build dual phase/reference traces, threshold, axis, readout and pause rules. |
+| [Progress](https://www.ff.bio/ui/evangelion/components/progress) | `Progress`, `ProgressStyle` | Restyle determinate/indeterminate, tone, optional label/value/frame. |
+| [Meter](https://www.ff.bio/ui/evangelion/components/meter) | `Progress` geometry plus meter semantics | Build min/max/low/high/optimum regions, ticks and segments. |
+| [Level Bars](https://www.ff.bio/ui/evangelion/components/level-bars) | Meter geometry | Build multiple segmented columns and threshold line. |
+| [Phase Plot](https://www.ff.bio/ui/evangelion/components/phase-plot) | Shared sync model and GPU curves | Build channel lead convergence and limit band. |
+| [Scope](https://www.ff.bio/ui/evangelion/components/scope) | Shared sync model and GPU curves | Build reference traces, grid, phase drift and alarm plate. |
+| [Offset Strips](https://www.ff.bio/ui/evangelion/components/offset-strips) | Shared sync model and GPU curves | Build per-channel history strips, current values and stepped status tags. |
+| [System Map](https://www.ff.bio/ui/evangelion/components/system-map) | `NodeGraph`, Canvas, GPU links | Build nodes, links, groups, status, selection, layout presets and failure cascade. |
+| [Table](https://www.ff.bio/ui/evangelion/components/table) | `DataTable` | Restyle tabular telemetry, headers, selection and overflow. |
+
+## Composed block (1)
+
+| Source block | BBUI starting point | Work |
+| --- | --- | --- |
+| [Sync Block](https://www.ff.bio/ui/evangelion/blocks/sync-block) | Stat Tile, Status Plate, Phase Plot, Scope, Offset Strips | Compose the synchronized dashboard from one shared channel model and host-owned readings. |
+
+## Shared contract before implementation
+
+1. **Namespace and themes.** The public namespace is `bbui::evangelion`. Lower-level controls can live in `bbui_widgets::evangelion`, while modal and toast adapters stay in `bbui`, which already owns those plugins; this follows the existing crate dependency direction. All entries reuse BBUI input routing, layout and motion. One component tree accepts Original, Modern or Mono appearances via scoped semantic tokens. The source [themes](https://www.ff.bio/ui/evangelion/docs/theming) change color, typography and finish without forking behavior. The facade exposes one coherent namespace once the first real widget is implemented.
+2. **Data and events.** Hosts own telemetry values, graph topology, countdown time and actions. Widgets accept typed snapshots and ordered updates where streaming matters. Shared sync readings feed Phase Plot, Scope, Offset Strips and Sync Block without each widget running a separate simulation. Local deterministic simulators are examples only.
+3. **GPU work.** Animated chart, field, scope, waveform and map geometry uses retained GPU drawing and bounded buffers. Layout and data changes may rebuild geometry; a steady animation must not reshape text, rebuild a mask or upload a whole model every frame. Benchmarks cover cold, one-change, idle and animated paths at multiple data sizes.
+4. **Motion and access.** The source uses a shared 500 ms alert beat, short ease-out moves and no more than three flashes per second; every looping effect needs reduced-motion and offscreen behavior ([motion rules](https://www.ff.bio/ui/evangelion/docs/motion-and-sound)). State must remain legible without color or motion. Controls retain keyboard/focus behavior and changing status uses appropriate live regions.
+5. **Presentation evidence.** Each implemented family needs dark/light or theme captures, a full-cycle 60 Hz animation where motion matters, responsive layouts, and API examples. UI-pass timing and CPU update timing are reported separately. Optional sound and page-wide bloom are supporting effects, not hidden prerequisites for widgets.
+
+## Proposed delivery order
+
+- **Foundation:** scoped theme tokens, typography, alarm beat, common plate/frame/hazard motifs and a native gallery. Settle the public appearance and host-event APIs first.
+- **Core UI skin:** the 21 source entries without standalone registry files, backed by existing BBUI controls where possible. Include keyboard and accessibility parity.
+- **Readouts and alarms:** Stat Tile, Status Plate, Progress, Meter, Level Bars, Countdown, Emergency Hex, Alert Flash and Emergency.
+- **Live telemetry:** charts, Hex Field, Connectors, Waveform, Logic Flow, System Map, then the shared sync model with Phase Plot, Scope and Offset Strips.
+- **Assembly:** Sync Block, with the same host-owned readings and no duplicate clocks.
+
+This draft records the full source inventory and the proposed namespace boundary. It does not mark any of the 42 source entries as implemented.
