@@ -8,6 +8,10 @@ The inventory is a delivery checklist, not a claim that source parity is complet
 
 The first code slice exposes `bbui::evangelion` and `bbui_widgets::evangelion` with scoped Original, Modern, and Mono palettes in dark and light contexts. It includes initial native adapters for the nine Inputs, seven Display entries, Tabs, and Table, along with a painted surface API for declarative containers. These adapters remain starting points for the documented variants and interactions; optional atmosphere effects and several specialized telemetry entries remain completion work. The [gallery](../crates/bbui/examples/evangelion_gallery.rs) and [60 fps capture script](../scripts/capture_evangelion_animations.py) demonstrate the foundation visuals.
 
+The dark preset tokens and square Modern corners now follow the published [Evangelion base registry](https://www.ff.bio/r/eva-ui.json), including Original amber/mint/red and Modern amber/vermilion/blue. The source has no light presets; BBUI's light palettes remain explicit adaptations. The gallery screenshots and animations have been recaptured after this correction. The source font families (including Barlow Condensed and Geist) are not yet bundled; BBUI currently renders these examples with its existing UI font. Typography parity remains open.
+
+The [42-entry source audit](evangelion-source-audit.md) records which implementations have actually been compared with the published registry. The remaining source reviews are completion work even where a native adapter already exists.
+
 The core controls parity slice adds the source's Primary, Secondary, Nominal, Emergency, and Monolith button variants, plus explicit disabled behavior through native BBUI button state. A validated, host-owned `ToggleGroupModel` supports single or multiple pressed IDs, and keyed toggle buttons expose pressed state to AccessKit. Selected segmented items may use per-option semantic colors without losing BBUI's native keyboard and transition behavior. Clearable input and keyed checkbox-group composition reuse existing BBUI controls. The [core controls gallery](../crates/bbui/examples/evangelion_core_controls_gallery.rs) shows all three presets in dark and light contexts with a 120-frame controlled-circuit and gradient cycle.
 
 The stacked overlays slice adds native modal and toast appearance adapters, popover and tooltip views, and host-controlled Alert Flash, Emergency Hex, and Emergency compositions. It preserves modal focus/action routing and toast queue behavior. The [overlay gallery](../crates/bbui/examples/evangelion_overlay_gallery.rs) documents the current appearances. The source-specific sweep and flash motion and exact hex geometry remain completion work.
@@ -68,7 +72,9 @@ Release-mode Criterion measurements on the current 20-CPU ARM host, using `cargo
 
 | CPU path | Estimate |
 | --- | ---: |
-| Construct Original dark theme | 10.9 ns |
+| Construct source-mapped Original dark theme | 13.61 ns |
+| Construct source-mapped Modern dark theme | 12.25 ns |
+| Construct source-mapped Mono dark theme | 12.55 ns |
 | Build one status plate | 745 ns |
 | Build one representative card | 1.44 µs |
 | Idle app update with 100 mounted status plates | 18.37 µs |

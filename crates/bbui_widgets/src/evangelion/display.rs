@@ -2,7 +2,6 @@
 
 use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
 use crate::{Alert, AlertAppearance, AlertSeverity, WidgetNode};
-use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -229,9 +228,7 @@ pub fn stat_tile(
         );
         children.push(WidgetNode::label(caption).with_style(style));
     }
-    plate(theme, tone, children, visuals)
-        .with_accessible_name(format!("{label}: {readout}"))
-        .with_live_region(UiLiveRegion::polite().atomic())
+    plate(theme, tone, children, visuals).with_accessible_name(format!("{label}: {readout}"))
 }
 
 pub use super::status_plate;

@@ -64,49 +64,49 @@ impl EvangelionPalette {
     pub fn preset(preset: EvangelionPreset, kind: ThemeKind) -> Self {
         match (preset, kind) {
             (EvangelionPreset::Original, ThemeKind::Dark) => Self {
-                background: rgb(0x0b0d0a),
-                surface: rgb(0x171a13),
-                raised: rgb(0x23271b),
-                text: rgb(0xf4eccb),
-                muted: rgb(0xaaa58b),
-                border: rgb(0x6b633b),
-                live: rgb(0xf4b73c),
-                nominal: rgb(0x7dcfa6),
-                caution: rgb(0xf1b447),
-                danger: rgb(0xe95146),
-                secondary: rgb(0x9da47b),
-                focus: rgb(0xffd37b),
-                grid: rgb(0x393a28),
+                background: rgb(0x060405),
+                surface: rgb(0x0b0607),
+                raised: rgb(0x12090a),
+                text: rgb(0xf4e8dc),
+                muted: rgb(0xf4e8dc).with_alpha(0.62),
+                border: rgb(0xf08724).with_alpha(0.5),
+                live: rgb(0xf08724),
+                nominal: rgb(0x5ee39b),
+                caution: rgb(0xf08724),
+                danger: rgb(0xe31c18),
+                secondary: rgb(0x4c96ff),
+                focus: rgb(0xf08724),
+                grid: rgb(0xf08724).with_alpha(0.24),
             },
             (EvangelionPreset::Modern, ThemeKind::Dark) => Self {
-                background: rgb(0x0e1013),
-                surface: rgb(0x181b20),
-                raised: rgb(0x252a30),
-                text: rgb(0xf4f1e8),
-                muted: rgb(0xaaaeb2),
-                border: rgb(0x525961),
-                live: rgb(0xf1c84f),
-                nominal: rgb(0x87cdb0),
-                caution: rgb(0xf1b447),
-                danger: rgb(0xe95d57),
-                secondary: rgb(0x77aee2),
-                focus: rgb(0xffde82),
-                grid: rgb(0x353b43),
+                background: rgb(0x09090b),
+                surface: rgb(0x0f0f12),
+                raised: rgb(0x18181b),
+                text: rgb(0xfafafa),
+                muted: rgb(0x9f9fa9),
+                border: rgb(0xffffff).with_alpha(0.15),
+                live: rgb(0xd5b465),
+                nominal: rgb(0x9f9fa9),
+                caution: rgb(0xd5b465).mix(rgb(0xe0361c), 0.5),
+                danger: rgb(0xe0361c),
+                secondary: rgb(0x5a69c4),
+                focus: rgb(0xd5b465),
+                grid: rgb(0x27272a),
             },
             (EvangelionPreset::Mono, ThemeKind::Dark) => Self {
-                background: rgb(0x111111),
-                surface: rgb(0x1c1c1c),
-                raised: rgb(0x292929),
-                text: rgb(0xf2f2f2),
-                muted: rgb(0xb0b0b0),
-                border: rgb(0x686868),
-                live: rgb(0xe2e2e2),
-                nominal: rgb(0xc6c6c6),
-                caution: rgb(0xd4d4d4),
+                background: rgb(0x0a0a0a),
+                surface: rgb(0x0e0e0e),
+                raised: rgb(0x171717),
+                text: rgb(0xffffff),
+                muted: rgb(0xa1a1a1),
+                border: rgb(0xffffff).with_alpha(0.16),
+                live: rgb(0xe9e9e9),
+                nominal: rgb(0x9c9c9c),
+                caution: rgb(0xc8c8c8),
                 danger: rgb(0xffffff),
-                secondary: rgb(0xa0a0a0),
+                secondary: rgb(0x7a7a7a),
                 focus: rgb(0xffffff),
-                grid: rgb(0x424242),
+                grid: rgb(0x262626),
             },
             (EvangelionPreset::Original, ThemeKind::Light) => Self {
                 background: rgb(0xf4f0db),
@@ -203,10 +203,7 @@ impl EvangelionTheme {
             palette: EvangelionPalette::preset(preset, kind),
             font_scale: 1.0,
             density: 1.0,
-            corner_radius: match preset {
-                EvangelionPreset::Modern => 4.0,
-                _ => 0.0,
-            },
+            corner_radius: 0.0,
             border_width: 1.0,
             glow_strength: 0.0,
         }
@@ -496,5 +493,24 @@ mod tests {
         assert_eq!(theme.density, 1.0);
         assert_eq!(theme.font_scale, 1.0);
         assert_eq!(theme.border_width, 1.0);
+    }
+
+    #[test]
+    fn dark_preset_tokens_match_published_evangelion_css() {
+        let original = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        assert_eq!(original.palette.background, rgb(0x060405));
+        assert_eq!(original.palette.live, rgb(0xf08724));
+        assert_eq!(original.palette.nominal, rgb(0x5ee39b));
+        assert_eq!(original.palette.danger, rgb(0xe31c18));
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        assert_eq!(modern.palette.background, rgb(0x09090b));
+        assert_eq!(modern.palette.live, rgb(0xd5b465));
+        assert_eq!(modern.palette.danger, rgb(0xe0361c));
+        assert_eq!(modern.palette.secondary, rgb(0x5a69c4));
+        assert_eq!(modern.corner_radius, 0.0);
+        let mono = EvangelionTheme::new(EvangelionPreset::Mono, ThemeKind::Dark);
+        assert_eq!(mono.palette.background, rgb(0x0a0a0a));
+        assert_eq!(mono.palette.live, rgb(0xe9e9e9));
+        assert_eq!(mono.palette.secondary, rgb(0x7a7a7a));
     }
 }

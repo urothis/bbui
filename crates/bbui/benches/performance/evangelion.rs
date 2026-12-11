@@ -25,6 +25,22 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("evangelion/theme_modern_dark", |b| {
+        b.iter(|| {
+            black_box(EvangelionTheme::new(
+                black_box(EvangelionPreset::Modern),
+                black_box(ThemeKind::Dark),
+            ))
+        })
+    });
+    c.bench_function("evangelion/theme_mono_dark", |b| {
+        b.iter(|| {
+            black_box(EvangelionTheme::new(
+                black_box(EvangelionPreset::Mono),
+                black_box(ThemeKind::Dark),
+            ))
+        })
+    });
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let visuals = EvangelionVisuals::default();
     c.bench_function("evangelion/status_plate_build", |b| {
