@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let label = app
+        .world_mut()
+        .spawn((
+            Label::new("SYNC RATIO"),
+            TextBuffer::new("SYNC RATIO"),
+            UiTextLayout::default(),
+        ))
+        .id();
+    let field = app
+        .world_mut()
+        .spawn((
+            Label::new("Name"),
+            TextField::new("Ada"),
+            TextBuffer::new("Ada"),
+            UiTextLayout::text_field("Name"),
+        ))
+        .id();
+    sync_text_controls(app.world_mut());
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(label)
+            .map(|layout| layout.prefix.as_str()),
+        Some("")
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(field)
+            .map(|layout| layout.prefix.as_str()),
+        Some("Name: ")
+    );
+}
+
+#[test]
 pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
