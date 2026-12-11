@@ -3,8 +3,9 @@
 
 use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, MeterValue, plate, text};
 use crate::evangelion::EvangelionPreset;
-use crate::{ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
-use bbui_layout::UiLength;
+use crate::{ProgressCorners, ProgressFill, ProgressStyle, UiBorderEffect, WidgetNode};
+use bbui_layout::{UiEdges, UiLength};
+use bbui_style::{Rgba, ThemeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GaugeSize {
@@ -15,16 +16,28 @@ pub enum GaugeSize {
 }
 
 impl GaugeSize {
-    fn height(self, theme: &EvangelionTheme) -> f32 {
-        let modern = theme.preset == EvangelionPreset::Modern;
-        (match (self, modern) {
-            (Self::Small, true) => 4.0,
-            (Self::Medium, true) => 8.0,
-            (Self::Large, true) => 14.0,
-            (Self::Small, false) => 6.0,
-            (Self::Medium, false) => 12.0,
-            (Self::Large, false) => 18.0,
+    fn height(self, theme: &EvangelionTheme, segmented: bool) -> f32 {
+        let futuristic = theme.preset != EvangelionPreset::Original;
+        (match (self, futuristic, segmented) {
+            (Self::Small, true, _) => 4.0,
+            (Self::Medium, true, true) => 8.0,
+            (Self::Medium, true, false) => 5.0,
+            (Self::Large, true, true) => 14.0,
+            (Self::Large, true, false) => 10.0,
+            (Self::Small, false, _) => 6.0,
+            (Self::Medium, false, _) => 12.0,
+            (Self::Large, false, _) => 18.0,
         }) * theme.density
+    }
+
+    fn fill_height(self, theme: &EvangelionTheme) -> Option<f32> {
+        (theme.preset != EvangelionPreset::Original).then_some({
+            (match self {
+                Self::Small => 2.0,
+                Self::Medium => 3.0,
+                Self::Large => 8.0,
+            }) * theme.density
+        })
     }
 }
 
@@ -130,12 +143,35 @@ fn validate_range(min: f32, max: f32) -> Result<(), GaugeError> {
 }
 
 fn accessible_name(label: &Option<String>, name: &Option<String>, fallback: &str) -> String {
-    label
-        .as_ref()
-        .or(name.as_ref())
-        .filter(|name| !name.trim().is_empty())
+    name.iter()
+        .chain(label.iter())
+        .find(|candidate| !candidate.trim().is_empty())
         .cloned()
         .unwrap_or_else(|| fallback.to_owned())
+}
+
+fn gauge_color(theme: &EvangelionTheme, tone: EvangelionTone) -> Rgba {
+    let palette = theme.palette;
+    match (theme.preset, theme.kind, tone) {
+        (EvangelionPreset::Modern, _, EvangelionTone::Nominal) => palette.live,
+        (EvangelionPreset::Modern, _, EvangelionTone::Caution) => {
+            palette.live.mix(palette.danger, 0.5)
+        }
+        (EvangelionPreset::Mono, ThemeKind::Dark, EvangelionTone::Nominal) => {
+            Rgba(156.0 / 255.0, 156.0 / 255.0, 156.0 / 255.0, 1.0)
+        }
+        (EvangelionPreset::Mono, ThemeKind::Dark, EvangelionTone::Caution) => {
+            Rgba(200.0 / 255.0, 200.0 / 255.0, 200.0 / 255.0, 1.0)
+        }
+        (EvangelionPreset::Mono, ThemeKind::Dark, EvangelionTone::Danger) => {
+            Rgba(1.0, 1.0, 1.0, 1.0)
+        }
+        (EvangelionPreset::Mono, ThemeKind::Dark, EvangelionTone::Neutral) => {
+            Rgba(74.0 / 255.0, 74.0 / 255.0, 74.0 / 255.0, 1.0)
+        }
+        (_, _, EvangelionTone::Neutral) => palette.muted,
+        _ => palette.tone(tone),
+    }
 }
 
 fn fill(
@@ -146,7 +182,7 @@ fn fill(
     if visuals.gradient.len() >= 2 {
         ProgressFill::Gradient(visuals.gradient.iter().copied().map(Into::into).collect())
     } else {
-        ProgressFill::Solid(visuals.accent.unwrap_or(theme.palette.tone(tone)).into())
+        ProgressFill::Solid(visuals.accent.unwrap_or(gauge_color(theme, tone)).into())
     }
 }
 
@@ -170,7 +206,7 @@ fn compose(
     if let Some(readout) = readout {
         head.push(
             WidgetNode::label(readout)
-                .with_style(text(theme.palette.tone(tone), 12.0 * theme.font_scale)),
+                .with_style(text(gauge_color(theme, tone), 12.0 * theme.font_scale)),
         );
     }
     if !head.is_empty() {
@@ -178,7 +214,29 @@ fn compose(
     }
     contents.push(bar);
     if box_frame {
-        plate(theme, tone, contents, visuals)
+        let mut frame_visuals = visuals.clone();
+        frame_visuals.border.get_or_insert(theme.palette.border);
+        let padding = if theme.preset == EvangelionPreset::Original {
+            UiEdges {
+                left: 14.0,
+                top: 12.0,
+                right: 14.0,
+                bottom: 14.0,
+            }
+        } else {
+            UiEdges {
+                left: 20.0,
+                top: 16.0,
+                right: 20.0,
+                bottom: 18.0,
+            }
+        };
+        plate(theme, tone, contents, &frame_visuals).with_padding(UiEdges {
+            left: padding.left * theme.density,
+            top: padding.top * theme.density,
+            right: padding.right * theme.density,
+            bottom: padding.bottom * theme.density,
+        })
     } else {
         WidgetNode::column(contents).with_gap(6.0 * theme.density)
     }
@@ -210,8 +268,13 @@ pub fn progress_with(
         .unwrap_or_else(|| format!("{:.0}%", percent.unwrap_or(0.0) * 100.0));
     let style = ProgressStyle {
         fill: fill(theme, options.tone, visuals),
-        track: Some(theme.palette.raised.into()),
+        track: Some(theme.palette.background.into()),
+        track_border: (theme.preset == EvangelionPreset::Original)
+            .then(|| UiBorderEffect::solid(theme.palette.border, 1.5 * theme.density, 0.0)),
+        track_pattern: (theme.preset != EvangelionPreset::Original)
+            .then_some(theme.palette.live.with_alpha(0.35).into()),
         corners: ProgressCorners::Square,
+        fill_height: options.size.fill_height(theme),
         sweep_through: true,
         ..Default::default()
     };
@@ -236,7 +299,7 @@ pub fn progress_with(
         .with_key("progress-bar")
         .with_accessible_name(bar_name)
         .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Px(options.size.height(theme)));
+        .with_height(UiLength::Px(options.size.height(theme, false)));
     Ok(compose(
         theme,
         &options.label,
@@ -344,21 +407,46 @@ pub fn meter_with(
         .clone()
         .unwrap_or_else(|| format!("{:.0}%", percent * 100.0));
     let scale = options.max - options.min;
+    let futuristic_cells = theme.preset != EvangelionPreset::Original && options.segments.is_some();
+    let segment_color = visuals.accent.unwrap_or(gauge_color(theme, tone));
     let style = ProgressStyle {
-        fill: fill(theme, tone, visuals),
-        track: Some(if options.segments.is_some() {
-            theme
-                .palette
-                .background
-                .mix(theme.palette.tone(tone), 0.12)
-                .into()
+        fill: if futuristic_cells && visuals.gradient.len() < 2 {
+            ProgressFill::Solid(segment_color.with_alpha(0.45).into())
         } else {
-            theme.palette.raised.into()
+            fill(theme, tone, visuals)
+        },
+        track: Some(if options.segments.is_some() {
+            if futuristic_cells {
+                theme.palette.background.into()
+            } else {
+                theme.palette.background.mix(segment_color, 0.12).into()
+            }
+        } else {
+            theme.palette.background.into()
         }),
+        track_border: (theme.preset == EvangelionPreset::Original && options.segments.is_none())
+            .then(|| UiBorderEffect::solid(theme.palette.border, 1.5 * theme.density, 0.0)),
+        track_pattern: (theme.preset != EvangelionPreset::Original && options.segments.is_none())
+            .then_some(theme.palette.live.with_alpha(0.35).into()),
         corners: ProgressCorners::Square,
+        fill_height: options
+            .segments
+            .is_none()
+            .then(|| options.size.fill_height(theme))
+            .flatten(),
         segments: options.segments,
         segment_track: options.segments.is_some(),
+        segment_track_border: futuristic_cells
+            .then(|| UiBorderEffect::solid(theme.palette.grid, 1.0, 0.0)),
         segment_snap: options.segments.is_some(),
+        fill_border: futuristic_cells.then(|| {
+            if visuals.gradient.len() >= 2 {
+                UiBorderEffect::gradient(visuals.gradient.iter().copied(), 1.0, 0.0)
+                    .with_phase(options.palette_phase)
+            } else {
+                UiBorderEffect::solid(segment_color, 1.0, 0.0)
+            }
+        }),
         ticks: options.ticks,
         marks: if options
             .marks
@@ -397,7 +485,8 @@ pub fn meter_with(
         .with_accessible_name(bar_name)
         .with_width(UiLength::Fill(1.0))
         .with_height(UiLength::Px(
-            options.size.height(theme) + if options.ticks.is_some() { 6.0 } else { 0.0 },
+            options.size.height(theme, options.segments.is_some())
+                + if options.ticks.is_some() { 6.0 } else { 0.0 },
         ));
     Ok(compose(
         theme,
@@ -413,6 +502,7 @@ pub fn meter_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::WidgetSpec;
     use crate::evangelion::EvangelionPreset;
     use bbui_style::ThemeKind;
 
@@ -448,6 +538,12 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(meter_tone(&cpu), EvangelionTone::Danger);
+        let boundary = MeterGaugeOptions {
+            optimum: Some(40.0),
+            value: 90.0,
+            ..cpu.clone()
+        };
+        assert_eq!(meter_level(&boundary), MeterGaugeLevel::Suboptimal);
         assert_eq!(
             meter_tone(&MeterGaugeOptions::default()),
             EvangelionTone::Nominal
@@ -464,6 +560,38 @@ mod tests {
             ..Default::default()
         };
         assert!(progress_with(&theme, &progress, &visuals).is_ok());
+        let default_progress = progress_with(
+            &theme,
+            &ProgressGaugeOptions {
+                show_value: true,
+                ..Default::default()
+            },
+            &visuals,
+        )
+        .unwrap();
+        assert_eq!(
+            default_progress.children.len(),
+            1,
+            "indeterminate progress omits a numeric readout"
+        );
+        assert!(
+            matches!(&default_progress.children[0].spec, WidgetSpec::Progress { progress } if progress.indeterminate)
+        );
+        let marked = meter_with(
+            &theme,
+            &MeterGaugeOptions {
+                label: Some("CPU".into()),
+                value: 91.0,
+                low: Some(40.0),
+                high: Some(80.0),
+                ..Default::default()
+            },
+            &visuals,
+        )
+        .unwrap();
+        assert!(
+            matches!(&marked.children.last().unwrap().spec, WidgetSpec::Progress { progress } if progress.style.marks == [Some(0.4), Some(0.8)])
+        );
         let bad = MeterGaugeOptions {
             value: 42.0,
             low: Some(80.0),
@@ -475,5 +603,21 @@ mod tests {
             meter_with(&theme, &bad, &visuals),
             Err(GaugeError::InvalidThreshold)
         );
+    }
+
+    #[test]
+    fn source_preset_gauge_tones_and_sizes() {
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        let mono = EvangelionTheme::new(EvangelionPreset::Mono, ThemeKind::Dark);
+        assert_eq!(
+            gauge_color(&modern, EvangelionTone::Nominal),
+            modern.palette.live
+        );
+        assert_eq!(
+            gauge_color(&mono, EvangelionTone::Neutral),
+            Rgba(74.0 / 255.0, 74.0 / 255.0, 74.0 / 255.0, 1.0)
+        );
+        assert_eq!(GaugeSize::Large.height(&modern, false), 10.0);
+        assert_eq!(GaugeSize::Large.height(&modern, true), 14.0);
     }
 }

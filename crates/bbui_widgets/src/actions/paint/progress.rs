@@ -59,15 +59,16 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
         .and_then(|count| segment_layout(rect.width, rect.height, count))
     {
         for index in 0..count {
+            let cell = ClipRect {
+                x: rect.x + index as f32 * (width + gap),
+                width,
+                ..rect
+            };
             paint.output.push(item(
                 paint.clip,
                 paint.z,
                 Primitive::RoundedRect {
-                    rect: ClipRect {
-                        x: rect.x + index as f32 * (width + gap),
-                        width,
-                        ..rect
-                    },
+                    rect: cell,
                     radius: progress.style.corners.radius(
                         width,
                         rect.height,
@@ -76,6 +77,16 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
                     color: track,
                 },
             ));
+            if let Some(border) = &progress.style.segment_track_border {
+                push_effect_border(
+                    paint.output,
+                    paint.clip,
+                    paint.z.saturating_add(1),
+                    cell,
+                    border,
+                    paint.theme,
+                );
+            }
         }
     } else {
         paint.output.push(item(
@@ -87,6 +98,35 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
                 color: track,
             },
         ));
+    }
+    if let Some(color) = progress.style.track_pattern {
+        let color = color.resolve(paint.theme);
+        let count = (rect.width / 10.0).ceil().clamp(0.0, 128.0) as usize;
+        for index in 0..=count {
+            let x = rect.x + (index as f32 * 10.0).min(rect.width);
+            paint.output.push(item(
+                paint.clip,
+                paint.z.saturating_add(1),
+                Primitive::Line {
+                    from: [x, rect.y + rect.height - 2.0],
+                    to: [x, rect.y + rect.height],
+                    width: 1.0,
+                    color,
+                },
+            ));
+        }
+    }
+    if let Some(border) = &progress.style.track_border {
+        let mut border = border.clone();
+        border.radius = radius;
+        push_effect_border(
+            paint.output,
+            paint.clip,
+            paint.z.saturating_add(3),
+            rect,
+            &border,
+            paint.theme,
+        );
     }
 
     let marker_color = progress.style.marker_color.map_or_else(
@@ -149,7 +189,14 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
             paint.clip,
             paint.z.saturating_add(1),
             Primitive::RoundedRect {
-                rect,
+                rect: ClipRect {
+                    height: progress
+                        .style
+                        .fill_height
+                        .filter(|height| height.is_finite())
+                        .map_or(rect.height, |height| height.clamp(0.0, rect.height)),
+                    ..rect
+                },
                 radius,
                 color: color.with_alpha(0.35),
             },
@@ -176,6 +223,11 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     let fill_rect = ClipRect {
         x: start,
         width: end - start,
+        height: progress
+            .style
+            .fill_height
+            .filter(|height| height.is_finite())
+            .map_or(rect.height, |height| height.clamp(0.0, rect.height)),
         ..rect
     };
     let gradient_colors = match &progress.style.fill {
@@ -190,7 +242,12 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
 
     let mut pieces = Vec::new();
     match progress.style.segments {
-        Some(requested) if requested >= 1 => {
+        Some(1) if progress.style.segment_snap && !progress.indeterminate => {
+            if progress.value >= 0.5 {
+                pieces.push(rect);
+            }
+        }
+        Some(requested) if requested >= 2 => {
             if let Some((count, gap, width)) = segment_layout(rect.width, rect.height, requested) {
                 let lit = if progress.style.segment_snap && !progress.indeterminate {
                     (progress.value.clamp(0.0, 1.0) * count as f32).round() as usize
@@ -272,7 +329,7 @@ fn segment_layout(width: f32, height: f32, requested: usize) -> Option<(usize, f
     let gap = (height * 0.2).clamp(1.0, 3.0);
     let max_count = ((width + gap) / (gap + 2.0)).floor() as usize;
     let count = requested.min(128).min(max_count);
-    if count < 1 {
+    if count < 2 {
         return None;
     }
     let segment_width = (width - gap * (count - 1) as f32) / count as f32;

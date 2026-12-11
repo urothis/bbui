@@ -179,8 +179,16 @@ mod tests {
         world.insert_resource(UiReducedMotion(false));
         let moving = world.spawn(Progress::indeterminate()).id();
         let fixed = world.spawn(Progress::new(0.4)).id();
-        let manual = world.spawn(Progress { phase: 0.4, manual_phase: true, ..Progress::indeterminate() }).id();
-        let hidden = world.spawn((Progress::indeterminate(), UiVisible(false))).id();
+        let manual = world
+            .spawn(Progress {
+                phase: 0.4,
+                manual_phase: true,
+                ..Progress::indeterminate()
+            })
+            .id();
+        let hidden = world
+            .spawn((Progress::indeterminate(), UiVisible(false)))
+            .id();
         let mut schedule = Schedule::default();
         schedule.add_systems(advance_indeterminate_progress);
 
@@ -191,8 +199,14 @@ mod tests {
                 .is_some_and(|bar| bar.phase > 0.0)
         );
         assert_eq!(world.get::<Progress>(fixed).map(|bar| bar.phase), Some(0.0));
-        assert_eq!(world.get::<Progress>(manual).map(|bar| bar.phase), Some(0.4));
-        assert_eq!(world.get::<Progress>(hidden).map(|bar| bar.phase), Some(0.0));
+        assert_eq!(
+            world.get::<Progress>(manual).map(|bar| bar.phase),
+            Some(0.4)
+        );
+        assert_eq!(
+            world.get::<Progress>(hidden).map(|bar| bar.phase),
+            Some(0.0)
+        );
 
         world.resource_mut::<UiReducedMotion>().0 = true;
         schedule.run(&mut world);
@@ -200,6 +214,9 @@ mod tests {
             world.get::<Progress>(moving).map(|bar| bar.phase),
             Some(0.25)
         );
-        assert_eq!(world.get::<Progress>(manual).map(|bar| bar.phase), Some(0.4));
+        assert_eq!(
+            world.get::<Progress>(manual).map(|bar| bar.phase),
+            Some(0.4)
+        );
     }
 }

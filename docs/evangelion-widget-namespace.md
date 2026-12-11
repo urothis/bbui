@@ -18,7 +18,33 @@ The stacked overlays slice adds native modal and toast appearance adapters, popo
 
 The telemetry readouts slice adds a host-fed seven-segment Countdown with centiseconds, internal/external/off power states, a final-seconds label, and a pure tempo helper; threshold-aware Meter; and Level Bars in all three presets and light/dark contexts. Their values only change when the host supplies a snapshot; they have no internal timer or every-frame work. The [telemetry gallery](../crates/bbui/examples/evangelion_telemetry_gallery.rs) includes a deterministic 120-sample animation with a paused power-off interval. Countdown draws its five digits and separators in one retained fragment. Level Bars draws up to 16 columns and 24 segments in one retained fragment, with source-style low-threshold danger, optional threshold line and labels, per-column max/tone/color, and a reusable AccessKit meter value for each column.
 
-The Progress and Meter parity slice adds validated source-style options for bare/framed layouts, custom readouts, three sizes, indeterminate sweep, segmented bars, ticks, threshold marks, and low/high/optimum color regions. The generic BBUI Progress painter draws inactive segment cells, ticks, and marks in its retained fragment. A host can provide gradient palette and indeterminate sweep phases for deterministic captures; the gallery documents a full two-second cycle. Normal determinate gauges have no clock. Existing BBUI indeterminate progress motion remains available for live views.
+The Progress and Meter parity slice uses the published [Progress implementation](https://www.ff.bio/r/eva-progress.json), [Meter implementation](https://www.ff.bio/r/eva-meter.json), and shared stylesheet as its behavior and geometry reference. It adds validated options for bare/framed layouts, custom readouts, three source sizes, indeterminate sweep with the existing BBUI cubic Bezier curve, segmented bars with rounded whole-cell fill counts, ticks, threshold marks, and the source's exact low/high/optimum region algorithm. The generic BBUI Progress painter draws track patterns, borders, inactive segment cells, ticks, and marks in its retained fragment. A host can provide gradient palette and indeterminate sweep phases for deterministic captures; the gallery documents a full two-second cycle. Normal determinate gauges have no clock. Existing BBUI indeterminate progress motion remains available for live views and skips caller-owned phases and directly hidden bars.
+
+```rust
+use bbui::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, telemetry};
+use bbui_style::ThemeKind;
+
+let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+let visuals = EvangelionVisuals::default();
+let progress = telemetry::progress_with(&theme, &telemetry::ProgressGaugeOptions {
+    value: None,
+    label: Some("SYNCING".into()),
+    size: telemetry::GaugeSize::Small,
+    ..Default::default()
+}, &visuals)?;
+let meter = telemetry::meter_with(&theme, &telemetry::MeterGaugeOptions {
+    value: 28.0,
+    low: Some(20.0),
+    high: Some(80.0),
+    optimum: Some(90.0),
+    segments: Some(16),
+    label: Some("BATTERY".into()),
+    show_value: true,
+    ..Default::default()
+}, &visuals)?;
+```
+
+Set `indeterminate_phase: Some(frame as f32 / 120.0)` when the host owns the sweep; omit it to use BBUI's existing motion. Set `palette_phase` alongside `visuals.gradient` to rotate a gauge gradient. Meter options default to marks when `low` or `high` is supplied; `tone` overrides the display color while `meter_level` still reports the semantic region.
 
 The charts slice adds a retained, host-fed chart model and native GPU line, bar, and filled area paths. It supports up to four series and 256 samples, linear/step/monotone curves, stacked and 100% expanded areas, limits, warn/alert thresholds, highlighted bars, range slicing, axes, legends, and per-series colors or gradients. Pointer hover selects a sample only when its index changes, then paints a ruler and per-series tooltip. Bounded range buttons accept clicks and arrow, Home, or End keys and emit `ChartRangeChanged`; the chart is focusable when those controls are present. Line charts also support retained point markers, status header lines, and configurable limit-triggered alarm boxes. The [chart gallery](../crates/bbui/examples/evangelion_chart_gallery.rs) shows dark/light Original, Modern, and Mono captures and a 120-frame data cycle. Source-specific bar spike and Original alarm blink motion remain completion work.
 

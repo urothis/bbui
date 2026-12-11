@@ -83,7 +83,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
                     value: None,
                     label: Some("SYNCING".into()),
                     size: GaugeSize::Small,
-                    indeterminate_phase: Some(phase),
+                    indeterminate_phase: Some((frame as f32 / 60.0 / 1.4).fract()),
                     ..Default::default()
                 },
                 &visuals,
@@ -199,9 +199,11 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
             &theme,
             108.0,
         ),
-        WidgetNode::label("Host updates values; gradient and sweep phases complete one cycle.")
-            .with_style(label_style(theme.palette.muted, 10.0))
-            .with_height(UiLength::Px(28.0)),
+        WidgetNode::label(
+            "Host updates values; sweep uses a 1.4s curve and gradient cycles in 2s.",
+        )
+        .with_style(label_style(theme.palette.muted, 10.0))
+        .with_height(UiLength::Px(28.0)),
     ])
     .with_key(name)
     .with_width(UiLength::Px(390.0))
@@ -259,7 +261,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }),
         ))
         .id();
-    if let Err(error) = WidgetTree::new(gallery(kind, 0)).spawn(world, Some(root)) {
+    if let Err(error) = WidgetTree::new(gallery(kind, 42)).spawn(world, Some(root)) {
         eprintln!("evangelion gauges gallery setup: {error:?}");
     }
 }

@@ -60,11 +60,16 @@ impl ProgressCorners {
 pub struct ProgressStyle {
     pub fill: ProgressFill,
     pub track: Option<UiEffectColor>,
+    pub track_border: Option<UiBorderEffect>,
+    /// Short pattern strokes along the bottom edge of the track.
+    pub track_pattern: Option<UiEffectColor>,
     pub corners: ProgressCorners,
     /// Number of equal segments. Reduced to fit narrow bars; `None` paints a continuous fill.
     pub segments: Option<usize>,
     /// Paint inactive cells separately when `segments` is set.
     pub segment_track: bool,
+    /// Border around each inactive segment cell.
+    pub segment_track_border: Option<UiBorderEffect>,
     /// Fill complete cells by rounding the reading to the nearest cell.
     pub segment_snap: bool,
     /// The border radius follows `corners`; the border's own radius is ignored here.
@@ -75,6 +80,8 @@ pub struct ProgressStyle {
     /// Threshold positions in normalized track coordinates.
     pub marks: [Option<f32>; 2],
     pub marker_color: Option<UiEffectColor>,
+    /// Optional fill height within the track, in logical pixels.
+    pub fill_height: Option<f32>,
     /// Sweep an indeterminate block through the track using the Evangelion curve.
     pub sweep_through: bool,
 }
