@@ -313,6 +313,8 @@ pub struct LevelBarsOptions {
     pub threshold_label: Option<String>,
     pub label: Option<String>,
     pub labels: bool,
+    /// BBUI extension: show numeric values above cells. The source default is off.
+    pub show_values: bool,
     pub box_frame: bool,
     pub accessible_name: Option<String>,
 }
@@ -327,6 +329,7 @@ impl Default for LevelBarsOptions {
             threshold_label: None,
             label: None,
             labels: true,
+            show_values: false,
             box_frame: false,
             accessible_name: None,
         }
@@ -438,12 +441,19 @@ pub fn level_bars_with(
             !low && column.tone.is_none() && column.color.is_none() && visuals.accent.is_none();
         let name = column.label.as_deref().unwrap_or(&column.id);
         let status = if low { ", below threshold" } else { "" };
-        values.push(
+        let value_node = if options.show_values {
             WidgetNode::label(format!("{:.0}", column.value))
-                .with_key(format!("{}:value", column.id))
                 .with_style(text(color, 11.0 * theme.font_scale))
                 .with_width(UiLength::Px(30.0 * theme.density))
                 .with_height(UiLength::Px(16.0 * theme.density))
+        } else {
+            WidgetNode::row([])
+                .with_width(UiLength::Px(0.0))
+                .with_height(UiLength::Px(0.0))
+        };
+        values.push(
+            value_node
+                .with_key(format!("{}:value", column.id))
                 .with_meter_value(MeterValue {
                     value: column.value.clamp(0.0, max),
                     min: 0.0,
@@ -468,6 +478,12 @@ pub fn level_bars_with(
         .with_width(UiLength::Px(width))
         .with_height(UiLength::Px(cells_height));
     bars.level_bars_paint = Some(paint);
+    let value_row = if options.show_values {
+        Some(WidgetNode::row(values).with_gap(12.0 * theme.density))
+    } else {
+        bars.children = values;
+        None
+    };
     let mut content = Vec::with_capacity(4);
     if options.label.is_some() || options.threshold_label.is_some() {
         content.push(
@@ -480,7 +496,9 @@ pub fn level_bars_with(
             .with_gap(12.0 * theme.density),
         );
     }
-    content.push(WidgetNode::row(values).with_gap(12.0 * theme.density));
+    if let Some(row) = value_row {
+        content.push(row);
+    }
     content.push(bars);
     if options.labels && columns.iter().any(|column| column.label.is_some()) {
         content.push(WidgetNode::row(labels).with_gap(12.0 * theme.density));
@@ -545,6 +563,7 @@ pub fn level_bars(
         threshold_label: Some(format!("MIN {normalized_threshold:.0}%")),
         label: Some("CHANNEL LEVELS".to_owned()),
         box_frame: true,
+        show_values: true,
         ..Default::default()
     };
     match level_bars_with(theme, &columns, &options, visuals) {

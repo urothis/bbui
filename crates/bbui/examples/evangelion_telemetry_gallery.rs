@@ -32,7 +32,7 @@ fn level_variant(theme: &EvangelionTheme, preset: EvangelionPreset, frame: usize
     let phase = frame as f32 / 120.0 * std::f32::consts::TAU;
     let (caption, values, options) = match preset {
         EvangelionPreset::Original => (
-            "BARE / VALUES ONLY",
+            "BARE / CELLS ONLY",
             [72.0, 42.0, 90.0, 60.0, 0.0],
             LevelBarsOptions {
                 accessible_name: Some("Bare channel levels".into()),

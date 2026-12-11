@@ -23,6 +23,56 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 }
 
 #[test]
+fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
+    use bbui_widgets::{
+        WidgetTree,
+        evangelion::{
+            EvangelionTheme, EvangelionVisuals,
+            telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with},
+        },
+    };
+
+    let theme = EvangelionTheme::default();
+    let columns = [
+        LevelBarColumn {
+            id: "one".into(),
+            label: Some("One".into()),
+            value: 18.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+        LevelBarColumn {
+            id: "two".into(),
+            label: Some("Two".into()),
+            value: 62.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+    ];
+    let mut world = World::new();
+    let node = level_bars_with(
+        &theme,
+        &columns,
+        &LevelBarsOptions::default(),
+        &EvangelionVisuals::default(),
+    )
+    .unwrap();
+    WidgetTree::new(node).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let meters = world
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<AccessibilityNode>()
+                .filter(|node| node.0.role() == Role::Meter)
+        })
+        .count();
+    assert_eq!(meters, 2);
+}
+
+#[test]
 pub(super) fn switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 
