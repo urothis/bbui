@@ -31,6 +31,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::evangelion_waveform::bench(c);
     suite::evangelion_hex_field::bench(c);
     suite::evangelion_connectors::bench(c);
+    suite::evangelion_logic_flow::bench(c);
 }
 
 criterion_group! {

@@ -56,6 +56,10 @@ The [Hex Field gallery](crates/bbui/examples/evangelion_hex_field_gallery.rs) sh
 
 The [Connectors gallery](crates/bbui/examples/evangelion_connectors_gallery.rs) shows the 95-link source wall with controlled seating, slab and coupling variants, trace overlays, and a source-timed sweep. The animation is host-driven; idle walls require no redraw. Compare [dark](docs/visuals/examples/evangelion-connectors-gallery-dark.png) and [light](docs/visuals/examples/evangelion-connectors-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --connectors` to regenerate and verify the two-second 60 fps sweep.
 
+![Original, Modern, and Mono Logic Flow views advancing a deterministic intrusion with GPU packet trails over 120 frames at 60 fps](docs/visuals/animations/evangelion-logic-flow-gallery.webp)
+
+The [Logic Flow gallery](crates/bbui/examples/evangelion_logic_flow_gallery.rs) shows register stacks, a listing node, breach-aware links, pan/zoom controls, and host-driven packets. The graph and intrusion timeline are indexed and retained; idle graphs do no paint work. Compare [dark](docs/visuals/examples/evangelion-logic-flow-gallery-dark.png) and [light](docs/visuals/examples/evangelion-logic-flow-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --logic-flow` to regenerate and verify its two-second 60 fps capture.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

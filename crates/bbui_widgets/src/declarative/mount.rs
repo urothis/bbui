@@ -64,6 +64,13 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 error,
             })?;
     }
+    if let WidgetSpec::EvangelionLogicFlow { flow } = &node.spec {
+        flow.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionLogicFlow {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::Image {
         asset_id,
         width,
@@ -314,6 +321,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
     ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
+        || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
     {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
@@ -457,6 +465,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         }
         WidgetSpec::EvangelionConnectors { .. } => {
             UiLayoutNode::leaf(UiLength::Px(1060.0), UiLength::Px(520.0))
+        }
+        WidgetSpec::EvangelionLogicFlow { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
         }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
@@ -766,6 +777,9 @@ pub(super) fn insert_control(
         }
         WidgetSpec::EvangelionConnectors { wall } => {
             world.entity_mut(entity).insert(wall.as_ref().clone());
+        }
+        WidgetSpec::EvangelionLogicFlow { flow } => {
+            world.entity_mut(entity).insert(flow.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

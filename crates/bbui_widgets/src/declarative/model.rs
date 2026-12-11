@@ -145,6 +145,9 @@ pub enum WidgetSpec {
     EvangelionConnectors {
         wall: Box<crate::evangelion::connectors::EvangelionConnectors>,
     },
+    EvangelionLogicFlow {
+        flow: Box<crate::evangelion::flow::EvangelionLogicFlow>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

@@ -119,4 +119,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::connectors::ConnectorError,
     },
+    InvalidEvangelionLogicFlow {
+        key: Option<String>,
+        error: crate::evangelion::flow::FlowError,
+    },
 }

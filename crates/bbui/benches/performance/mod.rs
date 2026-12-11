@@ -5,6 +5,7 @@ pub mod evangelion;
 pub mod evangelion_charts;
 pub mod evangelion_connectors;
 pub mod evangelion_hex_field;
+pub mod evangelion_logic_flow;
 pub mod evangelion_overlays;
 pub mod evangelion_signals;
 pub mod evangelion_sync_block;

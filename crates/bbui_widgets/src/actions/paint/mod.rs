@@ -42,9 +42,11 @@ mod evangelion_sync;
 use evangelion_sync::*;
 mod evangelion_connectors;
 mod evangelion_hex_field;
+pub(in crate::actions) mod evangelion_logic_flow;
 mod evangelion_waveform;
 use evangelion_connectors::*;
 use evangelion_hex_field::*;
+use evangelion_logic_flow::*;
 use evangelion_waveform::*;
 
 mod dirty;

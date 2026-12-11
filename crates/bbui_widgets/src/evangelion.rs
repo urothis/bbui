@@ -17,6 +17,7 @@ pub mod charts;
 pub mod connectors;
 pub mod controls;
 pub mod display;
+pub mod flow;
 pub mod hex_field;
 pub mod signals;
 pub mod telemetry;

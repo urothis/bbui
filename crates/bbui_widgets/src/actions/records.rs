@@ -198,6 +198,25 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    LogicFlowBreached {
+        target: Entity,
+        id: String,
+        breached: bool,
+    },
+    LogicFlowSelected {
+        target: Entity,
+        id: String,
+    },
+    LogicFlowNodeMoved {
+        target: Entity,
+        id: String,
+        position: [f32; 2],
+    },
+    LogicFlowViewportChanged {
+        target: Entity,
+        pan: [f32; 2],
+        zoom: f32,
+    },
     ConnectorChanged {
         target: Entity,
         id: String,

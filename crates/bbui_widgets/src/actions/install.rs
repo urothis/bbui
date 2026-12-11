@@ -7,6 +7,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<ClipboardRequestQueue>()
         .init_resource::<CursorCaptureRequestQueue>()
         .init_resource::<WidgetInteractionState>()
+        .init_resource::<FlowGestures>()
         .init_resource::<WidgetPaintCache>()
         .init_resource::<UiDirty>()
         .init_resource::<WidgetFileBrowserItems>()
@@ -118,6 +119,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvangelionWaveform,
         EvangelionHexField,
         EvangelionConnectors,
+        EvangelionLogicFlow,
         RadioGroup,
         ChoiceTabs,
         NumericField,

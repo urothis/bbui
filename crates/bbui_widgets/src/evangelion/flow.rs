@@ -1,0 +1,656 @@
+//! Host-owned register graph and deterministic intrusion schedule.
+
+use super::EvangelionTheme;
+use crate::{WidgetNode, WidgetSpec};
+use bbui_style::Rgba;
+use bevy_ecs::prelude::Component;
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
+
+pub const FLOW_MAX_NODES: usize = 64;
+pub const FLOW_MAX_CELLS: usize = 256;
+pub const FLOW_MAX_LINKS: usize = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlowError {
+    TooManyNodes,
+    TooManyCells,
+    TooManyLinks,
+    DuplicateNode,
+    DuplicateCell,
+    DuplicateLink,
+    MissingNode,
+    MissingCell,
+    InvalidGeometry,
+    InvalidTimeline,
+    InvalidColors,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowCell {
+    pub id: String,
+    pub label: String,
+}
+impl FlowCell {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowTag {
+    pub at: usize,
+    pub label: String,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowBanner {
+    pub text: String,
+    pub sub: String,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowStack {
+    pub id: String,
+    pub position: [f32; 2],
+    pub name: String,
+    pub large: bool,
+    pub tags: Vec<FlowTag>,
+    pub cells: Vec<FlowCell>,
+    pub banner: Option<FlowBanner>,
+}
+impl FlowStack {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        position: [f32; 2],
+        cells: Vec<FlowCell>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            position,
+            name: name.into(),
+            large: false,
+            tags: Vec::new(),
+            cells,
+            banner: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowPort {
+    pub id: String,
+    pub at: usize,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowListing {
+    pub id: String,
+    pub position: [f32; 2],
+    pub title: String,
+    pub width: f32,
+    pub side_width: f32,
+    pub lines: Vec<String>,
+    pub sections: Vec<FlowTag>,
+    pub ports: Vec<FlowPort>,
+}
+impl FlowListing {
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        position: [f32; 2],
+        lines: Vec<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            position,
+            title: title.into(),
+            width: 255.0,
+            side_width: 44.0,
+            lines,
+            sections: Vec::new(),
+            ports: Vec::new(),
+        }
+    }
+    pub fn generated(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        position: [f32; 2],
+        seed: u32,
+        count: usize,
+    ) -> Self {
+        const OPS: [&str; 12] = [
+            "ldwrd",
+            "xchg word",
+            "dmapr",
+            "popq",
+            "rts",
+            "popdq",
+            "wzblk",
+            "flags",
+            "wrt-xchg",
+            "ofs write",
+            "write",
+            "pushq",
+        ];
+        let count = count.min(48);
+        let lines = (0..count)
+            .map(|row| {
+                OPS[((seed as usize).wrapping_mul(17).wrapping_add(row * 7)) % OPS.len()].to_owned()
+            })
+            .collect();
+        Self::new(id, title, position, lines)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum FlowNode {
+    Stack(FlowStack),
+    Listing(FlowListing),
+}
+impl FlowNode {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Stack(node) => &node.id,
+            Self::Listing(node) => &node.id,
+        }
+    }
+    pub fn position(&self) -> [f32; 2] {
+        match self {
+            Self::Stack(node) => node.position,
+            Self::Listing(node) => node.position,
+        }
+    }
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Stack(node) => node.cells.len(),
+            Self::Listing(node) => node.lines.len(),
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    pub fn element_id(&self, index: usize) -> Option<&str> {
+        match self {
+            Self::Stack(node) => node.cells.get(index).map(|cell| cell.id.as_str()),
+            Self::Listing(node) => node
+                .ports
+                .iter()
+                .find(|port| port.at == index)
+                .map(|port| port.id.as_str()),
+        }
+    }
+    pub fn size(&self) -> [f32; 2] {
+        match self {
+            Self::Stack(node) => [
+                if node.large { 178.0 } else { 136.0 },
+                39.0 + node.cells.len() as f32 * 28.0,
+            ],
+            Self::Listing(node) => [node.width, 45.0 + node.lines.len() as f32 * 23.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowEndpoint {
+    pub node: String,
+    pub cell: String,
+}
+impl FlowEndpoint {
+    pub fn new(node: impl Into<String>, cell: impl Into<String>) -> Self {
+        Self {
+            node: node.into(),
+            cell: cell.into(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowLink {
+    pub id: String,
+    pub from: FlowEndpoint,
+    pub to: FlowEndpoint,
+    pub from_left: bool,
+    pub to_right: bool,
+    pub double: bool,
+    pub weight: u8,
+}
+impl FlowLink {
+    pub fn new(id: impl Into<String>, from: FlowEndpoint, to: FlowEndpoint) -> Self {
+        Self {
+            id: id.into(),
+            from,
+            to,
+            from_left: false,
+            to_right: false,
+            double: false,
+            weight: 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowGraph {
+    nodes: Vec<FlowNode>,
+    links: Vec<FlowLink>,
+    node_index: HashMap<String, usize>,
+    element_index: HashMap<String, (usize, usize)>,
+}
+impl FlowGraph {
+    pub fn new(nodes: Vec<FlowNode>, links: Vec<FlowLink>) -> Result<Self, FlowError> {
+        if nodes.len() > FLOW_MAX_NODES {
+            return Err(FlowError::TooManyNodes);
+        }
+        if links.len() > FLOW_MAX_LINKS {
+            return Err(FlowError::TooManyLinks);
+        }
+        let mut node_index = HashMap::with_capacity(nodes.len());
+        let mut element_index = HashMap::new();
+        let mut elements = 0;
+        for (node_at, node) in nodes.iter().enumerate() {
+            if !node.position().into_iter().all(f32::is_finite)
+                || node.size().into_iter().any(|n| !n.is_finite() || n <= 0.0)
+            {
+                return Err(FlowError::InvalidGeometry);
+            }
+            if node_index.insert(node.id().to_owned(), node_at).is_some() {
+                return Err(FlowError::DuplicateNode);
+            }
+            if let FlowNode::Listing(listing) = node {
+                if listing.width < 120.0
+                    || listing.side_width < 0.0
+                    || listing.side_width >= listing.width
+                {
+                    return Err(FlowError::InvalidGeometry);
+                }
+                if listing
+                    .ports
+                    .iter()
+                    .any(|port| port.at >= listing.lines.len())
+                {
+                    return Err(FlowError::MissingCell);
+                }
+            }
+            if let FlowNode::Stack(stack) = node
+                && stack.tags.iter().any(|tag| tag.at >= stack.cells.len())
+            {
+                return Err(FlowError::MissingCell);
+            }
+            for row in 0..node.len() {
+                if let Some(id) = node.element_id(row) {
+                    if element_index
+                        .insert(id.to_owned(), (node_at, row))
+                        .is_some()
+                    {
+                        return Err(FlowError::DuplicateCell);
+                    }
+                    elements += 1;
+                }
+            }
+        }
+        if elements > FLOW_MAX_CELLS {
+            return Err(FlowError::TooManyCells);
+        }
+        let mut link_ids = std::collections::HashSet::with_capacity(links.len());
+        for link in &links {
+            if !link_ids.insert(link.id.as_str()) {
+                return Err(FlowError::DuplicateLink);
+            }
+            if !(1..=3).contains(&link.weight) {
+                return Err(FlowError::InvalidGeometry);
+            }
+            for endpoint in [&link.from, &link.to] {
+                let Some(&node_at) = node_index.get(&endpoint.node) else {
+                    return Err(FlowError::MissingNode);
+                };
+                if element_index
+                    .get(&endpoint.cell)
+                    .is_none_or(|(owner, _)| *owner != node_at)
+                {
+                    return Err(FlowError::MissingCell);
+                }
+            }
+        }
+        Ok(Self {
+            nodes,
+            links,
+            node_index,
+            element_index,
+        })
+    }
+    pub fn nodes(&self) -> &[FlowNode] {
+        &self.nodes
+    }
+    pub fn links(&self) -> &[FlowLink] {
+        &self.links
+    }
+    pub fn node(&self, id: &str) -> Option<&FlowNode> {
+        self.node_index.get(id).and_then(|&at| self.nodes.get(at))
+    }
+    pub fn element(&self, id: &str) -> Option<(usize, usize)> {
+        self.element_index.get(id).copied()
+    }
+    pub fn contains_element(&self, id: &str) -> bool {
+        self.element_index.contains_key(id)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlowEdgeBreach {
+    Both,
+    Either,
+    Source,
+}
+impl FlowEdgeBreach {
+    pub fn active(self, from: bool, to: bool) -> bool {
+        match self {
+            Self::Both => from && to,
+            Self::Either => from || to,
+            Self::Source => from,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowIntrusionOptions {
+    pub origin: String,
+    pub seed: u32,
+    pub protect: BTreeSet<String>,
+    pub interval_ms: u32,
+    pub extent: f32,
+}
+impl FlowIntrusionOptions {
+    pub fn new(origin: impl Into<String>, seed: u32) -> Self {
+        Self {
+            origin: origin.into(),
+            seed,
+            protect: BTreeSet::new(),
+            interval_ms: 66,
+            extent: 0.9,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowIntrusion {
+    hits: Vec<(u32, String)>,
+    total_ms: u32,
+}
+impl FlowIntrusion {
+    pub fn new(graph: &FlowGraph, options: &FlowIntrusionOptions) -> Result<Self, FlowError> {
+        let Some(&origin) = graph.node_index.get(&options.origin) else {
+            return Err(FlowError::MissingNode);
+        };
+        if options.interval_ms == 0
+            || !options.extent.is_finite()
+            || !(0.0..=1.0).contains(&options.extent)
+        {
+            return Err(FlowError::InvalidTimeline);
+        }
+        let mut arrivals = vec![u32::MAX; graph.nodes.len()];
+        arrivals[origin] = 0;
+        for _ in 0..graph.nodes.len() {
+            let mut changed = false;
+            for link in &graph.links {
+                let from = graph.node_index[&link.from.node];
+                let to = graph.node_index[&link.to.node];
+                if arrivals[from] == u32::MAX {
+                    continue;
+                }
+                let row = graph.element_index[&link.from.cell].1 as u32;
+                let delay = 150
+                    + ((options.seed ^ (row.wrapping_mul(31)) ^ (to as u32).wrapping_mul(97))
+                        % 101);
+                let arrival = arrivals[from]
+                    .saturating_add(row.saturating_mul(options.interval_ms))
+                    .saturating_add(delay);
+                if arrival < arrivals[to] {
+                    arrivals[to] = arrival;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut hits = Vec::new();
+        for (node_at, node) in graph.nodes.iter().enumerate() {
+            if arrivals[node_at] == u32::MAX {
+                continue;
+            }
+            for row in 0..node.len() {
+                let Some(id) = node.element_id(row) else {
+                    continue;
+                };
+                if options.protect.contains(id) {
+                    continue;
+                }
+                let jitter = (options.seed
+                    ^ (row as u32).wrapping_mul(13)
+                    ^ (node_at as u32).wrapping_mul(7))
+                    % options.interval_ms.min(16);
+                hits.push((
+                    arrivals[node_at]
+                        .saturating_add(row as u32 * options.interval_ms)
+                        .saturating_add(jitter),
+                    id.to_owned(),
+                ));
+            }
+        }
+        hits.sort_by_key(|(ms, _)| *ms);
+        hits.truncate(((hits.len() as f32 * options.extent).ceil() as usize).min(hits.len()));
+        let total_ms = hits
+            .last()
+            .map_or(0, |(ms, _)| ms.saturating_add(options.interval_ms));
+        Ok(Self { hits, total_ms })
+    }
+    pub fn total_ms(&self) -> u32 {
+        self.total_ms
+    }
+    pub fn step(&self, elapsed_ms: u32) -> usize {
+        self.hits.partition_point(|(at, _)| *at <= elapsed_ms)
+    }
+    pub fn total(&self) -> usize {
+        self.hits.len()
+    }
+    pub fn done(&self, elapsed_ms: u32) -> bool {
+        elapsed_ms >= self.total_ms
+    }
+    pub fn breached_at(&self, elapsed_ms: u32) -> BTreeSet<String> {
+        self.hits[..self.step(elapsed_ms)]
+            .iter()
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+    pub fn complete(&self) -> BTreeSet<String> {
+        self.hits.iter().map(|(_, id)| id.clone()).collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FlowColors {
+    pub background: Rgba,
+    pub grid: Rgba,
+    pub cell: Rgba,
+    pub breached: Rgba,
+    pub cell_gradient: Option<[Rgba; 2]>,
+    pub breached_gradient: Option<[Rgba; 2]>,
+    pub text: Rgba,
+    pub muted: Rgba,
+    pub link: Rgba,
+    pub border: Rgba,
+}
+impl FlowColors {
+    pub fn from_theme(theme: &EvangelionTheme) -> Self {
+        let p = theme.palette;
+        Self {
+            background: p.background,
+            grid: p.border,
+            cell: p.live,
+            breached: p.danger,
+            cell_gradient: None,
+            breached_gradient: None,
+            text: p.text,
+            muted: p.muted,
+            link: p.border,
+            border: p.caution,
+        }
+    }
+    fn valid(self) -> bool {
+        [
+            self.background,
+            self.grid,
+            self.cell,
+            self.breached,
+            self.text,
+            self.muted,
+            self.link,
+            self.border,
+        ]
+        .into_iter()
+        .all(Rgba::is_finite)
+            && self
+                .cell_gradient
+                .is_none_or(|colors| colors.into_iter().all(Rgba::is_finite))
+            && self
+                .breached_gradient
+                .is_none_or(|colors| colors.into_iter().all(Rgba::is_finite))
+    }
+}
+
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub struct EvangelionLogicFlow {
+    pub theme: EvangelionTheme,
+    pub graph: Arc<FlowGraph>,
+    pub breached: BTreeSet<String>,
+    pub edge_breach: FlowEdgeBreach,
+    pub colors: FlowColors,
+    pub pan: [f32; 2],
+    pub zoom: f32,
+    pub positions: HashMap<String, [f32; 2]>,
+    pub pulses: HashMap<String, f32>,
+    pub selected: Option<String>,
+    pub interactive: bool,
+    pub controls: bool,
+    pub fit_view: bool,
+    pub phone_fit: bool,
+    pub accessible_name: String,
+}
+impl EvangelionLogicFlow {
+    pub fn new(theme: EvangelionTheme, graph: Arc<FlowGraph>) -> Self {
+        let colors = FlowColors::from_theme(&theme);
+        Self {
+            theme,
+            graph,
+            breached: BTreeSet::new(),
+            edge_breach: FlowEdgeBreach::Both,
+            colors,
+            pan: [0.0, 0.0],
+            zoom: 1.0,
+            positions: HashMap::new(),
+            pulses: HashMap::new(),
+            selected: None,
+            interactive: true,
+            controls: true,
+            fit_view: true,
+            phone_fit: true,
+            accessible_name: "Logic flow".into(),
+        }
+    }
+    pub fn set_graph(&mut self, graph: Arc<FlowGraph>) {
+        self.graph = graph;
+        self.positions.clear();
+        self.selected = None;
+        self.breached.retain(|id| self.graph.contains_element(id));
+        self.pulses
+            .retain(|id, _| self.graph.links().iter().any(|link| link.id == *id));
+    }
+    pub fn validate(&self) -> Result<(), FlowError> {
+        if !self.colors.valid() {
+            return Err(FlowError::InvalidColors);
+        }
+        if !self.pan.into_iter().all(f32::is_finite)
+            || !self.zoom.is_finite()
+            || !(0.25..=4.0).contains(&self.zoom)
+            || self.positions.iter().any(|(id, pos)| {
+                self.graph.node(id).is_none() || !pos.iter().all(|value| value.is_finite())
+            })
+        {
+            return Err(FlowError::InvalidGeometry);
+        }
+        if self
+            .breached
+            .iter()
+            .any(|id| !self.graph.contains_element(id))
+        {
+            return Err(FlowError::MissingCell);
+        }
+        Ok(())
+    }
+    pub fn view(self) -> WidgetNode {
+        let name = self.accessible_name.clone();
+        WidgetNode::new(WidgetSpec::EvangelionLogicFlow {
+            flow: Box::new(self),
+        })
+        .with_role("group")
+        .with_accessible_name(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> FlowGraph {
+        FlowGraph::new(
+            vec![
+                FlowNode::Stack(FlowStack::new(
+                    "a",
+                    "IOQsys",
+                    [0.0, 0.0],
+                    vec![FlowCell::new("a0", "ldwrd"), FlowCell::new("a1", "close")],
+                )),
+                FlowNode::Stack(FlowStack::new(
+                    "b",
+                    "RXsys",
+                    [260.0, 40.0],
+                    vec![FlowCell::new("b0", "popq")],
+                )),
+            ],
+            vec![FlowLink::new(
+                "a-b",
+                FlowEndpoint::new("a", "a1"),
+                FlowEndpoint::new("b", "b0"),
+            )],
+        )
+        .unwrap_or_else(|error| panic!("sample: {error:?}"))
+    }
+    #[test]
+    fn graph_indexes_and_cascade() {
+        let graph = sample();
+        assert_eq!(graph.element("a1"), Some((0, 1)));
+        assert!(
+            FlowGraph::new(
+                graph.nodes.clone(),
+                vec![FlowLink::new(
+                    "bad",
+                    FlowEndpoint::new("a", "missing"),
+                    FlowEndpoint::new("b", "b0")
+                )]
+            )
+            .is_err()
+        );
+        let flow = FlowIntrusion::new(&graph, &FlowIntrusionOptions::new("a", 4));
+        assert!(flow.is_ok());
+        let flow = flow.unwrap_or(FlowIntrusion {
+            hits: Vec::new(),
+            total_ms: 0,
+        });
+        assert_eq!(flow.step(0), 0);
+        assert_eq!(flow.complete().len(), 3);
+        assert!(flow.total_ms() > 150);
+        assert!(!FlowEdgeBreach::Both.active(true, false));
+        assert!(FlowEdgeBreach::Either.active(true, false));
+    }
+}
