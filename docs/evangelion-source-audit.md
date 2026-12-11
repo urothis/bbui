@@ -4,6 +4,8 @@ The 42-entry inventory is tracked against the published [registry base](https://
 
 The base dark palette and square Modern corners have been compared with the source CSS. Source fonts and role-specific typography are still open. The light palettes are BBUI adaptations because the reference ships dark presets.
 
+The basic control registry entries contain no standalone component files: their implementation contract is the documented markup, shared `@ui-sdk/react` primitives, and `eva-ui` CSS. Entries with TSX/CSS files are compared against those files directly.
+
 | Entry | Published registry entry | Audit status |
 | --- | --- | --- |
 | [Button](https://www.ff.bio/ui/evangelion/components/button) | [Registry](https://www.ff.bio/r/eva-button.json) | Registry and markup fetched; CSS and interaction audit pending |
@@ -23,10 +25,10 @@ The base dark palette and square Modern corners have been compared with the sour
 | [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | [Registry](https://www.ff.bio/r/eva-stat-tile.json) | Source compared: optional label/value, separate unit styling, Japanese label, and value tone are missing; the unintended always-live region was removed |
 | [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | [Registry](https://www.ff.bio/r/eva-status-plate.json) | Source compared: BBUI currently renders a two-line key/value plate; source uses one state label, optional Japanese label, default tone text, and optional polite live status |
 | [Alert Dialog](https://www.ff.bio/ui/evangelion/components/alert-dialog) | [Registry](https://www.ff.bio/r/eva-alert-dialog.json) | Registry and markup fetched; CSS and interaction audit pending |
-| [Alert Flash](https://www.ff.bio/ui/evangelion/components/alert-flash) | [Registry](https://www.ff.bio/r/eva-alert-flash.json) | Source compared: BBUI currently has a static alert plate; the source's marquee/center modes, capped blink rate, duration, labels, and contained presentation remain missing |
+| [Alert Flash](https://www.ff.bio/ui/evangelion/components/alert-flash) | [Registry](https://www.ff.bio/r/eva-alert-flash.json) | Source compared: BBUI currently has a static alert plate; source `word`/`jp`/`tag` overrides, marquee/center alignment, speed, capped blink rate, duration/`onDone`, and contained presentation remain missing |
 | [Dialog](https://www.ff.bio/ui/evangelion/components/dialog) | [Registry](https://www.ff.bio/r/eva-dialog.json) | Registry and markup fetched; CSS and interaction audit pending |
-| [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | [Registry](https://www.ff.bio/r/eva-emergency-hex.json) | Source compared: BBUI currently uses a text hex symbol; source geometry, lit/outline variants, strike, grain, and decorative semantics remain missing |
-| [Emergency](https://www.ff.bio/ui/evangelion/components/emergency) | [Registry](https://www.ff.bio/r/eva-emergency.json) | Source compared: BBUI currently has a static grid; source takeover lifecycle, acknowledge action, seeded ignition, fill direction, and strobe/hold/breathe/blink modes remain missing |
+| [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | [Registry](https://www.ff.bio/r/eva-emergency-hex.json) | Source compared: BBUI currently uses a text hex symbol; the source's 200×173.2 flat-top polygon, red/amber/grey tones, lit/outline and one-shot ignite variants, grain, and decorative semantics remain missing |
+| [Emergency](https://www.ff.bio/ui/evangelion/components/emergency) | [Registry](https://www.ff.bio/r/eva-emergency.json) | Source compared: BBUI currently has a static grid; source controlled takeover and dismiss lifecycle, acknowledgement, seeded ignition, scatter/left/right/center fill, and strobe/steady/breathe/blink modes remain missing. Sound is intentionally deferred by user request. |
 | [Popover](https://www.ff.bio/ui/evangelion/components/popover) | [Registry](https://www.ff.bio/r/eva-popover.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Toast](https://www.ff.bio/ui/evangelion/components/toast) | [Registry](https://www.ff.bio/r/eva-toast.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Tooltip](https://www.ff.bio/ui/evangelion/components/tooltip) | [Registry](https://www.ff.bio/r/eva-tooltip.json) | Registry and markup fetched; CSS and interaction audit pending |
