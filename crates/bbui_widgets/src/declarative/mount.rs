@@ -268,6 +268,9 @@ pub(super) fn spawn_node(
     if let Some(pressed) = node.toggle_pressed {
         entity.insert(ToggleButtonPressed(pressed));
     }
+    if let Some(readout) = node.seven_segment {
+        entity.insert(readout);
+    }
     if node.tab_list {
         entity.insert(UiTabList);
     }

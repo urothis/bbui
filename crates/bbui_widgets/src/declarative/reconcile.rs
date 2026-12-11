@@ -332,6 +332,19 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.seven_segment != props.seven_segment)
+        {
+            match props.seven_segment {
+                Some(readout) => {
+                    world.entity_mut(entity).insert(readout);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<SevenSegmentReadout>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.tab_list != props.tab_list)
         {
             if props.tab_list {

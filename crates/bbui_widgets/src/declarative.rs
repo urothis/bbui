@@ -26,6 +26,7 @@ use crate::{
     UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     evangelion::charts::EvangelionChart,
+    evangelion::telemetry::SevenSegmentReadout,
     menus::{MenuEntry, PopupState},
 };
 

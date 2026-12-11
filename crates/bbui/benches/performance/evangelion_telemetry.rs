@@ -1,6 +1,6 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    telemetry::{self, LevelChannel, MeterReading},
+    telemetry::{self, CountdownPower, CountdownReading, LevelChannel, MeterReading},
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
@@ -55,6 +55,51 @@ pub fn bench(c: &mut Criterion) {
         })
     });
 
+    let countdown = CountdownReading {
+        remaining_centiseconds: 9_500,
+        power: CountdownPower::Internal,
+    };
+    c.bench_function("evangelion/countdown_seven_segment_build", |b| {
+        b.iter(|| {
+            black_box(telemetry::countdown_reading(
+                &theme,
+                "LIMIT",
+                black_box(countdown),
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion/countdown_host_advance", |b| {
+        b.iter(|| black_box(countdown.advanced(black_box(1_500), 1.0)))
+    });
+    let (mut countdown_idle, _) = countdown_scene();
+    c.bench_function("evangelion/countdown_idle_12", |b| {
+        b.iter(|| countdown_idle.update())
+    });
+    let (mut countdown_changed, target) = countdown_scene();
+    let mut ticks = 0u64;
+    c.bench_function("evangelion/countdown_change_one_of_12", |b| {
+        b.iter(|| {
+            ticks = ticks.wrapping_add(1);
+            let node = telemetry::countdown_reading(
+                &theme,
+                "LIMIT 06",
+                CountdownReading {
+                    remaining_centiseconds: 9_500 - ticks % 6_000,
+                    ..countdown
+                },
+                &visuals,
+            )
+            .with_key("countdown:6");
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(countdown_changed.world_mut(), target)
+                    .is_ok()
+            );
+            countdown_changed.update();
+        })
+    });
+
     let (mut idle_app, _) = scene();
     c.bench_function("evangelion/telemetry_idle_48_meters", |b| {
         b.iter(|| idle_app.update())
@@ -75,6 +120,55 @@ pub fn bench(c: &mut Criterion) {
             update_app.update();
         })
     });
+}
+
+fn countdown_scene() -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1280.0, 3000.0), 1.0),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..12).map(|index| {
+        telemetry::countdown_reading(
+            &theme,
+            format!("LIMIT {index:02}"),
+            CountdownReading {
+                remaining_centiseconds: 9_500,
+                power: CountdownPower::Internal,
+            },
+            &visuals,
+        )
+        .with_key(format!("countdown:{index}"))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let changed = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == "countdown:6")
+            .then_some(entry.id())
+    });
+    assert!(changed.is_some(), "countdown target is mounted");
+    (app, changed.unwrap_or(root))
 }
 
 fn scene() -> (App, Entity) {

@@ -2,7 +2,7 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    telemetry::{self, LevelChannel, MeterReading},
+    telemetry::{self, CountdownPower, CountdownReading, LevelChannel, MeterReading},
 };
 use bbui::prelude::*;
 use bbui_layout::Rect;
@@ -46,6 +46,28 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
                 .clamp(0.0, 1.0),
         })
         .collect::<Vec<_>>();
+    let mono_off = preset == EvangelionPreset::Mono && (60..84).contains(&frame);
+    let elapsed_frames = if preset == EvangelionPreset::Mono && frame >= 60 {
+        frame.min(60) + frame.saturating_sub(84)
+    } else {
+        frame
+    };
+    let mut countdown = CountdownReading {
+        remaining_centiseconds: match preset {
+            EvangelionPreset::Original => 9_500,
+            EvangelionPreset::Modern => 23_500,
+            EvangelionPreset::Mono => 900,
+        },
+        power: if preset == EvangelionPreset::Modern {
+            CountdownPower::External
+        } else {
+            CountdownPower::Internal
+        },
+    }
+    .advanced(elapsed_frames as u64 * 1_000 / 60, 1.0);
+    if mono_off {
+        countdown.power = CountdownPower::Off;
+    }
     WidgetNode::column([
         WidgetNode::label(name.to_uppercase())
             .with_style(label_style(theme.palette.live, 26.0))
@@ -53,15 +75,9 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
         WidgetNode::label("HOST TELEMETRY / 120 SAMPLES")
             .with_style(label_style(theme.palette.muted, 12.0))
             .with_height(UiLength::Px(28.0)),
-        telemetry::countdown(
-            &theme,
-            "UNTIL SYNCHRONIZATION",
-            95 - frame as u64 / 2,
-            true,
-            &visuals,
-        )
-        .with_key(format!("countdown-{name}"))
-        .with_height(UiLength::Px(112.0)),
+        telemetry::countdown_reading(&theme, "ACTIVE TIME REMAINING", countdown, &visuals)
+            .with_key(format!("countdown-{name}"))
+            .with_height(UiLength::Px(112.0)),
         telemetry::meter(&theme, "SIGNAL INTEGRITY", reading, "%", &visuals)
             .with_key(format!("meter-{name}"))
             .with_height(UiLength::Px(105.0)),

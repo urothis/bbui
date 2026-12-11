@@ -185,6 +185,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<EvangelionConnectors>,
             Changed<EvangelionLogicFlow>,
             Changed<EvangelionSystemMap>,
+            Changed<SevenSegmentReadout>,
         )>,
     >,
     models_a: Query<
@@ -387,6 +388,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 EvangelionConnectors,
                 EvangelionLogicFlow,
                 EvangelionSystemMap,
+                SevenSegmentReadout,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

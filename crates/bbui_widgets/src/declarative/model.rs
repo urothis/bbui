@@ -230,6 +230,7 @@ pub struct WidgetNode {
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
+    pub seven_segment: Option<SevenSegmentReadout>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -250,6 +251,7 @@ pub(crate) struct WidgetProps {
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
+    pub seven_segment: Option<SevenSegmentReadout>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
@@ -271,6 +273,7 @@ impl From<&WidgetNode> for WidgetProps {
             submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
             toggle_pressed: node.toggle_pressed,
+            seven_segment: node.seven_segment,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
         }
@@ -297,6 +300,7 @@ impl WidgetNode {
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
+            seven_segment: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -551,6 +555,7 @@ impl WidgetNode {
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
+            seven_segment: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -588,6 +593,7 @@ impl WidgetNode {
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
+            seven_segment: None,
             tab_list: false,
             palette_action_text: None,
         }
@@ -745,6 +751,7 @@ impl WidgetNode {
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
+            seven_segment: None,
             tab_list: false,
             palette_action_text: None,
         }

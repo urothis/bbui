@@ -1,6 +1,73 @@
 use super::*;
 
 #[test]
+fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
+    use crate::evangelion::telemetry::{SevenSegmentReadout, seven_segment_mask};
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let readout = SevenSegmentReadout {
+        masks: [1, 3, 5, 0, 0].map(seven_segment_mask),
+        on: Rgba(0.9, 0.2, 0.1, 1.0),
+        off: Rgba(0.12, 0.08, 0.06, 1.0),
+    };
+    let digits = (0..12)
+        .map(|index| {
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    readout,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 80.0, 215.0, 68.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [215.0, 68.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id()
+        })
+        .collect::<Vec<_>>();
+    app.update();
+    app.update();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    let target = digits[6];
+    app.world_mut()
+        .get_mut::<SevenSegmentReadout>(target)
+        .unwrap()
+        .masks[4] = seven_segment_mask(1);
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        12
+    );
+}
+
+#[test]
 fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     use crate::evangelion::{
         EvangelionPreset, EvangelionTheme, EvangelionTone,

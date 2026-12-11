@@ -24,7 +24,8 @@ use crate::{
     evangelion::{
         charts::EvangelionChart, connectors::EvangelionConnectors, flow::EvangelionLogicFlow,
         hex_field::EvangelionHexField, signals::EvangelionSyncView,
-        system_map::EvangelionSystemMap, waveform::EvangelionWaveform,
+        system_map::EvangelionSystemMap, telemetry::SevenSegmentReadout,
+        waveform::EvangelionWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},

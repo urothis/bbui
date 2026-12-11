@@ -121,6 +121,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvangelionConnectors,
         EvangelionLogicFlow,
         EvangelionSystemMap,
+        SevenSegmentReadout,
         RadioGroup,
         ChoiceTabs,
         NumericField,

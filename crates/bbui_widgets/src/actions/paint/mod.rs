@@ -43,11 +43,13 @@ use evangelion_sync::*;
 mod evangelion_connectors;
 mod evangelion_hex_field;
 pub(in crate::actions) mod evangelion_logic_flow;
+mod evangelion_seven_segment;
 pub(in crate::actions) mod evangelion_system_map;
 mod evangelion_waveform;
 use evangelion_connectors::*;
 use evangelion_hex_field::*;
 use evangelion_logic_flow::*;
+use evangelion_seven_segment::*;
 use evangelion_system_map::*;
 use evangelion_waveform::*;
 
