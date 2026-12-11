@@ -194,6 +194,35 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.font_asset != props.font_asset)
+        {
+            match &props.font_asset {
+                Some(path) => {
+                    world
+                        .entity_mut(entity)
+                        .insert(UiFontAsset::new(path.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiFontAsset>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.font_face != props.font_face)
+        {
+            match &props.font_face {
+                Some(face) => {
+                    crate::evangelion::fonts::register_if_used(world, face);
+                    world.entity_mut(entity).insert(face.clone());
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiFontFace>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.auto_animations != props.auto_animations)
         {
             match &props.auto_animations {

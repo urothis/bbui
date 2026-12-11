@@ -1,6 +1,6 @@
 //! Controls reuse BBUI input models and event routing with scoped visuals.
 
-use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, rgb};
+use super::{EvangelionFontRole, EvangelionTheme, EvangelionTone, EvangelionVisuals, rgb};
 use crate::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
     UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
@@ -73,7 +73,9 @@ fn styled(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(13.0 * theme.font_scale),
     );
-    let mut node = node.with_style(style);
+    let mut node = node
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Body).clone());
     if !visuals.gradient.is_empty() || visuals.glow_strength.is_some() {
         let mut effects = UiVisualEffects::default();
         if !visuals.gradient.is_empty() {
@@ -112,8 +114,16 @@ pub fn button(
         appearance.foreground.get_or_insert(rgb(0xf4f1ea));
         appearance.border.get_or_insert(rgb(0xf4f1ea));
     }
-    let mut node = styled(theme, WidgetNode::button(label), tone, &appearance, filled)
-        .with_height(UiLength::Px(32.0 * theme.density));
+    let label = label.into();
+    let mut node = styled(
+        theme,
+        WidgetNode::button(label.to_uppercase()).with_accessible_name(label),
+        tone,
+        &appearance,
+        filled,
+    )
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_height(UiLength::Px(32.0 * theme.density));
     let mut effects = node.visual_effects.take().unwrap_or_default();
     if effects.border.is_none() {
         effects.border = Some(UiBorderEffect::solid(

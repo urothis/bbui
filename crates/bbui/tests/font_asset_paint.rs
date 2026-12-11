@@ -143,7 +143,7 @@ fn ready_inherited_font_reaches_generic_label_and_hidden_state_falls_back() {
     assert!(matches!(
         painted_font.font,
         FontSource::List(ref faces)
-            if matches!(faces.as_slice(), [FontSource::Handle(painted), FontSource::Family(_)]
+        if matches!(faces.as_slice(), [FontSource::Handle(painted), FontSource::Family(_), FontSource::Family(_)]
                 if painted.id() == handle.id())
     ));
     assert_eq!(

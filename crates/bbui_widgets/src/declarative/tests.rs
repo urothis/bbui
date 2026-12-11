@@ -848,6 +848,45 @@ fn changing_table_cells_preserves_label_role_key_and_layout() {
 }
 
 #[test]
+fn declarative_font_asset_changes_only_when_its_path_changes() {
+    let mut world = World::new();
+    let view = |path: &str| WidgetNode::label("STATUS").with_font_asset(path);
+    let entity = WidgetTree::new(view("fonts/evangelion/geist.ttf"))
+        .spawn(&mut world, None)
+        .unwrap();
+    let initial = world
+        .entity(entity)
+        .get_change_ticks::<UiFontAsset>()
+        .unwrap()
+        .changed;
+    world.increment_change_tick();
+    WidgetTree::new(view("fonts/evangelion/geist.ttf"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiFontAsset>()
+            .unwrap()
+            .changed,
+        initial
+    );
+    WidgetTree::new(view("fonts/evangelion/geist-mono.ttf"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(
+        world
+            .get::<UiFontAsset>(entity)
+            .map(|font| font.path.as_str()),
+        Some("fonts/evangelion/geist-mono.ttf")
+    );
+    WidgetTree::new(WidgetNode::label("STATUS"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert!(world.get::<UiFontAsset>(entity).is_none());
+}
+
+#[test]
 fn node_graph_declaration_spawns_focusable_editor_and_validates_before_spawn() {
     let mut world = World::new();
     let mut model = NodeGraph::default();

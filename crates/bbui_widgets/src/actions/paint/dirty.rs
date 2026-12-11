@@ -107,6 +107,8 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     inherited_state: Query<'w, 's, Entity, Or<(Changed<UiEnabled>, Changed<UiVisible>)>>,
     font_changes: Query<'w, 's, Entity, Changed<UiFontAsset>>,
     font_removals: RemovedComponents<'w, 's, UiFontAsset>,
+    face_changes: Query<'w, 's, Entity, Changed<UiFontFace>>,
+    face_removals: RemovedComponents<'w, 's, UiFontFace>,
     children: Query<'w, 's, &'static UiChildren>,
 }
 
@@ -325,6 +327,12 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.font_removals.read() {
         mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
     }
+    for entity in &invalidations.face_changes {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in invalidations.face_removals.read() {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
     for entity in &base {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -376,6 +384,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 UiTextLayout,
                 TextBuffer,
                 UiFontAsset,
+                UiFontFace,
                 Button,
                 Checkbox,
                 IconButton,
@@ -444,6 +453,10 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 crate::PanelGroup,
                 RadioOptionControl,
             );
+            gate.font_components = vec![
+                world.register_component::<UiFontAsset>(),
+                world.register_component::<UiFontFace>(),
+            ];
             gate.initialized = true;
             world
                 .resource_mut::<UiDirty>()
@@ -454,6 +467,10 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
         }
         let now = world.read_change_tick();
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || gate
+                .font_components
+                .iter()
+                .any(|component| world.removed_with_id(*component).next().is_some())
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now))

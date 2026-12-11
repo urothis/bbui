@@ -1,6 +1,9 @@
 //! Cards, disclosures, and state readouts assembled from native BBUI widgets.
 
-use super::{EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals, plate, rgb};
+use super::{
+    EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
+    plate, rgb,
+};
 use crate::{
     Alert, AlertAppearance, AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects,
     UiVisualEffects, WidgetNode,
@@ -278,6 +281,7 @@ pub fn badge_variant(
     }
     let mut node = WidgetNode::label(text.to_uppercase())
         .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
         .with_padding(if fui && !outlined {
             UiEdges::all(0.0)
         } else {
@@ -369,24 +373,37 @@ pub fn stat_tile_with(
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
     let original = theme.preset == EvangelionPreset::Original;
+    let label_face = theme.typography.face(if original {
+        EvangelionFontRole::Action
+    } else {
+        EvangelionFontRole::Wide
+    });
     let mut lines = Vec::with_capacity(3);
     if options.label.is_some() || options.label_jp.is_some() {
         let mut heading = Vec::with_capacity(2);
         if let Some(label) = &options.label {
-            heading.push(WidgetNode::label(label.clone()).with_style(readout_text(
-                if original {
-                    theme.palette.live
-                } else {
-                    theme.palette.muted
-                },
-                if original { 12.0 } else { 10.0 } * theme.font_scale,
-            )));
+            heading.push(
+                WidgetNode::label(label.clone())
+                    .with_style(readout_text(
+                        if original {
+                            theme.palette.live
+                        } else {
+                            theme.palette.muted
+                        },
+                        if original { 12.0 } else { 10.0 } * theme.font_scale,
+                    ))
+                    .with_font_face(label_face.clone()),
+            );
         }
         if let Some(jp) = &options.label_jp {
-            heading.push(WidgetNode::label(jp.clone()).with_style(readout_text(
-                theme.palette.muted,
-                if original { 10.0 } else { 9.0 } * theme.font_scale,
-            )));
+            heading.push(
+                WidgetNode::label(jp.clone())
+                    .with_style(readout_text(
+                        theme.palette.muted,
+                        if original { 10.0 } else { 9.0 } * theme.font_scale,
+                    ))
+                    .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+            );
         }
         lines.push(
             WidgetNode::inline(heading)
@@ -401,10 +418,12 @@ pub fn stat_tile_with(
             tone => sync_readout_color(theme, tone),
         });
         if let Some(readout) = &options.value {
-            let mut value_node = WidgetNode::label(readout.clone()).with_style(readout_text(
-                value_color,
-                if original { 40.0 } else { 30.0 } * theme.font_scale,
-            ));
+            let mut value_node = WidgetNode::label(readout.clone())
+                .with_style(readout_text(
+                    value_color,
+                    if original { 40.0 } else { 30.0 } * theme.font_scale,
+                ))
+                .with_font_face(theme.typography.face(EvangelionFontRole::Display).clone());
             if let [first, second, third, fourth, ..] = visuals.gradient.as_slice() {
                 value_node = value_node.with_text_effects(
                     UiTextEffects::gradient([*first, *second, *third, *fourth])
@@ -416,10 +435,14 @@ pub fn stat_tile_with(
             )));
         }
         if let Some(unit) = &options.unit {
-            value.push(WidgetNode::label(unit.clone()).with_style(readout_text(
-                theme.palette.muted,
-                if original { 15.0 } else { 12.0 } * theme.font_scale,
-            )));
+            value.push(
+                WidgetNode::label(unit.clone())
+                    .with_style(readout_text(
+                        theme.palette.muted,
+                        if original { 15.0 } else { 12.0 } * theme.font_scale,
+                    ))
+                    .with_font_face(label_face.clone()),
+            );
         }
         lines.push(
             WidgetNode::inline(value)
@@ -436,6 +459,7 @@ pub fn stat_tile_with(
                     theme.palette.muted,
                     if original { 11.0 } else { 10.0 } * theme.font_scale,
                 ))
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
                 .with_height(UiLength::Px(14.0 * theme.density)),
         );
     }
@@ -506,6 +530,11 @@ pub fn status_plate_with(
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
     let original = theme.preset == EvangelionPreset::Original;
+    let label_face = theme.typography.face(if original {
+        EvangelionFontRole::Action
+    } else {
+        EvangelionFontRole::Wide
+    });
     let word = if options.hide_label {
         None
     } else {
@@ -531,16 +560,24 @@ pub fn status_plate_with(
     };
     let mut pieces = Vec::with_capacity(2);
     if let Some(label) = &word {
-        pieces.push(WidgetNode::label(label.clone()).with_style(readout_text(
-            ink,
-            if original { 15.0 } else { 10.0 } * theme.font_scale,
-        )));
+        pieces.push(
+            WidgetNode::label(label.clone())
+                .with_style(readout_text(
+                    ink,
+                    if original { 15.0 } else { 10.0 } * theme.font_scale,
+                ))
+                .with_font_face(label_face.clone()),
+        );
     }
     if let Some(jp) = &options.label_jp {
-        pieces.push(WidgetNode::label(jp.clone()).with_style(readout_text(
-            ink,
-            if original { 13.0 } else { 11.0 } * theme.font_scale,
-        )));
+        pieces.push(
+            WidgetNode::label(jp.clone())
+                .with_style(readout_text(
+                    ink,
+                    if original { 13.0 } else { 11.0 } * theme.font_scale,
+                ))
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+        );
     }
     let mut appearance = visuals.clone();
     appearance.border.get_or_insert(

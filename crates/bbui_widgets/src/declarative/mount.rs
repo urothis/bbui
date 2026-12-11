@@ -232,6 +232,9 @@ pub(super) fn spawn_node(
     node: &WidgetNode,
     parent: Option<Entity>,
 ) -> Result<Entity, WidgetTreeError> {
+    if let Some(face) = &node.font_face {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
         layout.clip_contents = true;
@@ -294,6 +297,12 @@ pub(super) fn spawn_node(
     }
     if let Some(style) = &node.style {
         entity.insert(style.clone());
+    }
+    if let Some(path) = &node.font_asset {
+        entity.insert(UiFontAsset::new(path.clone()));
+    }
+    if let Some(face) = &node.font_face {
+        entity.insert(face.clone());
     }
     if let Some(animations) = &node.auto_animations {
         entity.insert(animations.clone());

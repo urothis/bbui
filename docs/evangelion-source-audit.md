@@ -2,13 +2,13 @@
 
 The 42-entry inventory is tracked against the published [registry base](https://www.ff.bio/r/eva-ui.json) and each component implementation. A draft adapter is not a completed source port. A row becomes verified only after its public options, state transitions, appearance rules, accessibility, tests, release benchmark, and dark/light plus 60 fps visual evidence have been checked against the source.
 
-The base dark palette and square Modern corners have been compared with the source CSS. Source fonts and role-specific typography are still open. The light palettes are BBUI adaptations because the reference ships dark presets.
+The base dark palette and square Modern corners have been compared with the source CSS. Licensed source font subsets are embedded and selected by Button, Badge, shared controls, Stat Tile, and Status Plate; other component font roles and full Japanese coverage remain open. The light palettes are BBUI adaptations because the reference ships dark presets.
 
 The basic control registry entries contain no standalone component files: their implementation contract is the documented markup, shared `@ui-sdk/react` primitives, and `eva-ui` CSS. Entries with TSX/CSS files are compared against those files directly.
 
 | Entry | Published registry entry | Audit status |
 | --- | --- | --- |
-| [Button](https://www.ff.bio/ui/evangelion/components/button) | [Registry](https://www.ff.bio/r/eva-button.json) | Registry and markup fetched; CSS and interaction audit pending |
+| [Button](https://www.ff.bio/ui/evangelion/components/button) | [Registry](https://www.ff.bio/r/eva-button.json) | Source action font and uppercase display applied; remaining CSS and interaction audit pending |
 | [Checkbox](https://www.ff.bio/ui/evangelion/components/checkbox) | [Registry](https://www.ff.bio/r/eva-checkbox.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | [Registry](https://www.ff.bio/r/eva-input.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Radio Group](https://www.ff.bio/ui/evangelion/components/radio) | [Registry](https://www.ff.bio/r/eva-radio.json) | Registry and markup fetched; CSS and interaction audit pending |
@@ -19,11 +19,11 @@ The basic control registry entries contain no standalone component files: their 
 | [Toggle Group](https://www.ff.bio/ui/evangelion/components/toggle-group) | [Registry](https://www.ff.bio/r/eva-toggle-group.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | [Registry](https://www.ff.bio/r/eva-accordion.json) | Animated adapter gallery added and shared panel header spacing corrected; published CSS and interaction parity pending |
 | [Alert](https://www.ff.bio/ui/evangelion/components/alert) | [Registry](https://www.ff.bio/r/eva-alert.json) | Registry and markup fetched; CSS and interaction audit pending |
-| [Badge](https://www.ff.bio/ui/evangelion/components/badge) | [Registry](https://www.ff.bio/r/eva-badge.json) | Published base and preset CSS compared: six Original badge treatments use one compact surface; Modern and Mono use unboxed FUI text. Per-widget color and gradient overrides are retained. Source font family and letter spacing are still open. |
+| [Badge](https://www.ff.bio/ui/evangelion/components/badge) | [Registry](https://www.ff.bio/r/eva-badge.json) | Published base and preset CSS compared: six Original badge treatments use one compact surface; Modern and Mono use unboxed FUI text. Source action faces are embedded; letter spacing remains open. Per-widget color and gradient overrides are retained. |
 | [Card](https://www.ff.bio/ui/evangelion/components/card) | [Registry](https://www.ff.bio/r/eva-card.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | [Registry](https://www.ff.bio/r/eva-collapsible.json) | Animated adapter gallery added and panel content no longer paints through its header; published CSS and interaction parity pending |
-| [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | [Registry](https://www.ff.bio/r/eva-stat-tile.json) | Source optional fields, separate unit/Japanese styling, value tones, benchmarks, and 60 fps capture verified; source font families remain open |
-| [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | [Registry](https://www.ff.bio/r/eva-status-plate.json) | Source single-line tone/default text, optional Japanese label, opt-out polite live status, benchmarks, and 60 fps capture verified; source font families remain open |
+| [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | [Registry](https://www.ff.bio/r/eva-stat-tile.json) | Source optional fields, separate unit/Japanese styling, value tones, and font roles mapped; benchmarks and 60 fps capture verified. Exact letter spacing and full Japanese glyph coverage remain open. |
+| [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | [Registry](https://www.ff.bio/r/eva-status-plate.json) | Source single-line tone/default text, optional Japanese label, opt-out polite live status, and font roles mapped; benchmarks and 60 fps capture verified. Exact letter spacing and full Japanese glyph coverage remain open. |
 | [Alert Dialog](https://www.ff.bio/ui/evangelion/components/alert-dialog) | [Registry](https://www.ff.bio/r/eva-alert-dialog.json) | Registry and markup fetched; CSS and interaction audit pending |
 | [Alert Flash](https://www.ff.bio/ui/evangelion/components/alert-flash) | [Registry](https://www.ff.bio/r/eva-alert-flash.json) | Source compared: BBUI currently has a static alert plate; source `word`/`jp`/`tag` overrides, marquee/center alignment, speed, capped blink rate, duration/`onDone`, and contained presentation remain missing |
 | [Dialog](https://www.ff.bio/ui/evangelion/components/dialog) | [Registry](https://www.ff.bio/r/eva-dialog.json) | Registry and markup fetched; CSS and interaction audit pending |

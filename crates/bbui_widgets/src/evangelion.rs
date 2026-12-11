@@ -7,6 +7,7 @@
 use bbui_layout::{UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_text::UiFontFace;
 
 use crate::{
     ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchOutline,
@@ -18,6 +19,7 @@ pub mod connectors;
 pub mod controls;
 pub mod display;
 pub mod flow;
+pub(crate) mod fonts;
 pub mod hex_field;
 pub mod signals;
 pub mod system_map;
@@ -31,6 +33,82 @@ pub enum EvangelionPreset {
     Original,
     Modern,
     Mono,
+}
+
+/// Source font roles. Modern and Mono intentionally map the display roles to Geist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvangelionFontRole {
+    Body,
+    Action,
+    Mincho,
+    Display,
+    Serif,
+    Mono,
+    Wide,
+    Typewriter,
+    TypewriterBold,
+}
+
+/// Registered source faces, overridable for host typography.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvangelionTypography {
+    pub body: UiFontFace,
+    pub action: UiFontFace,
+    pub mincho: UiFontFace,
+    pub display: UiFontFace,
+    pub serif: UiFontFace,
+    pub mono: UiFontFace,
+    pub wide: UiFontFace,
+    pub typewriter: UiFontFace,
+    pub typewriter_bold: UiFontFace,
+}
+
+impl EvangelionTypography {
+    pub fn preset(preset: EvangelionPreset) -> Self {
+        match preset {
+            EvangelionPreset::Original => Self {
+                body: UiFontFace::new(fonts::BARLOW_MEDIUM, 500),
+                action: UiFontFace::new(fonts::BARLOW_BOLD, 700),
+                mincho: UiFontFace::new(fonts::MINCHO, 800),
+                display: UiFontFace::new(fonts::LEAGUE_GOTHIC, 400),
+                serif: UiFontFace::new(fonts::NEWSREADER, 700),
+                mono: UiFontFace::new(fonts::SHARE_TECH_MONO, 400),
+                wide: UiFontFace::new(fonts::ARCHIVO, 500),
+                typewriter: UiFontFace::new(fonts::COURIER_REGULAR, 400),
+                typewriter_bold: UiFontFace::new(fonts::COURIER_BOLD, 700),
+            },
+            EvangelionPreset::Modern | EvangelionPreset::Mono => {
+                let geist = UiFontFace::new(fonts::GEIST, 400);
+                let geist_heading = UiFontFace::new(fonts::GEIST, 600);
+                let geist_mono = UiFontFace::new(fonts::GEIST_MONO, 400);
+                Self {
+                    body: geist.clone(),
+                    action: geist_heading.clone(),
+                    mincho: geist_heading.clone(),
+                    display: geist_heading.clone(),
+                    serif: geist_heading,
+                    mono: geist_mono.clone(),
+                    wide: UiFontFace::new(fonts::GEIST, 500),
+                    typewriter: geist_mono.clone(),
+                    typewriter_bold: geist_mono,
+                }
+            }
+        }
+    }
+
+    pub fn face(&self, role: EvangelionFontRole) -> &UiFontFace {
+        match role {
+            EvangelionFontRole::Body => &self.body,
+            EvangelionFontRole::Action => &self.action,
+            EvangelionFontRole::Mincho => &self.mincho,
+            EvangelionFontRole::Display => &self.display,
+            EvangelionFontRole::Serif => &self.serif,
+            EvangelionFontRole::Mono => &self.mono,
+            EvangelionFontRole::Wide => &self.wide,
+            EvangelionFontRole::Typewriter => &self.typewriter,
+            EvangelionFontRole::TypewriterBold => &self.typewriter_bold,
+        }
+    }
 }
 
 /// Semantic colors shared across controls, overlays, and telemetry.
@@ -188,6 +266,7 @@ pub struct EvangelionTheme {
     pub preset: EvangelionPreset,
     pub kind: ThemeKind,
     pub palette: EvangelionPalette,
+    pub typography: EvangelionTypography,
     pub font_scale: f32,
     pub density: f32,
     pub corner_radius: f32,
@@ -201,6 +280,7 @@ impl EvangelionTheme {
             preset,
             kind,
             palette: EvangelionPalette::preset(preset, kind),
+            typography: EvangelionTypography::preset(preset),
             font_scale: 1.0,
             density: 1.0,
             corner_radius: 0.0,
@@ -211,6 +291,11 @@ impl EvangelionTheme {
 
     pub fn with_palette(mut self, palette: EvangelionPalette) -> Self {
         self.palette = palette;
+        self
+    }
+
+    pub fn with_typography(mut self, typography: EvangelionTypography) -> Self {
+        self.typography = typography;
         self
     }
 
@@ -513,5 +598,37 @@ mod tests {
         assert_eq!(mono.palette.background, rgb(0x0a0a0a));
         assert_eq!(mono.palette.live, rgb(0xe9e9e9));
         assert_eq!(mono.palette.secondary, rgb(0x7a7a7a));
+    }
+
+    #[test]
+    fn typography_roles_resolve_to_shipped_font_assets_and_can_be_overridden() {
+        for preset in [
+            EvangelionPreset::Original,
+            EvangelionPreset::Modern,
+            EvangelionPreset::Mono,
+        ] {
+            let typography = EvangelionTypography::preset(preset);
+            for role in [
+                EvangelionFontRole::Body,
+                EvangelionFontRole::Action,
+                EvangelionFontRole::Mincho,
+                EvangelionFontRole::Display,
+                EvangelionFontRole::Serif,
+                EvangelionFontRole::Mono,
+                EvangelionFontRole::Wide,
+                EvangelionFontRole::Typewriter,
+                EvangelionFontRole::TypewriterBold,
+            ] {
+                assert!(typography.face(role).family.starts_with("BBUI Evangelion "));
+                assert!((1..=1000).contains(&typography.face(role).weight));
+            }
+        }
+        let mut custom = EvangelionTypography::preset(EvangelionPreset::Original);
+        custom.action = UiFontFace::new("Custom Action", 650);
+        let theme = EvangelionTheme::default().with_typography(custom);
+        assert_eq!(
+            theme.typography.face(EvangelionFontRole::Action),
+            &UiFontFace::new("Custom Action", 650)
+        );
     }
 }

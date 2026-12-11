@@ -221,6 +221,9 @@ pub struct WidgetNode {
     pub scrollable: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    /// Font asset path relative to Bevy's asset root, inherited by descendants.
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -244,6 +247,8 @@ pub(crate) struct WidgetProps {
     pub scrollable: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -268,6 +273,8 @@ impl From<&WidgetNode> for WidgetProps {
             scrollable: node.scrollable,
             enabled: node.enabled,
             style: node.style.clone(),
+            font_asset: node.font_asset.clone(),
+            font_face: node.font_face.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
             paint: node.paint.clone(),
@@ -297,6 +304,8 @@ impl WidgetNode {
             scrollable: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -554,6 +563,8 @@ impl WidgetNode {
             scrollable: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -594,6 +605,8 @@ impl WidgetNode {
             scrollable: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -754,6 +767,8 @@ impl WidgetNode {
             scrollable: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -1051,6 +1066,16 @@ impl WidgetNode {
     }
     pub fn with_style(mut self, style: UiInlineStyle) -> Self {
         self.style = Some(style);
+        self
+    }
+    /// Use a font asset for this node and its descendants while it is visible.
+    pub fn with_font_asset(mut self, path: impl Into<String>) -> Self {
+        self.font_asset = Some(path.into());
+        self
+    }
+    /// Use a registered family and weight for this node and its descendants.
+    pub fn with_font_face(mut self, face: UiFontFace) -> Self {
+        self.font_face = Some(face);
         self
     }
     pub fn with_auto_animations(mut self, animations: UiAutoAnimations) -> Self {

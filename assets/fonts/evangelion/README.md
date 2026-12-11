@@ -1,0 +1,5 @@
+# Evangelion source typefaces
+
+These Latin subsets match the font families in the published [EVA-UI font registry](https://www.ff.bio/r/eva-ui.json). They come from [Google Fonts](https://github.com/google/fonts) revision `97b86ff6f36da243cc5de16185f9e82eebec2970`. Each family's OFL notice is included here. BBUI embeds and registers the faces when an Evangelion widget uses one, so a host does not need to configure its asset root. The mapping from source roles to faces is in `EvangelionTypography`; Modern and Mono use Geist and Geist Mono.
+
+Run `python3 -m pip install fonttools==4.61.1` and then `python3 scripts/update_evangelion_fonts.py` from the repository root to regenerate them. The build and runtime do not need Python or network access. The shipped subsets cover Latin text and common UI symbols, matching the source's `next/font` Latin selection. Apps that display arbitrary Japanese text can register a full font family and override its face through `EvangelionTheme::with_typography`.

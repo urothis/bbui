@@ -55,8 +55,8 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    TextBuffer, TextLayout, UiFontAsset, UiReadOnly, UiSubmitOnEnter, UiTextBuffer, UiTextLayout,
-    resolve_text_font, ui_default_text_font,
+    TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
+    UiTextLayout, resolve_text_font, ui_default_text_font,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -379,6 +379,7 @@ struct CheckboxPaintStaticStamp {
 #[derive(Resource, Debug, Default)]
 struct WidgetPaintSummaryGate {
     components: Vec<ComponentId>,
+    font_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
 }
