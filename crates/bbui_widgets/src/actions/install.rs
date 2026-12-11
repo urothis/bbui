@@ -117,6 +117,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvangelionSyncView,
         EvangelionWaveform,
         EvangelionHexField,
+        EvangelionConnectors,
         RadioGroup,
         ChoiceTabs,
         NumericField,

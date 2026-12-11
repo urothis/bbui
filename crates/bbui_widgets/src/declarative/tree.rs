@@ -115,4 +115,8 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::evangelion::hex_field::HexFieldError,
     },
+    InvalidEvangelionConnectors {
+        key: Option<String>,
+        error: crate::evangelion::connectors::ConnectorError,
+    },
 }

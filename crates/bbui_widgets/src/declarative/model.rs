@@ -142,6 +142,9 @@ pub enum WidgetSpec {
     EvangelionHexField {
         field: Box<crate::evangelion::hex_field::EvangelionHexField>,
     },
+    EvangelionConnectors {
+        wall: Box<crate::evangelion::connectors::EvangelionConnectors>,
+    },
     FileBrowser {
         directory: PathBuf,
     },

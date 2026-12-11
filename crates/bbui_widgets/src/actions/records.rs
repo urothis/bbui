@@ -198,6 +198,11 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    ConnectorChanged {
+        target: Entity,
+        id: String,
+        seated: bool,
+    },
     HexFieldClicked {
         target: Entity,
         position: [f32; 2],

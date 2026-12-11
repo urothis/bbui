@@ -22,8 +22,8 @@ use crate::{
         NodeGraphSocketControl, RadioOptionControl,
     },
     evangelion::{
-        charts::EvangelionChart, hex_field::EvangelionHexField, signals::EvangelionSyncView,
-        waveform::EvangelionWaveform,
+        charts::EvangelionChart, connectors::EvangelionConnectors, hex_field::EvangelionHexField,
+        signals::EvangelionSyncView, waveform::EvangelionWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
@@ -775,6 +775,8 @@ mod evangelion_chart;
 use evangelion_chart::*;
 mod evangelion_hex_field;
 use evangelion_hex_field::*;
+mod evangelion_connectors;
+use evangelion_connectors::*;
 
 mod color_ramp;
 use color_ramp::*;

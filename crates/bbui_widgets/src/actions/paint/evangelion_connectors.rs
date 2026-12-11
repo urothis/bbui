@@ -1,0 +1,242 @@
+use super::*;
+use crate::evangelion::connectors::{
+    CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame, ConnectorLabels,
+    ConnectorVariant, EvangelionConnectors, connector_frame, connector_order,
+};
+use bevy_text::{Justify, LetterSpacing};
+
+fn wall_point(bar: &ConnectorBar, t: f32) -> [f32; 2] {
+    let rise = if bar.slope < 0.0 {
+        -bar.slope * (1.0 - t)
+    } else {
+        bar.slope * t
+    };
+    [bar.x + 78.0 * t, bar.band + 13.0 + rise]
+}
+
+struct WallPaint<'a> {
+    output: &'a mut Vec<DrawItem>,
+    clip: ClipRect,
+    frame: ConnectorFrame,
+}
+
+impl WallPaint<'_> {
+    fn point(&self, point: [f32; 2]) -> [f32; 2] {
+        [
+            self.frame.origin[0] + point[0] * self.frame.scale,
+            self.frame.origin[1] + point[1] * self.frame.scale,
+        ]
+    }
+
+    fn line(&mut self, z: i32, from: [f32; 2], to: [f32; 2], width: f32, color: Rgba) {
+        self.output.push(item(
+            self.clip,
+            z,
+            Primitive::Line {
+                from: self.point(from),
+                to: self.point(to),
+                width: width * self.frame.scale,
+                color,
+            },
+        ));
+    }
+
+    fn text(&mut self, z: i32, at: [f32; 2], text: &str, color: Rgba, size: f32) {
+        self.output.push(item(
+            self.clip,
+            z,
+            Primitive::TextWrapped {
+                origin: self.point(at),
+                text: text.to_owned(),
+                color,
+                max_width: 100.0 * self.frame.scale,
+                wrap: false,
+                style: Some(TextRenderStyle {
+                    font: Some(ui_default_text_font(size * self.frame.scale)),
+                    line_height: Some(LineHeight::RelativeToFont(1.0)),
+                    letter_spacing: LetterSpacing::default(),
+                    justify: Justify::Left,
+                    line_break: LineBreak::NoWrap,
+                    effect: None,
+                }),
+            },
+        ));
+    }
+
+    fn segment(&mut self, z: i32, bar: &ConnectorBar, start: f32, end: f32, colors: [Rgba; 2]) {
+        let p0 = wall_point(bar, start);
+        let p1 = wall_point(bar, end);
+        let interpolate = |t: f32| [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+        self.output.push(item(
+            self.clip,
+            z,
+            Primitive::BezierGradient {
+                points: [
+                    self.point(p0),
+                    self.point(interpolate(1.0 / 3.0)),
+                    self.point(interpolate(2.0 / 3.0)),
+                    self.point(p1),
+                ],
+                width: 23.0 * self.frame.scale,
+                start_color: colors[0],
+                end_color: colors[1],
+            },
+        ));
+    }
+}
+
+pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
+    let Some(wall) = paint.world.get::<EvangelionConnectors>(paint.entity) else {
+        return;
+    };
+    if wall.validate().is_err() {
+        return;
+    }
+    let rect = ClipRect::from(paint.rect);
+    if rect.width < 300.0 || rect.height < 160.0 {
+        return;
+    }
+    let clip = paint.clip;
+    let z = paint.z;
+    let colors = wall.colors;
+    let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
+        return;
+    };
+    let scale = frame.scale;
+    let origin = frame.origin;
+    let mut space = WallPaint {
+        output: &mut *paint.output,
+        clip,
+        frame,
+    };
+    space.output.push(item(
+        clip,
+        z,
+        Primitive::RoundedRect {
+            rect,
+            radius: wall.theme.corner_radius,
+            color: colors.background,
+        },
+    ));
+    if wall.traces {
+        let trace = Rgba(
+            colors.traces.0,
+            colors.traces.1,
+            colors.traces.2,
+            colors.traces.3 * 0.65,
+        );
+        for x in [
+            40.0, 168.0, 283.0, 399.0, 489.0, 685.0, 826.0, 936.0, 1023.0,
+        ] {
+            space.line(z + 1, [x, 0.0], [x, 520.0], 1.0, trace);
+        }
+        for (x0, x1, y) in [
+            (40.0, 168.0, 148.0),
+            (283.0, 399.0, 306.0),
+            (489.0, 685.0, 438.0),
+            (826.0, 936.0, 220.0),
+        ] {
+            space.line(z + 1, [x0, y], [x1, y], 1.3, trace);
+        }
+    }
+    if wall.absolute_lines {
+        let color = colors.traces;
+        for x in [573.0, 589.0, 605.0] {
+            space.line(z + 2, [x, 0.0], [x, 342.0], 2.0, color);
+        }
+        space.line(z + 2, [605.0, 342.0], [860.0, 342.0], 1.5, color);
+        if wall.labels == ConnectorLabels::All {
+            space.text(z + 5, [558.0, 125.0], "ABSOLUTE-LINE", colors.plate, 8.0);
+            space.text(z + 5, [579.0, 355.0], "ABSOLUTE-L", colors.plate, 8.0);
+        }
+    }
+    for (index, bar) in connector_order().iter().enumerate() {
+        let seated = wall.seating.is_seated(index);
+        let gradient = if seated {
+            colors.seated
+        } else {
+            colors.severed
+        };
+        match wall.variant {
+            ConnectorVariant::Slab => space.segment(z + 3, bar, 0.0, 1.0, gradient),
+            ConnectorVariant::Coupling => {
+                let gap = if seated { 0.0 } else { 0.11 };
+                space.segment(z + 3, bar, 0.0, 0.5 - gap, gradient);
+                space.segment(z + 3, bar, 0.5 + gap, 1.0, gradient);
+            }
+        }
+        let pad = wall_point(bar, 0.0);
+        space.output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: origin[0] + (pad[0] - 3.0) * scale,
+                    y: origin[1] + (pad[1] - 6.0) * scale,
+                    width: 10.0 * scale,
+                    height: 12.0 * scale,
+                },
+                radius: 0.0,
+                color: colors.contact,
+            },
+        ));
+        if wall.labels != ConnectorLabels::None {
+            space.text(
+                z + 5,
+                [bar.x + 12.0, pad[1] - 5.0],
+                &bar.code,
+                colors.background,
+                8.0,
+            );
+            if wall.labels == ConnectorLabels::All {
+                space.text(
+                    z + 5,
+                    [bar.x - 17.0, pad[1] - 5.0],
+                    &format!("{:02}", bar.row),
+                    colors.muted,
+                    8.0,
+                );
+            }
+        }
+    }
+    if wall.border_line {
+        let plate = ClipRect {
+            x: origin[0] + 238.0 * scale,
+            y: origin[1] + 240.0 * scale,
+            width: 112.0 * scale,
+            height: 31.0 * scale,
+        };
+        space.output.push(item(
+            clip,
+            z + 6,
+            Primitive::RoundedRect {
+                rect: plate,
+                radius: 0.0,
+                color: colors.plate,
+            },
+        ));
+        if wall.labels == ConnectorLabels::All {
+            space.text(
+                z + 7,
+                [246.0, 250.0],
+                "BORDER-LINE",
+                colors.background,
+                11.0,
+            );
+        }
+    }
+    if wall.labels == ConnectorLabels::All {
+        space.text(
+            z + 6,
+            [12.0, 492.0],
+            &format!("SEATED  {:02} / 95", wall.seating.count()),
+            colors.text,
+            14.0,
+        );
+    }
+    if let Some(progress) = wall.sweep_front {
+        let x = progress * CONNECTORS_WALL_WIDTH;
+        let color = Rgba(colors.contact.0, colors.contact.1, colors.contact.2, 0.45);
+        space.line(z + 8, [x, 0.0], [x, CONNECTORS_WALL_HEIGHT], 1.5, color);
+    }
+}

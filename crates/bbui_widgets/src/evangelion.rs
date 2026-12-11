@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub mod charts;
+pub mod connectors;
 pub mod controls;
 pub mod display;
 pub mod hex_field;

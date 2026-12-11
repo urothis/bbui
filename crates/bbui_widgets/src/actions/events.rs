@@ -337,6 +337,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                if click_connector(world, target, position, &mut emitted) {
+                    continue;
+                }
                 click_hex_field(world, target, position, &mut emitted);
                 if select_chart_range(world, target, position, &mut emitted) {
                     continue;

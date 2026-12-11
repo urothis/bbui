@@ -52,6 +52,10 @@ The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) show
 
 The [Hex Field gallery](crates/bbui/examples/evangelion_hex_field_gallery.rs) shows operation density, a breach alarm and ripple, spreading cells, a bare grid, an active-cell gradient, and pointer glow. The grid is one GPU material. Hosts supply progress and optional ripple position; BBUI routes pointer hover and click coordinates. Idle fields schedule no animation work. Compare [dark](docs/visuals/examples/evangelion-hex-field-gallery-dark.png) and [light](docs/visuals/examples/evangelion-hex-field-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --hex-field` to regenerate and verify the two-second 60 fps cycle.
 
+![Original, Modern, and Mono Connectors completing a host-driven 120-frame sweep at 60 fps](docs/visuals/animations/evangelion-connectors-gallery.webp)
+
+The [Connectors gallery](crates/bbui/examples/evangelion_connectors_gallery.rs) shows the 95-link source wall with controlled seating, slab and coupling variants, trace overlays, and a source-timed sweep. The animation is host-driven; idle walls require no redraw. Compare [dark](docs/visuals/examples/evangelion-connectors-gallery-dark.png) and [light](docs/visuals/examples/evangelion-connectors-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --connectors` to regenerate and verify the two-second 60 fps sweep.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)
