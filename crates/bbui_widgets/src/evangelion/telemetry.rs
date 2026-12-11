@@ -7,6 +7,12 @@ use bbui_layout::{UiEdges, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::Component;
 
+mod gauges;
+pub use gauges::{
+    GaugeError, GaugeSize, MeterGaugeLevel, MeterGaugeOptions, ProgressGaugeOptions, meter_level,
+    meter_tone, meter_with, progress_with,
+};
+
 fn text(color: Rgba, size: f32) -> UiInlineStyle {
     let mut style = UiInlineStyle::default();
     style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
@@ -243,6 +249,7 @@ pub fn meter(
         segments: Some(16),
         fill_border: None,
         fill_glow: None,
+        ..Default::default()
     };
     let value = if reading.value.is_finite() {
         format!("{:.1} {unit}", reading.value)

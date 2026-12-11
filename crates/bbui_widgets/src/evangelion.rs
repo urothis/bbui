@@ -390,6 +390,7 @@ pub fn progress(
         segments: None,
         fill_border: None,
         fill_glow: None,
+        ..Default::default()
     };
     WidgetNode::progress(value)
         .with_progress_style(style)

@@ -893,6 +893,25 @@ impl WidgetNode {
         }
         self
     }
+    /// Caller-owned gradient palette phase, measured in turns.
+    pub fn with_progress_palette_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Progress { progress } = &mut self.spec {
+            if phase.is_finite() {
+                progress.palette_phase = phase.rem_euclid(1.0);
+            }
+        }
+        self
+    }
+    /// Caller-owned indeterminate sweep phase, measured in turns.
+    pub fn with_progress_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Progress { progress } = &mut self.spec {
+            if phase.is_finite() {
+                progress.phase = phase.rem_euclid(1.0);
+                progress.manual_phase = true;
+            }
+        }
+        self
+    }
     pub fn file_browser(directory: impl Into<PathBuf>) -> Self {
         Self::new(WidgetSpec::FileBrowser {
             directory: directory.into(),

@@ -36,6 +36,7 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Evangelion System Map | [120-frame cascade at 60 fps](animations/evangelion-system-map-gallery.webp) · [Dark](examples/evangelion-system-map-gallery-dark.png) · [Light](examples/evangelion-system-map-gallery-light.png) |
 | Evangelion core controls | [120-frame circuit and gradient cycle at 60 fps](animations/evangelion-core-controls-gallery.webp) · [Dark](examples/evangelion-core-controls-gallery-dark.png) · [Light](examples/evangelion-core-controls-gallery-light.png) |
 | Evangelion countdown and telemetry | [120-frame countdown and Level Bars cycle at 60 fps](animations/evangelion-telemetry-gallery.webp) · [Dark and Level Bars variants](examples/evangelion-telemetry-gallery-dark.png) · [Light](examples/evangelion-telemetry-gallery-light.png) |
+| Evangelion Progress and Meter | [120-frame sweep and gradient cycle at 60 fps](animations/evangelion-gauges-gallery.webp) · [Dark](examples/evangelion-gauges-gallery-dark.png) · [Light](examples/evangelion-gauges-gallery-light.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -135,6 +136,8 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 `python3 scripts/capture_evangelion_animations.py --core-controls` does the same for the Original, Modern, and Mono native control gallery, including the controlled circuit selection and full gradient cycle.
 
 `python3 scripts/capture_evangelion_animations.py --telemetry` recaptures the seven-segment countdown power and final-seconds states, meter, and Level Bars source variants, plus the 120-frame 60 fps WebP.
+
+`python3 scripts/capture_evangelion_animations.py --gauges` recaptures the Progress and Meter source variants in dark and light contexts, plus a full indeterminate sweep and gradient cycle in a 120-frame 60 fps WebP.
 
 The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
 

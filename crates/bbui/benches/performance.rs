@@ -34,6 +34,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::evangelion_logic_flow::bench(c);
     suite::evangelion_system_map::bench(c);
     suite::evangelion_core_controls::bench(c);
+    suite::evangelion_gauges::bench(c);
 }
 
 criterion_group! {
