@@ -359,6 +359,11 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
+    if let Some(pixels) = node.letter_spacing
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.letter_spacing = LetterSpacing::Px(pixels);
+    }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.
     if let Some(role) = &node.role {

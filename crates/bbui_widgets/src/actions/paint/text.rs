@@ -93,7 +93,14 @@ pub(in crate::actions) fn measured_text_width(
         .and_then(|style| style.scalar(UiStyleProperty::FontSize))
         .unwrap_or(theme.font_size);
     let font = resolve_text_font(world, entity, ui_default_text_font(font_size));
-    let signature = format!("{font:?};size={:08x};{text}", font_size.to_bits());
+    let letter_spacing = world
+        .get::<UiTextLayout>(entity)
+        .map(|layout| layout.letter_spacing)
+        .unwrap_or_default();
+    let signature = format!(
+        "{font:?};size={:08x};spacing={letter_spacing:?};{text}",
+        font_size.to_bits()
+    );
     if let Some((cached_signature, width)) = world
         .get_resource::<WidgetPaintCache>()
         .and_then(|cache| cache.text_measurements.get(&entity))
@@ -120,10 +127,13 @@ pub(in crate::actions) fn measured_text_width(
             world.resource_scope(|world, fonts: Mut<Assets<Font>>| {
                 world.resource_scope(|world, mut font_cx: Mut<FontCx>| {
                     world.resource_scope(|_, mut layout_cx: Mut<LayoutCx>| {
-                        TextLayout::shape_with_bevy(
+                        TextLayout::shape_with_bevy_config(
                             text,
                             f32::INFINITY,
-                            &font,
+                            BevyTextLayoutConfig {
+                                letter_spacing,
+                                ..BevyTextLayoutConfig::default_for(&font)
+                            },
                             &mut pipeline,
                             &fonts,
                             &mut font_cx,
@@ -138,7 +148,14 @@ pub(in crate::actions) fn measured_text_width(
     } else {
         None
     }
-    .unwrap_or_else(|| text.chars().count() as f32 * font_size * 0.55);
+    .unwrap_or_else(|| {
+        let count = text.chars().count();
+        let tracking = match letter_spacing {
+            LetterSpacing::Px(px) => px,
+            LetterSpacing::Rem(rem) => rem * bevy_text::RemSize::default().0,
+        };
+        (count as f32 * font_size * 0.55 + count.saturating_sub(1) as f32 * tracking).max(0.0)
+    });
     if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>() {
         const MAX_SHARED_TEXT_MEASUREMENTS: usize = 512;
         if cache.shared_text_measurement_order.len() >= MAX_SHARED_TEXT_MEASUREMENTS

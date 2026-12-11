@@ -224,6 +224,8 @@ pub struct WidgetNode {
     /// Font asset path relative to Bevy's asset root, inherited by descendants.
     pub font_asset: Option<String>,
     pub font_face: Option<UiFontFace>,
+    /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
+    pub letter_spacing: Option<f32>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -249,6 +251,7 @@ pub(crate) struct WidgetProps {
     pub style: Option<UiInlineStyle>,
     pub font_asset: Option<String>,
     pub font_face: Option<UiFontFace>,
+    pub letter_spacing: Option<f32>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -275,6 +278,7 @@ impl From<&WidgetNode> for WidgetProps {
             style: node.style.clone(),
             font_asset: node.font_asset.clone(),
             font_face: node.font_face.clone(),
+            letter_spacing: node.letter_spacing,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
             paint: node.paint.clone(),
@@ -306,6 +310,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            letter_spacing: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -565,6 +570,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            letter_spacing: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -607,6 +613,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            letter_spacing: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -769,6 +776,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            letter_spacing: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -1076,6 +1084,13 @@ impl WidgetNode {
     /// Use a registered family and weight for this node and its descendants.
     pub fn with_font_face(mut self, face: UiFontFace) -> Self {
         self.font_face = Some(face);
+        self
+    }
+    /// Set text tracking without changing the accessible label text.
+    pub fn with_letter_spacing(mut self, pixels: f32) -> Self {
+        if pixels.is_finite() {
+            self.letter_spacing = Some(pixels);
+        }
         self
     }
     pub fn with_auto_animations(mut self, animations: UiAutoAnimations) -> Self {

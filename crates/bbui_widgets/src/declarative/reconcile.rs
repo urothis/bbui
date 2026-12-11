@@ -423,7 +423,19 @@ pub(super) fn reconcile_node(
                 world.entity_mut(entity).remove::<UiScroll>();
             }
         }
-        world.entity_mut(entity).insert(props);
+        world.entity_mut(entity).insert(props.clone());
+    }
+
+    if (spec_changed
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.letter_spacing != props.letter_spacing))
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
+    {
+        layout.letter_spacing = props
+            .letter_spacing
+            .map(LetterSpacing::Px)
+            .unwrap_or_default();
     }
 
     let old_children = world

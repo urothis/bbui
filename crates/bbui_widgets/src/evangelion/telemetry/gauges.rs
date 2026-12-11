@@ -198,15 +198,31 @@ fn compose(
     let mut contents = Vec::with_capacity(2);
     let mut head = Vec::with_capacity(2);
     if let Some(label) = label {
+        let label_size = match (theme.preset, theme.kind) {
+            (EvangelionPreset::Original, ThemeKind::Light) => 13.0,
+            (EvangelionPreset::Original, ThemeKind::Dark) => 12.0,
+            _ => 11.0,
+        } * theme.font_scale;
         head.push(
-            WidgetNode::label(label.clone())
-                .with_style(text(theme.palette.muted, 11.0 * theme.font_scale)),
+            WidgetNode::label(label.to_uppercase())
+                .with_accessible_name(label.clone())
+                .with_style(text(theme.palette.live, label_size))
+                .with_font_face(theme.typography.display.clone())
+                .with_letter_spacing(
+                    label_size
+                        * if theme.preset == EvangelionPreset::Original {
+                            0.08
+                        } else {
+                            0.05
+                        },
+                ),
         );
     }
     if let Some(readout) = readout {
         head.push(
             WidgetNode::label(readout)
-                .with_style(text(gauge_color(theme, tone), 12.0 * theme.font_scale)),
+                .with_style(text(theme.palette.text, 12.0 * theme.font_scale))
+                .with_font_face(theme.typography.mono.clone()),
         );
     }
     if !head.is_empty() {

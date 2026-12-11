@@ -18,6 +18,7 @@ use bbui_text::{
     UiTextLayout,
 };
 use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, World};
+use bevy_text::LetterSpacing;
 use std::path::PathBuf;
 
 use crate::{

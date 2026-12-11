@@ -55,8 +55,8 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
-    UiTextLayout, resolve_text_font, ui_default_text_font,
+    BevyTextLayoutConfig, TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly,
+    UiSubmitOnEnter, UiTextBuffer, UiTextLayout, resolve_text_font, ui_default_text_font,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -68,7 +68,9 @@ use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::{QueryFilter, QueryState};
 use bevy_ecs::system::SystemParam;
-use bevy_text::{Font, FontCx, FontSize, LayoutCx, LineBreak, LineHeight, TextFont, TextPipeline};
+use bevy_text::{
+    Font, FontCx, FontSize, LayoutCx, LetterSpacing, LineBreak, LineHeight, TextFont, TextPipeline,
+};
 
 mod records;
 pub use records::*;

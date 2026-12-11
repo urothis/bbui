@@ -72,6 +72,32 @@ fn auto_animations_follow_declarative_reconcile() {
 }
 
 #[test]
+fn label_tracking_updates_and_clears_without_replacing_the_label() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("SYNC").with_letter_spacing(0.96))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(0.96)
+    );
+    WidgetTree::new(WidgetNode::label("SYNC").with_letter_spacing(0.55))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(0.55)
+    );
+    WidgetTree::new(WidgetNode::label("SYNC"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::default()
+    );
+}
+
+#[test]
 fn painted_surface_follows_declarative_reconcile() {
     let mut world = World::new();
     let rect = bbui_render::ClipRect {
