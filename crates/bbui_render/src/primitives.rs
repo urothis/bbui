@@ -66,6 +66,17 @@ pub enum Primitive {
         width: f32,
         color: Rgba,
     },
+    /// GPU-filled rectangle with the lower two corners cut diagonally.
+    ChamferedRect {
+        rect: ClipRect,
+        fill: Rgba,
+        border: Rgba,
+        border_width: f32,
+        cut_x: f32,
+        cut_y: f32,
+        gradient: Option<[Rgba; 4]>,
+        gradient_phase: f32,
+    },
     /// A rounded border with colors distributed around its perimeter.
     GradientBorder {
         rect: ClipRect,
@@ -285,6 +296,25 @@ impl UiPaint {
                 radius: *radius,
                 width: *width,
                 color: *color,
+            },
+            Primitive::ChamferedRect {
+                fill,
+                border,
+                border_width,
+                cut_x,
+                cut_y,
+                gradient,
+                gradient_phase,
+                ..
+            } => Primitive::ChamferedRect {
+                rect,
+                fill: *fill,
+                border: *border,
+                border_width: *border_width,
+                cut_x: *cut_x,
+                cut_y: *cut_y,
+                gradient: *gradient,
+                gradient_phase: *gradient_phase,
             },
             Primitive::GradientBorder {
                 radius,

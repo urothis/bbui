@@ -154,6 +154,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Badge>(entity).is_none()
             && world.get::<KeyboardHint>(entity).is_none()
             && world.get::<EvangelionChart>(entity).is_none()
+            && world.get::<EvangelionShowCard>(entity).is_none()
             && world.get::<EvangelionSyncView>(entity).is_none()
             && world.get::<EvangelionWaveform>(entity).is_none()
             && world.get::<EvangelionHexField>(entity).is_none()

@@ -180,6 +180,51 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             ripple: Vec4::new(masks[4] as f32, 0.0, 0.0, 0.0),
         });
     }
+    if let Primitive::ChamferedRect {
+        rect,
+        fill,
+        border,
+        border_width,
+        cut_x,
+        cut_y,
+        gradient,
+        gradient_phase,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || !fill.is_finite()
+            || !border.is_finite()
+            || !border_width.is_finite()
+            || !cut_x.is_finite()
+            || !cut_y.is_finite()
+            || !gradient_phase.is_finite()
+            || gradient.is_some_and(|colors| !colors.iter().all(|color| color.is_finite()))
+        {
+            return None;
+        }
+        let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(
+                border_width.clamp(0.0, 12.0),
+                cut_x.clamp(0.0, 0.45),
+                cut_y.clamp(0.0, 0.45),
+                5.5,
+            ),
+            pointer: Vec4::new(
+                if gradient.is_some() { 1.0 } else { 0.0 },
+                gradient_phase.rem_euclid(1.0),
+                0.0,
+                0.0,
+            ),
+            background: color(fill),
+            grid: color(border),
+            active: gradient.map_or(Vec4::ZERO, |colors| color(&colors[0])),
+            active_end: gradient.map_or(Vec4::ZERO, |colors| color(&colors[1])),
+            accent: gradient.map_or(Vec4::ZERO, |colors| color(&colors[2])),
+            ripple: gradient.map_or(Vec4::ZERO, |colors| color(&colors[3])),
+        });
+    }
     if let Primitive::HexTile {
         rect,
         fill,

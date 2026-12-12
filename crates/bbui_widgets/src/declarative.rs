@@ -29,6 +29,7 @@ use crate::{
     RadioGroup, Slider, SwitchVisuals, Tag, TextArea, TextField, Tooltip as TooltipControl,
     TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
+    evangelion::cards::EvangelionShowCard,
     evangelion::charts::EvangelionChart,
     evangelion::telemetry::{LevelBarsPaint, SevenSegmentReadout},
     menus::{MenuEntry, PopupState},

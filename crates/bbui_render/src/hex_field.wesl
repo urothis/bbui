@@ -218,6 +218,42 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(color.rgb), color.a * coverage);
 }
 
+fn chamfered_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let point = input.uv * input.size;
+    let cut_x = input.size.x * parameters.y;
+    let cut_y = max(input.size.y * parameters.z, 0.001);
+    let slope = cut_x / cut_y;
+    let diagonal_scale = sqrt(1.0 + slope * slope);
+    let cut_start = input.size.y - cut_y;
+    let distance = min(
+        min(min(point.x, input.size.x - point.x), min(point.y, input.size.y - point.y)),
+        min(
+            (point.x - slope * (point.y - cut_start)) / diagonal_scale,
+            (input.size.x - point.x - slope * (point.y - cut_start)) / diagonal_scale,
+        ),
+    );
+    let aa = max(fwidth(distance), 0.65);
+    let coverage = smoothstep(-aa, aa, distance);
+    let edge = 1.0 - smoothstep(parameters.x - aa, parameters.x + aa, distance);
+    var border = grid_color;
+    if pointer_state.x > 0.5 {
+        let angle = atan2(input.uv.y - 0.5, input.uv.x - 0.5);
+        let phase = fract(angle / 6.2831853 + 0.5 + pointer_state.y);
+        let slot = phase * 4.0;
+        if slot < 1.0 {
+            border = mix(active_color, active_end, slot);
+        } else if slot < 2.0 {
+            border = mix(active_end, accent, slot - 1.0);
+        } else if slot < 3.0 {
+            border = mix(accent, ripple, slot - 2.0);
+        } else {
+            border = mix(ripple, active_color, slot - 3.0);
+        }
+    }
+    let ink = mix(background, border, edge * border.a);
+    return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     if parameters.w >= 10.0 {
@@ -235,6 +271,9 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     if parameters.w >= 6.0 {
         return alarm_tape_fragment(input);
+    }
+    if parameters.w >= 5.5 {
+        return chamfered_rect_fragment(input);
     }
     if parameters.w >= 5.0 {
         return seven_segment_fragment(input);

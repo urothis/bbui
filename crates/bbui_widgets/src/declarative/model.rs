@@ -133,6 +133,9 @@ pub enum WidgetSpec {
     EvangelionChart {
         chart: Box<EvangelionChart>,
     },
+    EvangelionShowCard {
+        card: Box<EvangelionShowCard>,
+    },
     EvangelionSyncView {
         view: Box<crate::evangelion::signals::EvangelionSyncView>,
     },
@@ -1015,6 +1018,15 @@ impl WidgetNode {
                 ..DataTable::default()
             },
         )
+    }
+    pub fn evangelion_show_card(card: EvangelionShowCard) -> Self {
+        let interactive = card.interactive();
+        let name = card.accessible_label();
+        Self::new(WidgetSpec::EvangelionShowCard {
+            card: Box::new(card),
+        })
+        .with_role(if interactive { "button" } else { "group" })
+        .with_accessible_name(name)
     }
     pub fn node_graph(label: impl Into<String>, model: NodeGraph) -> Self {
         Self::new(WidgetSpec::NodeGraph {

@@ -97,14 +97,27 @@ pub(in crate::actions) fn measured_text_width(
         .get::<UiTextLayout>(entity)
         .map(|layout| layout.letter_spacing)
         .unwrap_or_default();
+    measured_text_width_with_font(world, Some(entity), text, &font, letter_spacing, font_size)
+}
+
+pub(in crate::actions) fn measured_text_width_with_font(
+    world: &mut World,
+    entity: Option<Entity>,
+    text: &str,
+    font: &TextFont,
+    letter_spacing: LetterSpacing,
+    font_size: f32,
+) -> f32 {
     let signature = format!(
         "{font:?};size={:08x};spacing={letter_spacing:?};{text}",
         font_size.to_bits()
     );
-    if let Some((cached_signature, width)) = world
-        .get_resource::<WidgetPaintCache>()
-        .and_then(|cache| cache.text_measurements.get(&entity))
-        && *cached_signature == signature
+    if let Some((cached_signature, width)) = entity.and_then(|entity| {
+        world
+            .get_resource::<WidgetPaintCache>()?
+            .text_measurements
+            .get(&entity)
+    }) && *cached_signature == signature
     {
         return *width;
     }
@@ -113,7 +126,9 @@ pub(in crate::actions) fn measured_text_width(
         .and_then(|cache| cache.shared_text_measurements.get(&signature))
         .copied()
     {
-        if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>() {
+        if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>()
+            && let Some(entity) = entity
+        {
             cache.text_measurements.insert(entity, (signature, width));
         }
         return width;
@@ -132,7 +147,7 @@ pub(in crate::actions) fn measured_text_width(
                             f32::INFINITY,
                             BevyTextLayoutConfig {
                                 letter_spacing,
-                                ..BevyTextLayoutConfig::default_for(&font)
+                                ..BevyTextLayoutConfig::default_for(font)
                             },
                             &mut pipeline,
                             &fonts,
@@ -169,7 +184,9 @@ pub(in crate::actions) fn measured_text_width(
         cache
             .shared_text_measurement_order
             .push_back(signature.clone());
-        cache.text_measurements.insert(entity, (signature, width));
+        if let Some(entity) = entity {
+            cache.text_measurements.insert(entity, (signature, width));
+        }
     }
     width
 }

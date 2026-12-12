@@ -118,6 +118,16 @@ pub(super) fn reconcile_node(
                 }
             }
             insert_control(world, entity, &node.spec)?;
+            if let WidgetSpec::EvangelionShowCard { card } = &node.spec {
+                if card.interactive() {
+                    world
+                        .entity_mut(entity)
+                        .insert((UiFocusable, UiTabIndex(0)));
+                } else {
+                    world.entity_mut(entity).remove::<UiFocusable>();
+                    world.entity_mut(entity).remove::<UiTabIndex>();
+                }
+            }
             if matches!(
                 node.spec,
                 WidgetSpec::Container {

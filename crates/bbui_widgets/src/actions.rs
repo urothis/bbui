@@ -22,6 +22,7 @@ use crate::{
         NodeGraphSocketControl, RadioOptionControl,
     },
     evangelion::{
+        cards::EvangelionShowCard,
         charts::EvangelionChart,
         connectors::EvangelionConnectors,
         flow::EvangelionLogicFlow,

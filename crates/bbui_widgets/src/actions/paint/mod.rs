@@ -23,6 +23,9 @@ use switches::*;
 mod entity_menus;
 use entity_menus::*;
 
+mod show_card;
+use show_card::*;
+
 mod entity_text;
 use entity_text::*;
 

@@ -162,7 +162,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | `PanelGroup`, `PanelExpansionStore` | Compose a stacked expandable group. |
 | [Alert](https://www.ff.bio/ui/evangelion/components/alert) | `Alert`, `AlertAppearance` | Restyle severity banners; keep semantic severity. |
 | [Badge](https://www.ff.bio/ui/evangelion/components/badge) | `Badge`, `Tag` | Six published treatments, boxed in Original and bare in Modern/Mono, with semantic palette and per-widget color/gradient overrides. Source font role and letter spacing remain open. |
-| [Card](https://www.ff.bio/ui/evangelion/components/card) | `Panel`, keyed containers | Compose episode, monolith and vote card surfaces. |
+| [Card](https://www.ff.bio/ui/evangelion/components/card) | `EvangelionShowCard`, native `Button` for Chamber | Typed Episode, Monolith, and Chamber card archetypes with host-owned vote state, glyph outline, and optional GPU gradient border. See [card API and benchmarks](evangelion-cards.md). |
 | [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | `Panel` | Compose single disclosure with persistent state. |
 | [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | `Label`, `Panel` | Compose key, value, unit and caption; all optional. |
 | [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | `Badge`, `Alert`, live-region support | Build a state plate with polite announcements and text/shape state cues. |

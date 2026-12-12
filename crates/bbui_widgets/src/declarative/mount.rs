@@ -352,6 +352,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
     ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
+        || matches!(&node.spec, WidgetSpec::EvangelionShowCard { card } if card.interactive())
         || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
         || matches!(&node.spec, WidgetSpec::EvangelionSystemMap { map } if map.interactive)
     {
@@ -494,6 +495,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         }
         WidgetSpec::EvangelionChart { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
+        WidgetSpec::EvangelionShowCard { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
         }
         WidgetSpec::EvangelionSyncView { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
@@ -809,6 +813,25 @@ pub(super) fn insert_control(
         }
         WidgetSpec::EvangelionChart { chart } => {
             world.entity_mut(entity).insert(chart.as_ref().clone());
+        }
+        WidgetSpec::EvangelionShowCard { card } => {
+            for face in [
+                &card.theme.typography.action,
+                &card.theme.typography.display,
+                &card.theme.typography.mincho,
+                &card.theme.typography.mono,
+                &card.theme.typography.serif,
+            ] {
+                crate::evangelion::fonts::register_if_used(world, face);
+            }
+            if card.interactive() {
+                world
+                    .entity_mut(entity)
+                    .insert(Button::new(card.accessible_label()));
+            } else {
+                world.entity_mut(entity).remove::<Button>();
+            }
+            world.entity_mut(entity).insert(card.as_ref().clone());
         }
         WidgetSpec::EvangelionSyncView { view } => {
             world.entity_mut(entity).insert(view.as_ref().clone());

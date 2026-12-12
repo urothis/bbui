@@ -15,6 +15,7 @@ use crate::{
     WidgetSpec,
 };
 
+pub mod cards;
 pub mod charts;
 pub mod connectors;
 pub mod controls;

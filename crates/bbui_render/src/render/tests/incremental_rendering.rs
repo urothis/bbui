@@ -1,6 +1,70 @@
 use super::*;
 
 #[test]
+fn chamfered_card_gradient_reuses_one_material_and_skips_idle_render_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 220.0,
+        height: 196.0,
+    };
+    let card = |phase| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::ChamferedRect {
+            rect: clip,
+            fill: Rgba(0.3, 0.6, 0.9, 1.0),
+            border: Rgba(1.0, 0.5, 0.1, 1.0),
+            border_width: 2.5,
+            cut_x: 0.16,
+            cut_y: 0.2,
+            gradient: Some([
+                Rgba(1.0, 0.4, 0.1, 1.0),
+                Rgba(1.0, 0.0, 0.0, 1.0),
+                Rgba(0.2, 1.0, 0.5, 1.0),
+                Rgba(0.3, 0.5, 1.0, 1.0),
+            ]),
+            gradient_phase: phase,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![card(0.0)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, handle) = {
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![card(0.25)]);
+    app.update();
+    let (updated_entity, updated_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(updated_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.pointer.y, 0.25);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
 fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
     let mut app = App::new();
     app.insert_resource(Assets::<HexFieldMaterial>::default());

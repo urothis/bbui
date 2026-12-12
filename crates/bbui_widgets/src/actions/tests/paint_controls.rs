@@ -1,6 +1,139 @@
 use super::*;
 
 #[test]
+pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+        cards::{ChamberVote, EvangelionShowCard},
+    };
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let cards = [
+        EvangelionShowCard::episode(
+            &theme,
+            "EPISODE: 01",
+            "使\n徒、襲来",
+            "ANGEL ATTACK",
+            &visuals,
+        ),
+        EvangelionShowCard::monolith(&theme, "COUNCIL // 01", "01", "SOUND ONLY", &visuals),
+        EvangelionShowCard::chamber(
+            &theme,
+            "NODE-02",
+            "CORTEX·2",
+            ChamberVote::Approved,
+            &visuals,
+        ),
+    ];
+    let owners: Vec<_> = cards
+        .into_iter()
+        .enumerate()
+        .map(|(at, card)| {
+            let owner = WidgetTree::new(card.view())
+                .spawn(app.world_mut(), None)
+                .unwrap();
+            let rect = UiRect::new(10.0 + at as f32 * 230.0, 20.0, 220.0, 196.0);
+            app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            });
+            owner
+        })
+        .collect();
+    app.update();
+    assert!(app.world().get::<Button>(owners[0]).is_none());
+    assert!(app.world().get::<Button>(owners[1]).is_none());
+    assert!(app.world().get::<Button>(owners[2]).is_some());
+    let list = app.world().resource::<DisplayList>();
+    assert!(list.widget_fragments()[&owners[1]].items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { style: Some(style), text, .. }
+            if text == "01" && style.effect.as_ref().is_some_and(|effect| !effect.fill && effect.outline_width == 2.0)
+    )));
+    assert!(
+        list.widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { cut_x, cut_y, .. } if *cut_x == 0.16 && *cut_y == 0.2
+            ))
+    );
+
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: owners[2],
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [520.0, 80.0],
+    }];
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .take()
+            .iter()
+            .any(|event| {
+                matches!(event, WidgetEvent::Activated { target } if *target == owners[2])
+            })
+    );
+    assert!(matches!(
+        &app.world()
+            .get::<EvangelionShowCard>(owners[2])
+            .unwrap()
+            .content,
+        crate::evangelion::cards::ShowCardContent::Chamber {
+            vote: ChamberVote::Approved,
+            ..
+        }
+    ));
+
+    let gradient = EvangelionVisuals {
+        gradient: vec![
+            theme.palette.live,
+            theme.palette.danger,
+            theme.palette.nominal,
+        ],
+        ..Default::default()
+    };
+    let updated = EvangelionShowCard::chamber(
+        &theme,
+        "NODE-02",
+        "CORTEX·2",
+        ChamberVote::Rejected,
+        &gradient,
+    )
+    .with_gradient_phase(0.25)
+    .view();
+    assert_eq!(
+        WidgetTree::new(updated)
+            .reconcile(app.world_mut(), owners[2])
+            .unwrap(),
+        owners[2]
+    );
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { gradient: Some(_), gradient_phase, .. }
+                    if *gradient_phase == 0.25
+            ))
+    );
+}
+
+#[test]
 pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
     for (preset, underline) in [
         (crate::evangelion::EvangelionPreset::Original, false),
