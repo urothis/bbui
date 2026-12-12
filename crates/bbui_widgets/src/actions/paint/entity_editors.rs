@@ -318,18 +318,16 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 camera_items.push(item(
                     clip,
                     z.saturating_add(4),
-                    styled_text_primitive_for_entity(
-                        world,
-                        entity,
-                        clip,
-                        TextPlacement {
-                            origin: [box_rect.x + 3.0 * scale, box_rect.y - 1.0 * scale],
-                            text: "✓".into(),
+                    Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: box_rect.x + 5.5 * scale,
+                            y: box_rect.y + 5.5 * scale,
+                            width: 7.0 * scale,
+                            height: 7.0 * scale,
                         },
-                        theme.selection,
-                        theme,
-                        false,
-                    ),
+                        radius: 0.0,
+                        color: theme.selection,
+                    },
                 ));
             }
             camera_items.push(item(

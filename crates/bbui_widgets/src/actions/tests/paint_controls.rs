@@ -488,6 +488,16 @@ pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
     )));
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
+        Primitive::RoundedRect { rect, radius: 0.0, .. }
+            if rect.x == 27.5 && rect.y == 37.0 && rect.width == 7.0 && rect.height == 7.0
+    )));
+    assert!(!items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "✓"
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
         Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
             if text == "ENGINE"
     )));
