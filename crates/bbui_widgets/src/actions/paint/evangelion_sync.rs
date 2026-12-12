@@ -181,6 +181,28 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
     }
 }
 
+/// The published Scope spans four reference cycles in its 480-unit screen.
+/// Return the painted Y and its derivative in normalized screen X so adjacent
+/// cubic segments meet with the same tangent without rebuilding a 240-point
+/// polyline for every host snapshot.
+fn scope_sample(
+    screen: ClipRect,
+    x: f32,
+    offset_degrees: f32,
+    frequency_ratio: f32,
+    amplitude: f32,
+) -> (f32, f32) {
+    let phase =
+        (x * 4.0 - 2.0) * std::f32::consts::TAU * frequency_ratio + offset_degrees.to_radians();
+    let phase_rate = 4.0 * std::f32::consts::TAU * frequency_ratio;
+    let height = screen.height * 0.37 * amplitude;
+    let (sine, cosine) = phase.sin_cos();
+    (
+        screen.y + screen.height * 0.5 - sine * height,
+        -cosine * height * phase_rate,
+    )
+}
+
 fn paint_scope(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
@@ -228,16 +250,13 @@ fn paint_scope(
                  color: Rgba,
                  gradient: Option<[Rgba; 2]>| {
         let steps = 48;
-        let center_y = screen.y + screen.height * 0.5;
-        let wave_height = screen.height * 0.31 * amplitude;
+        let mut previous = scope_sample(screen, 0.0, offset, frequency, amplitude);
         for step in 0..steps {
             let x0 = step as f32 / steps as f32;
             let x1 = (step + 1) as f32 / steps as f32;
-            let angle = |x: f32| std::f32::consts::TAU * (x * 2.0 * frequency + offset / 360.0);
-            let y0 = center_y - angle(x0).sin() * wave_height;
-            let y1 = center_y - angle(x1).sin() * wave_height;
+            let next = scope_sample(screen, x1, offset, frequency, amplitude);
             let dx = screen.width / steps as f32 / 3.0;
-            let dy = (y1 - y0) / 3.0;
+            let dt = 1.0 / steps as f32 / 3.0;
             let px0 = screen.x + screen.width * x0;
             let px1 = screen.x + screen.width * x1;
             let segment_gradient =
@@ -247,14 +266,15 @@ fn paint_scope(
                 clip,
                 z + 4,
                 [
-                    [px0, y0],
-                    [px0 + dx, y0 + dy],
-                    [px1 - dx, y1 - dy],
-                    [px1, y1],
+                    [px0, previous.0],
+                    [px0 + dx, previous.0 + previous.1 * dt],
+                    [px1 - dx, next.0 - next.1 * dt],
+                    [px1, next.0],
                 ],
                 color,
                 segment_gradient,
             );
+            previous = next;
         }
     };
     if view.show_reference {
@@ -641,5 +661,32 @@ fn paint_offset_strips(
             "NOW",
             palette.muted,
         );
+    }
+}
+
+#[cfg(test)]
+mod scope_source_tests {
+    use super::*;
+
+    #[test]
+    fn reference_scope_matches_source_four_cycle_phase_and_height() {
+        let screen = ClipRect {
+            x: 0.0,
+            y: 30.0,
+            width: 480.0,
+            height: 196.0,
+        };
+        let center = 128.0;
+        let peak = center - 196.0 * 0.37;
+        for x in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            assert!((scope_sample(screen, x, 0.0, 1.0, 1.0).0 - center).abs() < 0.001);
+        }
+        for x in [0.0625, 0.3125, 0.5625, 0.8125] {
+            let (y, tangent) = scope_sample(screen, x, 0.0, 1.0, 1.0);
+            assert!((y - peak).abs() < 0.001);
+            assert!(tangent.abs() < 0.01);
+        }
+        let shifted = scope_sample(screen, 0.0, 90.0, 1.0, 1.0);
+        assert!((shifted.0 - peak).abs() < 0.001);
     }
 }
