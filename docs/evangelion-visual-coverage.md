@@ -2,6 +2,8 @@
 
 This table tracks animation evidence for the [42-component inventory](evangelion-widget-namespace.md). The group clips use native BBUI examples at 60 visual samples per second: 120 frames over two seconds, except the 240-frame Emergency takeover over four seconds. Visual coverage is separate from [published-source parity](evangelion-source-audit.md); several widgets shown here remain preliminary adapters. These clips verify visual timing and changing frames, not hardware GPU frame time.
 
+The current 42 rows reference 21 distinct WebP files. An encoded-frame audit on 2026-12-12 found 120 samples and a 2,000 ms total duration in each standard clip, and 240 samples over 4,000 ms in the Emergency takeover. Individual frame delays are 16 or 17 ms. Every referenced clip changes on at least one frame transition; the shared gallery motion in a clip does not prove that every static component within it animates.
+
 | Component | Animation |
 | --- | --- |
 | Button | [core-controls](visuals/animations/evangelion-core-controls-gallery.webp) |
