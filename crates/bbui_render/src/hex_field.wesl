@@ -442,7 +442,11 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let distance = length((normalized - vec2<f32>(0.5, 0.43)) * 1.05);
         let pulse = 0.012 * sin(t * 2.6 + normalized.x * 6.0 + normalized.y * 5.0);
         let radius_energy = 0.08 + strength * 0.065 + pulse;
-        let energy = max(0.0, 1.0 - distance / radius_energy);
+        var energy = max(0.0, 1.0 - distance / radius_energy);
+        if pointer_state.x >= 0.0 && pointer_state.y >= 0.0 {
+            let pointer_distance = length(normalized - pointer_state.xy);
+            energy = max(energy, max(0.0, 1.0 - pointer_distance / 0.15) * 0.72);
+        }
         selected = select(0.0, 1.0, energy > 0.08);
         spread_heat = select(0.42, 0.72, energy > 0.36);
         spread_heat = select(spread_heat, 1.0, energy > 0.68);
@@ -460,8 +464,12 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
             max(1.0 - (d1 + warp) / (0.29 * scale), 1.0 - (d2 + warp) / (0.22 * scale)),
             1.0 - (d3 + warp) / (0.22 * scale),
         );
-        let energy = max(max(0.0, main_energy), max((1.0 - satellite / (0.125 * scale)) * 0.94,
+        var energy = max(max(0.0, main_energy), max((1.0 - satellite / (0.125 * scale)) * 0.94,
             (1.0 - scatter / (0.12 * scale)) * 0.38));
+        if pointer_state.x >= 0.0 && pointer_state.y >= 0.0 {
+            let pointer_distance = length(normalized - pointer_state.xy);
+            energy = max(energy, max(0.0, 1.0 - pointer_distance / 0.15) * 0.95);
+        }
         selected = select(0.0, 1.0, energy > 0.08);
         spread_heat = select(0.42, 0.72, energy > 0.28);
         spread_heat = select(spread_heat, 1.0, energy > 0.52);
