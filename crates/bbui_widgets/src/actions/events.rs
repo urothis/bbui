@@ -480,6 +480,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                 if pressed && select_chart_range_key(world, target, key, &mut emitted) {
                     continue;
                 }
+                if pressed && key_connector(world, target, key, &mut emitted) {
+                    continue;
+                }
                 if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {
                     handle_key(world, target, key, modifiers, &mut emitted);
                 }

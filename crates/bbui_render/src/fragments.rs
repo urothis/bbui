@@ -671,6 +671,7 @@ pub(super) fn sync_widget_fragments(
                 (
                     Primitive::Bezier { .. }
                     | Primitive::BezierGradient { .. }
+                    | Primitive::SlantedBar { .. }
                     | Primitive::BezierArea { .. },
                     Some(_),
                 ) => bezier_material_values(&item),

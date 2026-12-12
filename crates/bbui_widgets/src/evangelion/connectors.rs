@@ -77,8 +77,29 @@ pub enum ConnectorLabels {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectorError {
     UnknownId,
+    InvalidIndex,
     InvalidProgress,
+    InvalidTiming,
     InvalidColors,
+}
+
+/// Host-clocked source autoplay. `tick` advances once per `step_ms` while the
+/// surface is visible; a paused or reduced-motion host simply keeps tick at 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConnectorAutoplay {
+    pub step_ms: u32,
+    pub seated_hold_ms: u32,
+    pub severed_hold_ms: u32,
+}
+
+impl Default for ConnectorAutoplay {
+    fn default() -> Self {
+        Self {
+            step_ms: 60,
+            seated_hold_ms: 2600,
+            severed_hold_ms: 900,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -232,6 +253,50 @@ impl ConnectorSeating {
             if target.is_seated(index) && elapsed_ms >= delay_ms {
                 state.set_index(index, true);
             }
+        }
+        Ok(state)
+    }
+
+    /// The published autoplay sequence: seated hold, left-to-right severing,
+    /// severed hold, then left-to-right seating. No widget clock is scheduled.
+    pub fn autoplay(
+        target: Self,
+        tick: u64,
+        options: ConnectorAutoplay,
+    ) -> Result<Self, ConnectorError> {
+        if options.step_ms == 0 {
+            return Err(ConnectorError::InvalidTiming);
+        }
+        if tick == 0 {
+            return Ok(target);
+        }
+        let count = target.count() as u64;
+        let rest = (options.seated_hold_ms as f64 / options.step_ms as f64)
+            .round()
+            .max(1.0) as u64;
+        let dark = (options.severed_hold_ms as f64 / options.step_ms as f64)
+            .round()
+            .max(1.0) as u64;
+        let at = tick % (rest + count * 2 + dark);
+        if at < rest {
+            return Ok(target);
+        }
+        if at >= rest + count && at < rest + count + dark {
+            return Ok(Self::empty());
+        }
+        let mut state = Self::empty();
+        let mut ordinal = 0_u64;
+        for index in 0..CONNECTORS_TOTAL {
+            if !target.is_seated(index) {
+                continue;
+            }
+            let seated = if at < rest + count {
+                ordinal > at - rest
+            } else {
+                ordinal <= at - rest - count - dark
+            };
+            state.set_index(index, seated);
+            ordinal += 1;
         }
         Ok(state)
     }
@@ -427,6 +492,8 @@ pub struct EvangelionConnectors {
     pub absolute_lines: bool,
     pub labels: ConnectorLabels,
     pub interactive: bool,
+    /// Roving keyboard position in the published connector order.
+    pub focused_index: usize,
     /// Optional host-clocked sweep position, from 0 to 1.
     pub sweep_front: Option<f32>,
     pub colors: ConnectorColors,
@@ -445,6 +512,7 @@ impl EvangelionConnectors {
             absolute_lines: true,
             labels: ConnectorLabels::All,
             interactive: true,
+            focused_index: 0,
             sweep_front: None,
             colors,
             accessible_name: "Neural connector wall".into(),
@@ -452,6 +520,9 @@ impl EvangelionConnectors {
     }
 
     pub fn validate(&self) -> Result<(), ConnectorError> {
+        if self.focused_index >= CONNECTORS_TOTAL {
+            return Err(ConnectorError::InvalidIndex);
+        }
         if !self.colors.valid() {
             return Err(ConnectorError::InvalidColors);
         }
@@ -510,6 +581,56 @@ mod tests {
         assert_eq!(
             ConnectorSeating::from_ids(["a0", "bogus"]),
             Err(ConnectorError::UnknownId)
+        );
+    }
+
+    #[test]
+    fn autoplay_matches_source_hold_sever_and_reseat_order() {
+        let target = ConnectorSeating::from_ids(["a0", "b0", "c0"]).unwrap();
+        let timing = ConnectorAutoplay {
+            step_ms: 100,
+            seated_hold_ms: 200,
+            severed_hold_ms: 100,
+        };
+        assert_eq!(ConnectorSeating::autoplay(target, 0, timing), Ok(target));
+        assert_eq!(ConnectorSeating::autoplay(target, 1, timing), Ok(target));
+        assert_eq!(
+            ConnectorSeating::autoplay(target, 2, timing)
+                .unwrap()
+                .ids()
+                .collect::<Vec<_>>(),
+            vec!["b0", "c0"]
+        );
+        assert_eq!(
+            ConnectorSeating::autoplay(target, 3, timing)
+                .unwrap()
+                .ids()
+                .collect::<Vec<_>>(),
+            vec!["c0"]
+        );
+        assert_eq!(
+            ConnectorSeating::autoplay(target, 5, timing),
+            Ok(ConnectorSeating::empty())
+        );
+        assert_eq!(
+            ConnectorSeating::autoplay(target, 6, timing)
+                .unwrap()
+                .ids()
+                .collect::<Vec<_>>(),
+            vec!["a0"]
+        );
+        assert_eq!(ConnectorSeating::autoplay(target, 8, timing), Ok(target));
+        assert_eq!(ConnectorSeating::autoplay(target, 9, timing), Ok(target));
+        assert_eq!(
+            ConnectorSeating::autoplay(
+                target,
+                2,
+                ConnectorAutoplay {
+                    step_ms: 0,
+                    ..timing
+                }
+            ),
+            Err(ConnectorError::InvalidTiming)
         );
     }
 }

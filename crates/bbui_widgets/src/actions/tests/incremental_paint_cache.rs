@@ -1,6 +1,101 @@
 use super::*;
 
 #[test]
+fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme,
+        hex_field::{EvangelionHexField, HexFieldTag},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut field = EvangelionHexField::new(EvangelionTheme::new(
+        EvangelionPreset::Original,
+        ThemeKind::Dark,
+    ));
+    field.nameplate = Some("TOP BAND".into());
+    field.tags.push(HexFieldTag {
+        code: "SYN".into(),
+        label: "SYNC".into(),
+    });
+    field.alarm_word = Some("BREACH".into());
+    field.alarm_line = Some("PATTERN".into());
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            field,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 400.0, 340.0),
+                clip: None,
+                z: 1,
+                content_size: [400.0, 340.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert_eq!(
+        items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::AlarmTape { .. }))
+            .count(),
+        2
+    );
+    let text_position = |value: &str| {
+        items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::Text { origin, text, .. } if text == value => Some(*origin),
+                _ => None,
+            })
+            .expect("expected source overlay text")
+    };
+    assert!(text_position("TOP BAND")[1] < 32.0);
+    assert!(text_position("SYN")[1] > 32.0 && text_position("SYN")[0] < 100.0);
+    assert!(text_position("BREACH")[0] > text_position("SYN")[0] + 60.0);
+    assert!(text_position("FIELD ACTIVE")[1] > 200.0);
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    app.world_mut()
+        .get_mut::<EvangelionHexField>(entity)
+        .unwrap()
+        .label = false;
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items.iter().any(
+            |item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "TOP BAND")
+        )
+    );
+    assert!(!items.iter().any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "SYN" || text == "BREACH" || text == "FIELD ACTIVE")));
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
+}
+
+#[test]
 fn evangelion_level_bars_idle_and_one_channel_change_are_local() {
     use crate::evangelion::telemetry::LevelBarsPaint;
     use bbui_core::CorePlugin;

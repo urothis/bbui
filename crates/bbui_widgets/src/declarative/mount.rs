@@ -353,6 +353,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::Canvas { .. }
     ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
         || matches!(&node.spec, WidgetSpec::EvangelionShowCard { card } if card.interactive())
+        || matches!(&node.spec, WidgetSpec::EvangelionConnectors { wall } if wall.interactive)
         || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
         || matches!(&node.spec, WidgetSpec::EvangelionSystemMap { map } if map.interactive)
     {

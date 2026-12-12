@@ -128,6 +128,16 @@ pub(super) fn reconcile_node(
                     world.entity_mut(entity).remove::<UiTabIndex>();
                 }
             }
+            if let WidgetSpec::EvangelionConnectors { wall } = &node.spec {
+                if wall.interactive {
+                    world
+                        .entity_mut(entity)
+                        .insert((UiFocusable, UiTabIndex(0)));
+                } else {
+                    world.entity_mut(entity).remove::<UiFocusable>();
+                    world.entity_mut(entity).remove::<UiTabIndex>();
+                }
+            }
             if matches!(
                 node.spec,
                 WidgetSpec::Container {

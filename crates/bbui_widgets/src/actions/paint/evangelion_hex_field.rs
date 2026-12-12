@@ -1,5 +1,7 @@
 use super::*;
-use crate::evangelion::hex_field::{EvangelionHexField, HexFieldMode};
+use crate::evangelion::EvangelionPreset;
+use crate::evangelion::hex_field::EvangelionHexField;
+use bbui_render::AlarmTapeMode;
 
 fn label(
     output: &mut Vec<DrawItem>,
@@ -39,6 +41,7 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
     let (top_height, bottom_height) = field.band_heights(rect.height);
     let top_band = top_height > 0.0;
     let bottom_band = bottom_height > 0.0;
+    let original = field.theme.preset == EvangelionPreset::Original;
     output.push(item(
         clip,
         z,
@@ -63,7 +66,12 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
             line_width: field.line_width,
             progress: field.progress,
             mode: field.mode.shader_code(),
-            pointer: field.pointer.unwrap_or([-1.0, -1.0]),
+            pointer: if field.interactive {
+                field.pointer
+            } else {
+                None
+            }
+            .unwrap_or([-1.0, -1.0]),
             background: colors.background,
             grid: colors.grid,
             active: field
@@ -73,12 +81,15 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
                 .active_gradient
                 .map_or(colors.active, |gradient| gradient[1]),
             accent: colors.accent,
-            ripple: field.ripple.map_or([-1.0, -1.0, -1.0], |ripple| {
-                [ripple.origin[0], ripple.origin[1], ripple.progress]
-            }),
+            ripple: field
+                .ripple
+                .filter(|_| field.interactive)
+                .map_or([-1.0, -1.0, -1.0], |ripple| {
+                    [ripple.origin[0], ripple.origin[1], ripple.progress]
+                }),
         },
     ));
-    if field.frame {
+    if field.frame && original {
         output.push(item(
             clip,
             z + 4,
@@ -90,168 +101,304 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
             },
         ));
     }
-    if top_band {
+    for band in [
+        top_band.then_some(ClipRect {
+            height: top_height,
+            ..rect
+        }),
+        bottom_band.then_some(ClipRect {
+            y: rect.y + rect.height - bottom_height,
+            height: bottom_height,
+            ..rect
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    {
         output.push(item(
             clip,
             z + 2,
-            Primitive::RoundedRect {
-                rect: ClipRect {
-                    height: top_height,
-                    ..rect
+            Primitive::AlarmTape {
+                rect: band,
+                mode: if original {
+                    AlarmTapeMode::HatchWide
+                } else {
+                    AlarmTapeMode::HatchThin
                 },
-                radius: 0.0,
-                color: field.theme.palette.raised,
+                color: colors.accent,
+                field: if original {
+                    field.theme.palette.danger
+                } else {
+                    colors.background
+                },
+                phase: 0.0,
             },
         ));
-        if let Some(eyebrow) = &field.eyebrow {
-            label(
-                output,
+        for edge in [band.y, band.y + band.height] {
+            output.push(item(
                 clip,
                 z + 3,
-                rect.x + 12.0,
-                rect.y + 5.0,
-                eyebrow,
-                colors.muted,
-            );
-        }
-        if let Some(title) = &field.title {
-            label(
-                output,
-                clip,
-                z + 3,
-                rect.x + 12.0,
-                rect.y + 26.0,
-                title,
-                colors.text,
-            );
-        }
-        if let Some(subtitle) = &field.subtitle {
-            let x = rect.x + rect.width - (subtitle.chars().count() as f32 * 8.5 + 18.0);
-            label(
-                output,
-                clip,
-                z + 3,
-                x.max(rect.x + rect.width * 0.56),
-                rect.y + 26.0,
-                subtitle,
-                colors.muted,
-            );
-        }
-    }
-    if bottom_band {
-        output.push(item(
-            clip,
-            z + 2,
-            Primitive::RoundedRect {
-                rect: ClipRect {
-                    y: rect.y + rect.height - bottom_height,
-                    height: bottom_height,
-                    ..rect
+                Primitive::Line {
+                    from: [band.x, edge],
+                    to: [band.x + band.width, edge],
+                    width: if original { 2.0 } else { 1.0 },
+                    color: colors.accent,
                 },
-                radius: 0.0,
-                color: field.theme.palette.raised,
-            },
-        ));
-        let y = rect.y + rect.height - bottom_height + 9.0;
-        if let Some(nameplate) = &field.nameplate {
-            label(
-                output,
-                clip,
-                z + 3,
-                rect.x + 12.0,
-                y,
-                nameplate,
-                colors.text,
-            );
-        }
-        let first_slot = usize::from(field.nameplate.is_some());
-        for (index, tag) in field.tags.iter().enumerate() {
-            let slot = first_slot + index;
-            let x = rect.x + 12.0 + (slot % 2) as f32 * rect.width * 0.5;
-            let row_y = y + (slot / 2) as f32 * 20.0;
-            label(output, clip, z + 3, x, row_y, &tag.code, colors.accent);
-            label(
-                output,
-                clip,
-                z + 3,
-                x + tag.code.chars().count() as f32 * 8.0 + 7.0,
-                row_y,
-                &tag.label,
-                colors.muted,
-            );
+            ));
         }
     }
-    if field.label && grid.height >= 54.0 {
-        let mode = match field.mode {
-            HexFieldMode::Operation => "OPERATION ACTIVE",
-            HexFieldMode::Breach => "PATTERN BREACH",
-            HexFieldMode::Spread => "FIELD PROPAGATION",
-        };
-        let text = field.alarm_word.as_deref().unwrap_or(mode);
-        let label_width = (text.chars().count() as f32 * 8.3 + 30.0).min(grid.width - 16.0);
-        let label_rect = ClipRect {
-            x: grid.x + (grid.width - label_width) * 0.5,
-            y: grid.y + (grid.height - 36.0) * 0.5,
-            width: label_width,
-            height: 36.0,
+    if top_band && let Some(nameplate) = &field.nameplate {
+        let width = (nameplate.chars().count() as f32 * 9.0 + 32.0).min(rect.width - 24.0);
+        let plate = ClipRect {
+            x: rect.x + (rect.width - width) * 0.5,
+            y: rect.y,
+            width,
+            height: top_height,
         };
         output.push(item(
             clip,
-            z + 2,
+            z + 4,
             Primitive::RoundedRect {
-                rect: label_rect,
+                rect: plate,
+                radius: 0.0,
+                color: if original {
+                    field.theme.palette.danger
+                } else {
+                    field.theme.palette.surface
+                },
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 5,
+            Primitive::RoundedBorder {
+                rect: plate,
+                radius: 0.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        label(
+            output,
+            clip,
+            z + 6,
+            plate.x + 16.0,
+            plate.y + 8.0,
+            nameplate,
+            colors.accent,
+        );
+    }
+    if !field.label {
+        return;
+    }
+    let overlay_x = grid.x + grid.width * 0.05;
+    let overlay_y = grid.y + grid.height * 0.045;
+    for (index, tag) in field.tags.iter().enumerate() {
+        let tag_rect = ClipRect {
+            x: overlay_x,
+            y: overlay_y + index as f32 * 42.0,
+            width: (tag.code.len().max(tag.label.len()) as f32 * 8.5 + 20.0).min(grid.width * 0.43),
+            height: 37.0,
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: tag_rect,
                 radius: 0.0,
                 color: colors.background,
             },
         ));
         output.push(item(
             clip,
-            z + 3,
+            z + 4,
             Primitive::RoundedBorder {
-                rect: label_rect,
+                rect: tag_rect,
                 radius: 0.0,
-                width: 1.0,
-                color: if field.mode == HexFieldMode::Breach {
-                    field.theme.palette.danger
-                } else {
-                    colors.accent
-                },
+                width: 2.0,
+                color: colors.accent,
             },
         ));
         label(
             output,
             clip,
-            z + 4,
-            label_rect.x + 14.0,
-            label_rect.y + 9.0,
-            text,
+            z + 5,
+            tag_rect.x + 8.0,
+            tag_rect.y + 3.0,
+            &tag.code,
+            colors.accent,
+        );
+        label(
+            output,
+            clip,
+            z + 5,
+            tag_rect.x + 8.0,
+            tag_rect.y + 18.0,
+            &tag.label,
             colors.text,
         );
-        if let Some(line) = &field.alarm_line {
-            let alarm = ClipRect {
-                x: grid.x,
-                y: grid.y + grid.height - 29.0,
-                width: grid.width,
-                height: 29.0,
-            };
-            output.push(item(
-                clip,
-                z + 3,
-                Primitive::RoundedRect {
-                    rect: alarm,
-                    radius: 0.0,
-                    color: colors.background,
-                },
-            ));
+    }
+    if let Some(word) = &field.alarm_word {
+        let desired_width = field
+            .alarm_line
+            .as_ref()
+            .map_or(0.0, |line| line.chars().count() as f32 * 8.1 + 20.0)
+            .max(word.chars().count() as f32 * 9.0 + 20.0);
+        let width = desired_width.min(grid.width * 0.62).max(80.0);
+        let visible_line = field.alarm_line.as_ref().map(|line| {
+            let max_chars = ((width - 18.0) / 8.1).floor().max(1.0) as usize;
+            if line.chars().count() > max_chars {
+                format!(
+                    "{}…",
+                    line.chars()
+                        .take(max_chars.saturating_sub(1))
+                        .collect::<String>()
+                )
+            } else {
+                line.clone()
+            }
+        });
+        let alarm = ClipRect {
+            x: grid.x + grid.width * 0.95 - width,
+            y: overlay_y,
+            width,
+            height: if field.alarm_line.is_some() {
+                47.0
+            } else {
+                30.0
+            },
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: alarm,
+                radius: 0.0,
+                color: colors.background,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: alarm,
+                radius: 0.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        if let Some(line) = &visible_line {
             label(
                 output,
                 clip,
-                z + 4,
-                grid.x + 12.0,
-                alarm.y + 6.0,
+                z + 5,
+                alarm.x + 9.0,
+                alarm.y + 3.0,
                 line,
-                field.theme.palette.danger,
+                colors.accent,
             );
+            output.push(item(
+                clip,
+                z + 5,
+                Primitive::Line {
+                    from: [alarm.x + 7.0, alarm.y + 18.0],
+                    to: [alarm.x + alarm.width - 7.0, alarm.y + 18.0],
+                    width: 2.0,
+                    color: colors.accent,
+                },
+            ));
+        }
+        label(
+            output,
+            clip,
+            z + 5,
+            alarm.x + 9.0,
+            alarm.y
+                + if field.alarm_line.is_some() {
+                    23.0
+                } else {
+                    7.0
+                },
+            word,
+            colors.text,
+        );
+    }
+    if grid.height >= 90.0
+        && (field.eyebrow.is_some() || field.title.is_some() || field.subtitle.is_some())
+    {
+        let lines = usize::from(field.eyebrow.is_some())
+            + usize::from(field.title.is_some())
+            + usize::from(field.subtitle.is_some());
+        let height = 20.0
+            + lines as f32 * 18.0
+            + if field.title.is_some() && field.subtitle.is_some() {
+                5.0
+            } else {
+                0.0
+            };
+        let width = (grid.width * 0.76).min(320.0).min(grid.width - 16.0);
+        let plate = ClipRect {
+            x: grid.x + (grid.width - width) * 0.5,
+            y: grid.y + grid.height * 0.91 - height,
+            width,
+            height,
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: plate,
+                radius: 8.0,
+                color: colors.background,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: plate,
+                radius: 8.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        let inner = ClipRect {
+            x: plate.x + 4.0,
+            y: plate.y + 4.0,
+            width: plate.width - 8.0,
+            height: plate.height - 8.0,
+        };
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: inner,
+                radius: 5.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        let mut y = inner.y + 7.0;
+        for (index, text) in [&field.eyebrow, &field.title, &field.subtitle]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, text)| text.as_ref().map(|text| (index, text)))
+        {
+            label(output, clip, z + 5, inner.x + 12.0, y, text, colors.text);
+            y += 18.0;
+            if index == 1 && field.subtitle.is_some() {
+                output.push(item(
+                    clip,
+                    z + 5,
+                    Primitive::Line {
+                        from: [inner.x + 12.0, y],
+                        to: [inner.x + inner.width - 12.0, y],
+                        width: 2.0,
+                        color: colors.accent,
+                    },
+                ));
+                y += 5.0;
+            }
         }
     }
 }

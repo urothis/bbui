@@ -1,9 +1,9 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
-    hex_field::{EvangelionHexField, HexFieldMode},
+    hex_field::{EvangelionHexField, HexFieldMode, HexFieldTag},
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
@@ -67,6 +67,11 @@ fn scene(count: usize, spread: bool) -> (App, Entity) {
         "bench scene must include the target field"
     );
     let changed = changed.unwrap_or(root);
+    assert!(
+        app.world()
+            .get::<UiLayoutResult>(changed)
+            .is_some_and(|layout| layout.rect.width >= 160.0 && layout.rect.height >= 100.0)
+    );
     (app, changed)
 }
 
@@ -87,6 +92,35 @@ pub fn bench(c: &mut Criterion) {
                 wave.progress = position;
             }
             app.update();
+        })
+    });
+    let (mut overlay_app, overlay_entity) = scene(48, false);
+    if let Some(mut field) = overlay_app
+        .world_mut()
+        .get_mut::<EvangelionHexField>(overlay_entity)
+    {
+        field.nameplate = Some("AT FIELD / 07".into());
+        field.eyebrow = Some("NERV / FIELD MONITOR".into());
+        field.subtitle = Some("OPERATION".into());
+        field.tags = vec![HexFieldTag {
+            code: "SYN".into(),
+            label: "SYNC".into(),
+        }];
+        field.alarm_line = Some("BARRIER INTEGRITY / COMPROMISED".into());
+        field.alarm_word = Some("PATTERN BLUE".into());
+    }
+    overlay_app.update();
+    let mut overlay_position = 0.0_f32;
+    c.bench_function("evangelion/hex_field_overlay_change_one_of_48", |b| {
+        b.iter(|| {
+            overlay_position = (overlay_position + 0.01).rem_euclid(1.0);
+            if let Some(mut field) = overlay_app
+                .world_mut()
+                .get_mut::<EvangelionHexField>(overlay_entity)
+            {
+                field.progress = overlay_position;
+            }
+            overlay_app.update();
         })
     });
     let (mut spread_app, _) = scene(48, true);

@@ -1,6 +1,8 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
-    connectors::{ConnectorLabels, ConnectorPreset, ConnectorSeating, EvangelionConnectors},
+    connectors::{
+        ConnectorAutoplay, ConnectorLabels, ConnectorPreset, ConnectorSeating, EvangelionConnectors,
+    },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
@@ -78,6 +80,17 @@ pub fn bench(c: &mut Criterion) {
     let target = ConnectorSeating::preset(ConnectorPreset::Critical);
     c.bench_function("evangelion/connectors_sweep_model", |b| {
         b.iter(|| black_box(ConnectorSeating::sweep(target, 0.65)))
+    });
+    let mut tick = 0_u64;
+    c.bench_function("evangelion/connectors_autoplay_model", |b| {
+        b.iter(|| {
+            tick = tick.wrapping_add(1);
+            black_box(ConnectorSeating::autoplay(
+                target,
+                tick,
+                ConnectorAutoplay::default(),
+            ))
+        })
     });
     let (mut idle_app, _) = scene(12, ConnectorLabels::All);
     c.bench_function("evangelion/connectors_idle_12", |b| {

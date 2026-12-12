@@ -69,6 +69,22 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let alpha = mix(color.a, end_color.a, fraction);
         return vec4<f32>(rgb, alpha * top_coverage * bottom_coverage);
     }
+    if style.w > 0.5 {
+        let start = points_01.xy;
+        let end = points_23.zw;
+        let span = end.x - start.x;
+        if span <= 0.0001 || point.x < start.x || point.x > end.x {
+            return vec4<f32>(0.0);
+        }
+        let fraction = clamp((point.x - start.x) / span, 0.0, 1.0);
+        let center = mix(start.y, end.y, fraction);
+        let distance = abs(point.y - center);
+        let antialias = clamp(fwidth(distance), 0.65, 1.25);
+        let coverage = 1.0 - smoothstep(style.x * 0.5 - antialias, style.x * 0.5 + antialias, distance);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * coverage);
+    }
     var previous = bezier_point(0.0);
     var distance = 1.0e20;
     var curve_fraction = 0.0;

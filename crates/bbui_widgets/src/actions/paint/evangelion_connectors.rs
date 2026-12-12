@@ -1,4 +1,5 @@
 use super::*;
+use crate::evangelion::EvangelionPreset;
 use crate::evangelion::connectors::{
     CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame, ConnectorLabels,
     ConnectorVariant, EvangelionConnectors, connector_frame, connector_order,
@@ -18,6 +19,7 @@ struct WallPaint<'a> {
     output: &'a mut Vec<DrawItem>,
     clip: ClipRect,
     frame: ConnectorFrame,
+    square_bars: bool,
 }
 
 impl WallPaint<'_> {
@@ -64,9 +66,31 @@ impl WallPaint<'_> {
         ));
     }
 
-    fn segment(&mut self, z: i32, bar: &ConnectorBar, start: f32, end: f32, colors: [Rgba; 2]) {
+    fn segment(
+        &mut self,
+        z: i32,
+        bar: &ConnectorBar,
+        start: f32,
+        end: f32,
+        colors: [Rgba; 2],
+        height: f32,
+    ) {
         let p0 = wall_point(bar, start);
         let p1 = wall_point(bar, end);
+        if self.square_bars {
+            self.output.push(item(
+                self.clip,
+                z,
+                Primitive::SlantedBar {
+                    start: self.point(p0),
+                    end: self.point(p1),
+                    height: height * self.frame.scale,
+                    start_color: colors[0],
+                    end_color: colors[1],
+                },
+            ));
+            return;
+        }
         let interpolate = |t: f32| [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
         self.output.push(item(
             self.clip,
@@ -78,7 +102,7 @@ impl WallPaint<'_> {
                     self.point(interpolate(2.0 / 3.0)),
                     self.point(p1),
                 ],
-                width: 23.0 * self.frame.scale,
+                width: height * self.frame.scale,
                 start_color: colors[0],
                 end_color: colors[1],
             },
@@ -100,6 +124,11 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
     let clip = paint.clip;
     let z = paint.z;
     let colors = wall.colors;
+    let focused = paint
+        .world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(paint.layout.window))
+        .is_some_and(|state| state.focused == Some(paint.entity));
     let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
         return;
     };
@@ -109,6 +138,7 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
         output: &mut *paint.output,
         clip,
         frame,
+        square_bars: wall.theme.preset == EvangelionPreset::Original,
     };
     space.output.push(item(
         clip,
@@ -158,12 +188,19 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
         } else {
             colors.severed
         };
+        let height = if space.square_bars { 26.0 } else { 23.0 };
+        if focused && index == wall.focused_index {
+            space.segment(z + 3, bar, 0.0, 1.0, [colors.text; 2], height + 4.0);
+        }
         match wall.variant {
-            ConnectorVariant::Slab => space.segment(z + 3, bar, 0.0, 1.0, gradient),
+            ConnectorVariant::Slab => space.segment(z + 3, bar, 0.0, 1.0, gradient, height),
             ConnectorVariant::Coupling => {
-                let gap = if seated { 0.0 } else { 0.11 };
-                space.segment(z + 3, bar, 0.0, 0.5 - gap, gradient);
-                space.segment(z + 3, bar, 0.5 + gap, 1.0, gradient);
+                let gap = if seated { 0.0 } else { 0.07 };
+                space.segment(z + 3, bar, 0.0, 0.51 - gap, gradient, height);
+                space.segment(z + 3, bar, 0.53 + gap, 1.0, gradient, height);
+                if !seated {
+                    space.segment(z + 4, bar, 0.51 - gap, 0.59 - gap, gradient, height * 0.32);
+                }
             }
         }
         let pad = wall_point(bar, 0.0);

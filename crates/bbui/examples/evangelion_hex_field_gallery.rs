@@ -50,7 +50,6 @@ fn variant(theme: EvangelionTheme, name: &str, second: bool) -> EvangelionHexFie
             field.alarm_word = Some("PATTERN BLUE".into());
             field.alarm_line = Some("BARRIER INTEGRITY  /  COMPROMISED".into());
             field.colors.active = theme.palette.danger;
-            field.colors.accent = theme.palette.danger;
         }
         ("modern", false) => {
             field.mode = HexFieldMode::Spread;

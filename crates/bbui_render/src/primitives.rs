@@ -149,6 +149,15 @@ pub enum Primitive {
         start_color: Rgba,
         end_color: Rgba,
     },
+    /// A sloped, square-ended bar. Its horizontal ends remain vertical as in
+    /// the source connector wall's skewed rectangular slabs.
+    SlantedBar {
+        start: [f32; 2],
+        end: [f32; 2],
+        height: f32,
+        start_color: Rgba,
+        end_color: Rgba,
+    },
     /// GPU-filled area below a cubic curve with evenly spaced x controls,
     /// clipped at `baseline_y`.
     BezierArea {
@@ -411,6 +420,19 @@ impl UiPaint {
             } => Primitive::BezierGradient {
                 points: *points,
                 width: *width,
+                start_color: *start_color,
+                end_color: *end_color,
+            },
+            Primitive::SlantedBar {
+                start,
+                end,
+                height,
+                start_color,
+                end_color,
+            } => Primitive::SlantedBar {
+                start: *start,
+                end: *end,
+                height: *height,
                 start_color: *start_color,
                 end_color: *end_color,
             },

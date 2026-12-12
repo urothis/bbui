@@ -31,8 +31,52 @@ pub(super) fn click_connector(
         return false;
     };
     let seated = !wall.seating.is_seated(index);
+    wall.focused_index = index;
     wall.seating.set_index(index, seated);
     emitted.push(WidgetEvent::ConnectorChanged { target, id, seated });
+    true
+}
+
+pub(super) fn key_connector(
+    world: &mut World,
+    target: Entity,
+    key: UiKeyCode,
+    emitted: &mut Vec<WidgetEvent>,
+) -> bool {
+    let Some(mut wall) = world.get_mut::<EvangelionConnectors>(target) else {
+        return false;
+    };
+    if !wall.interactive {
+        return false;
+    }
+    let previous = wall.focused_index.min(connector_order().len() - 1);
+    let next = match key {
+        UiKeyCode::ArrowRight | UiKeyCode::ArrowDown => {
+            Some((previous + 1) % connector_order().len())
+        }
+        UiKeyCode::ArrowLeft | UiKeyCode::ArrowUp => {
+            Some((previous + connector_order().len() - 1) % connector_order().len())
+        }
+        UiKeyCode::Home => Some(0),
+        UiKeyCode::End => Some(connector_order().len() - 1),
+        _ => None,
+    };
+    if let Some(next) = next {
+        if next != wall.focused_index {
+            wall.focused_index = next;
+        }
+        return true;
+    }
+    if !matches!(key, UiKeyCode::Space | UiKeyCode::Enter) {
+        return false;
+    }
+    let seated = !wall.seating.is_seated(previous);
+    wall.seating.set_index(previous, seated);
+    emitted.push(WidgetEvent::ConnectorChanged {
+        target,
+        id: connector_order()[previous].id.clone(),
+        seated,
+    });
     true
 }
 
@@ -87,6 +131,62 @@ mod tests {
         assert!(
             after.is_some_and(|after| after.is_seated(13) != before.is_seated(13)
                 && after.count().abs_diff(before.count()) == 1)
+        );
+    }
+
+    #[test]
+    fn keyboard_roves_source_order_and_toggles_selected_connector() {
+        let mut world = World::new();
+        let entity = world
+            .spawn(EvangelionConnectors::new(EvangelionTheme::new(
+                EvangelionPreset::Original,
+                ThemeKind::Dark,
+            )))
+            .id();
+        let mut emitted = Vec::new();
+        assert!(key_connector(
+            &mut world,
+            entity,
+            UiKeyCode::ArrowLeft,
+            &mut emitted
+        ));
+        assert_eq!(
+            world
+                .get::<EvangelionConnectors>(entity)
+                .unwrap()
+                .focused_index,
+            94
+        );
+        assert!(key_connector(
+            &mut world,
+            entity,
+            UiKeyCode::Space,
+            &mut emitted
+        ));
+        assert!(
+            matches!(emitted.last(), Some(WidgetEvent::ConnectorChanged { id, .. }) if id == "k11")
+        );
+        assert!(key_connector(
+            &mut world,
+            entity,
+            UiKeyCode::Home,
+            &mut emitted
+        ));
+        assert_eq!(
+            world
+                .get::<EvangelionConnectors>(entity)
+                .unwrap()
+                .focused_index,
+            0
+        );
+        assert!(key_connector(
+            &mut world,
+            entity,
+            UiKeyCode::Enter,
+            &mut emitted
+        ));
+        assert!(
+            matches!(emitted.last(), Some(WidgetEvent::ConnectorChanged { id, .. }) if id == "a0")
         );
     }
 }

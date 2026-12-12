@@ -6,8 +6,9 @@ use bbui_motion::MotionCurve;
 use bbui_style::Rgba;
 use bevy_ecs::prelude::Component;
 
-pub(crate) const TOP_BAND_HEIGHT: f32 = 48.0;
-pub(crate) const BOTTOM_BAND_HEIGHT: f32 = 34.0;
+pub(crate) const TOP_BAND_HEIGHT: f32 = 32.0;
+pub(crate) const BOTTOM_BAND_HEIGHT: f32 = 28.0;
+pub const HEX_SPREAD_HOLD_SECONDS: f32 = 1.6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HexFieldMode {
@@ -32,19 +33,21 @@ impl HexSpreadCurve {
         }
         let value = match self {
             Self::Linear => fraction,
-            Self::Exponential => ((4.0 * fraction).exp() - 1.0) / (4.0_f32.exp() - 1.0),
+            Self::Exponential => (2.0_f32.powf(6.0 * fraction) - 1.0) / 63.0,
             Self::Logistic => {
                 let logistic = |x: f32| 1.0 / (1.0 + (-10.0 * (x - 0.5)).exp());
                 (logistic(fraction) - logistic(0.0)) / (logistic(1.0) - logistic(0.0))
             }
-            Self::EaseOut => MotionCurve::EaseOut.sample(fraction),
+            Self::EaseOut => 1.0 - (1.0 - fraction).powi(3),
             Self::Motion(curve) => curve.sample(fraction),
         };
         Ok(value)
     }
 }
 
-/// Pure host-clock helper. Setting `looped` restarts after `duration_seconds`.
+/// Pure host-clock helper. A looping spread holds fully covered for the
+/// published 1.6 seconds before restarting. The host only updates the widget
+/// when it chooses to sample this clock.
 pub fn spread_progress(
     elapsed_seconds: f32,
     duration_seconds: f32,
@@ -59,7 +62,8 @@ pub fn spread_progress(
         return Err(HexFieldError::InvalidProgress);
     }
     let fraction = if looped {
-        elapsed_seconds.rem_euclid(duration_seconds) / duration_seconds
+        let elapsed = elapsed_seconds.rem_euclid(duration_seconds + HEX_SPREAD_HOLD_SECONDS);
+        (elapsed / duration_seconds).min(1.0)
     } else {
         (elapsed_seconds / duration_seconds).min(1.0)
     };
@@ -101,8 +105,8 @@ impl HexFieldColors {
         Self {
             background: palette.surface,
             grid: palette.grid,
-            active: palette.live,
-            accent: palette.live,
+            active: palette.caution,
+            accent: palette.caution,
             frame: palette.border,
             text: palette.text,
             muted: palette.muted,
@@ -177,13 +181,16 @@ pub struct EvangelionHexField {
 
 impl EvangelionHexField {
     pub(crate) fn bottom_band_height(&self) -> f32 {
-        let slots = self.tags.len() + usize::from(self.nameplate.is_some());
-        BOTTOM_BAND_HEIGHT + (slots.div_ceil(2).max(1) - 1) as f32 * 20.0
+        BOTTOM_BAND_HEIGHT
     }
 
     pub(crate) fn band_heights(&self, height: f32) -> (f32, f32) {
         let mut top = if matches!(self.bands, HexFieldBands::Top | HexFieldBands::Both) {
-            TOP_BAND_HEIGHT
+            if self.nameplate.is_some() {
+                TOP_BAND_HEIGHT
+            } else {
+                BOTTOM_BAND_HEIGHT
+            }
         } else {
             0.0
         };
@@ -214,7 +221,7 @@ impl EvangelionHexField {
             interactive: true,
             active_gradient: None,
             eyebrow: None,
-            title: None,
+            title: Some("FIELD ACTIVE".into()),
             subtitle: None,
             nameplate: None,
             tags: Vec::new(),
@@ -326,8 +333,8 @@ mod tests {
             bbui_style::ThemeKind::Dark,
         );
         let mut field = EvangelionHexField::new(theme);
-        assert_eq!(field.band_heights(240.0), (48.0, 34.0));
-        assert_eq!(field.band_heights(100.0), (48.0, 0.0));
+        assert_eq!(field.band_heights(240.0), (28.0, 28.0));
+        assert_eq!(field.band_heights(65.0), (28.0, 0.0));
         assert_eq!(field.set_progress(0.7), Ok(true));
         assert_eq!(field.set_progress(0.7), Ok(false));
         assert_eq!(
@@ -341,9 +348,14 @@ mod tests {
             Ok(0.5)
         );
         assert_eq!(
-            spread_progress(3.0, 2.0, true, HexSpreadCurve::Linear),
-            Ok(0.5)
+            spread_progress(2.5, 2.0, true, HexSpreadCurve::Linear),
+            Ok(1.0)
         );
+        assert!(
+            (spread_progress(3.8, 2.0, true, HexSpreadCurve::Linear).unwrap() - 0.1).abs() < 1e-5
+        );
+        assert!((HexSpreadCurve::Exponential.sample(0.5).unwrap() - 7.0 / 63.0).abs() < 1e-5);
+        assert_eq!(HexSpreadCurve::EaseOut.sample(0.5), Ok(0.875));
         for curve in [
             HexSpreadCurve::Exponential,
             HexSpreadCurve::Logistic,

@@ -311,24 +311,53 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
 }
 
 pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialValues> {
-    let (points, width, color, end_color, baseline_y) = match &item.primitive {
+    let (points, width, color, end_color, baseline_y, square) = match &item.primitive {
         Primitive::Bezier {
             points,
             width,
             color,
-        } => (points, *width, color, color, None),
+        } => (*points, *width, *color, *color, None, false),
         Primitive::BezierGradient {
             points,
             width,
             start_color,
             end_color,
-        } => (points, *width, start_color, end_color, None),
+        } => (*points, *width, *start_color, *end_color, None, false),
+        Primitive::SlantedBar {
+            start,
+            end,
+            height,
+            start_color,
+            end_color,
+        } => {
+            let third = [(end[0] - start[0]) / 3.0, (end[1] - start[1]) / 3.0];
+            (
+                [
+                    *start,
+                    [start[0] + third[0], start[1] + third[1]],
+                    [end[0] - third[0], end[1] - third[1]],
+                    *end,
+                ],
+                *height,
+                *start_color,
+                *end_color,
+                None,
+                true,
+            )
+        }
         Primitive::BezierArea {
             points,
             baseline_y,
             top_color,
             bottom_color,
-        } => (points, 0.0, top_color, bottom_color, Some(*baseline_y)),
+        } => (
+            *points,
+            0.0,
+            *top_color,
+            *bottom_color,
+            Some(*baseline_y),
+            false,
+        ),
         _ => return None,
     };
     if !points.iter().flatten().all(|value| value.is_finite())
@@ -415,7 +444,7 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
             width,
             f32::from(baseline_y.is_some()),
             baseline_y.map_or(0.0, |value| value - rect.y),
-            0.0,
+            f32::from(square),
         ),
     })
 }
@@ -743,6 +772,30 @@ impl BezierBatchSyncContext<'_, '_, '_> {
 #[cfg(test)]
 mod overlay_tests {
     use super::*;
+
+    #[test]
+    fn square_connector_bar_uses_bounded_gpu_material_mode() {
+        let item = DrawItem {
+            clip: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 120.0,
+                height: 80.0,
+            },
+            z: 1,
+            primitive: Primitive::SlantedBar {
+                start: [10.0, 30.0],
+                end: [88.0, 55.0],
+                height: 26.0,
+                start_color: Rgba(1.0, 0.3, 0.0, 1.0),
+                end_color: Rgba(1.0, 0.5, 0.0, 1.0),
+            },
+        };
+        let values = bezier_material_values(&item).expect("valid GPU bar");
+        assert_eq!(values.style.w, 1.0);
+        assert!(values.rect.x < 10.0 && values.rect.x + values.rect.width > 88.0);
+        assert!(values.rect.y < 17.0 && values.rect.y + values.rect.height > 68.0);
+    }
 
     #[test]
     fn hazard_hatches_use_two_single_draw_gpu_modes() {
