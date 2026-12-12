@@ -318,6 +318,11 @@ fn emergency_label(theme: &EvangelionTheme, text: &str, color: Rgba, size: f32) 
     WidgetNode::label(text).with_style(style)
 }
 
+fn dock_size(viewport: [f32; 2]) -> [f32; 2] {
+    let height: f32 = if viewport[0] >= 1050.0 { 94.0 } else { 148.0 };
+    [viewport[0], height.min(viewport[1] * 0.36)]
+}
+
 /// Build the published wall and low dock for a host-owned time snapshot.
 #[must_use]
 pub fn emergency_takeover_source(
@@ -332,7 +337,8 @@ pub fn emergency_takeover_source(
     let layout = emergency_wall_layout(&options.wall);
     let frame = options.wall.frame();
     let wall_intensity = frame.wall_opacity * frame.brightness;
-    let dock_height = 148.0_f32.min(height * 0.36);
+    let wide_dock = width >= 1050.0;
+    let dock_height = dock_size([width, height])[1];
     let original = theme.preset == EvangelionPreset::Original;
     let source_original = original && theme.kind == ThemeKind::Dark;
     let ground = visuals
@@ -488,19 +494,28 @@ pub fn emergency_takeover_source(
             .get_or_insert_with(UiInlineStyle::default)
             .set(UiStyleProperty::Opacity, UiStyleValue::Scalar(frame.dock));
     }
-    let mut dock_layout = UiLayoutNode::column(8.0);
+    let mut dock_layout = if wide_dock {
+        UiLayoutNode::row(22.0)
+    } else {
+        UiLayoutNode::column(8.0)
+    };
     dock_layout.translation[1] = height - dock_height;
     dock_layout.z_index = 100;
     dock_layout.padding = UiEdges {
         left: (width * 0.04).clamp(16.0, 40.0),
-        top: 40.0,
+        top: if wide_dock { 44.0 } else { 40.0 },
         right: (width * 0.04).clamp(16.0, 40.0),
         bottom: 18.0,
     };
-    let dock = WidgetNode::column([
-        WidgetNode::row(heading).with_gap(14.0),
-        WidgetNode::row(detail).with_gap(22.0),
-    ])
+    let heading = WidgetNode::row(heading).with_gap(14.0);
+    let detail = WidgetNode::row(detail)
+        .with_gap(22.0)
+        .with_width(UiLength::Fill(1.0));
+    let dock = if wide_dock {
+        WidgetNode::row([heading, detail])
+    } else {
+        WidgetNode::column([heading, detail])
+    }
     .with_key("emg:dock")
     .with_layout(dock_layout)
     .with_width(UiLength::Px(width))
@@ -794,10 +809,7 @@ impl EmergencyTakeoverHandle {
             dock,
             dock_controls,
             dock_ground,
-            dock_size: [
-                options.wall.viewport[0],
-                148.0_f32.min(options.wall.viewport[1] * 0.36),
-            ],
+            dock_size: dock_size(options.wall.viewport),
             gutter: if source_original {
                 source_color(0x5e0905)
             } else {

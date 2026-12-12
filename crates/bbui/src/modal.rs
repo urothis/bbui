@@ -648,7 +648,11 @@ mod tests {
             },
         };
         use bbui_style::ThemeKind;
-        let (mut app, window, _) = app();
+        let (mut app, window, base) = app();
+        app.world_mut()
+            .resource_mut::<UiFocus>()
+            .state_mut(window)
+            .focused = Some(base);
         let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
         let mut options = EmergencyTakeoverOptions::new([1280.0, 720.0]);
         show_emergency_takeover(
@@ -659,6 +663,12 @@ mod tests {
             &EvangelionVisuals::default(),
         )
         .unwrap();
+        app.update();
+        assert!(!bbui_core::is_interactable_in_window(
+            app.world(),
+            base,
+            window
+        ));
         let mut handle = EmergencyTakeoverHandle::bind_window(
             app.world(),
             window,
@@ -716,6 +726,64 @@ mod tests {
                 .resource::<Messages<ModalEvent>>()
                 .iter_current_update_messages()
                 .any(|event| event.dismissal == ModalDismissal::Action("acknowledge".into()))
+        );
+        assert_eq!(
+            app.world()
+                .resource::<UiFocus>()
+                .state(window)
+                .and_then(|state| state.focused),
+            Some(base)
+        );
+
+        options.dismissible = false;
+        show_emergency_takeover(
+            app.world_mut(),
+            window,
+            &theme,
+            &options,
+            &EvangelionVisuals::default(),
+        )
+        .unwrap();
+        app.update();
+        app.world_mut()
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::Key {
+                window,
+                key: UiKeyCode::Escape,
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            });
+        app.update();
+        assert!(app.world().resource::<ModalDialogs>().is_open(window));
+        assert!(dismiss_dialog(app.world_mut(), window));
+
+        options.dismissible = true;
+        show_emergency_takeover(
+            app.world_mut(),
+            window,
+            &theme,
+            &options,
+            &EvangelionVisuals::default(),
+        )
+        .unwrap();
+        app.update();
+        app.world_mut()
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::Key {
+                window,
+                key: UiKeyCode::Escape,
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            });
+        app.update();
+        assert!(!app.world().resource::<ModalDialogs>().is_open(window));
+        assert!(
+            app.world()
+                .resource::<Messages<ModalEvent>>()
+                .iter_current_update_messages()
+                .any(|event| event.dismissal == ModalDismissal::Escape)
         );
     }
 

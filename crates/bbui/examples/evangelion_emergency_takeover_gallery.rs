@@ -129,20 +129,30 @@ fn validate_dock_placement() {
         assert!(false, "missing Emergency dock");
         return;
     };
-    assert!(
-        app.world()
-            .get::<UiLayoutResult>(dock)
-            .is_some_and(|layout| {
-                layout.rect.y >= 740.0 && layout.rect.bottom() <= HEIGHT + 0.01
-            })
-    );
-    for key in ["emg:jp", "emg:title", "emg:code", "emg:message"] {
+    let dock_rect = app
+        .world()
+        .get::<UiLayoutResult>(dock)
+        .expect("dock layout")
+        .rect;
+    assert!(dock_rect.y >= 800.0 && dock_rect.bottom() <= HEIGHT + 0.01);
+    let mut baseline = None;
+    for key in [
+        "emg:jp",
+        "emg:title",
+        "emg:code",
+        "emg:message",
+        "modal:action:0",
+    ] {
         let entity = capture::keyed(app.world(), key).expect("dock label");
         let rect = app
             .world()
             .get::<UiLayoutResult>(entity)
             .expect("label layout")
             .rect;
-        eprintln!("{key}: {rect:?}");
+        assert!(rect.x >= dock_rect.x && rect.right() <= dock_rect.right());
+        assert!(rect.y >= dock_rect.y && rect.bottom() <= dock_rect.bottom());
+        if key != "modal:action:0" {
+            assert_eq!(baseline.get_or_insert(rect.y), &rect.y);
+        }
     }
 }
