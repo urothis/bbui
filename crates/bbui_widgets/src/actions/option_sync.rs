@@ -598,6 +598,9 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
+        let source_tabs = world.get::<UiRole>(owner).is_some_and(|role| {
+            matches!(role.0.as_str(), "evangelion-tabs" | "evangelion-tabs-fui")
+        });
         let entities = items.choice_tabs.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, tabs.options.len());
         let clip = layout
@@ -606,6 +609,17 @@ pub fn sync_control_option_views(world: &mut World) {
             .unwrap_or(layout.rect);
         let cell_width = layout.rect.width / tabs.options.len().max(1) as f32;
         for (index, entity) in entities.iter().copied().enumerate() {
+            if source_tabs {
+                let selected = tabs.selected == index;
+                if world
+                    .get::<UiTab>(entity)
+                    .is_none_or(|tab| tab.selected != selected)
+                {
+                    world.entity_mut(entity).insert(UiTab { selected });
+                }
+            } else if world.get::<UiTab>(entity).is_some() {
+                world.entity_mut(entity).remove::<UiTab>();
+            }
             let enabled = owner_enabled && tabs.enabled;
             set_radio_option_control(
                 world,

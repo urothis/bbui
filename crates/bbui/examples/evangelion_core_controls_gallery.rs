@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1170.0;
+const HEIGHT: f32 = 1300.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-core-controls-gallery";
 #[cfg(test)]
@@ -172,7 +172,16 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                 .with_height(UiLength::Px(74.0)),
                 controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &plain)
                     .with_height(UiLength::Px(55.0)),
-                heading("05 / HOST-CLOCKED GRADIENT", &theme),
+                heading("05 / TABS", &theme),
+                controls::tabs_with_panel(
+                    &theme,
+                    ["SYSTEM", "MISSION", "LOG"],
+                    0,
+                    WidgetNode::label("MAGI SYSTEMS ONLINE").with_height(UiLength::Px(24.0)),
+                    &plain,
+                )
+                .with_height(UiLength::Px(96.0)),
+                heading("06 / HOST-CLOCKED GRADIENT", &theme),
                 eva::progress(&theme, 0.68, EvangelionTone::Live, &gradient)
                     .with_key(format!("progress-{name}"))
                     .with_height(UiLength::Px(20.0)),
@@ -180,7 +189,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(950.0)),
+        .with_height(UiLength::Px(1085.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

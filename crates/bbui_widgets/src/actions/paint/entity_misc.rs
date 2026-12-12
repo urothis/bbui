@@ -181,6 +181,106 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
             return true;
         }
+        let source_tab_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(
+            source_tab_role,
+            Some("evangelion-tabs" | "evangelion-tabs-fui")
+        ) {
+            let fui = source_tab_role == Some("evangelion-tabs-fui");
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: 0.0,
+                    color: theme.surface,
+                },
+            ));
+            let selected = ClipRect {
+                x: rect.x + cell * tabs.visual_index,
+                y: rect.y,
+                width: cell,
+                height: rect.height,
+            };
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: selected,
+                    radius: 0.0,
+                    color: if fui {
+                        theme.text.with_alpha(0.045)
+                    } else {
+                        theme.accent
+                    },
+                },
+            ));
+            if fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: selected,
+                        radius: 0.0,
+                        width: 1.0,
+                        color: theme.border,
+                    },
+                ));
+            } else {
+                for index in 1..tabs.options.len() {
+                    let x = rect.x + cell * index as f32;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(2),
+                        Primitive::Line {
+                            from: [x, rect.y + 4.0],
+                            to: [x, rect.y + rect.height - 4.0],
+                            width: 1.0,
+                            color: theme.border.with_alpha(0.4),
+                        },
+                    ));
+                }
+            }
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::Line {
+                    from: [rect.x, rect.y + rect.height - 1.0],
+                    to: [rect.x + rect.width, rect.y + rect.height - 1.0],
+                    width: 1.0,
+                    color: theme.border,
+                },
+            ));
+            for (index, label) in tabs.options.iter().enumerate() {
+                let width = measured_text_width(world, entity, label, theme);
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + cell * (index as f32 + 0.5) - width * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: label.clone(),
+                        },
+                        if !tabs.enabled {
+                            theme.disabled
+                        } else if index == tabs.selected {
+                            if fui { theme.text } else { theme.background }
+                        } else {
+                            theme.text_muted
+                        },
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+            return true;
+        }
         if tabs.variant != ChoiceTabsVariant::Underline {
             camera_items.push(item(
                 clip,

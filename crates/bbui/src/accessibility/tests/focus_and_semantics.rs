@@ -1,6 +1,44 @@
 use super::*;
 
 #[test]
+fn virtual_choice_tab_and_panel_expose_tab_roles() {
+    let mut world = World::new();
+    let list = world.spawn((UiNode, UiTabList)).id();
+    let tab = world
+        .spawn((
+            UiNode,
+            UiTab { selected: true },
+            RadioOptionControl {
+                owner: list,
+                index: 0,
+                label: "SYSTEM".into(),
+                enabled: true,
+                selected: true,
+            },
+        ))
+        .id();
+    let panel = world
+        .spawn((
+            UiNode,
+            bbui_style::UiRole::new("tabpanel"),
+            UiAccessibleName("SYSTEM panel".into()),
+        ))
+        .id();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(list).unwrap().0.role(),
+        Role::TabList
+    );
+    let tab_node = &world.get::<AccessibilityNode>(tab).unwrap().0;
+    assert_eq!(tab_node.role(), Role::Tab);
+    assert_eq!(tab_node.is_selected(), Some(true));
+    assert_eq!(
+        world.get::<AccessibilityNode>(panel).unwrap().0.role(),
+        Role::TabPanel
+    );
+}
+
+#[test]
 fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
     use crate::evangelion::overlays::{EmergencyHexOptions, emergency_hex_with};
     use bbui_widgets::{

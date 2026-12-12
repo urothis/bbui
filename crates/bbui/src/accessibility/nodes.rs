@@ -45,6 +45,12 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     {
         return Some(Node::new(Role::Image));
     }
+    if world
+        .get::<bbui_style::UiRole>(entity)
+        .is_some_and(|role| role.0 == "tabpanel")
+    {
+        return Some(Node::new(Role::TabPanel));
+    }
     if let Some(dialog) = world.get::<ModalDialogMarker>(entity) {
         let mut node = Node::new(Role::Dialog);
         node.set_label(dialog.0.clone());
@@ -73,6 +79,19 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         return Some(node);
     }
     if let Some(option) = world.get::<RadioOptionControl>(entity) {
+        if let Some(tab) = world.get::<UiTab>(entity) {
+            let mut node = Node::new(Role::Tab);
+            node.set_label(option.label.clone());
+            node.set_selected(tab.selected);
+            node.set_position_in_set(option.index.saturating_add(1));
+            if !option.enabled {
+                node.set_disabled();
+            } else {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+            return Some(node);
+        }
         let mut node = Node::new(Role::RadioButton);
         node.set_label(option.label.clone());
         node.set_toggled(if option.selected {

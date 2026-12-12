@@ -1000,13 +1000,88 @@ pub fn tabs(
     let tabs = ChoiceTabs::new(options, selected)
         .with_variant(ChoiceTabsVariant::Underline)
         .with_corners(ChoiceTabsCorners::Square);
-    styled(
+    let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
         EvangelionTone::Live,
         visuals,
         false,
-    )
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(13.0 * theme.font_scale),
+    );
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(
+            if theme.preset == EvangelionPreset::Original {
+                theme.palette.raised
+            } else {
+                theme.palette.surface
+            },
+        )),
+    );
+    node.with_role(if theme.preset == EvangelionPreset::Original {
+        "evangelion-tabs"
+    } else {
+        "evangelion-tabs-fui"
+    })
+    .with_tab_list()
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.78 * theme.font_scale)
+    .with_width(UiLength::Fill(1.0))
+    .with_height(UiLength::Px(32.0 * theme.density))
+}
+
+/// Source tab rail and selected panel; the host owns the selected index and panel content.
+pub fn tabs_with_panel(
+    theme: &EvangelionTheme,
+    options: impl IntoIterator<Item = impl Into<String>>,
+    selected: usize,
+    panel: WidgetNode,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let options: Vec<String> = options.into_iter().map(Into::into).collect();
+    let selected_label = options.get(selected).cloned();
+    let rail = tabs(theme, options, selected, visuals);
+    let mut panel_style = UiInlineStyle::default();
+    panel_style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
+    );
+    panel_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.5 * theme.font_scale),
+    );
+    let mut panel = WidgetNode::column([panel])
+        .with_role("tabpanel")
+        .with_style(panel_style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+        .with_padding(UiEdges::all(16.0 * theme.density));
+    if let Some(label) = selected_label {
+        panel = panel.with_accessible_name(format!("{label} panel"));
+    }
+    let mut wrapper = styled(
+        theme,
+        WidgetNode::column([rail, panel]).with_gap(0.0),
+        EvangelionTone::Live,
+        visuals,
+        false,
+    );
+    let mut effects = wrapper.visual_effects.take().unwrap_or_default();
+    if effects.border.is_none() {
+        effects.border = Some(UiBorderEffect::solid(
+            visuals.border.unwrap_or(theme.palette.border),
+            theme.border_width.max(1.0),
+            theme.corner_radius,
+        ));
+    }
+    wrapper
+        .with_role("evangelion-tabs-container")
+        .with_visual_effects(effects)
+        .with_width(UiLength::Fill(1.0))
 }
 
 pub fn table(

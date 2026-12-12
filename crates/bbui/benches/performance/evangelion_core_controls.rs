@@ -119,6 +119,59 @@ fn slider_scene(count: usize) -> (App, Entity) {
     assert!(target.is_some(), "bench scene must include a slider");
     (app, target.unwrap_or(root))
 }
+
+fn tabs_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 110.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|at| {
+        controls::tabs_with_panel(
+            &theme,
+            ["SYSTEM", "MISSION", "LOG"],
+            0,
+            WidgetNode::label("MAGI SYSTEMS ONLINE"),
+            &visuals,
+        )
+        .with_key(format!("tabs:{at}"))
+        .with_height(bbui_layout::UiLength::Px(96.0))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let key = format!("tabs:{}", count / 2);
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|value| value.0 == key)
+            .then_some(entry.id())
+    });
+    assert!(target.is_some(), "bench scene must include tabs");
+    (app, target.unwrap_or(root))
+}
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let fui_theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
@@ -187,6 +240,43 @@ pub fn bench(c: &mut Criterion) {
                 1.0,
                 &visuals,
             ))
+        })
+    });
+    c.bench_function("evangelion/core_tabs_with_panel_build", |b| {
+        b.iter(|| {
+            black_box(controls::tabs_with_panel(
+                &fui_theme,
+                ["SYSTEM", "MISSION", "LOG"],
+                0,
+                WidgetNode::label("MAGI SYSTEMS ONLINE"),
+                &visuals,
+            ))
+        })
+    });
+    let (mut idle_tabs, _) = tabs_scene(48);
+    c.bench_function("evangelion/core_tabs_idle_48", |b| {
+        b.iter(|| idle_tabs.update())
+    });
+    let (mut changed_tabs, tabs_target) = tabs_scene(48);
+    let mut selected_tab = 0usize;
+    c.bench_function("evangelion/core_tabs_change_one_of_48", |b| {
+        b.iter(|| {
+            selected_tab = if selected_tab == 0 { 1 } else { 0 };
+            let node = controls::tabs_with_panel(
+                &fui_theme,
+                ["SYSTEM", "MISSION", "LOG"],
+                selected_tab,
+                WidgetNode::label("MAGI SYSTEMS ONLINE"),
+                &visuals,
+            )
+            .with_key("tabs:24")
+            .with_height(bbui_layout::UiLength::Px(96.0));
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_tabs.world_mut(), tabs_target)
+                    .is_ok()
+            );
+            changed_tabs.update();
         })
     });
     let (mut idle_sliders, _) = slider_scene(48);

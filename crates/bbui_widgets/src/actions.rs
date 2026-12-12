@@ -37,7 +37,7 @@ use crate::{
 use bbui_core::{
     TextSelection, UiAccessibleName, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled,
     UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
-    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible,
+    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
 };

@@ -1,6 +1,57 @@
 use super::*;
 
 #[test]
+pub(super) fn evangelion_tabs_reuse_choice_navigation_with_tab_semantics() {
+    let mut world = World::new();
+    world.init_resource::<Theme>();
+    let window = world.spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::default();
+    let owner = WidgetTree::new(crate::evangelion::controls::tabs(
+        &theme,
+        ["SYSTEM", "MISSION", "LOG"],
+        0,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    let rect = Rect::new(0.0, 0.0, 300.0, 32.0);
+    world.entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    assert!(world.get::<bbui_core::UiTabList>(owner).is_some());
+    sync_control_option_views(&mut world);
+    let options = world.resource::<WidgetControlOptionItems>().choice_tabs[&owner].clone();
+    assert_eq!(options.len(), 3);
+    assert!(world.get::<UiTab>(options[0]).unwrap().selected);
+    assert!(!world.get::<UiTab>(options[1]).unwrap().selected);
+    let mut events = Vec::new();
+    handle_key(
+        &mut world,
+        owner,
+        UiKeyCode::ArrowRight,
+        UiModifiers::default(),
+        &mut events,
+    );
+    assert_eq!(world.get::<ChoiceTabs>(owner).unwrap().selected, 1);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        WidgetEvent::ValueChanged { target, .. } if *target == owner
+    )));
+    sync_control_option_views(&mut world);
+    assert!(!world.get::<UiTab>(options[0]).unwrap().selected);
+    assert!(world.get::<UiTab>(options[1]).unwrap().selected);
+    assert_eq!(
+        world.get::<RadioOptionControl>(options[1]).unwrap().label,
+        "MISSION"
+    );
+}
+
+#[test]
 pub(super) fn dropdown_popup_clamps_to_viewport_keeps_trigger_hitbox_and_routes_options() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
