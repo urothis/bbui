@@ -117,8 +117,8 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
             line_width: field.line_width,
             progress,
             mode: field.mode.shader_code(),
-            boil_phase: if field.mode == HexFieldMode::Spread && !reduced_motion {
-                field.boil_phase
+            animation_seconds: if !reduced_motion {
+                field.animation_seconds
             } else {
                 0.0
             },

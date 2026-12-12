@@ -368,7 +368,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         progress,
         mode,
         pointer,
-        boil_phase,
+        animation_seconds,
         grille,
         background,
         grid,
@@ -387,7 +387,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         || !line_width.is_finite()
         || !(0.25..=8.0).contains(line_width)
         || !progress.is_finite()
-        || !boil_phase.is_finite()
+        || !animation_seconds.is_finite()
         || !grille
             .iter()
             .all(|value| value.is_finite() && (0.0..=1.0).contains(value))
@@ -414,7 +414,13 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         pointer: Vec4::new(
             pointer[0],
             pointer[1],
-            boil_phase.rem_euclid(7.0),
+            if *mode >= 1.5 {
+                animation_seconds.rem_euclid(7.0 / 9.0)
+            } else {
+                // All source sway/pulse frequencies are tenths of a radian
+                // per second, so their shared cycle is 20π seconds.
+                animation_seconds.rem_euclid(20.0 * std::f32::consts::PI)
+            },
             grille[0],
         ),
         background: color(background),

@@ -245,8 +245,8 @@ pub struct EvangelionHexField {
     /// Pointer position normalized to the hex surface. `None` disables the glow.
     pub pointer: Option<[f32; 2]>,
     pub ripple: Option<HexRipple>,
-    /// Host-sampled boil clock in 9 Hz units; no internal clock.
-    pub boil_phase: f32,
+    /// Host-sampled visual time in seconds; no internal clock.
+    pub animation_seconds: f32,
     pub interactive: bool,
     /// Optional horizontal active-cell fill gradient. The outline uses `colors.accent`.
     pub active_gradient: Option<[Rgba; 2]>,
@@ -298,12 +298,12 @@ impl EvangelionHexField {
         Self {
             theme,
             mode: HexFieldMode::Operation,
-            progress: 0.42,
+            progress: 0.74,
             cell_radius: 13.0,
             line_width: 1.2,
             pointer: None,
             ripple: None,
-            boil_phase: 0.0,
+            animation_seconds: 0.0,
             interactive: true,
             active_gradient: None,
             eyebrow: None,
@@ -322,7 +322,7 @@ impl EvangelionHexField {
     }
 
     pub fn validate(&self) -> Result<(), HexFieldError> {
-        if !self.boil_phase.is_finite() || self.boil_phase < 0.0 {
+        if !self.animation_seconds.is_finite() || self.animation_seconds < 0.0 {
             return Err(HexFieldError::InvalidProgress);
         }
         if !self.progress.is_finite() || !(0.0..=1.0).contains(&self.progress) {

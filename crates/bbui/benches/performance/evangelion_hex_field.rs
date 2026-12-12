@@ -136,7 +136,7 @@ pub fn bench(c: &mut Criterion) {
                 .get_mut::<EvangelionHexField>(spread_entity)
             {
                 field.progress = spread_progress;
-                field.boil_phase = spread_progress * 18.0;
+                field.animation_seconds = spread_progress * 2.0;
             }
             spread_app.update();
         })

@@ -433,20 +433,44 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let outline = 1.0 - smoothstep(-parameters.y - aa, aa, abs(nearest));
     let inside = 1.0 - smoothstep(-aa, aa, nearest);
     let progress = parameters.z;
+    let normalized = center / input.size;
+    let t = pointer_state.z;
+    let strength = clamp(progress, 0.15, 1.0);
     var selected = 0.0;
     var spread_heat = 1.0;
     if mode < 0.5 {
-        selected = select(0.0, 1.0, hash_cell(cell_id) < progress);
+        let distance = length((normalized - vec2<f32>(0.5, 0.43)) * 1.05);
+        let pulse = 0.012 * sin(t * 2.6 + normalized.x * 6.0 + normalized.y * 5.0);
+        let radius_energy = 0.08 + strength * 0.065 + pulse;
+        let energy = max(0.0, 1.0 - distance / radius_energy);
+        selected = select(0.0, 1.0, energy > 0.08);
+        spread_heat = select(0.42, 0.72, energy > 0.36);
+        spread_heat = select(spread_heat, 1.0, energy > 0.68);
     } else if mode < 1.5 {
-        let radial = length((center - input.size * 0.5) / max(input.size.x, input.size.y));
-        selected = select(0.0, 1.0, radial < progress * 0.75 && hash_cell(cell_id) < 0.76);
+        let sway_x = 0.018 * sin(t * 1.4);
+        let sway_y = 0.015 * cos(t * 1.1);
+        let d1 = length((normalized - vec2<f32>(0.43 + sway_x, 0.48 + sway_y)) * vec2<f32>(1.15, 0.92));
+        let d2 = length((normalized - vec2<f32>(0.37 - sway_x * 0.6, 0.30)) * vec2<f32>(1.35, 1.15));
+        let d3 = length((normalized - vec2<f32>(0.55 + sway_x * 0.5, 0.56)) * vec2<f32>(1.15, 1.2));
+        let satellite = length((normalized - vec2<f32>(0.77, 0.73)) * 1.25);
+        let scatter = length((normalized - vec2<f32>(0.16, 0.36)) * vec2<f32>(1.5, 1.1));
+        let warp = 0.032 * sin(normalized.x * 14.0 + t * 1.8) * cos(normalized.y * 12.0 - t * 1.3);
+        let scale = 0.68 + strength * 0.56;
+        let main_energy = max(
+            max(1.0 - (d1 + warp) / (0.29 * scale), 1.0 - (d2 + warp) / (0.22 * scale)),
+            1.0 - (d3 + warp) / (0.22 * scale),
+        );
+        let energy = max(max(0.0, main_energy), max((1.0 - satellite / (0.125 * scale)) * 0.94,
+            (1.0 - scatter / (0.12 * scale)) * 0.38));
+        selected = select(0.0, 1.0, energy > 0.08);
+        spread_heat = select(0.42, 0.72, energy > 0.28);
+        spread_heat = select(spread_heat, 1.0, energy > 0.52);
     } else {
-        let normalized = center / input.size;
         let dist = length((normalized - vec2<f32>(0.62, 0.34)) * vec2<f32>(1.2, 0.9));
         let noise = source_fbm(normalized * vec2<f32>(5.0, 4.0));
         let edge = progress - dist * 1.35 + (noise - 0.5) * 0.9;
         selected = select(0.0, 1.0, edge > 0.0);
-        let boil = u32(floor(pointer_state.z + source_hash2(i32(cell_id.x) + 99,
+        let boil = u32(floor(t * 9.0 + source_hash2(i32(cell_id.x) + 99,
             i32(cell_id.y) + 7) * 5.0)) % 7u == 0u;
         spread_heat = select(0.42, 0.72, edge > 0.08);
         spread_heat = select(spread_heat, 1.0, edge > 0.22 && !boil);

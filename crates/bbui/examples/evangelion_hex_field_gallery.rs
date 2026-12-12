@@ -207,6 +207,7 @@ fn animate(world: &mut World, frame: usize) {
             if let Some(entity) = capture::keyed(world, &key)
                 && let Some(mut field) = world.get_mut::<EvangelionHexField>(entity)
             {
+                field.animation_seconds = frame as f32 / 60.0;
                 match field.mode {
                     HexFieldMode::Operation => {
                         field.progress =
@@ -226,7 +227,6 @@ fn animate(world: &mut World, frame: usize) {
                         field.progress =
                             spread_progress(progress * 2.0, 2.0, false, HexSpreadCurve::EaseOut)
                                 .unwrap_or(progress);
-                        field.boil_phase = frame as f32 / 60.0 * 9.0;
                     }
                 }
             }
