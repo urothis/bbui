@@ -210,6 +210,19 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
 
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 10.0 {
+        let ellipse = length((input.uv - pointer_state.xy) / pointer_state.zw);
+        let opacity = (1.0 - smoothstep(0.0, parameters.x, ellipse)) * background.a;
+        return vec4<f32>(srgb_to_linear(background.rgb), opacity);
+    }
+    if parameters.w >= 9.0 {
+        let pixel_y = input.uv.y * input.size.y;
+        let scanline = select(0.0, parameters.x, fract(pixel_y / 3.0) < (1.0 / 3.0));
+        let ellipse = length((input.uv - pointer_state.xy) / pointer_state.zw);
+        let vignette = smoothstep(parameters.z, 1.0, ellipse) * parameters.y;
+        let opacity = 1.0 - (1.0 - scanline) * (1.0 - vignette);
+        return vec4<f32>(0.0, 0.0, 0.0, opacity);
+    }
     if parameters.w >= 6.0 {
         return alarm_tape_fragment(input);
     }

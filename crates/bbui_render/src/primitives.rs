@@ -179,6 +179,23 @@ pub enum Primitive {
         grain: f32,
         strike_progress: f32,
     },
+    /// One GPU-shaded CRT scanline and elliptical vignette overlay.
+    CrtOverlay {
+        rect: ClipRect,
+        scanline_alpha: f32,
+        vignette_alpha: f32,
+        inner_radius: f32,
+        center: [f32; 2],
+        radii: [f32; 2],
+    },
+    /// One GPU-shaded elliptical color wash, fading from its center.
+    RadialOverlay {
+        rect: ClipRect,
+        color: Rgba,
+        center: [f32; 2],
+        radii: [f32; 2],
+        fade_at: f32,
+    },
     /// Source-proportioned Evangelion countdown digits painted by one GPU node.
     SevenSegmentDisplay {
         rect: ClipRect,
@@ -434,6 +451,34 @@ impl UiPaint {
                 border_width: *border_width,
                 grain: *grain,
                 strike_progress: *strike_progress,
+            },
+            Primitive::CrtOverlay {
+                scanline_alpha,
+                vignette_alpha,
+                inner_radius,
+                center,
+                radii,
+                ..
+            } => Primitive::CrtOverlay {
+                rect,
+                scanline_alpha: *scanline_alpha,
+                vignette_alpha: *vignette_alpha,
+                inner_radius: *inner_radius,
+                center: *center,
+                radii: *radii,
+            },
+            Primitive::RadialOverlay {
+                color,
+                center,
+                radii,
+                fade_at,
+                ..
+            } => Primitive::RadialOverlay {
+                rect,
+                color: *color,
+                center: *center,
+                radii: *radii,
+                fade_at: *fade_at,
             },
             Primitive::SevenSegmentDisplay { masks, on, off, .. } => {
                 Primitive::SevenSegmentDisplay {

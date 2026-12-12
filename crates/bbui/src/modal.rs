@@ -37,6 +37,8 @@ pub struct ModalDialog {
     pub actions: Vec<ModalAction>,
     pub dismiss_on_escape: bool,
     pub appearance: Option<ModalDialogAppearance>,
+    pub content: Option<WidgetNode>,
+    pub full_screen: bool,
 }
 
 /// Optional window modal styling. The modal still owns focus and action routing.
@@ -101,6 +103,8 @@ impl ModalDialog {
             actions,
             dismiss_on_escape: true,
             appearance: None,
+            content: None,
+            full_screen: false,
         }
     }
 
@@ -114,6 +118,19 @@ impl ModalDialog {
         self
     }
 
+    /// Mount a composed BBUI tree as the dialog surface. Action buttons in the
+    /// tree use `modal:action:{index}` keys in the order passed to `new`.
+    pub fn with_content(mut self, content: WidgetNode) -> Self {
+        self.content = Some(content);
+        self
+    }
+
+    /// Fill the window. The host updates custom content when its viewport changes.
+    pub fn full_screen(mut self) -> Self {
+        self.full_screen = true;
+        self
+    }
+
     /// Show one dialog in `window`. Returns after mounting its widgets and trapping focus.
     pub fn show(self, world: &mut World, window: Entity) -> Result<(), ModalError> {
         let Some(window_state) = world.get::<Window>(window) else {
@@ -123,7 +140,9 @@ impl ModalDialog {
             window_state.resolution.width(),
             window_state.resolution.height(),
         ];
-        if self.actions.is_empty() || self.actions.iter().any(|action| action.id.is_empty()) {
+        if (self.actions.is_empty() && self.content.is_none())
+            || self.actions.iter().any(|action| action.id.is_empty())
+        {
             return Err(ModalError::InvalidActions);
         }
         let mut ids = HashSet::new();
@@ -151,8 +170,10 @@ impl ModalDialog {
                 )
         });
         let mut dialog_layout = UiLayoutNode::column(12.0);
-        dialog_layout.max_size[0] = Some(520.0);
-        let card = WidgetNode::column([
+        if !self.full_screen {
+            dialog_layout.max_size[0] = Some(520.0);
+        }
+        let default_card = WidgetNode::column([
             WidgetNode::label(&self.title)
                 .with_role("modal-title")
                 .with_style(appearance.content_style.clone()),
@@ -168,6 +189,7 @@ impl ModalDialog {
         .with_width(UiLength::Fill(1.0))
         .with_padding(appearance.padding)
         .with_gap(appearance.gap);
+        let card = self.content.unwrap_or(default_card);
         let card = if let Some(paint) = appearance.card_paint {
             card.with_paint(paint)
         } else {
@@ -179,21 +201,42 @@ impl ModalDialog {
             card
         };
         dialog_layout.z_index = 10_001;
-        let dialog = WidgetNode::column([card])
+        let mut dialog = WidgetNode::column([card])
             .with_key("modal:dialog")
             .with_role("modal-dialog")
             .with_accessible_name(&self.title)
             .with_layout(dialog_layout)
-            .with_width(UiLength::Px((dimensions[0] * 0.9).min(520.0)));
+            .with_width(UiLength::Px(if self.full_screen {
+                dimensions[0]
+            } else {
+                (dimensions[0] * 0.9).min(520.0)
+            }));
+        if self.full_screen {
+            let mut dialog_style = UiInlineStyle::default();
+            dialog_style.set(
+                UiStyleProperty::Padding,
+                UiStyleValue::Edges(UiEdges::all(0.0)),
+            );
+            dialog = dialog
+                .with_height(UiLength::Px(dimensions[1]))
+                .with_style(dialog_style);
+        }
         let mut root_layout = UiLayoutNode::column(0.0);
         root_layout.align_items = UiAlign::Center;
         root_layout.justify_content = UiJustify::Center;
         root_layout.z_index = 10_000;
+        let mut backdrop_style = appearance.backdrop_style;
+        if self.full_screen {
+            backdrop_style.set(
+                UiStyleProperty::Padding,
+                UiStyleValue::Edges(UiEdges::all(0.0)),
+            );
+        }
         let backdrop = WidgetNode::column([dialog])
             .with_key("modal:backdrop")
             .with_role("box")
             .with_layout(root_layout)
-            .with_style(appearance.backdrop_style)
+            .with_style(backdrop_style)
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Fill(1.0));
         let backdrop = if let Some(paint) = appearance.backdrop_paint {
@@ -240,7 +283,10 @@ impl ModalDialog {
             .mark_all(UiDirtyDomain::Accessibility);
         let mut focus = world.resource_mut::<UiFocus>();
         let state = focus.state_mut(window);
-        state.focused = buttons.first().map(|(entity, _)| *entity);
+        state.focused = buttons
+            .first()
+            .map(|(entity, _)| *entity)
+            .or(Some(dialog_entity));
         state.selection = None;
         state.captured = None;
         state.captured_button = None;
@@ -254,6 +300,7 @@ impl ModalDialog {
                 buttons,
                 previous_focus,
                 dismiss_on_escape: self.dismiss_on_escape,
+                full_screen: self.full_screen,
             },
         );
         Ok(())
@@ -288,6 +335,7 @@ struct ActiveModal {
     buttons: Vec<(Entity, String)>,
     previous_focus: Option<Entity>,
     dismiss_on_escape: bool,
+    full_screen: bool,
 }
 
 /// Read this resource to suspend application input, such as a 3D viewport,
@@ -412,10 +460,19 @@ fn sync_modal_width(
         else {
             continue;
         };
-        let width =
-            UiStyleValue::Length(UiLength::Px((window.resolution.width() * 0.9).min(520.0)));
+        let width = UiStyleValue::Length(UiLength::Px(if active.full_screen {
+            window.resolution.width()
+        } else {
+            (window.resolution.width() * 0.9).min(520.0)
+        }));
         if style.0.get(&UiStyleProperty::Width) != Some(&width) {
             style.set(UiStyleProperty::Width, width);
+        }
+        if active.full_screen {
+            let height = UiStyleValue::Length(UiLength::Px(window.resolution.height()));
+            if style.0.get(&UiStyleProperty::Height) != Some(&height) {
+                style.set(UiStyleProperty::Height, height);
+            }
         }
     }
 }
@@ -470,6 +527,140 @@ mod tests {
         ));
         app.update();
         (app, window, base)
+    }
+
+    #[test]
+    fn full_screen_custom_dialog_without_actions_is_programmatically_dismissible() {
+        let (mut app, window, base) = app();
+        app.world_mut()
+            .resource_mut::<UiFocus>()
+            .state_mut(window)
+            .focused = Some(base);
+        ModalDialog::new("Emergency", "", vec![])
+            .with_content(WidgetNode::overlay([WidgetNode::label("EMERGENCY")]))
+            .with_escape_dismissal(false)
+            .full_screen()
+            .show(app.world_mut(), window)
+            .unwrap();
+        app.update();
+        let active = &app.world().resource::<ModalDialogs>().active[&window];
+        let dialog = active.dialog;
+        let rect = app.world().get::<UiLayoutResult>(dialog).unwrap().rect;
+        assert_eq!([rect.width, rect.height], [1280.0, 720.0]);
+        assert_eq!(
+            app.world()
+                .resource::<UiFocus>()
+                .state(window)
+                .unwrap()
+                .focused,
+            Some(dialog)
+        );
+        assert!(!bbui_core::is_interactable_in_window(
+            app.world(),
+            base,
+            window
+        ));
+        app.world_mut()
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::Key {
+                window,
+                key: UiKeyCode::Escape,
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            });
+        app.update();
+        assert!(app.world().resource::<ModalDialogs>().is_open(window));
+        assert!(dismiss_dialog(app.world_mut(), window));
+        assert_eq!(
+            app.world()
+                .resource::<UiFocus>()
+                .state(window)
+                .unwrap()
+                .focused,
+            Some(base)
+        );
+    }
+
+    #[test]
+    fn emergency_takeover_ignites_retained_tiles_and_routes_acknowledgement() {
+        use crate::evangelion::{
+            EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+            overlays::{
+                EmergencyTakeoverHandle, EmergencyTakeoverOptions, emergency_wall_layout,
+                show_emergency_takeover,
+            },
+        };
+        use bbui_style::ThemeKind;
+        let (mut app, window, _) = app();
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let mut options = EmergencyTakeoverOptions::new([1280.0, 720.0]);
+        show_emergency_takeover(
+            app.world_mut(),
+            window,
+            &theme,
+            &options,
+            &EvangelionVisuals::default(),
+        )
+        .unwrap();
+        let mut handle = EmergencyTakeoverHandle::bind_window(
+            app.world(),
+            window,
+            &theme,
+            &options,
+            &EvangelionVisuals::default(),
+        )
+        .unwrap();
+        let last = emergency_wall_layout(&options.wall)
+            .tiles
+            .into_iter()
+            .max_by_key(|tile| tile.delay_ms)
+            .unwrap();
+        let root = app.world().resource::<UiModalScopes>().0[&window];
+        let title = find_key(app.world(), root, "emg:title").unwrap();
+        let title_opacity = |world: &World| {
+            world
+                .get::<UiInlineStyle>(title)
+                .and_then(|style| style.0.get(&UiStyleProperty::Opacity))
+                .cloned()
+        };
+        assert_eq!(title_opacity(app.world()), Some(UiStyleValue::Scalar(0.0)));
+        let tile = find_key(
+            app.world(),
+            root,
+            &format!("emg:tile:{}:{}", last.column, last.row),
+        )
+        .unwrap();
+        let alpha = |world: &World| match &world.get::<bbui_render::UiPaint>(tile).unwrap().0 {
+            Primitive::HexTile { fill, .. } => fill.3,
+            _ => panic!("Emergency tile must use GPU hex paint"),
+        };
+        assert_eq!(alpha(app.world()), 0.0);
+        options.wall.elapsed = std::time::Duration::from_millis(3_600);
+        handle.advance(app.world_mut(), &options.wall);
+        assert!(alpha(app.world()) > 0.0);
+        assert_eq!(title_opacity(app.world()), Some(UiStyleValue::Scalar(1.0)));
+        assert_eq!(
+            find_key(
+                app.world(),
+                root,
+                &format!("emg:tile:{}:{}", last.column, last.row)
+            ),
+            Some(tile)
+        );
+        let ack = find_key(app.world(), root, "modal:action:0").unwrap();
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target: ack });
+        app.update();
+        assert!(!app.world().resource::<ModalDialogs>().is_open(window));
+        assert!(
+            app.world()
+                .resource::<Messages<ModalEvent>>()
+                .iter_current_update_messages()
+                .any(|event| event.dismissal == ModalDismissal::Action("acknowledge".into()))
+        );
     }
 
     #[test]

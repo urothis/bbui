@@ -1,0 +1,30 @@
+# Evangelion Emergency takeover
+
+The [published Emergency source](https://www.ff.bio/ui/evangelion/components/emergency) combines a seeded honeycomb wall with a full-window alert dialog. BBUI keeps the host in control of time and open state.
+
+```rust
+use bbui::evangelion::overlays::{
+    EmergencyOrigin, EmergencyPulse, EmergencyTakeoverHandle,
+    EmergencyTakeoverOptions, show_emergency_takeover,
+};
+
+let mut options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+options.wall.from = EmergencyOrigin::Scatter;
+options.wall.pulse = EmergencyPulse::Strobe;
+show_emergency_takeover(world, window, &theme, &options, &visuals)?;
+let mut handle = EmergencyTakeoverHandle::bind_window(
+    world, window, &theme, &options, &visuals,
+).expect("mounted Emergency takeover");
+
+// Only while the takeover is open, on host clock ticks:
+options.wall.elapsed = elapsed_since_open;
+handle.advance(world, &options.wall);
+```
+
+`show_emergency_takeover` uses the native modal scope. It blocks background BBUI input and traps focus. Its button emits `ModalEvent::Action("acknowledge")`; Escape emits `ModalEvent::Escape` when `dismissible` is true. For `dismissible = false`, the host can still call `dismiss_dialog`. The host decides when to reopen or change the content.
+
+The layout uses the source's seeded Mulberry32 order, flat-top tile pitch, scatter/left/right/center origins, 40 ms ignition steps, and 220 ms tile strikes. Strobe, steady, breathe, and blink are host-clocked. Reduced motion reveals the settled wall immediately. The handle changes retained GPU tile paint and opacity; it does not rebuild the widget tree on each frame. Changing the seed, viewport, wording, theme, or other static inputs requires remounting and rebinding. Idle scenes need no clock ticks.
+
+Optimized Criterion measurements at 1280×900 (CPU systems, excluding GPU presentation): layout 2.81 µs; widget build 94.5 µs; first paint 6.33 ms; idle update 25.4 µs; retained ignition/strobe update at 60 Hz 57.2 µs; continuous breathe update at 60 Hz 997 µs. The breathe path touches each tile because BBUI does not currently composite child opacity as a group. GPU stills were checked with llvmpipe; final 60 fps animation evidence remains pending the full component audit.
+
+The original dark palette follows the source. Modern, Mono, and light surfaces use their scoped BBUI palettes and the same behavior. One GPU layer draws the source's CRT scanlines and vignette, and another paints the radial ignition haze. `crt_strength` can reduce or disable the CRT layer. Sound is deferred by the product decision. Source bloom and the exact fractal noise texture remain open, along with final media and broader source parity review.

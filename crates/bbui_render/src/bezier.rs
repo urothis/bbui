@@ -48,6 +48,75 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::RadialOverlay {
+        rect,
+        color,
+        center,
+        radii,
+        fade_at,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || !color.is_finite()
+            || !fade_at.is_finite()
+            || !center
+                .iter()
+                .chain(radii.iter())
+                .all(|value| value.is_finite())
+            || radii.iter().any(|value| *value <= 0.0)
+        {
+            return None;
+        }
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(fade_at.clamp(0.01, 1.0), 0.0, 0.0, 10.0),
+            pointer: Vec4::new(center[0], center[1], radii[0], radii[1]),
+            background: Vec4::new(color.0, color.1, color.2, color.3),
+            grid: Vec4::ZERO,
+            active: Vec4::ZERO,
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+        });
+    }
+    if let Primitive::CrtOverlay {
+        rect,
+        scanline_alpha,
+        vignette_alpha,
+        inner_radius,
+        center,
+        radii,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || !scanline_alpha.is_finite()
+            || !vignette_alpha.is_finite()
+            || !inner_radius.is_finite()
+            || !center
+                .iter()
+                .chain(radii.iter())
+                .all(|value| value.is_finite())
+            || radii.iter().any(|value| *value <= 0.0)
+        {
+            return None;
+        }
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(
+                scanline_alpha.clamp(0.0, 1.0),
+                vignette_alpha.clamp(0.0, 1.0),
+                inner_radius.clamp(0.0, 1.0),
+                9.0,
+            ),
+            pointer: Vec4::new(center[0], center[1], radii[0], radii[1]),
+            background: Vec4::ZERO,
+            grid: Vec4::ZERO,
+            active: Vec4::ZERO,
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+        });
+    }
     if let Primitive::AlarmTape {
         rect,
         mode,
@@ -621,5 +690,51 @@ impl BezierBatchSyncContext<'_, '_, '_> {
             },
         );
         true
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+
+    #[test]
+    fn crt_and_radial_overlays_use_single_gpu_material_with_validated_geometry() {
+        let rect = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 900.0,
+        };
+        let crt = Primitive::CrtOverlay {
+            rect,
+            scanline_alpha: 0.08,
+            vignette_alpha: 0.45,
+            inner_radius: 0.62,
+            center: [0.55, 0.5],
+            radii: [0.5, 0.475],
+        };
+        let radial = Primitive::RadialOverlay {
+            rect,
+            color: Rgba(0.47, 0.063, 0.039, 0.6),
+            center: [0.6, 0.5],
+            radii: [0.4, 0.45],
+            fade_at: 0.85,
+        };
+        assert_eq!(
+            hex_field_values(&crt).map(|value| value.parameters.w),
+            Some(9.0)
+        );
+        assert_eq!(
+            hex_field_values(&radial).map(|value| value.parameters.w),
+            Some(10.0)
+        );
+        let invalid = Primitive::RadialOverlay {
+            rect,
+            color: Rgba(0.47, 0.063, 0.039, 0.6),
+            center: [0.6, 0.5],
+            radii: [0.0, 0.45],
+            fade_at: 0.85,
+        };
+        assert!(hex_field_values(&invalid).is_none());
     }
 }

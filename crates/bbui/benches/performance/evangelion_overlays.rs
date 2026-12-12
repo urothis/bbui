@@ -2,7 +2,8 @@ use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
     overlays::{
         self, AlarmLevel, AlertFlashHandle, AlertFlashOptions, AlertFlashVariant,
-        EmergencyHexOptions, EmergencyHexTone,
+        EmergencyHexOptions, EmergencyHexTone, EmergencyPulse, EmergencyTakeoverHandle,
+        EmergencyTakeoverOptions,
     },
 };
 use bbui::modal::ModalAction;
@@ -64,6 +65,84 @@ pub fn bench(c: &mut Criterion) {
                 AlarmLevel::Emergency,
                 &visuals,
             ))
+        })
+    });
+    let emergency_options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    c.bench_function("evangelion_overlays/emergency_takeover_layout", |b| {
+        b.iter(|| black_box(overlays::emergency_wall_layout(&emergency_options.wall)))
+    });
+    c.bench_function("evangelion_overlays/emergency_takeover_build", |b| {
+        b.iter(|| {
+            black_box(overlays::emergency_takeover_source(
+                &theme,
+                &emergency_options,
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion_overlays/emergency_takeover_first_paint", |b| {
+        b.iter_batched(
+            || emergency_scene(false).0,
+            |mut app| {
+                app.update();
+                let _ = black_box(app);
+            },
+            BatchSize::SmallInput,
+        )
+    });
+    let (mut idle_emergency, _) = emergency_scene(true);
+    c.bench_function("evangelion_overlays/emergency_takeover_idle", |b| {
+        b.iter(|| idle_emergency.update())
+    });
+    let (mut moving_emergency, root) = emergency_scene(true);
+    let emergency_handle = EmergencyTakeoverHandle::bind(
+        moving_emergency.world(),
+        root,
+        &theme,
+        &emergency_options,
+        &visuals,
+    );
+    assert!(emergency_handle.is_some(), "emergency scene handle");
+    let Some(mut emergency_handle) = emergency_handle else {
+        return;
+    };
+    let mut emergency_frame = 0u64;
+    c.bench_function(
+        "evangelion_overlays/emergency_takeover_retained_60hz",
+        |b| {
+            b.iter(|| {
+                emergency_frame = emergency_frame.wrapping_add(1);
+                let mut wall = emergency_options.wall;
+                wall.elapsed = Duration::from_secs_f64((emergency_frame % 240) as f64 / 60.0);
+                emergency_handle.advance(moving_emergency.world_mut(), &wall);
+                moving_emergency.update();
+            })
+        },
+    );
+    let (mut breathing_emergency, breathing_root) = emergency_scene(true);
+    let breathing_handle = EmergencyTakeoverHandle::bind(
+        breathing_emergency.world(),
+        breathing_root,
+        &theme,
+        &emergency_options,
+        &visuals,
+    );
+    assert!(
+        breathing_handle.is_some(),
+        "emergency breathing scene handle"
+    );
+    let Some(mut breathing_handle) = breathing_handle else {
+        return;
+    };
+    let mut breathing_frame = 0u64;
+    c.bench_function("evangelion_overlays/emergency_takeover_breathe_60hz", |b| {
+        b.iter(|| {
+            breathing_frame = breathing_frame.wrapping_add(1);
+            let mut wall = emergency_options.wall;
+            wall.pulse = EmergencyPulse::Breathe;
+            wall.elapsed = Duration::from_secs_f64(3.2 + (breathing_frame % 240) as f64 / 60.0);
+            breathing_handle.advance(breathing_emergency.world_mut(), &wall);
+            breathing_emergency.update();
         })
     });
     c.bench_function("evangelion_overlays/alert_flash_three_build", |b| {
@@ -215,6 +294,41 @@ fn flash_nodes(theme: &EvangelionTheme, elapsed: Duration) -> WidgetNode {
     )
     .with_gap(8.0)
     .with_key("flash-root")
+}
+
+fn emergency_scene(paint: bool) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let parent = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1280.0, 900.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let spawned = WidgetTree::new(overlays::emergency_takeover_source(
+        &theme,
+        &options,
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), Some(parent));
+    assert!(spawned.is_ok(), "emergency scene");
+    let root = spawned.unwrap_or(parent);
+    if paint {
+        app.update();
+    }
+    (app, root)
 }
 
 fn flash_scene(paint: bool) -> (App, Entity) {

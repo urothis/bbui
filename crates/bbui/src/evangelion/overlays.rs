@@ -23,6 +23,8 @@ use crate::{
 
 mod alert_flash_source;
 pub use alert_flash_source::*;
+mod emergency_source;
+pub use emergency_source::*;
 
 fn colored_style(
     theme: &EvangelionTheme,

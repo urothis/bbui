@@ -426,6 +426,8 @@ pub(super) fn spawn_primitive(
         }
         Primitive::HexField { rect, .. }
         | Primitive::HexTile { rect, .. }
+        | Primitive::CrtOverlay { rect, .. }
+        | Primitive::RadialOverlay { rect, .. }
         | Primitive::SevenSegmentDisplay { rect, .. }
         | Primitive::AlarmTape { rect, .. }
             if valid_clip(*rect) =>
