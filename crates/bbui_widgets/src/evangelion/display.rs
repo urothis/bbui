@@ -5,8 +5,7 @@ use super::{
     plate, rgb,
 };
 use crate::{
-    Alert, AlertAppearance, AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects,
-    UiVisualEffects, WidgetNode,
+    AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
 };
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
@@ -111,63 +110,121 @@ pub fn alert(
     message: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let tone = match severity {
-        AlertSeverity::Info => EvangelionTone::Secondary,
-        AlertSeverity::Success => EvangelionTone::Nominal,
-        AlertSeverity::Warning => EvangelionTone::Caution,
-        AlertSeverity::Error => EvangelionTone::Danger,
+    let japanese = match severity {
+        AlertSeverity::Info => "通知",
+        AlertSeverity::Success => "正常",
+        AlertSeverity::Warning => "警戒",
+        AlertSeverity::Error => "警報",
     };
-    let mut appearance = AlertAppearance::default();
-    appearance.card_style.set(
-        UiStyleProperty::Background,
-        UiStyleValue::Color(visuals.background.unwrap_or(theme.palette.surface)),
-    );
-    appearance.card_style.set(
-        UiStyleProperty::BorderColor,
-        UiStyleValue::Color(visuals.border.unwrap_or(theme.palette.tone(tone))),
-    );
-    appearance.card_style.set(
+    alert_with_label(theme, severity, japanese, title, message, visuals)
+}
+
+/// Source Alert layout: colored rail, Japanese mark, telop title, and mono copy.
+/// The Japanese mark may be replaced for a product's own terminology.
+pub fn alert_with_label(
+    theme: &EvangelionTheme,
+    severity: AlertSeverity,
+    japanese: impl Into<String>,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let japanese = japanese.into();
+    let title = title.into();
+    let message = message.into();
+    let (tone, emergency) = match severity {
+        AlertSeverity::Info => (EvangelionTone::Live, false),
+        AlertSeverity::Success => (EvangelionTone::Nominal, false),
+        AlertSeverity::Warning => (EvangelionTone::Caution, false),
+        AlertSeverity::Error => (EvangelionTone::Danger, true),
+    };
+    let accent = visuals.accent.unwrap_or(theme.palette.tone(tone));
+    let background = visuals.background.unwrap_or(theme.palette.surface);
+    let border = visuals.border.unwrap_or(accent);
+    let mut card_style = UiInlineStyle::default();
+    card_style.set(UiStyleProperty::Background, UiStyleValue::Color(background));
+    card_style.set(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
+    card_style.set(
         UiStyleProperty::BorderWidth,
-        UiStyleValue::Scalar(theme.border_width),
+        UiStyleValue::Scalar(theme.border_width.max(1.0)),
     );
-    appearance.card_style.set(
+    card_style.set(
         UiStyleProperty::CornerRadius,
         UiStyleValue::Scalar(theme.corner_radius),
     );
-    appearance.card_paint = Some(Primitive::RoundedRect {
-        rect: ClipRect {
-            x: 0.0,
-            y: 0.0,
-            width: 1.0,
-            height: 1.0,
-        },
-        radius: theme.corner_radius,
-        color: visuals.background.unwrap_or(theme.palette.surface),
-    });
-    appearance.card_padding = UiEdges::all(12.0 * theme.density);
-    appearance.title_style.set(
-        UiStyleProperty::Foreground,
-        UiStyleValue::Color(theme.palette.text),
+    let mut rail_style = UiInlineStyle::default();
+    rail_style.set(UiStyleProperty::Background, UiStyleValue::Color(accent));
+    let mut jp_style = UiInlineStyle::default();
+    jp_style.set(UiStyleProperty::Foreground, UiStyleValue::Color(accent));
+    jp_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(18.0 * theme.font_scale),
     );
-    appearance.message_style.set(
-        UiStyleProperty::Foreground,
-        UiStyleValue::Color(theme.palette.muted),
+    let mut title_style = UiInlineStyle::default();
+    title_style.set(UiStyleProperty::Foreground, UiStyleValue::Color(accent));
+    title_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(15.0 * theme.font_scale),
     );
-    for (style, tone) in appearance.severity_styles.iter_mut().zip([
-        EvangelionTone::Secondary,
-        EvangelionTone::Nominal,
-        EvangelionTone::Caution,
-        EvangelionTone::Danger,
-    ]) {
-        style.set(
-            UiStyleProperty::Foreground,
-            UiStyleValue::Color(theme.palette.tone(tone)),
-        );
+    let mut message_style = UiInlineStyle::default();
+    message_style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.muted)),
+    );
+    message_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    let rail = WidgetNode::column([])
+        .with_key("alert:rail")
+        .with_style(rail_style)
+        .with_width(UiLength::Px(
+            if emergency { 22.0 } else { 10.0 } * theme.density,
+        ))
+        .with_height(UiLength::Fill(1.0))
+        .with_role("presentation");
+    let header = WidgetNode::row([
+        WidgetNode::label(japanese)
+            .with_key("alert:jp")
+            .with_style(jp_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+        WidgetNode::label(title.clone())
+            .with_key("alert:title")
+            .with_style(title_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone()),
+    ])
+    .with_gap(10.0 * theme.density);
+    let body = WidgetNode::column([
+        header,
+        WidgetNode::label(message.clone())
+            .with_key("alert:description")
+            .with_style(message_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+            .with_live_region(severity.live_region()),
+    ])
+    .with_padding(UiEdges {
+        left: 14.0 * theme.density,
+        right: 14.0 * theme.density,
+        top: 11.0 * theme.density,
+        bottom: 11.0 * theme.density,
+    })
+    .with_gap(4.0 * theme.density)
+    .with_width(UiLength::Fill(1.0));
+    let mut node = WidgetNode::row([rail, body])
+        .with_role("alert")
+        .with_accessible_name(format!("{title}: {message}"))
+        .with_style(card_style)
+        .with_width(UiLength::Fill(1.0));
+    if !visuals.gradient.is_empty() {
+        node = node.with_visual_effects(UiVisualEffects::default().with_border(
+            UiBorderEffect::gradient(
+                visuals.gradient.iter().copied(),
+                theme.border_width.max(1.0),
+                theme.corner_radius,
+            ),
+        ));
     }
-    let title = title.into();
-    Alert::new(severity, message)
-        .title(title)
-        .view_with(&appearance)
+    node
 }
 
 pub fn badge(
@@ -636,6 +693,32 @@ mod source_readout_tests {
     use super::*;
     use crate::evangelion::EvangelionPreset;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn alert_uses_source_rail_and_live_description() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let node = alert(
+            &theme,
+            AlertSeverity::Error,
+            "Emergency",
+            "Pilot evacuation in progress",
+            &EvangelionVisuals::default(),
+        );
+        assert_eq!(node.role.as_deref(), Some("alert"));
+        assert_eq!(node.children[0].key.as_deref(), Some("alert:rail"));
+        assert_eq!(
+            node.children[0].layout.unwrap().size.width,
+            UiLength::Px(22.0)
+        );
+        assert!(matches!(
+            &node.children[1].children[0].children[0].spec,
+            crate::WidgetSpec::Label { text, .. } if text == "警報"
+        ));
+        assert_eq!(
+            node.children[1].children[1].live_region,
+            Some(AlertSeverity::Error.live_region())
+        );
+    }
 
     #[test]
     fn collapsible_keeps_header_space_above_revealed_content() {

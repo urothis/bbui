@@ -10,8 +10,8 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     UiBorderEffect, UiVisualEffects, WidgetNode,
     evangelion::{
-        EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
-        plate,
+        EvangelionFontRole, EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone,
+        EvangelionVisuals, plate,
     },
     menus::MenuEntry,
 };
@@ -80,13 +80,13 @@ pub fn dialog_appearance(
         backdrop_style: colored_style(
             theme,
             foreground,
-            Rgba(0.0, 0.0, 0.0, 0.72),
+            Rgba(0.016, 0.008, 0.012, 0.84),
             Rgba::TRANSPARENT,
         ),
-        backdrop_paint: Some(surface_paint(theme, Rgba(0.0, 0.0, 0.0, 0.72))),
+        backdrop_paint: Some(surface_paint(theme, Rgba(0.016, 0.008, 0.012, 0.84))),
         card_style: colored_style(theme, foreground, background, border),
         card_paint: Some(surface_paint(theme, background)),
-        padding: UiEdges::all(20.0 * theme.density),
+        padding: UiEdges::all(22.0 * theme.density),
         gap: 12.0 * theme.density,
         ..Default::default()
     };
@@ -107,6 +107,18 @@ pub fn dialog_appearance(
     let mut content_style = colored_style(theme, foreground, background, border);
     content_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
     appearance.content_style = content_style;
+    appearance.title_style = colored_style(theme, border, background, border);
+    appearance.title_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(22.0 * theme.font_scale),
+    );
+    appearance.title_font_face = Some(theme.typography.face(EvangelionFontRole::Action).clone());
+    appearance.message_style = colored_style(theme, theme.palette.muted, background, border);
+    appearance.message_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.5 * theme.font_scale),
+    );
+    appearance.message_font_face = Some(theme.typography.face(EvangelionFontRole::Mono).clone());
     appearance.action_style = colored_style(theme, foreground, theme.palette.raised, border);
     appearance
         .action_style
@@ -696,5 +708,28 @@ mod tests {
         let appearance = dialog.appearance.unwrap_or_default();
         assert!(!appearance.action_styles.contains_key("cancel"));
         assert!(appearance.action_styles.contains_key("stop"));
+    }
+
+    #[test]
+    fn source_dialog_uses_distinct_title_and_description_roles() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let appearance =
+            dialog_appearance(&theme, EvangelionTone::Live, &EvangelionVisuals::default());
+        assert_eq!(
+            appearance.title_font_face,
+            Some(theme.typography.face(EvangelionFontRole::Action).clone())
+        );
+        assert_eq!(
+            appearance.message_font_face,
+            Some(theme.typography.face(EvangelionFontRole::Mono).clone())
+        );
+        assert_eq!(
+            appearance.title_style.0.get(&UiStyleProperty::FontSize),
+            Some(&UiStyleValue::Scalar(22.0))
+        );
+        assert_eq!(
+            appearance.message_style.0.get(&UiStyleProperty::FontSize),
+            Some(&UiStyleValue::Scalar(12.5))
+        );
     }
 }

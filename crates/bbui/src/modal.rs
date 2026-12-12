@@ -9,6 +9,7 @@ use bbui_core::{
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_render::Primitive;
 use bbui_style::{Rgba, ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_text::UiFontFace;
 use bbui_widgets::{
     UiVisualEffects, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError,
 };
@@ -47,6 +48,10 @@ pub struct ModalDialogAppearance {
     pub backdrop_style: UiInlineStyle,
     pub card_style: UiInlineStyle,
     pub content_style: UiInlineStyle,
+    pub title_style: UiInlineStyle,
+    pub message_style: UiInlineStyle,
+    pub title_font_face: Option<UiFontFace>,
+    pub message_font_face: Option<UiFontFace>,
     pub action_style: UiInlineStyle,
     pub action_styles: HashMap<String, UiInlineStyle>,
     pub card_paint: Option<Primitive>,
@@ -76,7 +81,11 @@ impl Default for ModalDialogAppearance {
         Self {
             backdrop_style,
             card_style,
+            title_style: content_style.clone(),
+            message_style: content_style.clone(),
             content_style,
+            title_font_face: None,
+            message_font_face: None,
             action_style,
             action_styles: HashMap::new(),
             card_paint: None,
@@ -173,13 +182,21 @@ impl ModalDialog {
         if !self.full_screen {
             dialog_layout.max_size[0] = Some(520.0);
         }
+        let mut title = WidgetNode::label(&self.title)
+            .with_role("modal-title")
+            .with_style(appearance.title_style.clone());
+        if let Some(face) = &appearance.title_font_face {
+            title = title.with_font_face(face.clone());
+        }
+        let mut message = WidgetNode::label(&self.message)
+            .with_role("modal-message")
+            .with_style(appearance.message_style.clone());
+        if let Some(face) = &appearance.message_font_face {
+            message = message.with_font_face(face.clone());
+        }
         let default_card = WidgetNode::column([
-            WidgetNode::label(&self.title)
-                .with_role("modal-title")
-                .with_style(appearance.content_style.clone()),
-            WidgetNode::label(&self.message)
-                .with_role("modal-message")
-                .with_style(appearance.content_style.clone()),
+            title,
+            message,
             WidgetNode::row(buttons)
                 .with_gap(8.0)
                 .with_style(appearance.content_style.clone()),
