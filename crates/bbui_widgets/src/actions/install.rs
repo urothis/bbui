@@ -66,6 +66,7 @@ pub fn install_widget_systems(app: &mut App) {
                     sync_control_option_views,
                     sync_connector_wiring_views,
                     sync_connector_link_views,
+                    sync_system_map_node_views,
                 )
                     .chain(),
                 sync_file_browser_items,
@@ -134,6 +135,7 @@ pub fn install_widget_systems(app: &mut App) {
         ConnectorWiringPaint,
         EvangelionLogicFlow,
         EvangelionSystemMap,
+        SystemMapNodeControl,
         SevenSegmentReadout,
         LevelBarsPaint,
         MeterValue,

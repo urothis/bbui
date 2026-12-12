@@ -13,6 +13,7 @@ pub enum WidgetActionKind {
     ChooseOption(usize),
     ConnectorFocus(usize),
     ConnectorToggle(usize),
+    SystemMapSelect(usize),
     FileNavigateUp,
     FileNavigateTo(PathBuf),
     FileRefresh,

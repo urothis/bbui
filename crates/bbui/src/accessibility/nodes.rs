@@ -130,6 +130,31 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(map_node) = world.get::<SystemMapNodeControl>(entity) {
+        let mut node = Node::new(Role::Button);
+        let status = match map_node.status {
+            bbui_widgets::evangelion::system_map::MapStatus::Ok => "ok",
+            bbui_widgets::evangelion::system_map::MapStatus::Warn => "warning",
+            bbui_widgets::evangelion::system_map::MapStatus::Fail => "failed",
+            bbui_widgets::evangelion::system_map::MapStatus::Offline => "offline",
+            bbui_widgets::evangelion::system_map::MapStatus::Idle => "idle",
+        };
+        node.set_label(format!("{}: {}", map_node.label, status));
+        node.set_toggled(if map_node.selected {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+        node.set_position_in_set(map_node.index.saturating_add(1));
+        node.set_size_of_set(map_node.count);
+        if !map_node.enabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Focus);
+            node.add_action(Action::Click);
+        }
+        return Some(node);
+    }
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
         let mut node = Node::new(Role::ListBoxOption);
         node.set_label(option.label.clone());

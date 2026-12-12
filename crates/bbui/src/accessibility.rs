@@ -19,6 +19,7 @@ use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::evangelion::connectors::ConnectorLinkControl;
+use bbui_widgets::evangelion::system_map::SystemMapNodeControl;
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,
@@ -455,6 +456,7 @@ pub struct AccessControlQueries<'w, 's> {
     choice_tabs: Query<'w, 's, &'static ChoiceTabs>,
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
     connector_links: Query<'w, 's, &'static ConnectorLinkControl>,
+    system_map_nodes: Query<'w, 's, &'static SystemMapNodeControl>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
@@ -570,6 +572,7 @@ pub fn route_accessibility_actions(
                     .map(|option| option.owner)
             })
             .or_else(|_| controls.connector_links.get(target).map(|link| link.owner))
+            .or_else(|_| controls.system_map_nodes.get(target).map(|node| node.owner))
             .unwrap_or(target);
         match request.action {
             Action::Focus => {
@@ -583,6 +586,8 @@ pub fn route_accessibility_actions(
                         WidgetActionKind::ConnectorFocus(link.index),
                     ));
                 }
+                // The map owns the keyboard focus; individual semantic nodes
+                // still expose their bounds and direct Click action.
             }
             Action::Blur => {
                 if focus.focused == Some(focus_target) {
@@ -614,6 +619,13 @@ pub fn route_accessibility_actions(
                         actions.push(WidgetAction::new(
                             link.owner,
                             WidgetActionKind::ConnectorToggle(link.index),
+                        ));
+                    }
+                } else if let Ok(node) = controls.system_map_nodes.get(target) {
+                    if node.enabled {
+                        actions.push(WidgetAction::new(
+                            node.owner,
+                            WidgetActionKind::SystemMapSelect(node.index),
                         ));
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {

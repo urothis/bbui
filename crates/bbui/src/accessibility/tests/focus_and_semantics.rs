@@ -1073,6 +1073,241 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
 }
 
 #[test]
+fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
+    use crate::evangelion::system_map::{
+        EvangelionSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
+    };
+    use bbui_widgets::evangelion::EvangelionTheme;
+
+    let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
+    let mut app = App::new();
+    app.add_message::<ActionRequest>()
+        .init_resource::<UiFocus>()
+        .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
+        .add_systems(
+            Update,
+            (
+                route_accessibility_actions,
+                bbui_widgets::actions::apply_widget_actions,
+            )
+                .chain(),
+        );
+    let window = app.world_mut().spawn_empty().id();
+    let mut map = EvangelionSystemMap::new(
+        EvangelionTheme::default(),
+        topology.clone(),
+        MapLayout::Triad,
+        false,
+    );
+    map.state = state;
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            map,
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                clip: None,
+                z: 1,
+                content_size: [720.0, 400.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let child = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiParent(owner),
+            SystemMapNodeControl {
+                owner,
+                index: 0,
+                count: topology.nodes().len(),
+                label: "UNIT 01".into(),
+                status: MapStatus::Warn,
+                selected: false,
+                enabled: true,
+            },
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(130.0, 15.0, 90.0, 50.0),
+                clip: None,
+                z: 2,
+                content_size: [90.0, 50.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    sync_accessibility(app.world_mut());
+    let node = &app.world().get::<AccessibilityNode>(child).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(node.label(), Some("UNIT 01: warning"));
+    assert_eq!(node.toggled(), Some(Toggled::False));
+    assert_eq!(node.position_in_set(), Some(1));
+    assert_eq!(node.size_of_set(), Some(topology.nodes().len()));
+    for _ in 0..2 {
+        app.world_mut()
+            .write_message(ActionRequest(AccessKitActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(child.to_bits()),
+                data: None,
+            }));
+        app.update();
+    }
+    assert!(
+        app.world()
+            .get::<EvangelionSystemMap>(owner)
+            .unwrap()
+            .state
+            .selected
+            .is_none()
+    );
+    assert_eq!(
+        app.world()
+            .resource::<bbui_widgets::actions::WidgetEventQueue>()
+            .0
+            .len(),
+        2
+    );
+    app.world_mut()
+        .get_mut::<SystemMapNodeControl>(child)
+        .unwrap()
+        .enabled = false;
+    sync_accessibility(app.world_mut());
+    assert!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .is_disabled()
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(child.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<bbui_widgets::actions::WidgetEventQueue>()
+            .0
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
+    use crate::{
+        BbuiPlugin,
+        evangelion::system_map::{
+            EvangelionSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl,
+            system_map_triad,
+        },
+    };
+    use bbui_widgets::{WidgetTree, evangelion::EvangelionTheme};
+    use bevy::{
+        asset::AssetPlugin,
+        clipboard::ClipboardPlugin,
+        input::InputPlugin,
+        prelude::{ImagePlugin, MinimalPlugins, Window},
+        window::WindowPlugin,
+    };
+
+    let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins(BbuiPlugin);
+    let window = app.world_mut().spawn(Window::default()).id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            bbui_layout::UiLayoutRoot::new(
+                window,
+                bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                1.0,
+            ),
+            bbui_layout::UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let mut map = EvangelionSystemMap::new(
+        EvangelionTheme::default(),
+        topology.clone(),
+        MapLayout::Triad,
+        false,
+    );
+    map.state = state;
+    let owner = WidgetTree::new(map.view().with_height(bbui_layout::UiLength::Px(400.0)))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let child = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<SystemMapNodeControl>()
+                .is_some_and(|node| node.owner == owner && node.index == 0)
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let other = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<SystemMapNodeControl>()
+                .is_some_and(|node| node.owner == owner && node.index == 1)
+                .then_some(entry.id())
+        })
+        .unwrap();
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .label(),
+        Some("THALAMUS: ok")
+    );
+    assert!(app.world().get::<AccessibilityNode>(other).is_some());
+    app.world_mut()
+        .get_mut::<EvangelionSystemMap>(owner)
+        .unwrap()
+        .state
+        .set_status(0, MapStatus::Fail);
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .label(),
+        Some("THALAMUS: failed")
+    );
+    assert_eq!(
+        app.world()
+            .get::<SystemMapNodeControl>(other)
+            .unwrap()
+            .index,
+        1
+    );
+}
+
+#[test]
 pub(super) fn reorderable_panel_exposes_screen_reader_move_actions() {
     let mut app = App::new();
     app.add_message::<ActionRequest>()

@@ -3,7 +3,7 @@ mod presets;
 use super::EvangelionTheme;
 use crate::{WidgetNode, WidgetSpec};
 use bbui_style::Rgba;
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Component, Entity, Resource};
 pub use presets::*;
 use std::{
     collections::{HashMap, HashSet},
@@ -37,6 +37,24 @@ pub enum MapStatus {
     Offline,
     Idle,
 }
+
+/// AccessKit representation of one painted map node. The map keeps its own
+/// pointer geometry; these children only provide semantic bounds and actions.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct SystemMapNodeControl {
+    pub owner: Entity,
+    pub index: usize,
+    pub count: usize,
+    pub label: String,
+    pub status: MapStatus,
+    pub selected: bool,
+    pub enabled: bool,
+}
+
+/// Enables semantic child nodes when the host installs an accessibility bridge.
+#[derive(Resource, Default)]
+pub struct SystemMapNodeAccessibility;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapVerdict {
     Approve,

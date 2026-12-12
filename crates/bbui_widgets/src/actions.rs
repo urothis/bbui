@@ -30,7 +30,7 @@ use crate::{
         flow::EvangelionLogicFlow,
         hex_field::EvangelionHexField,
         signals::EvangelionSyncView,
-        system_map::EvangelionSystemMap,
+        system_map::{EvangelionSystemMap, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
         waveform::EvangelionWaveform,
     },

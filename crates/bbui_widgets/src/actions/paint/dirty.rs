@@ -189,13 +189,13 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<EvangelionHexField>,
             Changed<EvangelionConnectors>,
             Changed<EvangelionLogicFlow>,
-            Changed<EvangelionSystemMap>,
             Changed<SevenSegmentReadout>,
             Changed<LevelBarsPaint>,
             Changed<MeterValue>,
         )>,
     >,
     disclosures: Query<Entity, Or<(Changed<EvangelionDisclosure>, Changed<ConnectorWiringPaint>)>>,
+    maps: Query<Entity, Changed<EvangelionSystemMap>>,
     models_a: Query<
         Entity,
         Or<(
@@ -255,6 +255,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<crate::IconButtonAssetState>,
             Changed<crate::PanelGroup>,
             Changed<RadioOptionControl>,
+            Changed<SystemMapNodeControl>,
         )>,
     >,
     theme: Res<Theme>,
@@ -349,6 +350,11 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in &semantic_base {
         dirty.mark(UiDirtyDomain::Accessibility, entity);
     }
+    // The map's painted state changes independently of its semantic children.
+    // The child controls below mark only the nodes whose labels or selection changed.
+    for entity in &maps {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
     for entity in controls
         .iter()
         .chain(&additional_controls)
@@ -412,6 +418,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 ConnectorWiringPaint,
                 EvangelionLogicFlow,
                 EvangelionSystemMap,
+                SystemMapNodeControl,
                 SevenSegmentReadout,
                 LevelBarsPaint,
                 RadioGroup,
