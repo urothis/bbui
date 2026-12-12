@@ -4,7 +4,7 @@
 //! never replaces the application's global [`bbui_style::Theme`]. Values and
 //! actions remain owned by the host application.
 
-use bbui_layout::{UiEdges, UiLength};
+use bbui_layout::{UiEdges, UiLayoutMode, UiLayoutNode, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_text::UiFontFace;
@@ -577,9 +577,23 @@ pub fn switch_row(
     checked: bool,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
+    switch_row_with_japanese(theme, label, None, checked, visuals)
+}
+
+/// Source switch row with an optional Japanese subtitle in the same hit target.
+pub fn switch_row_with_japanese(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    japanese: Option<&str>,
+    checked: bool,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
     let label = label.into();
     let mut node = switch(theme, label.clone(), checked, visuals);
-    node.spec = WidgetSpec::Checkbox { label, checked };
+    node.spec = WidgetSpec::Checkbox {
+        label: label.clone(),
+        checked,
+    };
     let fui = theme.preset != EvangelionPreset::Original;
     let mut style = node.style.take().unwrap_or_default();
     style.set(
@@ -614,16 +628,50 @@ pub fn switch_row(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(14.0 * theme.font_scale),
     );
-    node.with_role(if theme.corner_radius == 0.0 {
-        "switch-row-square"
-    } else {
-        "switch-row"
-    })
-    .with_style(style)
-    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
-    .with_letter_spacing(0.56 * theme.font_scale)
-    .with_width(UiLength::Fill(1.0))
-    .with_height(UiLength::Px(45.0 * theme.density))
+    let mut node = node
+        .with_role(if theme.corner_radius == 0.0 {
+            "switch-row-square"
+        } else {
+            "switch-row"
+        })
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+        .with_letter_spacing(0.56 * theme.font_scale)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(
+            if japanese.is_some() { 52.0 } else { 45.0 } * theme.density,
+        ))
+        .with_accessible_name(
+            japanese.map_or_else(|| label.clone(), |mark| format!("{label} {mark}")),
+        );
+    if let Some(mark) = japanese {
+        let mut layout = UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(13.0 * theme.density));
+        layout.translation = [12.0 * theme.density, 27.0 * theme.density];
+        layout.z_index = 20;
+        let mut style = UiInlineStyle::default();
+        style.set(
+            UiStyleProperty::Foreground,
+            UiStyleValue::Color(theme.palette.muted),
+        );
+        style.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(11.0 * theme.font_scale),
+        );
+        let mut row_layout = node.layout.unwrap_or_default();
+        row_layout.mode = UiLayoutMode::Overlay;
+        row_layout.size.width = UiLength::Fill(1.0);
+        row_layout.size.height = UiLength::Px(52.0 * theme.density);
+        node = node.with_layout(row_layout);
+        node = node.with_child(
+            WidgetNode::label(mark)
+                .with_role("presentation")
+                .with_hit_test_excluded()
+                .with_style(style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                .with_layout(layout),
+        );
+    }
+    node
 }
 
 #[cfg(test)]
@@ -683,6 +731,30 @@ mod tests {
             row.spec,
             WidgetSpec::Checkbox { label, checked } if label == "POWER" && checked
         ));
+    }
+
+    #[test]
+    fn bilingual_switch_row_keeps_one_native_target_and_excludes_subtitle_hit_testing() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let row = switch_row_with_japanese(
+            &theme,
+            "POWER CIRCUIT",
+            Some("電源回路"),
+            true,
+            &EvangelionVisuals::default(),
+        );
+        assert!(matches!(
+            row.spec,
+            WidgetSpec::Checkbox { checked: true, .. }
+        ));
+        assert_eq!(
+            row.accessible_name.as_deref(),
+            Some("POWER CIRCUIT 電源回路")
+        );
+        assert_eq!(row.layout.unwrap().size.height, UiLength::Px(52.0));
+        assert_eq!(row.children.len(), 1);
+        assert!(row.children[0].hit_test_exclude);
+        assert_eq!(row.children[0].role.as_deref(), Some("presentation"));
     }
 
     #[test]

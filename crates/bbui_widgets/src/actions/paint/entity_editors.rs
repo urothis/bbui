@@ -57,8 +57,12 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
         ) {
             let row = matches!(switch_role, Some("switch-row" | "switch-row-square"));
             let square = matches!(switch_role, Some("switch-square" | "switch-row-square"));
+            let has_subtitle = row
+                && world
+                    .get::<UiChildren>(entity)
+                    .is_some_and(|children| !children.0.is_empty());
             let row_scale = if row {
-                (rect.height / 45.0).clamp(0.5, 2.0)
+                (rect.height / if has_subtitle { 52.0 } else { 45.0 }).clamp(0.5, 2.0)
             } else {
                 1.0
             };
@@ -106,7 +110,12 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                         TextPlacement {
                             origin: [
                                 rect.x + 12.0 * row_scale,
-                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                                if has_subtitle {
+                                    rect.y + 8.0 * row_scale
+                                } else {
+                                    rect.y
+                                        + (rect.height - theme.font_size * theme.line_height) * 0.5
+                                },
                             ],
                             text: checkbox.label.clone(),
                         },

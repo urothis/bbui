@@ -114,7 +114,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls or args.cards or args.disclosures or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
+            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
             batches = ([(start, min(start + 40, frame_count)) for start in range(0, frame_count, 40)] if batched else [(0, frame_count)])
             for start, end in batches:
                 subprocess.run(
@@ -129,7 +129,7 @@ def main() -> None:
                         "BBUI_EVANGELION_CAPTURE_START_FRAME": str(start),
                         "BBUI_EVANGELION_CAPTURE_END_FRAME": str(end),
                         "BBUI_EVANGELION_CAPTURE_TOTAL_FRAMES": str(frame_count),
-                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts or args.disclosures else {}),
+                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts or args.disclosures or args.core_controls else {}),
                         "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                     },
                     check=True,

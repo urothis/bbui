@@ -164,7 +164,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | [Segmented Control](https://www.ff.bio/ui/evangelion/components/segmented-control) | `ChoiceTabs` | Implemented: exclusive selection, native keyboard and transition, per-option mint or alert fill. |
 | [Select](https://www.ff.bio/ui/evangelion/components/select) | `Dropdown`, `Combobox` | Restyle: trigger, list, selected and disabled states. |
 | [Slider](https://www.ff.bio/ui/evangelion/components/slider) | `Slider` | Restyle: track, ticks, thumb and readout. |
-| [Switch](https://www.ff.bio/ui/evangelion/components/switch) | `WidgetNode::switch`, `SwitchVisuals` | Restyle: themed on/off, square option, outline and glow. |
+| [Switch](https://www.ff.bio/ui/evangelion/components/switch) | `WidgetNode::switch`, `SwitchVisuals` | Source 44×22 on/off track, square Original or rounded override, state-aware outline/glow/gradient, and a full-row native target with an optional Japanese subtitle. |
 | [Toggle Group](https://www.ff.bio/ui/evangelion/components/toggle-group) | Native buttons with pressed AccessKit state | Implemented: validated host-owned single or multiple selection, stable keyed events, and wrapped layout. |
 
 ## Display (7)

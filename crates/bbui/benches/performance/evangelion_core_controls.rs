@@ -110,6 +110,59 @@ fn labeled_input_scene(count: usize) -> App {
     app
 }
 
+fn bilingual_switch_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 60.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|index| {
+        bbui::evangelion::switch_row_with_japanese(
+            &theme,
+            format!("POWER CIRCUIT {index}"),
+            Some("電源回路"),
+            true,
+            &visuals,
+        )
+        .with_key(format!("switch:{index}"))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    for _ in 0..3 {
+        app.update();
+    }
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|key| key.0 == format!("switch:{}", count / 2))
+            .then_some(entry.id())
+    });
+    assert!(target.is_some(), "bench scene must include target switch");
+    (app, target.unwrap_or(root))
+}
+
 fn slider_scene(count: usize) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
@@ -285,6 +338,35 @@ pub fn bench(c: &mut Criterion) {
             black_box(bbui::evangelion::switch_row(
                 &theme, "POWER", true, &visuals,
             ))
+        })
+    });
+    c.bench_function("evangelion/core_switch_bilingual_row_build", |b| {
+        b.iter(|| {
+            black_box(bbui::evangelion::switch_row_with_japanese(
+                &theme,
+                "POWER CIRCUIT",
+                Some("電源回路"),
+                true,
+                &visuals,
+            ))
+        })
+    });
+    let (mut idle_switches, _) = bilingual_switch_scene(48);
+    c.bench_function("evangelion/core_switch_bilingual_idle_48", |b| {
+        b.iter(|| idle_switches.update())
+    });
+    let (mut changed_switches, switch_target) = bilingual_switch_scene(48);
+    let mut switch_checked = true;
+    c.bench_function("evangelion/core_switch_bilingual_change_one_of_48", |b| {
+        b.iter(|| {
+            switch_checked = !switch_checked;
+            if let Some(mut control) = changed_switches
+                .world_mut()
+                .get_mut::<bbui_widgets::Checkbox>(switch_target)
+            {
+                control.set(switch_checked);
+            }
+            changed_switches.update();
         })
     });
     c.bench_function("evangelion/core_checkbox_row_build", |b| {

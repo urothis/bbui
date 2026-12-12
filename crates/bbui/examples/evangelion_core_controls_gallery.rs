@@ -121,9 +121,15 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                 .with_height(UiLength::Px(36.0)),
                 controls::checkbox_row(&theme, "ENGINE", Some("機関"), true, &plain)
                     .with_height(UiLength::Px(41.0)),
-                eva::switch_row(&theme, "POWER CIRCUIT", true, &plain)
-                    .with_key(format!("switch-row-{name}"))
-                    .with_height(UiLength::Px(45.0)),
+                eva::switch_row_with_japanese(
+                    &theme,
+                    "POWER CIRCUIT",
+                    Some("電源回路"),
+                    true,
+                    &plain,
+                )
+                .with_key(format!("switch-row-{name}"))
+                .with_height(UiLength::Px(52.0)),
                 heading("03 / TARGET AND MODE", &theme),
                 controls::segmented_control_with_tones(
                     &theme,
@@ -307,6 +313,14 @@ fn main() {
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
     let phase = frame as f32 / 120.0;
+    let switch_on = frame % 60 < 30;
+    for name in ["original", "modern", "mono"] {
+        if let Some(entity) = capture::keyed(world, &format!("switch-row-{name}"))
+            && let Some(mut control) = world.get_mut::<bbui_widgets::Checkbox>(entity)
+        {
+            control.set(switch_on);
+        }
+    }
     if let Some(progress) = capture::keyed(world, "progress-original")
         && let Some(mut value) = world.get_mut::<Progress>(progress)
     {

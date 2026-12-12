@@ -162,7 +162,9 @@ fn main() {
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
-    let expanded = frame % 120 < 60;
+    // Begin and end expanded so the WebP loops without a state jump. Show
+    // both the close and open curves at source speed within the two seconds.
+    let expanded = !(30..60).contains(&frame);
     for name in ["ORIGINAL", "MODERN", "MONO"] {
         if let Some(entity) = capture::keyed(world, &format!("biometrics-{name}")) {
             if let Some(mut panel) = world.get_mut::<bbui_widgets::Panel>(entity) {
