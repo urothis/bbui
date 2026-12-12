@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1120.0;
+const HEIGHT: f32 = 1170.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-core-controls-gallery";
 #[cfg(test)]
@@ -140,8 +140,17 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                     &plain,
                 )
                 .with_height(UiLength::Px(36.0)),
-                controls::radio_group(&theme, "POWER", ["Internal", "External"], Some(0), &plain)
-                    .with_height(UiLength::Px(67.0)),
+                controls::radio_group_with_japanese(
+                    &theme,
+                    "POWER",
+                    [
+                        ("INTERNAL".into(), Some("内部".into())),
+                        ("EXTERNAL".into(), Some("外部".into())),
+                    ],
+                    Some(0),
+                    &plain,
+                )
+                .with_height(UiLength::Px(110.0)),
                 controls::select(
                     &theme,
                     "UNIT",
@@ -149,6 +158,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                     Some(0),
                     &plain,
                 )
+                .with_key(format!("select-{name}"))
                 .with_height(UiLength::Px(38.0)),
                 heading("04 / INPUT AND OUTPUT", &theme),
                 controls::input_with_clear(&theme, "MARDUK REPORT", "SEARCH DIRECTIVE", &plain)
@@ -170,7 +180,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(900.0)),
+        .with_height(UiLength::Px(950.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

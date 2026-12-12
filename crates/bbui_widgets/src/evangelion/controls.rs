@@ -7,7 +7,7 @@ use crate::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
     UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
 };
-use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
+use bbui_layout::{Rect, UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use std::collections::HashSet;
 
@@ -446,13 +446,29 @@ pub fn checkbox_group(
     options: impl IntoIterator<Item = (String, String, bool)>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    WidgetNode::column(
+    checkbox_group_with_japanese(
+        theme,
         options
             .into_iter()
-            .map(|(id, label, checked)| checkbox(theme, label, checked, visuals).with_key(id)),
+            .map(|(id, label, checked)| (id, label, None, checked)),
+        visuals,
     )
+}
+
+/// Source checkbox group with stable IDs and optional Japanese marks per row.
+pub fn checkbox_group_with_japanese(
+    theme: &EvangelionTheme,
+    options: impl IntoIterator<Item = (String, String, Option<String>, bool)>,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let mut layout = UiLayoutNode::column(8.0 * theme.density);
+    layout.max_size[0] = Some(460.0 * theme.density);
+    WidgetNode::column(options.into_iter().map(|(id, label, mark, checked)| {
+        checkbox_row(theme, label, mark.as_deref(), checked, visuals).with_key(id)
+    }))
+    .with_layout(layout)
     .with_role("group")
-    .with_gap(7.0 * theme.density)
+    .with_width(UiLength::Fill(1.0))
 }
 
 pub fn input(
@@ -537,13 +553,134 @@ pub fn radio_group(
     selected: Option<usize>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    radio_group_with_japanese(
         theme,
-        WidgetNode::radio_group(label, RadioGroup::new(options, selected)),
+        label,
+        options.into_iter().map(|option| (option.into(), None)),
+        selected,
+        visuals,
+    )
+}
+
+/// Source radio rows with optional Japanese marks per option and native selection.
+pub fn radio_group_with_japanese(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    options: impl IntoIterator<Item = (String, Option<String>)>,
+    selected: Option<usize>,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let options: Vec<_> = options.into_iter().collect();
+    let mut group = RadioGroup::new(options.iter().map(|(label, _)| label.clone()), selected);
+    for (option, (_, mark)) in group.options.iter_mut().zip(&options) {
+        option.trailing_label = mark.clone();
+    }
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut node = styled(
+        theme,
+        WidgetNode::radio_group(label, group),
         EvangelionTone::Live,
         visuals,
         false,
-    )
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(if fui {
+            theme.palette.raised
+        } else {
+            theme.palette.surface
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(if fui {
+            theme.palette.border.with_alpha(0.0)
+        } else {
+            theme.palette.border
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 0.0 } else { 1.5 } * theme.border_width),
+    );
+    style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
+    );
+    style.set(
+        UiStyleProperty::AccentColor,
+        UiStyleValue::Color(visuals.accent.unwrap_or(theme.palette.live)),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(14.0 * theme.font_scale),
+    );
+    style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.1));
+    let mut layout = UiLayoutNode::column(8.0 * theme.density);
+    layout.padding.top = 20.0 * theme.density;
+    layout.max_size[0] = Some(460.0 * theme.density);
+    let count = options.len() as f32;
+    node = node
+        .with_role("evangelion-radio-group")
+        .with_layout(layout)
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+        .with_letter_spacing(0.56 * theme.font_scale)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(
+            (20.0 + count * 41.0 + (count - 1.0).max(0.0) * 8.0) * theme.density,
+        ));
+    for (_, mark) in options {
+        let mut row_layout = UiLayoutNode::row(0.0);
+        row_layout.align_items = UiAlign::Center;
+        row_layout.justify_content = UiJustify::End;
+        row_layout.padding.right = 12.0 * theme.density;
+        let mut row = WidgetNode::row([])
+            .with_layout(row_layout)
+            .with_width(UiLength::Fill(1.0))
+            .with_height(UiLength::Px(41.0 * theme.density));
+        if let Some(mark) = mark {
+            let mut mark_layout =
+                UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(18.0 * theme.density));
+            mark_layout.z_index = 20;
+            let mut mark_style = UiInlineStyle::default();
+            mark_style.set(
+                UiStyleProperty::Foreground,
+                UiStyleValue::Color(if fui {
+                    theme.palette.live
+                } else {
+                    theme.palette.muted
+                }),
+            );
+            mark_style.set(
+                UiStyleProperty::FontSize,
+                UiStyleValue::Scalar(13.0 * theme.font_scale),
+            );
+            row = row.with_child(
+                WidgetNode::label(mark)
+                    .with_role("presentation")
+                    .with_hit_test_excluded()
+                    .with_style(mark_style)
+                    .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                    .with_layout(mark_layout),
+            );
+        }
+        node = node.with_child(row.with_role("presentation").with_hit_test_excluded());
+    }
+    node
+}
+
+/// The painter and virtual option hit boxes share this source row layout.
+pub(crate) fn source_radio_row(rect: Rect, index: usize, count: usize) -> Rect {
+    let count = count.max(1) as f32;
+    let scale = (rect.height / (20.0 + count * 41.0 + (count - 1.0) * 8.0)).max(0.0);
+    Rect {
+        x: rect.x,
+        y: rect.y + (20.0 + index as f32 * 49.0) * scale,
+        width: rect.width,
+        height: 41.0 * scale,
+    }
 }
 
 pub fn segmented_control(
@@ -604,13 +741,61 @@ pub fn select(
     selected: Option<usize>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut node = styled(
         theme,
         WidgetNode::dropdown(label, options, selected),
         EvangelionTone::Live,
         visuals,
         false,
-    )
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(if fui {
+            theme.palette.surface.with_alpha(0.0)
+        } else {
+            theme.palette.surface
+        })),
+    );
+    style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(if fui {
+            theme.palette.border
+        } else {
+            theme.palette.live
+        })),
+    );
+    style.set(
+        UiStyleProperty::AccentColor,
+        UiStyleValue::Color(visuals.accent.unwrap_or(theme.palette.live)),
+    );
+    style.set(
+        UiStyleProperty::SelectionColor,
+        UiStyleValue::Color(theme.palette.raised),
+    );
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(1.5 * theme.border_width),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(14.0 * theme.font_scale),
+    );
+    node.with_role(if fui {
+        "evangelion-select-fui"
+    } else {
+        "evangelion-select"
+    })
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.84 * theme.font_scale)
+    .with_width(UiLength::Fill(1.0))
+    .with_height(UiLength::Px(36.0 * theme.density))
 }
 
 pub fn slider(
@@ -850,5 +1035,33 @@ mod tests {
         assert_eq!(node.accessible_name.as_deref(), Some("ENGINE 機関"));
         assert_eq!(node.children.len(), 1);
         assert_eq!(node.children[0].font_face, Some(theme.typography.mincho));
+    }
+
+    #[test]
+    fn radio_rows_share_geometry_with_virtual_option_targets() {
+        let theme = EvangelionTheme::default();
+        let node = radio_group_with_japanese(
+            &theme,
+            "POWER",
+            [
+                ("INTERNAL".into(), Some("内部".into())),
+                ("EXTERNAL".into(), Some("外部".into())),
+            ],
+            Some(0),
+            &EvangelionVisuals::default(),
+        );
+        assert_eq!(node.role.as_deref(), Some("evangelion-radio-group"));
+        assert_eq!(node.layout.unwrap().size.height, UiLength::Px(110.0));
+        assert_eq!(node.children.len(), 2);
+        assert!(node.children.iter().all(|child| child.hit_test_exclude));
+        let crate::WidgetSpec::RadioGroup { group, .. } = node.spec else {
+            panic!("native radio group expected");
+        };
+        assert_eq!(group.options[0].trailing_label.as_deref(), Some("内部"));
+        let first = source_radio_row(Rect::new(0.0, 0.0, 300.0, 110.0), 0, 2);
+        let second = source_radio_row(Rect::new(0.0, 0.0, 300.0, 110.0), 1, 2);
+        assert_eq!(first.y, 20.0);
+        assert_eq!(first.height, 41.0);
+        assert_eq!(second.y, 69.0);
     }
 }

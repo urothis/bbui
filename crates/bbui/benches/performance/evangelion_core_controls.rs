@@ -94,6 +94,31 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("evangelion/core_radio_rows_build", |b| {
+        b.iter(|| {
+            black_box(controls::radio_group_with_japanese(
+                &theme,
+                "POWER",
+                [
+                    ("INTERNAL".into(), Some("内部".into())),
+                    ("EXTERNAL".into(), Some("外部".into())),
+                ],
+                Some(0),
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion/core_select_build", |b| {
+        b.iter(|| {
+            black_box(controls::select(
+                &theme,
+                "UNIT",
+                ["KESTREL-04", "KESTREL-05", "KESTREL-06"],
+                Some(0),
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("evangelion/core_five_button_variants_build", |b| {
         b.iter(|| {
             black_box(

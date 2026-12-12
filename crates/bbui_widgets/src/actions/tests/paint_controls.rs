@@ -205,6 +205,38 @@ pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
 }
 
 #[test]
+pub(super) fn evangelion_radio_rows_paint_at_virtual_option_bounds() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("evangelion-radio-group".into()),
+            RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0)),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 110.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 110.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    for y in [40.0, 89.0] {
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, .. }
+                if rect.x == 10.0 && rect.y == y && rect.width == 240.0 && rect.height == 41.0
+        )));
+    }
+}
+
+#[test]
 pub(super) fn switch_styles_recolor_each_state_for_both_shapes() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

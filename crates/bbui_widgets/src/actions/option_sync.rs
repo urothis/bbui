@@ -7,6 +7,7 @@ type OptionLayoutOwners = Or<(With<Dropdown>, With<RadioGroup>, With<ChoiceTabs>
 pub(super) struct OptionSyncGate {
     components: Vec<ComponentId>,
     layout_changes: Option<QueryState<Entity, OptionLayoutOwners>>,
+    role_owners: Option<QueryState<Entity, OptionLayoutOwners>>,
     last: Tick,
     initialized: bool,
     pub(super) removed: bool,
@@ -28,6 +29,7 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiParent>(),
             ];
             gate.layout_changes = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
+            gate.role_owners = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
             gate.initialized = true;
             gate.removed = false;
             gate.last = world.read_change_tick();
@@ -61,8 +63,22 @@ fn option_views_need_scan(world: &mut World) -> bool {
             .layout_changes
             .as_mut()
             .is_some_and(|query| widget_owner_layout_changed(world, query, last));
+        let role_changed = world
+            .components()
+            .component_id::<UiRole>()
+            .is_some_and(|id| ui_components_changed_since(world, &[id], last))
+            && gate.role_owners.as_mut().is_some_and(|owners| {
+                owners.iter(world).any(|entity| {
+                    world
+                        .get_entity(entity)
+                        .ok()
+                        .and_then(|entry| entry.get_change_ticks::<UiRole>())
+                        .is_some_and(|ticks| ticks.changed.is_newer_than(last, now))
+                })
+            });
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || layout_changed
+            || role_changed
             || removed_owner
             || removed
             || world
@@ -320,9 +336,23 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         dropdown_views
     {
+        let source_select = world.get::<UiRole>(owner).is_some_and(|role| {
+            matches!(
+                role.0.as_str(),
+                "evangelion-select" | "evangelion-select-fui"
+            )
+        });
+        let row_height = if source_select { 30.0 } else { row_height };
+        let row_gap = if source_select { 2.0 } else { 0.0 };
+        let list_padding = if source_select { 4.0 } else { 0.0 };
+        let popup_height = |rows: usize| {
+            row_height * rows as f32 + row_gap * rows.saturating_sub(1) as f32 + 2.0 * list_padding
+        };
         let entities = items.dropdowns.entry(owner).or_default();
         resize_dropdown_option_entities(world, owner, entities, dropdown.options.len());
-        let max_rows = (viewport.height / row_height).floor().max(1.0) as usize;
+        let max_rows = ((viewport.height - 2.0 * list_padding + row_gap) / (row_height + row_gap))
+            .floor()
+            .max(1.0) as usize;
         let mut visible_count = dropdown.options.len().min(8).min(max_rows);
         let mut popup_state =
             world
@@ -338,7 +368,7 @@ pub fn sync_control_option_views(world: &mut World) {
         popup_state.popup.open = dropdown.open;
         popup_state.viewport = viewport;
         if dropdown.open && visible_count > 0 {
-            let requested_height = row_height * visible_count as f32;
+            let requested_height = popup_height(visible_count);
             let below_space = (viewport.y + viewport.height
                 - (layout.rect.y + layout.rect.height)
                 - popup_margin)
@@ -362,13 +392,22 @@ pub fn sync_control_option_views(world: &mut World) {
                 .options
                 .len()
                 .min(8)
-                .min((available / row_height).floor() as usize)
+                .min(
+                    ((available - 2.0 * list_padding + row_gap) / (row_height + row_gap)).floor()
+                        as usize,
+                )
                 .max(1);
-            let requested_height = row_height * visible_count as f32;
+            let requested_height = popup_height(visible_count);
             popup_state.visible_count = visible_count;
             popup_state.popup.place(
                 viewport,
-                [layout.rect.width.max(160.0), requested_height],
+                [
+                    layout
+                        .rect
+                        .width
+                        .max(if source_select { 230.0 } else { 160.0 }),
+                    requested_height,
+                ],
                 side,
                 popup_margin,
             );
@@ -432,10 +471,11 @@ pub fn sync_control_option_views(world: &mut World) {
             set_enabled(world, entity, enabled);
             if visible {
                 let row = Rect {
-                    x: popup_state.popup.bounds.x,
+                    x: popup_state.popup.bounds.x + list_padding,
                     y: popup_state.popup.bounds.y
-                        + (index - popup_state.first_visible) as f32 * row_height,
-                    width: popup_state.popup.bounds.width,
+                        + list_padding
+                        + (index - popup_state.first_visible) as f32 * (row_height + row_gap),
+                    width: popup_state.popup.bounds.width - 2.0 * list_padding,
                     height: row_height,
                 };
                 let z = layout.z.saturating_add(81);
@@ -478,6 +518,9 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, group, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         radio_views
     {
+        let source_rows = world
+            .get::<UiRole>(owner)
+            .is_some_and(|role| role.0 == "evangelion-radio-group");
         let entities = items.radios.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, group.options.len());
         let clip = layout
@@ -490,20 +533,30 @@ pub fn sync_control_option_views(world: &mut World) {
             let control = RadioOptionControl {
                 owner,
                 index,
-                label: option.label.clone(),
+                label: option.trailing_label.as_ref().map_or_else(
+                    || option.label.clone(),
+                    |mark| format!("{} {mark}", option.label),
+                ),
                 enabled,
                 selected: group.selected == Some(index),
             };
             set_radio_option_control(world, entity, control);
-            let row_y = layout.rect.y + control_height * (index as f32 + 1.0);
-            let row = Rect {
-                x: layout.rect.x,
-                y: row_y,
-                width: layout.rect.width,
-                height: control_height,
+            let row = if source_rows {
+                crate::evangelion::controls::source_radio_row(
+                    layout.rect,
+                    index,
+                    group.options.len(),
+                )
+            } else {
+                Rect {
+                    x: layout.rect.x,
+                    y: layout.rect.y + control_height * (index as f32 + 1.0),
+                    width: layout.rect.width,
+                    height: control_height,
+                }
             };
             let visible = owner_visible
-                && row_y < layout.rect.y + layout.rect.height
+                && row.y < layout.rect.y + layout.rect.height
                 && row.intersection(clip).is_some();
             set_visible(world, entity, visible);
             set_enabled(world, entity, enabled);

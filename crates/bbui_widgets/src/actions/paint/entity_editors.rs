@@ -495,6 +495,8 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
     if let Some(group) = world.get::<RadioGroup>(entity) {
         paint_radio_group(
             RadioGroupPaint {
+                world,
+                entity,
                 group,
                 label: world
                     .get::<Label>(entity)
@@ -504,6 +506,9 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 z,
                 enabled,
                 theme,
+                source_rows: world
+                    .get::<UiRole>(entity)
+                    .is_some_and(|role| role.0 == "evangelion-radio-group"),
             },
             camera_items,
         );

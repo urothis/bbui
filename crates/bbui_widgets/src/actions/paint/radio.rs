@@ -1,6 +1,8 @@
 use super::*;
 
 pub(in crate::actions) struct RadioGroupPaint<'a> {
+    pub(in crate::actions) world: &'a World,
+    pub(in crate::actions) entity: Entity,
     pub(in crate::actions) group: &'a RadioGroup,
     pub(in crate::actions) label: &'a str,
     pub(in crate::actions) rect: Rect,
@@ -8,13 +10,20 @@ pub(in crate::actions) struct RadioGroupPaint<'a> {
     pub(in crate::actions) z: i32,
     pub(in crate::actions) enabled: bool,
     pub(in crate::actions) theme: &'a Theme,
+    pub(in crate::actions) source_rows: bool,
 }
 
 pub(in crate::actions) fn paint_radio_group(
     paint: RadioGroupPaint<'_>,
     output: &mut Vec<DrawItem>,
 ) {
+    if paint.source_rows {
+        paint_source_radio_group(paint, output);
+        return;
+    }
     let RadioGroupPaint {
+        world: _,
+        entity: _,
         group,
         label,
         rect,
@@ -22,6 +31,7 @@ pub(in crate::actions) fn paint_radio_group(
         z,
         enabled,
         theme,
+        source_rows: _,
     } = paint;
     let control_height = theme.control_height.max(1.0);
     let label_y = rect.y + (control_height - theme.font_size * theme.line_height).max(0.0) * 0.5;
@@ -104,6 +114,144 @@ pub(in crate::actions) fn paint_radio_group(
                     theme.text
                 } else {
                     theme.color(ThemeColorToken::ControlDisabledText)
+                },
+                theme,
+                false,
+            ),
+        ));
+    }
+}
+
+fn paint_source_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawItem>) {
+    let RadioGroupPaint {
+        world,
+        entity,
+        group,
+        label,
+        rect,
+        clip,
+        z,
+        enabled,
+        theme,
+        source_rows: _,
+    } = paint;
+    let count = group.options.len();
+    let scale = (rect.height / (20.0 + count as f32 * 41.0 + count.saturating_sub(1) as f32 * 8.0))
+        .clamp(0.5, 2.0);
+    let border_width = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+        .unwrap_or(1.5)
+        .clamp(0.0, 8.0);
+    output.push(item(
+        clip,
+        z,
+        styled_text_primitive_for_entity(
+            world,
+            entity,
+            clip,
+            TextPlacement {
+                origin: [rect.x, rect.y],
+                text: label.to_owned(),
+            },
+            theme.accent,
+            theme,
+            false,
+        ),
+    ));
+    for (index, option) in group.options.iter().enumerate() {
+        let row = crate::evangelion::controls::source_radio_row(rect, index, count);
+        if row.y >= rect.y + rect.height {
+            break;
+        }
+        let base_z = z.saturating_add(1 + index as i32 * 5);
+        let option_enabled = enabled && group.enabled && option.enabled;
+        output.push(item(
+            clip,
+            base_z,
+            Primitive::RoundedRect {
+                rect: ClipRect::from(row),
+                radius: theme.corner_radius,
+                color: theme.surface,
+            },
+        ));
+        if border_width > 0.0 {
+            output.push(item(
+                clip,
+                base_z.saturating_add(1),
+                Primitive::RoundedBorder {
+                    rect: ClipRect::from(row),
+                    radius: theme.corner_radius,
+                    width: border_width,
+                    color: theme.border,
+                },
+            ));
+        }
+        let circle = Rect {
+            x: row.x + 12.0 * scale,
+            y: row.y + (row.height - 18.0 * scale) * 0.5,
+            width: 18.0 * scale,
+            height: 18.0 * scale,
+        };
+        let ring = if option_enabled {
+            theme.accent
+        } else {
+            theme.disabled
+        };
+        output.push(item(
+            clip,
+            base_z.saturating_add(2),
+            Primitive::Ellipse {
+                rect: ClipRect::from(circle),
+                color: ring,
+            },
+        ));
+        output.push(item(
+            clip,
+            base_z.saturating_add(3),
+            Primitive::Ellipse {
+                rect: ClipRect::from(circle.inset(
+                    1.5 * scale,
+                    1.5 * scale,
+                    1.5 * scale,
+                    1.5 * scale,
+                )),
+                color: theme.surface,
+            },
+        ));
+        if group.selected == Some(index) {
+            output.push(item(
+                clip,
+                base_z.saturating_add(4),
+                Primitive::Ellipse {
+                    rect: ClipRect::from(circle.inset(
+                        5.0 * scale,
+                        5.0 * scale,
+                        5.0 * scale,
+                        5.0 * scale,
+                    )),
+                    color: ring,
+                },
+            ));
+        }
+        output.push(item(
+            clip,
+            base_z.saturating_add(4),
+            styled_text_primitive_for_entity(
+                world,
+                entity,
+                clip,
+                TextPlacement {
+                    origin: [
+                        circle.x + circle.width + 10.0 * scale,
+                        row.y + (row.height - theme.font_size * theme.line_height) * 0.5,
+                    ],
+                    text: option.label.clone(),
+                },
+                if option_enabled {
+                    theme.text
+                } else {
+                    theme.disabled
                 },
                 theme,
                 false,

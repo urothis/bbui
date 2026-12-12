@@ -504,6 +504,7 @@ struct ControlOptionStamp {
     kind: u8,
     model_changed: u32,
     layout_changed: Option<u32>,
+    role_changed: Option<u32>,
     popup_changed: Option<u32>,
     theme_changed: Option<u32>,
     viewport_changed: Option<u32>,

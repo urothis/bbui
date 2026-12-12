@@ -337,6 +337,99 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
 
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
+        let select_role = world
+            .get::<UiRole>(option.owner)
+            .map(|role| role.0.as_str());
+        if matches!(
+            select_role,
+            Some("evangelion-select" | "evangelion-select-fui")
+        ) {
+            let fui = select_role == Some("evangelion-select-fui");
+            let owner_theme = styled_theme(world, option.owner, base_theme);
+            let color = if !option.enabled {
+                owner_theme.disabled_surface
+            } else if option.highlighted {
+                if fui {
+                    owner_theme.accent.with_alpha(0.10)
+                } else {
+                    owner_theme.accent
+                }
+            } else if option.selected {
+                if fui {
+                    owner_theme.surface.with_alpha(0.0)
+                } else {
+                    owner_theme.selection
+                }
+            } else {
+                if fui {
+                    owner_theme.surface.with_alpha(0.0)
+                } else {
+                    owner_theme.surface
+                }
+            };
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: owner_theme.corner_radius,
+                    color,
+                },
+            ));
+            let label_y =
+                rect.y + (rect.height - owner_theme.font_size * owner_theme.line_height) * 0.5;
+            if option.selected {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    styled_text_primitive_for_entity(
+                        world,
+                        option.owner,
+                        clip,
+                        TextPlacement {
+                            origin: [rect.x + 10.0, label_y],
+                            text: "✓".into(),
+                        },
+                        if option.highlighted && !fui {
+                            owner_theme.background
+                        } else {
+                            owner_theme.accent
+                        },
+                        &owner_theme,
+                        false,
+                    ),
+                ));
+            }
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                styled_text_primitive_for_entity(
+                    world,
+                    option.owner,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + 32.0, label_y],
+                        text: option.label.clone(),
+                    },
+                    if option.highlighted && !fui {
+                        owner_theme.background
+                    } else if option.highlighted && fui {
+                        owner_theme.accent
+                    } else if option.enabled {
+                        if option.selected {
+                            owner_theme.accent
+                        } else {
+                            owner_theme.text
+                        }
+                    } else {
+                        owner_theme.disabled
+                    },
+                    &owner_theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let empty_result = world
             .get::<Combobox>(option.owner)
             .is_some_and(|combo| combo.filtered_indices.is_empty());
@@ -527,6 +620,132 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
     if let Some(dropdown) = world.get::<Dropdown>(entity) {
         let dropdown_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(
+            dropdown_role,
+            Some("evangelion-select" | "evangelion-select-fui")
+        ) {
+            let fui = dropdown_role == Some("evangelion-select-fui");
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.surface,
+                },
+            ));
+            let border_width = world
+                .get::<UiComputedStyle>(entity)
+                .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                .unwrap_or(1.5)
+                .clamp(0.0, 8.0);
+            if border_width > 0.0 && !fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        width: border_width,
+                        color: theme.border,
+                    },
+                ));
+            }
+            if border_width > 0.0 && fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(Rect {
+                            x: rect.x,
+                            y: rect.y + rect.height - border_width,
+                            width: rect.width,
+                            height: border_width,
+                        }),
+                        radius: 0.0,
+                        color: theme.border,
+                    },
+                ));
+            }
+            if dropdown.open
+                && let Some(popup_state) = world.get::<DropdownPopupState>(entity)
+                && !popup_state.popup.bounds.is_empty()
+            {
+                let popup = popup_state.popup.bounds;
+                let popup_clip = ClipRect::from(popup_state.viewport);
+                let popup_z = z.saturating_add(80);
+                camera_items.push(item(
+                    popup_clip,
+                    popup_z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(popup),
+                        radius: theme.corner_radius,
+                        color: if fui { theme.selection } else { theme.surface },
+                    },
+                ));
+                camera_items.push(item(
+                    popup_clip,
+                    popup_z.saturating_add(12),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(popup),
+                        radius: theme.corner_radius,
+                        width: if fui {
+                            border_width.max(1.0)
+                        } else {
+                            (2.0 * border_width).max(1.0)
+                        },
+                        color: if fui { theme.border } else { theme.accent },
+                    },
+                ));
+            }
+            let choice = dropdown
+                .selected
+                .and_then(|index| dropdown.options.get(index))
+                .map_or_else(
+                    || {
+                        world
+                            .get::<Label>(entity)
+                            .map_or(String::new(), |label| label.text.clone())
+                    },
+                    Clone::clone,
+                );
+            let y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+            let visible =
+                fit_text_to_width(world, entity, &choice, theme, (rect.width - 40.0).max(0.0));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + 12.0, y],
+                        text: visible,
+                    },
+                    theme.text,
+                    theme,
+                    false,
+                ),
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + rect.width - 22.0, y],
+                        text: "▾".into(),
+                    },
+                    theme.accent,
+                    theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let compact = dropdown_role == Some("compact-dropdown");
         let icon_only = dropdown_role == Some("icon-dropdown");
         camera_items.push(item(

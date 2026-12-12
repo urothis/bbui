@@ -173,6 +173,131 @@ pub(super) fn dropdown_popup_clamps_to_viewport_keeps_trigger_hitbox_and_routes_
 }
 
 #[test]
+pub(super) fn evangelion_select_keeps_native_popup_with_source_trigger_text() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 320.0),
+        1.0,
+    ));
+    let owner = WidgetTree::new(crate::evangelion::controls::select(
+        &crate::evangelion::EvangelionTheme::default(),
+        "UNIT",
+        ["KESTREL-04", "KESTREL-05"],
+        Some(0),
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: Rect::new(20.0, 30.0, 220.0, 36.0),
+        clip: None,
+        z: 2,
+        content_size: [220.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.world_mut().get_mut::<Dropdown>(owner).unwrap().open();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { text, .. } if text == "KESTREL-04"
+    )));
+    assert!(!items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { text, .. } if text.contains("UNIT:")
+    )));
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::RoundedBorder { width: 1.5, .. }))
+    );
+    assert!(
+        app.world()
+            .get::<DropdownPopupState>(owner)
+            .unwrap()
+            .popup
+            .open
+    );
+    let options = app
+        .world()
+        .iter_entities()
+        .filter(|entry| {
+            entry
+                .get::<DropdownOptionControl>()
+                .is_some_and(|option| option.owner == owner)
+        })
+        .count();
+    assert_eq!(options, 2);
+}
+
+#[test]
+pub(super) fn evangelion_fui_select_uses_underlined_trigger_and_scoped_popup() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 320.0),
+        1.0,
+    ));
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Modern,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::select(
+        &theme,
+        "UNIT",
+        ["KESTREL-04", "KESTREL-05"],
+        Some(0),
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = Rect::new(20.0, 30.0, 220.0, 36.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 2,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.world_mut().get_mut::<Dropdown>(owner).unwrap().open();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect: line, radius: 0.0, .. }
+            if line.y > rect.y + 30.0 && line.height <= 2.0
+    )));
+    assert!(!items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect: border, .. }
+            if border.y == rect.y && border.height == rect.height
+    )));
+    let popup = app.world().get::<DropdownPopupState>(owner).unwrap().popup;
+    assert!(popup.open);
+    assert!(popup.bounds.width >= 230.0);
+    let first = app
+        .world()
+        .iter_entities()
+        .find(|entry| {
+            entry
+                .get::<DropdownOptionControl>()
+                .is_some_and(|option| option.owner == owner && option.index == 0)
+        })
+        .unwrap();
+    let first_rect = first.get::<UiLayoutResult>().unwrap().rect;
+    assert_eq!(first_rect.x, popup.bounds.x + 4.0);
+    assert_eq!(first_rect.y, popup.bounds.y + 4.0);
+    assert_eq!(first_rect.height, 30.0);
+}
+
+#[test]
 pub(super) fn radio_group_materializes_stable_option_controls_for_pointer_and_accessibility() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
@@ -241,6 +366,58 @@ pub(super) fn radio_group_materializes_stable_option_controls_for_pointer_and_ac
             .take()
             .iter()
             .any(|event| matches!(event, WidgetEvent::ValueChanged { target, before: WidgetValue::Option(Some(0)), after: WidgetValue::Option(Some(1)) } if *target == owner)));
+}
+
+#[test]
+pub(super) fn evangelion_radio_options_hit_the_painted_source_rows() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut group = RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0));
+    group.options[1].trailing_label = Some("外部".into());
+    let owner = WidgetTree::new(
+        WidgetNode::radio_group("POWER", group).with_role("evangelion-radio-group"),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = Rect::new(10.0, 20.0, 240.0, 110.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 2,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let mut query = app.world_mut().query::<(Entity, &RadioOptionControl)>();
+    let rows: Vec<_> = query
+        .iter(app.world())
+        .filter(|(_, option)| option.owner == owner)
+        .map(|(entity, option)| (entity, option.clone()))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.label, "EXTERNAL 外部");
+    for (index, (entity, _)) in rows.iter().enumerate() {
+        let hit = app.world().get::<UiHitBox>(*entity).unwrap();
+        let expected = crate::evangelion::controls::source_radio_row(rect, index, 2);
+        assert_eq!(
+            hit.rect,
+            UiRect::new(expected.x, expected.y, expected.width, expected.height)
+        );
+    }
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: rows[1].0,
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [24.0, 100.0],
+    }];
+    app.update();
+    assert_eq!(
+        app.world().get::<RadioGroup>(owner).unwrap().selected,
+        Some(1)
+    );
 }
 
 #[test]

@@ -145,6 +145,13 @@ fn capture_gallery() {
     std::fs::create_dir_all(&output).expect("create gallery output");
     for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
         let (mut app, target) = new_app(kind);
+        if kind == ThemeKind::Dark
+            && std::env::var_os("BBUI_EVANGELION_CAPTURE_OPEN_SELECT").is_some()
+            && let Some(entity) = keyed(app.world(), "select-modern")
+            && let Some(mut select) = app.world_mut().get_mut::<bbui_widgets::Dropdown>(entity)
+        {
+            select.open();
+        }
         // A gallery can opt into a deterministic GPU animation clock. Keep
         // the instant fixed during readback's extra app updates, then advance
         // it once for each output sample.

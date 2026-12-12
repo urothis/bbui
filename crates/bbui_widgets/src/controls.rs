@@ -221,6 +221,8 @@ impl Checkbox {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RadioOption {
     pub label: String,
+    /// Optional secondary text rendered at the end of a styled option row.
+    pub trailing_label: Option<String>,
     pub enabled: bool,
 }
 
@@ -241,6 +243,7 @@ impl RadioGroup {
             .into_iter()
             .map(|label| RadioOption {
                 label: label.into(),
+                trailing_label: None,
                 enabled: true,
             })
             .collect();
