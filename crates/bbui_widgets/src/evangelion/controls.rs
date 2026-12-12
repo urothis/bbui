@@ -477,13 +477,51 @@ pub fn input(
     value: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    source_field(
         theme,
-        WidgetNode::text_field(label, value),
-        EvangelionTone::Live,
+        styled(
+            theme,
+            WidgetNode::text_field(label, value),
+            EvangelionTone::Live,
+            visuals,
+            false,
+        ),
         visuals,
-        false,
     )
+}
+
+fn source_field(
+    theme: &EvangelionTheme,
+    mut node: WidgetNode,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(if fui {
+            theme.palette.background.with_alpha(0.0)
+        } else {
+            theme.palette.background
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(theme.palette.border)),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(13.0 * theme.font_scale),
+    );
+    style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.4));
+    node.with_role(if fui {
+        "evangelion-field-fui"
+    } else {
+        "evangelion-field"
+    })
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+    .with_width(UiLength::Fill(1.0))
 }
 
 pub fn search_input(
@@ -497,12 +535,16 @@ pub fn search_input(
     if let Some(hint) = shortcut_hint {
         group = group.with_shortcut(hint);
     }
-    styled(
+    source_field(
         theme,
-        WidgetNode::input_group(value, placeholder, group),
-        EvangelionTone::Live,
+        styled(
+            theme,
+            WidgetNode::input_group(value, placeholder, group),
+            EvangelionTone::Live,
+            visuals,
+            false,
+        ),
         visuals,
-        false,
     )
 }
 
@@ -513,21 +555,25 @@ pub fn input_with_clear(
     placeholder: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    source_field(
         theme,
-        WidgetNode::input_group(
-            value,
-            placeholder,
-            InputGroup {
-                leading_icon: None,
-                clearable: true,
-                clear_label: Some("CLR".into()),
-                shortcut_hint: None,
-            },
+        styled(
+            theme,
+            WidgetNode::input_group(
+                value,
+                placeholder,
+                InputGroup {
+                    leading_icon: None,
+                    clearable: true,
+                    clear_label: Some("CLR".into()),
+                    shortcut_hint: None,
+                },
+            ),
+            EvangelionTone::Live,
+            visuals,
+            false,
         ),
-        EvangelionTone::Live,
         visuals,
-        false,
     )
 }
 
@@ -537,12 +583,16 @@ pub fn textarea(
     value: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    source_field(
         theme,
-        WidgetNode::text_area(label, value),
-        EvangelionTone::Live,
+        styled(
+            theme,
+            WidgetNode::text_area(label, value),
+            EvangelionTone::Live,
+            visuals,
+            false,
+        ),
         visuals,
-        false,
     )
 }
 

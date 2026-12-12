@@ -433,34 +433,86 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if world.get::<Combobox>(entity).is_none()
         && let Some(field) = world.get::<TextField>(entity)
     {
+        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        let source_field = matches!(
+            field_role,
+            Some("evangelion-field" | "evangelion-field-fui")
+        );
+        let fui = field_role == Some("evangelion-field-fui");
         let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
             .is_some_and(|state| state.focused == Some(entity));
-        camera_items.push(item(
-            clip,
-            z,
-            Primitive::RoundedRect {
-                rect: ClipRect::from(rect),
-                radius: theme.corner_radius,
-                color: if focused { theme.focus } else { theme.border },
-            },
-        ));
-        camera_items.push(item(
-            clip,
-            z.saturating_add(1),
-            Primitive::RoundedRect {
-                rect: ClipRect {
-                    x: rect.x + 1.0,
-                    y: rect.y + 1.0,
-                    width: (rect.width - 2.0).max(0.0),
-                    height: (rect.height - 2.0).max(0.0),
+        if source_field {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.background,
                 },
-                radius: (theme.corner_radius - 1.0).max(0.0),
-                color: theme.background,
-            },
-        ));
+            ));
+            let border_width = world
+                .get::<UiComputedStyle>(entity)
+                .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                .unwrap_or(1.5)
+                .clamp(0.0, 8.0);
+            if border_width > 0.0 {
+                if fui {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        Primitive::RoundedRect {
+                            rect: ClipRect::from(Rect {
+                                x: rect.x,
+                                y: rect.y + rect.height - border_width,
+                                width: rect.width,
+                                height: border_width,
+                            }),
+                            radius: 0.0,
+                            color: if focused { theme.focus } else { theme.border },
+                        },
+                    ));
+                } else {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        Primitive::RoundedBorder {
+                            rect: ClipRect::from(rect),
+                            radius: theme.corner_radius,
+                            width: border_width,
+                            color: if focused { theme.focus } else { theme.border },
+                        },
+                    ));
+                }
+            }
+        } else {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: if focused { theme.focus } else { theme.border },
+                },
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: rect.x + 1.0,
+                        y: rect.y + 1.0,
+                        width: (rect.width - 2.0).max(0.0),
+                        height: (rect.height - 2.0).max(0.0),
+                    },
+                    radius: (theme.corner_radius - 1.0).max(0.0),
+                    color: theme.background,
+                },
+            ));
+        }
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(field.text.as_str(), TextBuffer::as_str);
@@ -592,6 +644,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let composer_input = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "assistant-composer-input");
+        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        let source_field = matches!(
+            field_role,
+            Some("evangelion-field" | "evangelion-field-fui")
+        );
+        let fui = field_role == Some("evangelion-field-fui");
         if !composer_input {
             camera_items.push(item(
                 clip,
@@ -599,9 +657,45 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 Primitive::RoundedRect {
                     rect: ClipRect::from(rect),
                     radius: theme.corner_radius,
-                    color: theme.surface,
+                    color: if source_field {
+                        theme.background
+                    } else {
+                        theme.surface
+                    },
                 },
             ));
+            if source_field {
+                let border_width = world
+                    .get::<UiComputedStyle>(entity)
+                    .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                    .unwrap_or(1.5)
+                    .clamp(0.0, 8.0);
+                if border_width > 0.0 {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        if fui {
+                            Primitive::RoundedRect {
+                                rect: ClipRect::from(Rect {
+                                    x: rect.x,
+                                    y: rect.y + rect.height - border_width,
+                                    width: rect.width,
+                                    height: border_width,
+                                }),
+                                radius: 0.0,
+                                color: theme.border,
+                            }
+                        } else {
+                            Primitive::RoundedBorder {
+                                rect: ClipRect::from(rect),
+                                radius: theme.corner_radius,
+                                width: border_width,
+                                color: theme.border,
+                            }
+                        },
+                    ));
+                }
+            }
         }
         let live_text = world
             .get::<TextBuffer>(entity)

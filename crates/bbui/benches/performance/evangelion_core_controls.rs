@@ -119,6 +119,26 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("evangelion/core_input_group_build", |b| {
+        b.iter(|| {
+            black_box(controls::input_with_clear(
+                &theme,
+                "MARDUK REPORT",
+                "Enter report",
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion/core_textarea_build", |b| {
+        b.iter(|| {
+            black_box(controls::textarea(
+                &theme,
+                "REPORT",
+                "Connection stable. Awaiting directive.",
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("evangelion/core_five_button_variants_build", |b| {
         b.iter(|| {
             black_box(

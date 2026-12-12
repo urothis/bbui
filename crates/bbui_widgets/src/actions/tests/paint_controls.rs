@@ -1,6 +1,55 @@
 use super::*;
 
 #[test]
+pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
+    for (preset, underline) in [
+        (crate::evangelion::EvangelionPreset::Original, false),
+        (crate::evangelion::EvangelionPreset::Modern, true),
+    ] {
+        let mut app = App::new();
+        app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+        let window = app.world_mut().spawn_empty().id();
+        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::evangelion::controls::input(
+            &theme,
+            "REPORT",
+            "READY",
+            &crate::evangelion::EvangelionVisuals::default(),
+        ))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+        let rect = UiRect::new(10.0, 20.0, 220.0, 36.0);
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect,
+            clip: None,
+            z: 1,
+            content_size: [rect.width, rect.height],
+            dpi_scale: 1.0,
+        });
+        app.update();
+        assert!(app.world().get::<TextField>(owner).is_some());
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+        assert_eq!(
+            items.iter().any(|item| matches!(
+                &item.primitive,
+                Primitive::RoundedBorder { rect: border, .. }
+                    if border.y == rect.y && border.height == rect.height
+            )),
+            !underline
+        );
+        assert_eq!(
+            items.iter().any(|item| matches!(
+                &item.primitive,
+                Primitive::RoundedRect { rect: line, radius: 0.0, .. }
+                    if line.y > rect.y + 30.0 && line.height <= 2.0
+            )),
+            underline
+        );
+    }
+}
+
+#[test]
 pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
