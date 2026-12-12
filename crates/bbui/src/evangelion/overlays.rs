@@ -756,6 +756,8 @@ pub struct EmergencyHexOptions {
     pub strike_progress: Option<f32>,
     pub grain: f32,
     pub decorative: bool,
+    /// Host-provided 0..1 phase for an opt-in looping plate gradient.
+    pub gradient_phase: Option<f32>,
 }
 
 impl Default for EmergencyHexOptions {
@@ -767,6 +769,7 @@ impl Default for EmergencyHexOptions {
             strike_progress: None,
             grain: 0.26,
             decorative: false,
+            gradient_phase: None,
         }
     }
 }
@@ -840,6 +843,20 @@ pub fn emergency_hex_with(
     } else {
         accent
     });
+    let fill_gradient =
+        if visuals.gradient.len() >= 2 && visuals.gradient.iter().all(|color| color.is_finite()) {
+            visuals
+                .gradient
+                .first()
+                .zip(visuals.gradient.last())
+                .map(|(first, last)| [*first, *last])
+        } else {
+            None
+        };
+    let gradient_phase = options
+        .gradient_phase
+        .filter(|phase| phase.is_finite())
+        .map(|phase| phase.rem_euclid(1.0));
     let outline = visuals.border.unwrap_or(if fui {
         accent.with_alpha(if options.lit { 1.0 } else { 0.7 })
     } else {
@@ -913,6 +930,8 @@ pub fn emergency_hex_with(
             height,
         },
         fill,
+        fill_gradient,
+        gradient_phase,
         outline,
         mark_fill,
         mark_outline,
@@ -1076,6 +1095,28 @@ mod tests {
         assert_eq!(fill.3, 1.0);
         assert_eq!(mark_fill.3, 1.0);
         assert_eq!(strike_progress, 0.0);
+
+        let gradient_colors = [Rgba(1.0, 0.3, 0.1, 1.0), Rgba(1.0, 0.65, 0.1, 1.0)];
+        let gradient_tile = emergency_hex_with(
+            &original,
+            "GRADIENT",
+            EmergencyHexOptions {
+                gradient_phase: Some(1.25),
+                ..Default::default()
+            },
+            &EvangelionVisuals {
+                gradient: gradient_colors.to_vec(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(
+            gradient_tile.paint,
+            Some(bbui_render::UiPaint(Primitive::HexTile {
+                fill_gradient: Some(colors),
+                gradient_phase: Some(phase),
+                ..
+            })) if colors == gradient_colors && phase == 0.25
+        ));
 
         let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
         let outline =

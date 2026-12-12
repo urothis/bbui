@@ -2,6 +2,7 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+    controls::{self, ButtonVariant},
     overlays::{self, AlarmLevel, EmergencyHexOptions, EmergencyHexTone},
 };
 use bbui::prelude::*;
@@ -44,6 +45,10 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
         ..Default::default()
     };
     let plain = EvangelionVisuals::default();
+    let hex_gradient = EvangelionVisuals {
+        gradient: vec![theme.palette.danger, theme.palette.caution],
+        ..Default::default()
+    };
     let mut toasts = ToastCenter::default();
     toasts.set_reduced_motion(true);
     toasts.post(
@@ -98,10 +103,16 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
                     size: 112.0,
                     tone: EmergencyHexTone::Amber,
                     lit: preset != EvangelionPreset::Original,
+                    gradient_phase: (preset == EvangelionPreset::Modern).then_some(0.0),
                     ..Default::default()
                 },
-                &plain,
-            ),
+                if preset == EvangelionPreset::Modern {
+                    &hex_gradient
+                } else {
+                    &plain
+                },
+            )
+            .with_key(format!("hex-amber-{name}")),
             overlays::emergency_hex_with(
                 &theme,
                 "GREY",
@@ -129,7 +140,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
             overlays::tooltip(
                 &theme,
                 "Hold to inspect channel state",
-                WidgetNode::button("HINT"),
+                controls::button(&theme, "HINT", ButtonVariant::Secondary, &plain),
                 &plain,
             ),
         ])
@@ -232,6 +243,12 @@ fn animate(world: &mut World, frame: usize) {
         } = &mut paint.0
     {
         *strike_progress = overlays::emergency_hex_strike_progress(frame as f32 / 60.0, false);
+    }
+    if let Some(entity) = capture::keyed(world, "hex-amber-modern")
+        && let Some(mut paint) = world.get_mut::<UiPaint>(entity)
+        && let Primitive::HexTile { gradient_phase, .. } = &mut paint.0
+    {
+        *gradient_phase = Some(phase);
     }
     for key in ["alert-original", "alert-modern"] {
         if let Some(entity) = capture::keyed(world, key)

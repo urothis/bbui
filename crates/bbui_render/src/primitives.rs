@@ -215,6 +215,8 @@ pub enum Primitive {
     HexTile {
         rect: ClipRect,
         fill: Rgba,
+        fill_gradient: Option<[Rgba; 2]>,
+        gradient_phase: Option<f32>,
         outline: Rgba,
         mark_fill: Rgba,
         mark_outline: Rgba,
@@ -547,6 +549,8 @@ impl UiPaint {
             },
             Primitive::HexTile {
                 fill,
+                fill_gradient,
+                gradient_phase,
                 outline,
                 mark_fill,
                 mark_outline,
@@ -558,6 +562,8 @@ impl UiPaint {
             } => Primitive::HexTile {
                 rect,
                 fill: *fill,
+                fill_gradient: *fill_gradient,
+                gradient_phase: *gradient_phase,
                 outline: *outline,
                 mark_fill: *mark_fill,
                 mark_outline: *mark_outline,

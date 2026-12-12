@@ -138,6 +138,8 @@ fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
         primitive: Primitive::HexTile {
             rect: clip,
             fill: Rgba(1.0, 0.13, 0.08, 1.0),
+            fill_gradient: None,
+            gradient_phase: None,
             outline: Rgba::TRANSPARENT,
             mark_fill: Rgba(0.07, 0.0, 0.0, 1.0),
             mark_outline: Rgba::TRANSPARENT,
@@ -182,6 +184,31 @@ fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
         .get(&handle)
         .unwrap();
     assert_eq!(material.parameters.x, 1.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+
+    let mut gradient_tile = tile(1.0);
+    if let Primitive::HexTile {
+        fill_gradient,
+        gradient_phase,
+        ..
+    } = &mut gradient_tile.primitive
+    {
+        *fill_gradient = Some([Rgba(1.0, 0.13, 0.08, 1.0), Rgba(1.0, 0.6, 0.1, 1.0)]);
+        *gradient_phase = Some(0.25);
+    }
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![gradient_tile]);
+    app.update();
+    let (updated_entity, material_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(material_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!((material.pointer.x, material.pointer.y), (2.0, 0.25));
     assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
 }
 

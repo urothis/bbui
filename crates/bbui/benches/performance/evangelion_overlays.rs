@@ -261,6 +261,33 @@ pub fn bench(c: &mut Criterion) {
             changing_tiles.update();
         })
     });
+    let (mut gradient_tiles, gradient_target) = hex_scene(48, true);
+    let gradient_visuals = EvangelionVisuals {
+        gradient: vec![theme.palette.danger, theme.palette.caution],
+        ..Default::default()
+    };
+    let mut phase = 0.0_f32;
+    c.bench_function("evangelion_overlays/hex_gradient_phase_one_of_48", |b| {
+        b.iter(|| {
+            phase = (phase + 0.013).rem_euclid(1.0);
+            let tile = overlays::emergency_hex_with(
+                &theme,
+                "EMERGENCY",
+                EmergencyHexOptions {
+                    gradient_phase: Some(phase),
+                    ..Default::default()
+                },
+                &gradient_visuals,
+            )
+            .with_key("hex:24");
+            assert!(
+                WidgetTree::new(tile)
+                    .reconcile(gradient_tiles.world_mut(), gradient_target)
+                    .is_ok()
+            );
+            gradient_tiles.update();
+        })
+    });
     let mut world = World::new();
     let window = world.spawn_empty().id();
     let mut center = ToastCenter::default();

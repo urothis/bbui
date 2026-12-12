@@ -310,6 +310,8 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
     if let Primitive::HexTile {
         rect,
         fill,
+        fill_gradient,
+        gradient_phase,
         outline,
         mark_fill,
         mark_outline,
@@ -326,6 +328,8 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             || !grain.is_finite()
             || !strike_progress.is_finite()
             || !colors.iter().all(|color| color.is_finite())
+            || fill_gradient.is_some_and(|pair| !pair.iter().all(|color| color.is_finite()))
+            || gradient_phase.is_some_and(|phase| !phase.is_finite())
         {
             return None;
         }
@@ -338,13 +342,22 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
                 grain.clamp(0.0, 1.0),
                 3.0,
             ),
-            pointer: Vec4::ZERO,
+            pointer: Vec4::new(
+                if fill_gradient.is_some() {
+                    if gradient_phase.is_some() { 2.0 } else { 1.0 }
+                } else {
+                    0.0
+                },
+                gradient_phase.unwrap_or(0.0).rem_euclid(1.0),
+                0.0,
+                0.0,
+            ),
             background: color(strike),
             grid: color(outline),
-            active: color(fill),
+            active: fill_gradient.map_or(color(fill), |pair| color(&pair[0])),
             active_end: color(mark_fill),
             accent: color(mark_outline),
-            ripple: Vec4::ZERO,
+            ripple: fill_gradient.map_or(Vec4::ZERO, |pair| color(&pair[1])),
         });
     }
     let Primitive::HexField {

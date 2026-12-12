@@ -373,6 +373,7 @@ pub fn emergency_takeover_source(
         );
         if let Some(bbui_render::UiPaint(Primitive::HexTile {
             fill,
+            fill_gradient,
             outline,
             mark_fill,
             border_width,
@@ -381,11 +382,21 @@ pub fn emergency_takeover_source(
         {
             if frame.strobe_dark {
                 fill.3 *= 0.07;
+                if let Some(pair) = fill_gradient.as_mut() {
+                    for color in pair {
+                        color.3 *= 0.07;
+                    }
+                }
                 *outline = accent;
                 *mark_fill = accent;
                 *border_width = if original { 4.0 } else { 1.0 };
             }
             fill.3 *= tile.high_opacity * visibility * wall_intensity;
+            if let Some(pair) = fill_gradient.as_mut() {
+                for color in pair {
+                    color.3 *= tile.high_opacity * visibility * wall_intensity;
+                }
+            }
             outline.3 *= visibility * wall_intensity;
             mark_fill.3 *= visibility * wall_intensity;
         }
@@ -857,6 +868,7 @@ impl EmergencyTakeoverHandle {
             let mut paint = mounted.base_paint.clone();
             if let Primitive::HexTile {
                 fill,
+                fill_gradient,
                 outline,
                 mark_fill,
                 border_width,
@@ -866,11 +878,21 @@ impl EmergencyTakeoverHandle {
             {
                 if frame.strobe_dark {
                     fill.3 *= 0.07;
+                    if let Some(pair) = fill_gradient.as_mut() {
+                        for color in pair {
+                            color.3 *= 0.07;
+                        }
+                    }
                     *outline = self.accent;
                     *mark_fill = self.accent;
                     *border_width = if self.original { 4.0 } else { 1.0 };
                 }
                 fill.3 *= mounted.tile.high_opacity * visibility * wall_intensity;
+                if let Some(pair) = fill_gradient.as_mut() {
+                    for color in pair {
+                        color.3 *= mounted.tile.high_opacity * visibility * wall_intensity;
+                    }
+                }
                 outline.3 *= visibility * wall_intensity;
                 mark_fill.3 *= visibility * wall_intensity;
                 *strike_progress = tile_frame.strike_progress;

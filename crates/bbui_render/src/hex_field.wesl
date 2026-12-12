@@ -66,8 +66,13 @@ fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
     let border = plate * (1.0 - smoothstep(parameters.y - aa, parameters.y + aa, edge));
 
     let settle = clamp(parameters.x, 0.0, 1.0);
-    let plate_rgb = mix(background.rgb, active_color.rgb, settle);
-    let plate_alpha = mix(background.a, active_color.a, settle) * plate;
+    var plate_target = active_color;
+    if pointer_state.x > 0.5 {
+        let t = select(uv.x, 0.5 - 0.5 * cos((uv.x + pointer_state.y) * 6.2831853), pointer_state.x > 1.5);
+        plate_target = mix(active_color, ripple, t);
+    }
+    let plate_rgb = mix(background.rgb, plate_target.rgb, settle);
+    let plate_alpha = mix(background.a, plate_target.a, settle) * plate;
     var premul = plate_rgb * plate_alpha;
     var alpha = plate_alpha;
 
