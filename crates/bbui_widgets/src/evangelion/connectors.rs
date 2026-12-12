@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use super::EvangelionTheme;
+use super::{EvangelionPreset, EvangelionTheme};
 use crate::{WidgetNode, WidgetSpec};
 use bbui_style::Rgba;
 use bevy_ecs::entity::Entity;
@@ -19,6 +19,31 @@ pub(crate) struct ConnectorWiring {
     pub traces: Vec<Vec<[f32; 2]>>,
     pub absolute_traces: Vec<Vec<[f32; 2]>>,
     pub nodes: Vec<[f32; 2]>,
+    pub labels: Vec<ConnectorWiringLabel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectorLabelKind {
+    Code,
+    Number,
+    Note,
+    Caption,
+    Vertical,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectorLabelAlign {
+    Left,
+    Right,
+    Center,
+}
+
+pub(crate) struct ConnectorWiringLabel {
+    pub at: [f32; 2],
+    pub text: String,
+    pub kind: ConnectorLabelKind,
+    pub align: ConnectorLabelAlign,
+    pub absolute: bool,
 }
 
 /// Snapshot of the static wall layer. It changes only with styling, wiring
@@ -30,6 +55,9 @@ pub(crate) struct ConnectorWiringPaint {
     pub preset: super::EvangelionPreset,
     pub traces: bool,
     pub absolute_lines: bool,
+    pub labels: ConnectorLabels,
+    pub font: bbui_text::UiFontFace,
+    pub number_color: Rgba,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,7 +171,11 @@ impl ConnectorColors {
             severed: [p.danger, p.danger],
             contact: p.live,
             traces: p.border,
-            text: p.text,
+            text: if theme.preset == EvangelionPreset::Original {
+                p.live
+            } else {
+                p.caution
+            },
             muted: p.muted,
             plate: p.caution,
         }
@@ -506,6 +538,18 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
         let mut traces = Vec::new();
         let mut absolute_traces = Vec::new();
         let mut nodes = Vec::new();
+        let mut labels = Vec::new();
+        macro_rules! label {
+            ($x:expr, $y:expr, $text:expr, $kind:expr, $align:expr, $absolute:expr) => {
+                labels.push(ConnectorWiringLabel {
+                    at: [$x, $y],
+                    text: ($text).into(),
+                    kind: $kind,
+                    align: $align,
+                    absolute: $absolute,
+                })
+            };
+        }
         for column in [b, c, h, j] {
             let x = column.x + 78.0 * 0.82;
             traces.push(vec![[x, -10.0], [x, CONNECTORS_WALL_HEIGHT + 10.0]]);
@@ -513,12 +557,51 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
         for row in 0..b.rows {
             let low = band(b, row) + 25.0 + 26.0;
             traces.push(vec![[b.x - 58.0, low - 1.0], [b.x, low - 1.0]]);
+            label!(
+                b.x - 6.0,
+                low - 14.0,
+                (61 + u32::from(row)).to_string(),
+                ConnectorLabelKind::Number,
+                ConnectorLabelAlign::Right,
+                false
+            );
+            label!(
+                b.x - 3.0,
+                band(b, row) + 21.0,
+                format!("E{}", 13 + u32::from(row)),
+                ConnectorLabelKind::Code,
+                ConnectorLabelAlign::Right,
+                false
+            );
         }
         for (b_row, c_row) in [(1, 0), (2, 1)] {
             traces.push(vec![
                 [b.x + 78.0, band(b, b_row) + 8.0],
                 [c.x - 4.0, band(c, c_row) + 25.0 + 4.0],
             ]);
+        }
+        label!(
+            214.0,
+            band(b, 1) + 30.0,
+            "KGTC01001",
+            ConnectorLabelKind::Note,
+            ConnectorLabelAlign::Center,
+            false
+        );
+        for row in 0..c.rows {
+            if c.plate_at
+                .is_some_and(|plate| row == plate || row == plate + 1)
+            {
+                continue;
+            }
+            label!(
+                c.x - 4.0,
+                band(c, row) + 31.0,
+                format!("F{}", 21 + u32::from(row)),
+                ConnectorLabelKind::Code,
+                ConnectorLabelAlign::Right,
+                false
+            );
         }
         let plate = band(c, 6);
         absolute_traces.push(vec![
@@ -539,6 +622,24 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
                 [c.x + 78.0 + top_x, -10.0],
             ]);
         }
+        label!(
+            c.x + 4.0,
+            plate + 44.0 + 25.0 + 10.0,
+            "ABSOLUTE-L",
+            ConnectorLabelKind::Caption,
+            ConnectorLabelAlign::Left,
+            true
+        );
+        for x in [c.x + 87.0, c.x + 101.0] {
+            label!(
+                x,
+                plate - 74.0,
+                "ABSOLUTE-LINE",
+                ConnectorLabelKind::Vertical,
+                ConnectorLabelAlign::Left,
+                true
+            );
+        }
         let c_bus = 344.0;
         traces.push(vec![
             [c_bus, band(d, 0) + 6.0],
@@ -549,6 +650,14 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
             traces.push(vec![[c_bus, y], [d.x, y]]);
             nodes.push([c_bus, y]);
         }
+        label!(
+            c_bus + 4.0,
+            band(d, d.rows - 1) + 58.0,
+            "ATCK01100",
+            ConnectorLabelKind::Note,
+            ConnectorLabelAlign::Left,
+            false
+        );
         for row in 0..2 {
             let y = band(f, row) + 13.0;
             traces.push(vec![[c_bus, y], [f.x, y]]);
@@ -565,6 +674,14 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
             [c_bus, band(d, d.rows - 1) + 40.0],
             [c_bus, band(f, 1) + 13.0],
         ]);
+        label!(
+            f.x + 6.0,
+            band(f, 1) + 48.0,
+            "GTGA0110101",
+            ConnectorLabelKind::Note,
+            ConnectorLabelAlign::Left,
+            false
+        );
         let address_bus = 590.0;
         traces.push(vec![
             [address_bus, band(h, 0) + 25.0 + 6.0],
@@ -573,6 +690,22 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
         for row in 0..8 {
             let y = band(h, row) + 25.0 + 8.0;
             traces.push(vec![[address_bus, y], [h.x, y]]);
+            label!(
+                address_bus - 6.0,
+                y,
+                format!("K{:04}", 131 + u32::from(row)),
+                ConnectorLabelKind::Code,
+                ConnectorLabelAlign::Right,
+                false
+            );
+            label!(
+                address_bus + 6.0,
+                y - 10.0,
+                format!("{:05b}", 9 + u32::from(row)),
+                ConnectorLabelKind::Note,
+                ConnectorLabelAlign::Left,
+                false
+            );
         }
         for row in (0..e.rows).step_by(2) {
             let y = band(e, row) + 8.0;
@@ -597,6 +730,24 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
             [address_bus, bracket],
             [address_bus, band(h, 0) + 25.0 + 8.0],
         ]);
+        for row in 0..i.rows {
+            label!(
+                (h.x + 78.0 + i.x) * 0.5,
+                band(h, row) + 8.0,
+                format!("KS-{:05}", 2351 + u32::from(row)),
+                ConnectorLabelKind::Code,
+                ConnectorLabelAlign::Center,
+                false
+            );
+        }
+        label!(
+            i.x + 10.0,
+            band(i, i.rows - 1) + 72.0,
+            "GTGC0100 1010",
+            ConnectorLabelKind::Note,
+            ConnectorLabelAlign::Left,
+            false
+        );
         traces.push(vec![
             [h.x + 78.0, band(h, 8) + 10.0],
             [i.x + 84.0, band(h, 8) + 10.0],
@@ -607,11 +758,34 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
             [i.x + 22.0, band(i, i.rows - 1) + 126.0],
             [i.x + 4.0, band(i, i.rows - 1) + 126.0],
         ]);
+        for (y, text) in [
+            (band(i, i.rows - 1) + 100.0, "KTA"),
+            (band(i, i.rows - 1) + 116.0, "01011"),
+        ] {
+            label!(
+                i.x + 30.0,
+                y,
+                text,
+                ConnectorLabelKind::Code,
+                ConnectorLabelAlign::Left,
+                false
+            );
+        }
         let g_bus = 878.0;
         traces.push(vec![[g_bus, -10.0], [g_bus, CONNECTORS_WALL_HEIGHT + 10.0]]);
         for row in 0..j.rows {
             let y = band(j, row) + 9.0;
             traces.push(vec![[g_bus, y], [j.x, y]]);
+            if row > 0 && row < j.rows - 1 {
+                label!(
+                    g_bus - 5.0,
+                    y,
+                    format!("G{}", 22 + u32::from(row)),
+                    ConnectorLabelKind::Code,
+                    ConnectorLabelAlign::Right,
+                    false
+                );
+            }
         }
         for row in (0..i.rows).step_by(3) {
             let y = band(i, row) + 25.0 + 10.0;
@@ -632,6 +806,7 @@ pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
             traces,
             absolute_traces,
             nodes,
+            labels,
         }
     })
 }
@@ -787,6 +962,7 @@ mod tests {
         assert_eq!(wiring.traces.len(), 68);
         assert_eq!(wiring.absolute_traces.len(), 4);
         assert_eq!(wiring.nodes.len(), 15);
+        assert_eq!(wiring.labels.len(), 73);
         assert!((wiring.traces[0][0][0] - 187.96).abs() < 0.001);
         assert_eq!(wiring.traces[0][0][1], -10.0);
         assert_eq!(wiring.traces[0][1][1], 530.0);

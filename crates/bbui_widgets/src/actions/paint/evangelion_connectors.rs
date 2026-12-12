@@ -1,11 +1,12 @@
 use super::*;
 use crate::evangelion::EvangelionPreset;
 use crate::evangelion::connectors::{
-    CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame, ConnectorLabels,
-    ConnectorVariant, ConnectorWiringPaint, EvangelionConnectors, connector_frame, connector_order,
-    connector_wiring,
+    CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame,
+    ConnectorLabelAlign, ConnectorLabelKind, ConnectorLabels, ConnectorVariant,
+    ConnectorWiringPaint, EvangelionConnectors, connector_frame, connector_order, connector_wiring,
 };
-use bevy_text::{Justify, LetterSpacing};
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing};
 
 fn wall_point(bar: &ConnectorBar, t: f32) -> [f32; 2] {
     let rise = if bar.slope < 0.0 {
@@ -112,7 +113,11 @@ impl WallPaint<'_> {
 }
 
 pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'_>) {
-    let Some(layer) = paint.world.get::<ConnectorWiringPaint>(paint.entity) else {
+    let Some(layer) = paint
+        .world
+        .get::<ConnectorWiringPaint>(paint.entity)
+        .cloned()
+    else {
         return;
     };
     let rect = ClipRect::from(paint.rect);
@@ -187,6 +192,96 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
             }
         }
     }
+    for label in &wiring.labels {
+        if layer.labels == ConnectorLabels::None
+            || (label.absolute && (!layer.absolute_lines || layer.labels != ConnectorLabels::All))
+            || (layer.labels == ConnectorLabels::Codes
+                && !matches!(
+                    label.kind,
+                    ConnectorLabelKind::Code | ConnectorLabelKind::Number
+                ))
+            || label.kind == ConnectorLabelKind::Vertical
+        {
+            continue;
+        }
+        let size = if fui {
+            match label.kind {
+                ConnectorLabelKind::Number => 11.5,
+                ConnectorLabelKind::Note => 6.0,
+                _ => 7.2,
+            }
+        } else {
+            match label.kind {
+                ConnectorLabelKind::Number => 25.0,
+                ConnectorLabelKind::Note => 9.5,
+                ConnectorLabelKind::Caption => 13.5,
+                _ => 13.0,
+            }
+        } * scale;
+        let spacing = if fui {
+            0.03
+        } else {
+            match label.kind {
+                ConnectorLabelKind::Number => -0.02,
+                ConnectorLabelKind::Note => 0.02,
+                ConnectorLabelKind::Caption => 0.03,
+                _ => 0.01,
+            }
+        } * size;
+        let font = TextFont {
+            font: FontSource::list([
+                FontSource::Family(layer.font.family.clone().into()),
+                FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+            ]),
+            weight: FontWeight(if label.kind == ConnectorLabelKind::Number {
+                500
+            } else {
+                layer.font.weight
+            }),
+            ..TextFont::from_font_size(size)
+        };
+        let letter_spacing = LetterSpacing::Px(spacing);
+        let measured = measured_text_width_with_font(
+            paint.world,
+            None,
+            &label.text,
+            &font,
+            letter_spacing,
+            size,
+        );
+        let mut origin = space.point(label.at);
+        origin[0] -= measured
+            * match label.align {
+                ConnectorLabelAlign::Left => 0.0,
+                ConnectorLabelAlign::Right => 1.0,
+                ConnectorLabelAlign::Center => 0.5,
+            };
+        origin[1] -= size * 0.5;
+        space.output.push(item(
+            clip,
+            z + 5,
+            Primitive::TextWrapped {
+                origin,
+                text: label.text.clone(),
+                color: if fui && label.kind == ConnectorLabelKind::Number {
+                    layer.number_color
+                } else {
+                    colors.text
+                },
+                max_width: 220.0 * scale,
+                wrap: false,
+                style: Some(TextRenderStyle {
+                    font: Some(font),
+                    line_height: Some(LineHeight::RelativeToFont(1.0)),
+                    letter_spacing,
+                    justify: Justify::Left,
+                    line_break: LineBreak::NoWrap,
+                    effect: None,
+                    horizontal_scale: 1.0,
+                }),
+            },
+        ));
+    }
 }
 
 pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
@@ -228,10 +323,6 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
             color: colors.background,
         },
     ));
-    if wall.absolute_lines && wall.labels == ConnectorLabels::All {
-        space.text(z + 5, [558.0, 125.0], "ABSOLUTE-LINE", colors.plate, 8.0);
-        space.text(z + 5, [579.0, 355.0], "ABSOLUTE-L", colors.plate, 8.0);
-    }
     for (index, bar) in connector_order().iter().enumerate() {
         let seated = wall.seating.is_seated(index);
         let gradient = if seated {
@@ -269,24 +360,6 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
                 color: colors.contact,
             },
         ));
-        if wall.labels != ConnectorLabels::None {
-            space.text(
-                z + 5,
-                [bar.x + 12.0, pad[1] - 5.0],
-                &bar.code,
-                colors.background,
-                8.0,
-            );
-            if wall.labels == ConnectorLabels::All {
-                space.text(
-                    z + 5,
-                    [bar.x - 17.0, pad[1] - 5.0],
-                    &format!("{:02}", bar.row),
-                    colors.muted,
-                    8.0,
-                );
-            }
-        }
     }
     if wall.border_line {
         let plate = ClipRect {

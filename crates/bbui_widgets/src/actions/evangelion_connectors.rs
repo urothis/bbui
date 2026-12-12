@@ -6,7 +6,13 @@ use crate::evangelion::connectors::{
 
 #[derive(Resource, Default)]
 pub(super) struct ConnectorWiringItems {
-    owners: HashMap<Entity, Entity>,
+    owners: HashMap<Entity, ConnectorWiringOwner>,
+}
+
+struct ConnectorWiringOwner {
+    entity: Entity,
+    model_changed: Option<u32>,
+    layout_changed: Option<u32>,
 }
 
 /// Give fixed paths their own retained paint fragment. A sweep changes the
@@ -15,25 +21,58 @@ pub(super) struct ConnectorWiringItems {
 pub(super) fn sync_connector_wiring_views(world: &mut World) {
     world.init_resource::<ConnectorWiringItems>();
     let mut query = world.query::<(Entity, &EvangelionConnectors, &UiLayoutResult)>();
-    let changed: Vec<_> = query
+    let pending: Vec<_> = query
         .iter(world)
         .filter_map(|(owner, wall, layout)| {
+            let model_changed = entity_component_changed_tick::<EvangelionConnectors>(world, owner);
+            let layout_changed = entity_component_changed_tick::<UiLayoutResult>(world, owner);
+            if world
+                .resource::<ConnectorWiringItems>()
+                .owners
+                .get(&owner)
+                .is_some_and(|previous| {
+                    previous.model_changed == model_changed
+                        && previous.layout_changed == layout_changed
+                        && world.get_entity(previous.entity).is_ok()
+                })
+            {
+                return None;
+            }
             let snapshot = ConnectorWiringPaint {
                 colors: wall.colors,
                 preset: wall.theme.preset,
                 traces: wall.traces,
                 absolute_lines: wall.absolute_lines,
+                labels: wall.labels,
+                number_color: wall.theme.palette.text,
+                font: wall
+                    .theme
+                    .typography
+                    .face(
+                        if wall.theme.preset == crate::evangelion::EvangelionPreset::Original {
+                            crate::evangelion::EvangelionFontRole::Display
+                        } else {
+                            crate::evangelion::EvangelionFontRole::Wide
+                        },
+                    )
+                    .clone(),
             };
-            let child = world
+            let previous = world
                 .resource::<ConnectorWiringItems>()
                 .owners
                 .get(&owner)
-                .copied();
-            let stale = child.is_none_or(|child| {
+                .map(|previous| previous.entity);
+            let stale = previous.is_none_or(|child| {
                 world.get::<ConnectorWiringPaint>(child) != Some(&snapshot)
                     || world.get::<UiLayoutResult>(child) != Some(layout)
             });
-            stale.then_some((owner, *layout, snapshot))
+            Some((
+                owner,
+                *layout,
+                stale.then_some(snapshot),
+                model_changed,
+                layout_changed,
+            ))
         })
         .collect();
     let removed: Vec<_> = world
@@ -46,34 +85,43 @@ pub(super) fn sync_connector_wiring_views(world: &mut World) {
                 || world.get::<UiLayoutResult>(*owner).is_none()
         })
         .collect();
-    if changed.is_empty() && removed.is_empty() {
+    if pending.is_empty() && removed.is_empty() {
         return;
     }
     let mut items = world
         .remove_resource::<ConnectorWiringItems>()
         .unwrap_or_default();
     for owner in removed {
-        if let Some(child) = items.owners.remove(&owner)
-            && world.get_entity(child).is_ok()
+        if let Some(previous) = items.owners.remove(&owner)
+            && world.get_entity(previous.entity).is_ok()
         {
-            detach_from_parent(world, child);
-            world.despawn(child);
+            detach_from_parent(world, previous.entity);
+            world.despawn(previous.entity);
         }
     }
-    for (owner, layout, snapshot) in changed {
-        let child = match items.owners.get(&owner).copied() {
+    for (owner, layout, snapshot, model_changed, layout_changed) in pending {
+        let child = match items.owners.get(&owner).map(|previous| previous.entity) {
             Some(child) if world.get_entity(child).is_ok() => child,
             _ => {
                 let child = world.spawn((UiNode, UiVisible(true))).id();
                 let _ = set_parent(world, child, owner);
-                items.owners.insert(owner, child);
                 child
             }
         };
-        if world.get::<ConnectorWiringPaint>(child) != Some(&snapshot) {
-            world.entity_mut(child).insert(snapshot);
+        if let Some(snapshot) = snapshot {
+            if world.get::<ConnectorWiringPaint>(child) != Some(&snapshot) {
+                world.entity_mut(child).insert(snapshot);
+            }
+            set_layout_result(world, child, layout);
         }
-        set_layout_result(world, child, layout);
+        items.owners.insert(
+            owner,
+            ConnectorWiringOwner {
+                entity: child,
+                model_changed,
+                layout_changed,
+            },
+        );
     }
     world.insert_resource(items);
 }
@@ -569,6 +617,15 @@ mod tests {
                 .count()
                 > 40
         );
+        assert_eq!(
+            before
+                .items
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::TextWrapped { .. }))
+                .count(),
+            71,
+            "all horizontal source wiring labels belong to the retained layer"
+        );
         if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(owner) {
             wall.seating = ConnectorSeating::empty();
             wall.sweep_front = Some(0.5);
@@ -592,13 +649,23 @@ mod tests {
             wall.absolute_lines = false;
         }
         app.update();
+        let without_paths = app
+            .world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .get(&layer)
+            .unwrap();
         assert!(
-            app.world()
-                .resource::<DisplayList>()
-                .widget_fragments()
-                .get(&layer)
-                .is_none(),
-            "an empty wiring layer does not retain a draw fragment"
+            without_paths
+                .items
+                .iter()
+                .all(|item| !matches!(item.primitive, Primitive::Line { .. }))
+        );
+        assert!(
+            without_paths
+                .items
+                .iter()
+                .any(|item| matches!(item.primitive, Primitive::TextWrapped { .. }))
         );
         app.world_mut().despawn(owner);
         app.update();
