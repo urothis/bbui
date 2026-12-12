@@ -79,6 +79,59 @@ fn scope_scene(count: usize) -> (App, Entity) {
     (app, changed)
 }
 
+#[expect(clippy::expect_used, reason = "fixed benchmark blocks must validate")]
+fn block_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 790.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let model = snapshot(0.0);
+    let nodes = (0..count).map(|index| {
+        EvangelionSyncBlock::new(theme.clone(), Arc::clone(&model))
+            .expect("valid block")
+            .view()
+            .expect("valid block view")
+            .with_key(format!("block:{index}"))
+            .with_width(bbui_layout::UiLength::Px(830.0))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let target = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == format!("block:{}", count / 2))
+                .then_some(entry.id())
+        })
+        .expect("middle block exists");
+    (app, target)
+}
+
 #[expect(clippy::expect_used, reason = "fixed benchmark block must validate")]
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
@@ -86,6 +139,33 @@ pub fn bench(c: &mut Criterion) {
     let block = EvangelionSyncBlock::new(theme, model).expect("valid block");
     c.bench_function("evangelion/sync_block_compose_full", |b| {
         b.iter(|| black_box(block.view().expect("valid full block")))
+    });
+    let (mut block_idle, _) = block_scene(4);
+    c.bench_function("evangelion/sync_block_idle_four", |b| {
+        b.iter(|| block_idle.update())
+    });
+    let (mut block_changed, target) = block_scene(4);
+    let samples: Vec<_> = (0..120)
+        .map(|frame| snapshot(frame as f32 * 0.05))
+        .collect();
+    let mut sample = 0;
+    c.bench_function("evangelion/sync_block_change_one_of_four", |b| {
+        b.iter(|| {
+            sample = (sample + 1) % samples.len();
+            let mut next = block.clone();
+            next.model = Arc::clone(&samples[sample]);
+            assert!(
+                WidgetTree::new(
+                    next.view()
+                        .expect("valid full block")
+                        .with_key("block:2")
+                        .with_width(bbui_layout::UiLength::Px(830.0))
+                )
+                .reconcile(block_changed.world_mut(), target)
+                .is_ok()
+            );
+            block_changed.update();
+        })
     });
     let (mut idle_app, _) = scope_scene(12);
     c.bench_function("evangelion/scope_idle_12", |b| b.iter(|| idle_app.update()));

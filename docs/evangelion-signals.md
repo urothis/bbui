@@ -1,0 +1,11 @@
+# Source signal views and Sync Block
+
+The published [Phase Plot](https://www.ff.bio/ui/evangelion/components/phase-plot), [Scope](https://www.ff.bio/ui/evangelion/components/scope), [Offset Strips](https://www.ff.bio/ui/evangelion/components/offset-strips), and [Sync Block](https://www.ff.bio/ui/evangelion/blocks/sync-block) TSX files were compared directly with BBUI's host-owned `SyncModel` and retained painters. A single `Arc<SyncModel>` snapshot feeds the block and all three parts. The host controls snapshot publication and scenario timing.
+
+Phase Plot now draws the source's flat lead, staggered bend, straight descent, square endpoint, narrow limit band, and adaptive signed ruler. Scope provides the bilingual caption/alarm, reference and channel traces, division grid, and phase scale. Offset Strips provides bilingual captions, a range/history unit that follows the current model, custom per-state tag wording, and full-width or compact tags. `SyncUnit::Hidden` hides a unit; `SyncUnit::Custom` replaces it. `OffsetStripTag` supplies a caller's label and optional Japanese mark.
+
+`EvangelionSyncBlock` uses a responsive header, status plate, and four source-shaped Stat Tiles. `SyncMeta` selects a generated, hidden, or caller-supplied meta line. The readout reports a signed rate and the fastest channel index, matching the source's signed drift caption. Source defaults for the Japanese heading and scope alarm can be overridden or hidden.
+
+Local dark/light GPU stills for the [Sync Block gallery](../crates/bbui/examples/evangelion_sync_block_gallery.rs) were inspected after the responsive header, tag, and fan geometry passes. Release CPU results: block construction **15.249 µs**, four-block idle update **24.660 µs**, one changed block of four **225.43 µs**, and one Phase Plot snapshot change among 48 views **23.026 µs**. The changed-block and Phase Plot benchmarks use precomputed host snapshots. They exclude GPU submission and presentation.
+
+Remaining source differences: Scope uses 48 cubic segments for a smooth trace where the source emits 240 straight samples and adds its own noise/loss motion; Offset Strips does not yet split trace color at the in/out threshold band. Exact source font metrics and final 60 fps media remain part of the final parity gate.

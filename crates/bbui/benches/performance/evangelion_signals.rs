@@ -32,7 +32,7 @@ fn snapshot(points: usize, phase: f32) -> Arc<SyncModel> {
 }
 
 #[expect(clippy::expect_used, reason = "fixed benchmark inputs must validate")]
-fn scene(points: usize, count: usize) -> (App, Entity) {
+fn scene(points: usize, count: usize, target_index: usize) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -80,7 +80,7 @@ fn scene(points: usize, count: usize) -> (App, Entity) {
         .find_map(|entry| {
             entry
                 .get::<UiKey>()
-                .is_some_and(|key| key.0 == format!("sync:{}", count / 2 + 1))
+                .is_some_and(|key| key.0 == format!("sync:{target_index}"))
                 .then_some(entry.id())
         })
         .unwrap_or(root);
@@ -91,12 +91,12 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/signals_build_6x240", |b| {
         b.iter(|| black_box(snapshot(240, 0.0)))
     });
-    let (mut idle_app, _) = scene(240, 48);
+    let (mut idle_app, _) = scene(240, 48, 25);
     c.bench_function("evangelion/signals_idle_48_6x240", |b| {
         b.iter(|| idle_app.update())
     });
     for points in [32, 240] {
-        let (mut app, entity) = scene(points, 48);
+        let (mut app, entity) = scene(points, 48, 25);
         let mut phase = 0.0_f32;
         c.bench_function(
             &format!("evangelion/signals_change_one_of_48_6x{points}"),
@@ -112,4 +112,21 @@ pub fn bench(c: &mut Criterion) {
             },
         );
     }
+    let (mut phase_app, phase_entity) = scene(240, 48, 24);
+    let snapshots: Vec<_> = (0..120)
+        .map(|step| snapshot(240, step as f32 * 0.02))
+        .collect();
+    let mut step = 0;
+    c.bench_function("evangelion/phase_plot_change_one_of_48_6x240", |b| {
+        b.iter(|| {
+            step = (step + 1) % snapshots.len();
+            if let Some(mut view) = phase_app
+                .world_mut()
+                .get_mut::<EvangelionSyncView>(phase_entity)
+            {
+                view.model = Arc::clone(&snapshots[step]);
+            }
+            phase_app.update();
+        })
+    });
 }

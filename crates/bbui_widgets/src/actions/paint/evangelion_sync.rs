@@ -131,16 +131,21 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
         );
     }
     if let Some(caption_jp) = &view.caption_jp {
+        let caption_end = view
+            .caption
+            .as_ref()
+            .map_or(0.0, |caption| caption.chars().count() as f32 * 8.5 + 30.0);
         sync_text(
             output,
             clip,
             z + 3,
-            [rect.x + 145.0, rect.y + 7.0],
+            [rect.x + caption_end.max(145.0), rect.y + 7.0],
             caption_jp.clone(),
             palette.muted,
         );
     }
-    if let Some(unit) = &view.unit {
+    let unit = view.unit_text();
+    if let Some(unit) = &unit {
         let estimated_width = unit.chars().count() as f32 * 8.0;
         sync_text(
             output,
@@ -151,12 +156,11 @@ pub(super) fn paint_evangelion_sync_view(paint: &mut PaintEntityContext<'_>) {
             palette.muted,
         );
     }
-    let heading_height =
-        if view.caption.is_some() || view.caption_jp.is_some() || view.unit.is_some() {
-            29.0
-        } else {
-            10.0
-        };
+    let heading_height = if view.caption.is_some() || view.caption_jp.is_some() || unit.is_some() {
+        29.0
+    } else {
+        10.0
+    };
     let plot = ClipRect {
         x: rect.x + if view.show_labels { 78.0 } else { 12.0 },
         y: rect.y + heading_height,
@@ -351,9 +355,9 @@ fn paint_phase_plot(
             Primitive::RoundedRect {
                 rect: ClipRect {
                     x: center - half,
-                    y: plot.y,
+                    y: axis_y - 10.0,
                     width: half * 2.0,
-                    height: axis_y - plot.y,
+                    height: 10.0,
                 },
                 radius: 0.0,
                 color: palette.live.with_alpha(0.075),
@@ -364,8 +368,8 @@ fn paint_phase_plot(
                 output,
                 clip,
                 z + 3,
-                [x, plot.y],
-                [x, axis_y],
+                [x, axis_y - 10.0],
+                [x, axis_y + 6.0],
                 palette.caution.with_alpha(0.6),
                 1.0,
             );
@@ -380,17 +384,12 @@ fn paint_phase_plot(
         palette.muted,
         1.0,
     );
-    sync_line(
-        output,
-        clip,
-        z + 4,
-        [center, plot.y],
-        [center, axis_y],
-        palette.grid,
-        1.0,
-    );
     let count = view.model.channels.len();
-    let row_height = (axis_y - plot.y - 12.0) / count as f32;
+    let row_height = if count > 1 {
+        ((axis_y - plot.y - 54.0) / (count - 1) as f32).clamp(5.0, 24.0)
+    } else {
+        0.0
+    };
     for (index, channel) in view.model.channels.iter().enumerate() {
         let start_y = plot.y + 8.0 + index as f32 * row_height;
         let end_x = center
@@ -408,45 +407,88 @@ fn paint_phase_plot(
                 color,
             );
         }
-        let dx = end_x - plot.x;
-        sync_curve(
-            output,
-            clip,
-            z + 5,
-            [
-                [plot.x, start_y],
-                [plot.x + dx * 0.35, start_y + row_height * 0.25],
-                [end_x - dx * 0.2, axis_y - row_height * 0.65],
-                [end_x, axis_y],
-            ],
-            color,
-            channel.gradient,
-        );
+        let source_lead = if view.show_labels { 84.0 } else { 16.0 };
+        let bend = (150.0 + index as f32 * 6.0 - source_lead) / (470.0 - source_lead);
+        let bend_x = plot.x + plot.width * bend;
+        for (from, to, gradient) in [
+            ([plot.x, start_y], [bend_x, start_y], channel.gradient),
+            ([bend_x, start_y], [end_x, axis_y], channel.gradient),
+        ] {
+            let dx = (to[0] - from[0]) / 3.0;
+            let dy = (to[1] - from[1]) / 3.0;
+            sync_curve(
+                output,
+                clip,
+                z + 5,
+                [
+                    from,
+                    [from[0] + dx, from[1] + dy],
+                    [to[0] - dx, to[1] - dy],
+                    to,
+                ],
+                color,
+                gradient,
+            );
+        }
         output.push(item(
             clip,
             z + 6,
-            Primitive::Ellipse {
+            Primitive::RoundedRect {
                 rect: ClipRect {
-                    x: end_x - 2.5,
-                    y: axis_y - 2.5,
-                    width: 5.0,
-                    height: 5.0,
+                    x: end_x - 3.5,
+                    y: axis_y - 3.5,
+                    width: 7.0,
+                    height: 7.0,
                 },
+                radius: 0.0,
                 color,
             },
         ));
     }
     if view.show_scale {
-        for (fraction, sign) in [(0.0, -1.0), (0.5, 0.0), (1.0, 1.0)] {
-            let x = plot.x + plot.width * fraction;
-            sync_text(
+        let step: f32 = if view.model.range_degrees <= 60.0 {
+            10.0
+        } else if view.model.range_degrees <= 120.0 {
+            15.0
+        } else {
+            30.0
+        };
+        let mut value = -view.model.range_degrees;
+        while value <= view.model.range_degrees + 0.001 {
+            let x = center + value / view.model.range_degrees * plot.width * 0.5;
+            let major = (value / (step * 2.0)).round() * step * 2.0;
+            let major = (value - major).abs() < 0.001;
+            let length = if value.abs() < 0.001 {
+                10.0
+            } else if major {
+                7.0
+            } else {
+                4.0
+            };
+            sync_line(
                 output,
                 clip,
-                z + 6,
-                [x - 16.0, axis_y + 4.0],
-                format!("{:+.0}", sign * view.model.range_degrees),
+                z + 5,
+                [x, axis_y],
+                [x, axis_y + length],
                 palette.muted,
+                1.0,
             );
+            if major {
+                sync_text(
+                    output,
+                    clip,
+                    z + 6,
+                    [x - 14.0, axis_y + 10.0],
+                    if value.abs() < 0.001 {
+                        "±0".into()
+                    } else {
+                        format!("{value:+.0}")
+                    },
+                    palette.muted,
+                );
+            }
+            value += step;
         }
     }
 }
@@ -461,10 +503,14 @@ fn paint_offset_strips(
     let palette = view.theme.palette;
     let count = view.model.channels.len();
     let row_height = plot.height / count as f32;
-    let history_width = (plot.width
-        - if view.show_values { 72.0 } else { 0.0 }
-        - if view.show_tags { 52.0 } else { 0.0 })
-    .max(1.0);
+    let compact = plot.width < 462.0;
+    let tag_width = if view.show_tags {
+        if compact { 56.0 } else { 174.0 }
+    } else {
+        0.0
+    };
+    let history_width =
+        (plot.width - if view.show_values { 72.0 } else { 0.0 } - tag_width).max(1.0);
     for (index, channel) in view.model.channels.iter().enumerate() {
         let row_top = plot.y + index as f32 * row_height;
         let baseline = row_top + row_height * 0.5;
@@ -537,17 +583,43 @@ fn paint_offset_strips(
                     SyncState::Locked
                 }
             });
-            let (tag, tone) = match state {
-                SyncState::Locked => ("LOCK", palette.live),
-                SyncState::Drifting => ("DRIFT", palette.caution),
-                SyncState::Lost => ("OUT", palette.danger),
+            let (state_index, default_label, short_label, default_jp, tone) = match state {
+                SyncState::Locked => (0, "LOCK", "LOCK", "同期", palette.live),
+                SyncState::Drifting => (1, "DRIFT", "DRIFT", "偏差", palette.caution),
+                SyncState::Lost => (2, "OUT OF PHASE", "OUT", "位相逸脱", palette.danger),
             };
+            let custom = view.tags[state_index].as_ref();
+            let tag = custom.map_or(if compact { short_label } else { default_label }, |tag| {
+                tag.label.as_str()
+            });
+            let japanese = custom.map_or(Some(default_jp), |tag| tag.japanese.as_deref());
+            let tag_x = plot.x + plot.width - tag_width;
+            output.push(item(
+                clip,
+                z + 3,
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: tag_x,
+                        y: row_top + 1.0,
+                        width: tag_width - 1.0,
+                        height: (row_height - 2.0).max(1.0),
+                    },
+                    radius: view.theme.corner_radius.min(2.0),
+                    color: tone.with_alpha(0.09),
+                },
+            ));
             sync_text(
                 output,
                 clip,
                 z + 5,
-                [plot.x + plot.width - 39.0, baseline - 7.0],
-                tag,
+                [tag_x + 8.0, baseline - 7.0],
+                if compact {
+                    tag.to_owned()
+                } else if let Some(japanese) = japanese {
+                    format!("{tag} {japanese}")
+                } else {
+                    tag.to_owned()
+                },
                 tone,
             );
         }
