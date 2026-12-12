@@ -94,20 +94,6 @@ impl MapPaint<'_> {
             },
         ));
     }
-    fn fill(&mut self, level: i32, rect: ClipRect, color: Rgba, gradient: Option<[Rgba; 2]>) {
-        if let Some(pair) = gradient {
-            self.out.push(item(
-                self.clip,
-                self.z + level,
-                Primitive::LinearGradient {
-                    rect,
-                    stops: vec![(0.0, pair[0]), (1.0, pair[1])],
-                },
-            ));
-        } else {
-            self.rect(level, rect, color);
-        }
-    }
     fn line(&mut self, level: i32, from: [f32; 2], to: [f32; 2], width: f32, color: Rgba) {
         self.out.push(item(
             self.clip,
@@ -203,13 +189,43 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
         let from = frame.point(link_exit(a, b.center));
         let to = frame.point(link_exit(b, a.center));
         let status = map.state.link_status(&map.topology, at);
+        let triad = geometry.layout == crate::evangelion::system_map::MapLayout::Triad;
         let color = map.colors.status(status);
-        let width = link.weight as f32
-            * if geometry.layout == crate::evangelion::system_map::MapLayout::Triad {
-                4.0
+        let half_width = link.weight as f32
+            * if triad {
+                if map.compact { 3.6 } else { 4.2 }
             } else {
                 2.2
             };
+        let width = half_width * 2.0;
+        let draw_bar = |ctx: &mut MapPaint<'_>, start, end, color| {
+            if triad && matches!(status, MapStatus::Ok | MapStatus::Warn) {
+                ctx.line(
+                    2,
+                    start,
+                    end,
+                    width + 2.5,
+                    if status == MapStatus::Warn {
+                        map.colors.warn
+                    } else {
+                        map.colors.frame
+                    },
+                );
+                let inner = if status == MapStatus::Warn {
+                    map.colors.background
+                } else {
+                    Rgba(
+                        map.colors.frame.0 * 0.36,
+                        map.colors.frame.1 * 0.36,
+                        map.colors.frame.2 * 0.36,
+                        1.0,
+                    )
+                };
+                ctx.line(3, start, end, width, inner);
+            } else {
+                ctx.line(2, start, end, width, color);
+            }
+        };
         match status {
             MapStatus::Fail => {
                 let p = |t: f32| {
@@ -218,23 +234,37 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                         from[1] + (to[1] - from[1]) * t,
                     ]
                 };
-                ctx.line(2, from, p(0.42), width, color);
-                ctx.line(2, p(0.58), to, width, color);
-                let angle = [
-                    (to[1] - from[1]).signum() * 5.0 * frame.scale,
-                    -(to[0] - from[0]).signum() * 5.0 * frame.scale,
+                let dx = to[0] - from[0];
+                let dy = to[1] - from[1];
+                let len = dx.hypot(dy).max(1.0);
+                let gap = (18.0 * frame.scale)
+                    .max(len * if triad { 0.46 } else { 0.3 })
+                    .min((len - 10.0 * frame.scale).max(6.0 * frame.scale))
+                    / len;
+                let near = p(0.5 - gap * 0.5);
+                let far = p(0.5 + gap * 0.5);
+                let offset = half_width.min(6.0) * 0.5 * frame.scale / len;
+                let shift = [-dy * offset, dx * offset];
+                let far_shifted = [far[0] + shift[0], far[1] + shift[1]];
+                let to_shifted = [to[0] + shift[0], to[1] + shift[1]];
+                draw_bar(ctx, from, near, color);
+                draw_bar(ctx, far_shifted, to_shifted, color);
+                let normal = [
+                    -dy / len * half_width * frame.scale,
+                    dx / len * half_width * frame.scale,
                 ];
-                for end in [p(0.42), p(0.58)] {
+                for end in [near, far_shifted] {
                     ctx.line(
                         3,
-                        [end[0] - angle[0], end[1] - angle[1]],
-                        [end[0] + angle[0], end[1] + angle[1]],
-                        1.2,
+                        [end[0] - normal[0], end[1] - normal[1]],
+                        [end[0] + normal[0], end[1] + normal[1]],
+                        1.0,
                         color,
                     );
                 }
                 if let Some(phase) = map.state.packet_phase {
-                    let scan = p(0.42 + (phase * 8.0 + at as f32 * 0.13).fract() * 0.16);
+                    let scan =
+                        p((0.5 - gap * 0.5) + (phase * 8.0 + at as f32 * 0.13).fract() * gap);
                     let size = (2.0 * frame.scale).max(1.0);
                     ctx.rect(
                         4,
@@ -250,7 +280,7 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
             }
             MapStatus::Offline => ctx.dashed(2, from, to, 1.0, color),
             _ => {
-                ctx.line(2, from, to, width, color);
+                draw_bar(ctx, from, to, color);
                 if let Some(t) = map
                     .state
                     .packet_phase
@@ -281,16 +311,68 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
         }
         if let Some(label) = &link.label {
             let p = [(from[0] + to[0]) * 0.5, (from[1] + to[1]) * 0.5];
+            let width = (label.chars().count() as f32 * 9.0 * 0.62 + 8.0) * frame.scale;
+            let label_rect = ClipRect {
+                x: p[0] - width * 0.5,
+                y: p[1] - 7.0 * frame.scale,
+                width,
+                height: 14.0 * frame.scale,
+            };
+            ctx.rect(5, label_rect, map.colors.background);
+            for (start, end) in [
+                (
+                    [label_rect.x, label_rect.y],
+                    [label_rect.x + width, label_rect.y],
+                ),
+                (
+                    [label_rect.x + width, label_rect.y],
+                    [label_rect.x + width, label_rect.y + label_rect.height],
+                ),
+                (
+                    [label_rect.x + width, label_rect.y + label_rect.height],
+                    [label_rect.x, label_rect.y + label_rect.height],
+                ),
+                (
+                    [label_rect.x, label_rect.y + label_rect.height],
+                    [label_rect.x, label_rect.y],
+                ),
+            ] {
+                ctx.line(
+                    6,
+                    start,
+                    end,
+                    1.0,
+                    if status == MapStatus::Fail {
+                        map.colors.fail
+                    } else {
+                        map.colors.frame
+                    },
+                );
+            }
             ctx.text(
-                5,
-                [p[0] + 3.0 * frame.scale, p[1] + 3.0 * frame.scale],
+                7,
+                [
+                    label_rect.x + 4.0 * frame.scale,
+                    label_rect.y + 2.0 * frame.scale,
+                ],
                 label,
-                map.colors.text,
-                8.0,
-                60.0,
+                if status == MapStatus::Fail {
+                    map.colors.fail
+                } else {
+                    map.colors.frame
+                },
+                9.0,
+                width / frame.scale - 8.0,
             );
         }
     }
+}
+fn breach_hash(id: &str, index: usize) -> u32 {
+    let mut hash = 2_166_136_261_u32;
+    for byte in id.bytes().chain([b'/', b'0' + index as u8]) {
+        hash = (hash ^ u32::from(byte)).wrapping_mul(16_777_619);
+    }
+    hash
 }
 fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapGeometry) {
     let frame = ctx.frame;
@@ -315,8 +397,13 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                 current,
                 |(before, step)| if step % 2 == 0 { *before } else { current },
             );
-        let color = map.colors.status(status);
+        let color = if p.core && status != MapStatus::Fail {
+            map.colors.background
+        } else {
+            map.colors.status(status)
+        };
         let gradient = match status {
+            _ if p.core => None,
             MapStatus::Ok => map.colors.ok_gradient,
             MapStatus::Fail => map.colors.fail_gradient,
             _ => None,
@@ -330,10 +417,25 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                 ctx.dashed(4, a, b, 1.5, color);
             }
         } else {
-            ctx.fill(4, bounds, color, gradient);
+            let triad = geometry.layout == crate::evangelion::system_map::MapLayout::Triad;
+            ctx.out.push(item(
+                ctx.clip,
+                ctx.z + 4,
+                Primitive::CutCornerRect {
+                    rect: bounds,
+                    fill: gradient.map_or(color, |pair| pair[0]),
+                    fill_end: gradient.map(|pair| pair[1]),
+                    border: map.colors.frame,
+                    border_width: if triad { 3.0 } else { 2.0 },
+                    cut_ratio: if triad { 0.42 } else { 0.4 },
+                    corners: p.cuts,
+                },
+            ));
         }
         let label = node.display_name();
-        let name_color = if status == MapStatus::Offline {
+        let name_color = if p.core && status != MapStatus::Fail {
+            map.colors.frame
+        } else if status == MapStatus::Offline {
             map.colors.muted
         } else {
             map.colors.background
@@ -353,35 +455,44 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                 12.0
             }
         };
-        let text_y = if node.value.is_some() && bounds.height > 25.0 * frame.scale {
-            bounds.y + 4.0 * frame.scale
-        } else {
-            bounds.y + (p.size[1] - size) * 0.5 * frame.scale
-        };
+        let has_value = node.value.is_some() && bounds.height > 25.0 * frame.scale;
+        let text_y = bounds.y + (p.size[1] - size) * 0.5 * frame.scale
+            - if has_value {
+                size * 0.4 * frame.scale
+            } else {
+                0.0
+            };
+        let label_width = (label.chars().count() as f32 * size * 0.55).min(p.size[0] - 10.0);
         ctx.text(
             5,
-            [bounds.x + 5.0 * frame.scale, text_y],
+            [
+                bounds.x + (p.size[0] - label_width) * 0.5 * frame.scale,
+                text_y,
+            ],
             &label,
             name_color,
             size,
             p.size[0] - 10.0,
         );
         if let Some(value) = &node.value
-            && bounds.height > 25.0 * frame.scale
+            && has_value
         {
+            let value_size = if geometry.layout == crate::evangelion::system_map::MapLayout::Triad {
+                12.0
+            } else {
+                9.0
+            };
+            let value_width =
+                (value.chars().count() as f32 * value_size * 0.55).min(p.size[0] - 10.0);
             ctx.text(
                 5,
                 [
-                    bounds.x + 5.0 * frame.scale,
-                    bounds.y + bounds.height - 19.0 * frame.scale,
+                    bounds.x + (p.size[0] - value_width) * 0.5 * frame.scale,
+                    text_y + size * 1.35 * frame.scale,
                 ],
                 value,
                 name_color,
-                if geometry.layout == crate::evangelion::system_map::MapLayout::Triad {
-                    12.0
-                } else {
-                    9.0
-                },
+                value_size,
                 p.size[0] - 10.0,
             );
         }
@@ -397,29 +508,64 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                 MapVerdict::Pending => map.colors.warn,
             };
             if geometry.layout == crate::evangelion::system_map::MapLayout::Triad {
+                let plaque_width = if map.compact { 26.0 } else { 30.0 };
+                let plaque_height = if map.compact { 50.0 } else { 66.0 };
                 let x = if p.verdict_side < 0 {
-                    bounds.x - 26.0 * frame.scale
+                    bounds.x - (plaque_width + 8.0) * frame.scale
                 } else {
-                    bounds.x + bounds.width + 2.0 * frame.scale
+                    bounds.x + bounds.width + 8.0 * frame.scale
                 };
                 let plaque = ClipRect {
                     x,
                     y: bounds.y,
-                    width: 23.0 * frame.scale,
-                    height: 55.0 * frame.scale,
+                    width: plaque_width * frame.scale,
+                    height: plaque_height * frame.scale,
                 };
-                ctx.rect(6, plaque, tone);
+                ctx.rect(
+                    6,
+                    plaque,
+                    if verdict == MapVerdict::Reject {
+                        tone
+                    } else {
+                        map.colors.background
+                    },
+                );
+                let right = plaque.x + plaque.width;
+                let bottom = plaque.y + plaque.height;
+                for (start, end) in [
+                    ([plaque.x, plaque.y], [right, plaque.y]),
+                    ([right, plaque.y], [right, bottom]),
+                    ([right, bottom], [plaque.x, bottom]),
+                    ([plaque.x, bottom], [plaque.x, plaque.y]),
+                ] {
+                    ctx.line(
+                        7,
+                        start,
+                        end,
+                        2.0,
+                        if verdict == MapVerdict::Reject {
+                            tone
+                        } else {
+                            map.colors.frame
+                        },
+                    );
+                }
+                let fs = if map.compact { 16.0 } else { 20.0 };
                 for (row, ch) in word.chars().enumerate() {
                     ctx.text(
-                        7,
+                        8,
                         [
-                            x + 4.0 * frame.scale,
-                            bounds.y + row as f32 * 20.0 * frame.scale,
+                            x + 5.0 * frame.scale,
+                            bounds.y + (12.0 + row as f32 * fs * 1.08) * frame.scale,
                         ],
                         &ch.to_string(),
-                        map.colors.background,
-                        15.0,
-                        20.0,
+                        if verdict == MapVerdict::Reject {
+                            map.colors.background
+                        } else {
+                            tone
+                        },
+                        fs,
+                        plaque_width - 8.0,
                     );
                 }
             } else {
@@ -449,16 +595,32 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvangelionSystemMap, geometry: &MapG
                 ctx.line(7, a, b, 1.2, outline);
             }
         }
-        if status == MapStatus::Fail {
-            for i in 0..3 {
-                let x = bounds.x + (i as f32 + 1.0) * bounds.width * 0.21;
+        if status == MapStatus::Fail
+            && !p.core
+            && geometry.layout == crate::evangelion::system_map::MapLayout::Triad
+        {
+            for i in 0..9 {
+                let hash = breach_hash(&node.id, i);
+                let block_width = (9.0 + (hash % 4) as f32 * 6.0) * frame.scale;
+                let x = bounds.x
+                    + ((hash >> 3) % 1000) as f32 / 1000.0 * (bounds.width - block_width).max(0.0);
+                let y = if i % 2 == 0 {
+                    bounds.y
+                        + (6.0 + ((hash >> 13) % 1000) as f32 / 1000.0 * p.size[1] * 0.22)
+                            * frame.scale
+                } else {
+                    frame.point(p.center)[1]
+                        + (p.size[1] * 0.24
+                            + ((hash >> 13) % 1000) as f32 / 1000.0 * p.size[1] * 0.2)
+                            * frame.scale
+                };
                 ctx.rect(
                     6,
                     ClipRect {
                         x,
-                        y: bounds.y + bounds.height - 4.0 * frame.scale,
-                        width: 5.0 * frame.scale,
-                        height: 4.0 * frame.scale,
+                        y,
+                        width: block_width,
+                        height: 7.0 * frame.scale,
                     },
                     map.colors.background,
                 );

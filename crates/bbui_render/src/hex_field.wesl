@@ -254,6 +254,34 @@ fn chamfered_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
+fn cut_corner_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let point = input.uv * input.size;
+    let cut = min(input.size.x, input.size.y) * parameters.y;
+    let corners = u32(pointer_state.z);
+    var distance = min(
+        min(point.x, input.size.x - point.x),
+        min(point.y, input.size.y - point.y),
+    );
+    if (corners & 1u) != 0u {
+        distance = min(distance, (point.x + point.y - cut) * 0.7071068);
+    }
+    if (corners & 2u) != 0u {
+        distance = min(distance, (input.size.x - point.x + point.y - cut) * 0.7071068);
+    }
+    if (corners & 4u) != 0u {
+        distance = min(distance, (input.size.x - point.x + input.size.y - point.y - cut) * 0.7071068);
+    }
+    if (corners & 8u) != 0u {
+        distance = min(distance, (point.x + input.size.y - point.y - cut) * 0.7071068);
+    }
+    let aa = max(fwidth(distance), 0.65);
+    let coverage = smoothstep(-aa, aa, distance);
+    let border = 1.0 - smoothstep(parameters.x - aa, parameters.x + aa, distance);
+    let fill = mix(background, active_color, input.uv.x);
+    let ink = mix(fill, grid_color, border * grid_color.a);
+    return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
+}
+
 fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
     let point = input.uv * input.size;
     let u = input.uv.x;
@@ -311,6 +339,9 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     if parameters.w >= 6.0 {
         return alarm_tape_fragment(input);
+    }
+    if parameters.w >= 5.75 {
+        return cut_corner_rect_fragment(input);
     }
     if parameters.w >= 5.5 {
         return chamfered_rect_fragment(input);

@@ -269,6 +269,44 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             ripple: gradient.map_or(Vec4::ZERO, |colors| color(&colors[3])),
         });
     }
+    if let Primitive::CutCornerRect {
+        rect,
+        fill,
+        fill_end,
+        border,
+        border_width,
+        cut_ratio,
+        corners,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || !fill.is_finite()
+            || fill_end.is_some_and(|color| !color.is_finite())
+            || !border.is_finite()
+            || !border_width.is_finite()
+            || !cut_ratio.is_finite()
+            || *corners > 15
+        {
+            return None;
+        }
+        let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(
+                border_width.clamp(0.0, 12.0),
+                cut_ratio.clamp(0.0, 0.49),
+                0.0,
+                5.75,
+            ),
+            pointer: Vec4::new(0.0, 0.0, *corners as f32, 0.0),
+            background: color(fill),
+            grid: color(border),
+            active: fill_end.map_or(color(fill), |end| color(&end)),
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+        });
+    }
     if let Primitive::HexTile {
         rect,
         fill,

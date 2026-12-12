@@ -77,6 +77,16 @@ pub enum Primitive {
         gradient: Option<[Rgba; 4]>,
         gradient_phase: f32,
     },
+    /// GPU slab with individually cut corners (top-left, top-right, bottom-right, bottom-left).
+    CutCornerRect {
+        rect: ClipRect,
+        fill: Rgba,
+        fill_end: Option<Rgba>,
+        border: Rgba,
+        border_width: f32,
+        cut_ratio: f32,
+        corners: u8,
+    },
     /// A rounded border with colors distributed around its perimeter.
     GradientBorder {
         rect: ClipRect,
@@ -336,6 +346,23 @@ impl UiPaint {
                 cut_y: *cut_y,
                 gradient: *gradient,
                 gradient_phase: *gradient_phase,
+            },
+            Primitive::CutCornerRect {
+                fill,
+                fill_end,
+                border,
+                border_width,
+                cut_ratio,
+                corners,
+                ..
+            } => Primitive::CutCornerRect {
+                rect,
+                fill: *fill,
+                fill_end: *fill_end,
+                border: *border,
+                border_width: *border_width,
+                cut_ratio: *cut_ratio,
+                corners: *corners,
             },
             Primitive::GradientBorder {
                 radius,

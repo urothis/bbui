@@ -62,7 +62,8 @@ fn scene(count: usize) -> (App, Entity) {
             .is_some_and(|key| key.0 == format!("section:{}:1", count / 2))
             .then_some(entry.id())
     });
-    (app, target.expect("middle section must mount"))
+    assert!(target.is_some(), "middle section must mount");
+    (app, target.unwrap_or(root))
 }
 
 pub fn bench(c: &mut Criterion) {
@@ -79,11 +80,9 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/disclosure_toggle_one_of_24", |b| {
         b.iter(|| {
             expanded = !expanded;
-            changed
-                .world_mut()
-                .get_mut::<Panel>(target)
-                .expect("middle section mounted")
-                .set_expanded(expanded);
+            if let Some(mut panel) = changed.world_mut().get_mut::<Panel>(target) {
+                panel.set_expanded(expanded);
+            }
             changed.update();
         })
     });

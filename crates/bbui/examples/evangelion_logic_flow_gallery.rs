@@ -5,7 +5,7 @@ use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     flow::{
         EvangelionLogicFlow, FlowBanner, FlowCell, FlowEndpoint, FlowGraph, FlowLink, FlowListing,
-        FlowNode, FlowPort, FlowStack, FlowTag,
+        FlowListingSection, FlowNode, FlowPort, FlowStack, FlowTag,
     },
 };
 use bbui::prelude::*;
@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 const WIDTH: f32 = 1320.0;
-const HEIGHT: f32 = 1000.0;
+const HEIGHT: f32 = 1100.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-logic-flow-gallery";
 #[cfg(test)]
@@ -85,8 +85,13 @@ fn graph() -> Option<Arc<FlowGraph>> {
         ),
     );
     b.banner = Some(FlowBanner {
-        text: "REGISTER TAMPER".into(),
-        sub: "HOST LINK: UNSTABLE".into(),
+        text: "MAIN".into(),
+        sub: vec![
+            "kmain".into(),
+            "rv 4".into(),
+            "op 1.3".into(),
+            "k4 sys".into(),
+        ],
     });
     let mut listing = FlowListing::generated("c", "ASSEMBLY / 03", [-90.0, 34.0], 42, 12);
     listing.ports = vec![
@@ -104,18 +109,12 @@ fn graph() -> Option<Arc<FlowGraph>> {
         },
     ];
     listing.sections = vec![
-        FlowTag {
-            at: 0,
-            label: "INIT".into(),
+        FlowListingSection {
+            rows: vec!["load".into(), "sync".into()],
+            ..FlowListingSection::new(0, "INIT")
         },
-        FlowTag {
-            at: 5,
-            label: "READ".into(),
-        },
-        FlowTag {
-            at: 9,
-            label: "END".into(),
-        },
+        FlowListingSection::new(5, "READ"),
+        FlowListingSection::new(9, "END"),
     ];
     let mut d = FlowStack::new(
         "d",
@@ -192,6 +191,19 @@ fn graph() -> Option<Arc<FlowGraph>> {
     .map(Arc::new)
 }
 fn view(preset: EvangelionPreset, kind: ThemeKind, graph: Arc<FlowGraph>) -> EvangelionLogicFlow {
+    let graph = if preset == EvangelionPreset::Original {
+        graph
+    } else {
+        let mut nodes = graph.nodes().to_vec();
+        for node in &mut nodes {
+            if let FlowNode::Stack(stack) = node {
+                stack.banner = None;
+            }
+        }
+        FlowGraph::new(nodes, graph.links().to_vec())
+            .map(Arc::new)
+            .unwrap_or(graph)
+    };
     let mut flow = EvangelionLogicFlow::new(EvangelionTheme::new(preset, kind), graph);
     flow.breached = [
         "a0", "a1", "a2", "a3", "a4", "b0", "b1", "b2", "b3", "c0", "d0",
@@ -267,7 +279,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .view()
             .with_key("flow-original")
             .with_width(UiLength::Px(1264.0))
-            .with_height(UiLength::Px(550.0)),
+            .with_height(UiLength::Px(650.0)),
         WidgetNode::row([
             WidgetNode::column([
                 WidgetNode::label("MODERN   /   PACKET TRAILS")

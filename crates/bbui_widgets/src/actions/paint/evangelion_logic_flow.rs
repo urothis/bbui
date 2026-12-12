@@ -1,5 +1,6 @@
 use super::*;
-use crate::evangelion::flow::{EvangelionLogicFlow, FlowEndpoint, FlowNode};
+use crate::evangelion::EvangelionPreset;
+use crate::evangelion::flow::{EvangelionLogicFlow, FLOW_LISTING_LINE, FlowEndpoint, FlowNode};
 use bevy_text::{Justify, LetterSpacing};
 
 #[derive(Clone, Copy)]
@@ -76,7 +77,7 @@ pub(in crate::actions) fn flow_node_position(
         .copied()
         .unwrap_or_else(|| node.position())
 }
-pub(super) fn flow_element_rect(
+pub(in crate::actions) fn flow_element_rect(
     flow: &EvangelionLogicFlow,
     frame: FlowFrame,
     id: &str,
@@ -84,14 +85,21 @@ pub(super) fn flow_element_rect(
     let (node_at, row) = flow.graph.element(id)?;
     let node = flow.graph.nodes().get(node_at)?;
     let pos = flow_node_position(flow, node);
-    let size = node.size();
     match node {
-        FlowNode::Stack(_) => {
-            Some(frame.box_at([pos[0], pos[1] + 39.0 + row as f32 * 28.0], [size[0], 24.0]))
-        }
-        FlowNode::Listing(_) => {
-            Some(frame.box_at([pos[0], pos[1] + 45.0 + row as f32 * 23.0], [size[0], 20.0]))
-        }
+        FlowNode::Stack(stack) => Some(frame.box_at(
+            [
+                pos[0] + stack.gutter() + 1.5,
+                pos[1] + stack.body_y() + row as f32 * stack.pitch(),
+            ],
+            [stack.cell_width(), stack.pitch() - stack.gap()],
+        )),
+        FlowNode::Listing(listing) => Some(frame.box_at(
+            [
+                pos[0] + listing.side_width,
+                pos[1] + listing.body_y() + 4.0 + row as f32 * FLOW_LISTING_LINE,
+            ],
+            [listing.width, FLOW_LISTING_LINE],
+        )),
     }
 }
 fn endpoint_point(
@@ -207,22 +215,18 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
         frame,
     };
     ctx.rect(0, rect, colors.background, flow.theme.corner_radius);
-    let grid = Rgba(
-        colors.grid.0,
-        colors.grid.1,
-        colors.grid.2,
-        colors.grid.3 * 0.22,
-    );
-    let spacing = 48.0 * flow.zoom;
-    let x_origin = (rect.x + rect.width * 0.5 + flow.pan[0]).rem_euclid(spacing);
-    let y_origin = (rect.y + 42.0 + flow.pan[1]).rem_euclid(spacing);
-    for n in 0..=((rect.width / spacing) as usize + 1) {
-        let x = rect.x + x_origin + n as f32 * spacing;
-        ctx.line(1, [x, rect.y], [x, rect.y + rect.height], 0.5, grid);
-    }
-    for n in 0..=((rect.height / spacing) as usize + 1) {
-        let y = rect.y + y_origin + n as f32 * spacing;
-        ctx.line(1, [rect.x, y], [rect.x + rect.width, y], 0.5, grid);
+    if flow.theme.preset == EvangelionPreset::Original {
+        ctx.out.push(item(
+            ctx.clip,
+            ctx.z + 1,
+            Primitive::RadialOverlay {
+                rect,
+                color: Rgba(colors.cell.0, colors.cell.1, colors.cell.2, 0.07),
+                center: [0.45, 0.45],
+                radii: [0.8, 0.7],
+                fade_at: 0.7,
+            },
+        ));
     }
     for link in flow.graph.links() {
         let Some(from) = endpoint_point(flow, frame, &link.from, link.from_left) else {
@@ -232,17 +236,34 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
             continue;
         };
         let active = flow.edge_breach.active(
-            flow.breached.contains(&link.from.cell),
-            flow.breached.contains(&link.to.cell),
+            flow.is_breached(&link.from.cell),
+            flow.is_breached(&link.to.cell),
         );
         let color = if active { colors.breached } else { colors.link };
-        let width = link.weight as f32 * if active { 1.4 } else { 0.85 };
+        let width = if flow.theme.preset == EvangelionPreset::Original {
+            if active {
+                [4.0, 5.0, 6.5]
+            } else {
+                [1.4, 2.4, 3.6]
+            }
+        } else if active {
+            [1.2, 1.5, 1.8]
+        } else {
+            [0.8, 1.0, 1.3]
+        }[link.weight as usize - 1];
         if link.double {
-            for offset in [-3.0, 3.0] {
+            let dx = to[0] - from[0];
+            let dy = to[1] - from[1];
+            let length = dx.hypot(dy).max(1.0);
+            let offset = [
+                -dy / length * 3.2 * flow.zoom,
+                dx / length * 3.2 * flow.zoom,
+            ];
+            for sign in [-1.0, 1.0] {
                 ctx.line(
                     2,
-                    [from[0], from[1] + offset * flow.zoom],
-                    [to[0], to[1] + offset * flow.zoom],
+                    [from[0] + sign * offset[0], from[1] + sign * offset[1]],
+                    [to[0] + sign * offset[0], to[1] + sign * offset[1]],
                     width,
                     color,
                 );
@@ -279,35 +300,34 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
             continue;
         }
         let selected = flow.selected.as_deref() == Some(node.id());
-        ctx.rect(3, bounds, colors.background, 0.0);
-        let border = if selected {
-            colors.breached
-        } else {
-            colors.border
-        };
-        let tl = [bounds.x, bounds.y];
-        let tr = [bounds.x + bounds.width, bounds.y];
-        let bl = [bounds.x, bounds.y + bounds.height];
-        let br = [bounds.x + bounds.width, bounds.y + bounds.height];
-        for (a, b) in [(tl, tr), (tr, br), (br, bl), (bl, tl)] {
-            ctx.line(4, a, b, if selected { 2.0 } else { 1.0 }, border);
-        }
         match node {
             FlowNode::Stack(stack) => {
-                let header = frame.box_at(pos, [size[0], 34.0]);
-                ctx.rect(5, header, colors.border, 0.0);
-                ctx.text(
-                    6,
-                    [header.x + 8.0 * flow.zoom, header.y + 7.0 * flow.zoom],
-                    &stack.name,
-                    colors.background,
-                    14.0,
-                    size[0] - 14.0,
+                let body_y = pos[1] + stack.body_y();
+                let body_height = stack.body_height();
+                let gutter = stack.gutter();
+                let cell_width = stack.cell_width();
+                let gutter_box = frame.box_at([pos[0], body_y - 2.0], [gutter, body_height + 2.0]);
+                let column_box = frame.box_at(
+                    [pos[0] + gutter - 1.5, body_y - 2.0],
+                    [cell_width + 4.5, body_height + 2.0],
                 );
+                for box_rect in [gutter_box, column_box] {
+                    let a = [box_rect.x, box_rect.y];
+                    let b = [box_rect.x + box_rect.width, box_rect.y + box_rect.height];
+                    let width = if selected { 2.0 } else { 1.5 };
+                    for (from, to) in [
+                        ([a[0], a[1]], [b[0], a[1]]),
+                        ([b[0], a[1]], b),
+                        (b, [a[0], b[1]]),
+                        ([a[0], b[1]], a),
+                    ] {
+                        ctx.line(4, from, to, width, colors.border);
+                    }
+                }
                 for (row, cell) in stack.cells.iter().enumerate() {
-                    let at = [pos[0], pos[1] + 39.0 + row as f32 * 28.0];
-                    let cell_rect = frame.box_at(at, [size[0], 24.0]);
-                    let breached = flow.breached.contains(&cell.id);
+                    let at = [pos[0] + gutter + 1.5, body_y + row as f32 * stack.pitch()];
+                    let cell_rect = frame.box_at(at, [cell_width, stack.pitch() - stack.gap()]);
+                    let breached = flow.is_breached(&cell.id);
                     let color = if breached {
                         colors.breached
                     } else {
@@ -323,109 +343,181 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                             colors.cell_gradient
                         },
                     );
-                    ctx.text(
-                        6,
-                        [cell_rect.x + 8.0 * flow.zoom, cell_rect.y + 4.0 * flow.zoom],
-                        &cell.label,
-                        colors.background,
-                        11.0,
-                        size[0] - 12.0,
-                    );
-                    if let Some(tag) = stack.tags.iter().find(|tag| tag.at == row) {
-                        let tag_rect = frame.box_at([pos[0] - 38.0, at[1]], [34.0, 20.0]);
-                        ctx.rect(5, tag_rect, colors.border, 0.0);
+                    if !cell.label.is_empty() {
                         ctx.text(
                             6,
-                            [tag_rect.x + 3.0 * flow.zoom, tag_rect.y + 3.0 * flow.zoom],
+                            [
+                                cell_rect.x + cell_rect.width + 8.0 * flow.zoom,
+                                cell_rect.y + 2.0 * flow.zoom,
+                            ],
+                            &cell.label,
+                            color,
+                            if stack.large { 10.0 } else { 9.5 },
+                            60.0,
+                        );
+                    }
+                    if let Some(tag) = stack.tags.iter().find(|tag| tag.at == row) {
+                        let tag_rect = frame.box_at(
+                            [pos[0] + 3.0, body_y + row as f32 * stack.pitch()],
+                            [gutter - 6.0, stack.pitch() - 2.0],
+                        );
+                        ctx.rect(5, tag_rect, colors.background, 0.0);
+                        for (from, to) in [
+                            (
+                                [tag_rect.x, tag_rect.y],
+                                [tag_rect.x + tag_rect.width, tag_rect.y],
+                            ),
+                            (
+                                [tag_rect.x + tag_rect.width, tag_rect.y],
+                                [tag_rect.x + tag_rect.width, tag_rect.y + tag_rect.height],
+                            ),
+                            (
+                                [tag_rect.x + tag_rect.width, tag_rect.y + tag_rect.height],
+                                [tag_rect.x, tag_rect.y + tag_rect.height],
+                            ),
+                            (
+                                [tag_rect.x, tag_rect.y + tag_rect.height],
+                                [tag_rect.x, tag_rect.y],
+                            ),
+                        ] {
+                            ctx.line(6, from, to, 1.25, colors.border);
+                        }
+                        ctx.text(
+                            7,
+                            [tag_rect.x + 3.0 * flow.zoom, tag_rect.y + 1.0 * flow.zoom],
                             &tag.label,
-                            colors.text,
+                            colors.cell,
                             9.0,
-                            32.0,
+                            gutter - 8.0,
                         );
                     }
                 }
-                if let Some(banner) = &stack.banner {
-                    let banner_at = frame.point([pos[0], pos[1] + size[1] + 4.0]);
-                    ctx.text(6, banner_at, &banner.text, colors.breached, 12.0, size[0]);
+                let name_y = if stack.name_top {
+                    pos[1]
+                } else {
+                    body_y + body_height + 10.0
+                };
+                if !stack.name.is_empty() {
+                    let name_at = frame.point([pos[0] + gutter * 0.5, name_y]);
                     ctx.text(
                         6,
-                        [banner_at[0], banner_at[1] + 15.0 * flow.zoom],
-                        &banner.sub,
-                        colors.muted,
-                        9.0,
-                        size[0],
+                        name_at,
+                        &stack.name,
+                        colors.cell,
+                        22.0,
+                        gutter + cell_width + 40.0,
                     );
+                }
+                if let Some(banner) = &stack.banner {
+                    let banner_y = if stack.name_top {
+                        body_y + body_height + 16.0
+                    } else {
+                        name_y + if stack.name.is_empty() { 16.0 } else { 38.0 }
+                    };
+                    for (index, ch) in banner.text.chars().enumerate() {
+                        let point = frame.point([pos[0], banner_y + index as f32 * 74.0]);
+                        ctx.text(6, point, &ch.to_string(), colors.cell, 76.0, 90.0);
+                    }
+                    for (row, line) in banner.sub.iter().enumerate() {
+                        let sub_at = frame.point([
+                            pos[0],
+                            banner_y
+                                + banner.text.chars().count() as f32 * 74.0
+                                + 10.0
+                                + row as f32 * 15.0,
+                        ]);
+                        ctx.text(6, sub_at, line, colors.muted, 11.0, 130.0);
+                    }
                 }
             }
             FlowNode::Listing(listing) => {
-                ctx.text(
-                    6,
-                    [bounds.x + 8.0 * flow.zoom, bounds.y + 8.0 * flow.zoom],
-                    &listing.title,
-                    colors.text,
-                    13.0,
-                    size[0] - 14.0,
+                let body_y = pos[1] + listing.body_y();
+                let box_rect = frame.box_at(
+                    [pos[0] + listing.side_width, body_y + 4.0],
+                    [
+                        listing.width,
+                        listing.lines.len() as f32 * FLOW_LISTING_LINE + 10.0,
+                    ],
                 );
-                ctx.line(
-                    5,
-                    [bounds.x, bounds.y + 36.0 * flow.zoom],
-                    [bounds.x + bounds.width, bounds.y + 36.0 * flow.zoom],
-                    1.0,
-                    colors.border,
-                );
+                ctx.rect(3, box_rect, colors.background, 0.0);
+                let listing_breached = listing.fixed_breach
+                    || listing.ports.iter().any(|port| flow.is_breached(&port.id));
+                let border = if selected || listing_breached {
+                    colors.breached
+                } else {
+                    colors.border
+                };
+                let a = [box_rect.x, box_rect.y];
+                let b = [box_rect.x + box_rect.width, box_rect.y + box_rect.height];
+                for (from, to) in [
+                    ([a[0], a[1]], [b[0], a[1]]),
+                    ([b[0], a[1]], b),
+                    (b, [a[0], b[1]]),
+                    ([a[0], b[1]], a),
+                ] {
+                    ctx.line(4, from, to, if selected { 2.0 } else { 1.5 }, border);
+                }
+                if !listing.title.is_empty() {
+                    let title = frame.point([pos[0] + listing.side_width + 18.0, pos[1]]);
+                    ctx.text(6, title, &listing.title, colors.cell, 22.0, listing.width);
+                }
                 for (row, line) in listing.lines.iter().enumerate() {
-                    let p = frame.point([
-                        pos[0] + listing.side_width + 4.0,
-                        pos[1] + 45.0 + row as f32 * 23.0,
-                    ]);
                     let port = listing.ports.iter().find(|port| port.at == row);
-                    let active = port.is_some_and(|port| flow.breached.contains(&port.id));
+                    let active = listing_breached;
                     let color = if active { colors.breached } else { colors.cell };
-                    if active {
-                        ctx.rect(
-                            5,
-                            frame.box_at(
-                                [
-                                    pos[0] + listing.side_width,
-                                    pos[1] + 43.0 + row as f32 * 23.0,
-                                ],
-                                [size[0] - listing.side_width - 4.0, 20.0],
-                            ),
-                            Rgba(
-                                colors.breached.0,
-                                colors.breached.1,
-                                colors.breached.2,
-                                0.23,
-                            ),
-                            0.0,
-                        );
-                    }
-                    ctx.text(6, p, line, color, 11.0, size[0] - listing.side_width - 8.0);
-                    if let Some(section) = listing.sections.iter().find(|section| section.at == row)
-                    {
-                        let at = frame.point([pos[0] + 3.0, pos[1] + 45.0 + row as f32 * 23.0]);
-                        ctx.text(
-                            6,
-                            at,
-                            &section.label,
-                            colors.muted,
-                            9.0,
-                            listing.side_width - 4.0,
-                        );
-                    }
+                    let line_at = frame.point([
+                        pos[0] + listing.side_width + 8.0,
+                        body_y + 8.0 + row as f32 * FLOW_LISTING_LINE,
+                    ]);
+                    ctx.text(6, line_at, line, color, 7.5, listing.width - 16.0);
                     if port.is_some() {
-                        let dot = frame.point([pos[0] - 3.0, pos[1] + 55.0 + row as f32 * 23.0]);
+                        let port_at = frame.point([
+                            pos[0] + listing.side_width - 1.0,
+                            body_y + 8.0 + row as f32 * FLOW_LISTING_LINE,
+                        ]);
                         ctx.rect(
                             7,
                             ClipRect {
-                                x: dot[0],
-                                y: dot[1],
-                                width: 7.0 * flow.zoom,
-                                height: 7.0 * flow.zoom,
+                                x: port_at[0],
+                                y: port_at[1],
+                                width: 2.0 * flow.zoom,
+                                height: 2.0 * flow.zoom,
                             },
                             color,
                             0.0,
                         );
+                    }
+                }
+                for section in &listing.sections {
+                    let section_y = body_y + 4.0 + section.at as f32 * FLOW_LISTING_LINE;
+                    let heading = frame.point([pos[0] + 12.0, section_y]);
+                    ctx.text(
+                        6,
+                        heading,
+                        &section.label,
+                        colors.cell,
+                        8.5,
+                        listing.side_width - 18.0,
+                    );
+                    ctx.line(
+                        6,
+                        [heading[0], heading[1] + 9.0 * flow.zoom],
+                        [
+                            heading[0]
+                                + (section.label.chars().count() as f32 * 4.5)
+                                    .min(listing.side_width - 18.0)
+                                    * flow.zoom,
+                            heading[1] + 9.0 * flow.zoom,
+                        ],
+                        1.0,
+                        colors.cell,
+                    );
+                    for (index, row) in section.rows.iter().enumerate() {
+                        let at = frame.point([
+                            pos[0] + 12.0,
+                            section_y + (index + 1) as f32 * FLOW_LISTING_LINE,
+                        ]);
+                        ctx.text(6, at, row, colors.cell, 8.5, listing.side_width - 18.0);
                     }
                 }
             }

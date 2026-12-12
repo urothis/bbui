@@ -1,6 +1,63 @@
 use super::*;
 
 #[test]
+fn cut_corner_slab_reuses_gpu_material_and_skips_settled_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let rect = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 136.0,
+    };
+    let slab = |corners| DrawItem {
+        clip: rect,
+        z: 0,
+        primitive: Primitive::CutCornerRect {
+            rect,
+            fill: Rgba(0.8, 0.4, 0.1, 1.0),
+            fill_end: Some(Rgba(0.9, 0.6, 0.2, 1.0)),
+            border: Rgba(1.0, 0.7, 0.2, 1.0),
+            border_width: 3.0,
+            cut_ratio: 0.42,
+            corners,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![slab(12)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, handle) = {
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![slab(1)]);
+    app.update();
+    let (updated, node) = query.single(app.world()).unwrap();
+    assert_eq!((updated, node.0.clone()), (entity, handle.clone()));
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.pointer.z, 1.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
 fn chamfered_card_gradient_reuses_one_material_and_skips_idle_render_work() {
     let mut app = App::new();
     app.insert_resource(Assets::<HexFieldMaterial>::default());

@@ -12,6 +12,7 @@ use std::{
 pub const FLOW_MAX_NODES: usize = 64;
 pub const FLOW_MAX_CELLS: usize = 256;
 pub const FLOW_MAX_LINKS: usize = 256;
+pub const FLOW_LISTING_LINE: f32 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlowError {
@@ -32,12 +33,14 @@ pub enum FlowError {
 pub struct FlowCell {
     pub id: String,
     pub label: String,
+    pub fixed_breach: bool,
 }
 impl FlowCell {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
+            fixed_breach: false,
         }
     }
 }
@@ -50,7 +53,7 @@ pub struct FlowTag {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FlowBanner {
     pub text: String,
-    pub sub: String,
+    pub sub: Vec<String>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct FlowStack {
@@ -58,6 +61,9 @@ pub struct FlowStack {
     pub position: [f32; 2],
     pub name: String,
     pub large: bool,
+    pub name_top: bool,
+    pub gutter_width: Option<f32>,
+    pub cell_width: Option<f32>,
     pub tags: Vec<FlowTag>,
     pub cells: Vec<FlowCell>,
     pub banner: Option<FlowBanner>,
@@ -74,10 +80,37 @@ impl FlowStack {
             position,
             name: name.into(),
             large: false,
+            name_top: false,
+            gutter_width: None,
+            cell_width: None,
             tags: Vec::new(),
             cells,
             banner: None,
         }
+    }
+    pub fn pitch(&self) -> f32 {
+        if self.large { 19.0 } else { 16.0 }
+    }
+    pub fn gap(&self) -> f32 {
+        if self.large { 3.5 } else { 3.0 }
+    }
+    pub fn gutter(&self) -> f32 {
+        self.gutter_width
+            .unwrap_or(if self.large { 36.0 } else { 34.0 })
+    }
+    pub fn cell_width(&self) -> f32 {
+        self.cell_width
+            .unwrap_or(if self.large { 82.0 } else { 70.0 })
+    }
+    pub fn body_y(&self) -> f32 {
+        if self.name_top && !self.name.is_empty() {
+            30.0
+        } else {
+            0.0
+        }
+    }
+    pub fn body_height(&self) -> f32 {
+        self.cells.len() as f32 * self.pitch()
     }
 }
 
@@ -87,6 +120,21 @@ pub struct FlowPort {
     pub at: usize,
 }
 #[derive(Debug, Clone, PartialEq)]
+pub struct FlowListingSection {
+    pub at: usize,
+    pub label: String,
+    pub rows: Vec<String>,
+}
+impl FlowListingSection {
+    pub fn new(at: usize, label: impl Into<String>) -> Self {
+        Self {
+            at,
+            label: label.into(),
+            rows: Vec::new(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq)]
 pub struct FlowListing {
     pub id: String,
     pub position: [f32; 2],
@@ -94,8 +142,9 @@ pub struct FlowListing {
     pub width: f32,
     pub side_width: f32,
     pub lines: Vec<String>,
-    pub sections: Vec<FlowTag>,
+    pub sections: Vec<FlowListingSection>,
     pub ports: Vec<FlowPort>,
+    pub fixed_breach: bool,
 }
 impl FlowListing {
     pub fn new(
@@ -108,11 +157,12 @@ impl FlowListing {
             id: id.into(),
             position,
             title: title.into(),
-            width: 255.0,
-            side_width: 44.0,
+            width: 220.0,
+            side_width: 96.0,
             lines,
             sections: Vec::new(),
             ports: Vec::new(),
+            fixed_breach: false,
         }
     }
     pub fn generated(
@@ -122,27 +172,79 @@ impl FlowListing {
         seed: u32,
         count: usize,
     ) -> Self {
-        const OPS: [&str; 12] = [
-            "ldwrd",
-            "xchg word",
-            "dmapr",
-            "popq",
-            "rts",
-            "popdq",
-            "wzblk",
-            "flags",
-            "wrt-xchg",
-            "ofs write",
-            "write",
-            "pushq",
+        const OPS: [&str; 25] = [
+            "mov.l", "mov.w", "ldq", "stq", "add", "sub", "cmp/eq", "cmp/hs", "bf", "bt", "jsr",
+            "rts", "lds", "sts.l", "shll2", "and", "or", "xor", "tst", "nop", "bra", "mova",
+            "extu.b", "dt", "trapa",
         ];
-        let count = count.min(48);
+        const REGS: [&str; 15] = [
+            "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r12", "r14", "r15", "pr", "gbr",
+            "mach",
+        ];
+        const SYMS: [&str; 15] = [
+            "kq_vect", "dmactl", "sync_tab", "rdbuf", "irq_mask", "kst_hdr", "lp_cnt", "vbr_base",
+            "frm_ofs", "kio_req", "sem_wait", "blk_tbl", "trc_ptr", "cfg_word", "page_lo",
+        ];
+        const COMMENTS: [&str; 5] = ["chk", "save", "init", "wait", "flush"];
+        struct Rng(u32);
+        impl Rng {
+            fn next(&mut self) -> f64 {
+                self.0 = self.0.wrapping_add(0x6d2b79f5);
+                let mut t = self.0;
+                t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+                t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+                (t ^ (t >> 14)) as f64 / 4_294_967_296.0
+            }
+            fn pick<'a>(&mut self, values: &'a [&'a str]) -> &'a str {
+                values[(self.next() * values.len() as f64) as usize]
+            }
+        }
+        let mut rng = Rng(seed);
+        let count = count.min(64);
         let lines = (0..count)
-            .map(|row| {
-                OPS[((seed as usize).wrapping_mul(17).wrapping_add(row * 7)) % OPS.len()].to_owned()
+            .map(|_| {
+                let r = rng.next();
+                if r < 0.08 {
+                    return String::new();
+                }
+                if r < 0.16 {
+                    return format!("{}:", rng.pick(&SYMS));
+                }
+                if r < 0.26 {
+                    let symbol = rng.pick(&SYMS);
+                    return format!("  .data.l {symbol}, {:04x}", (rng.next() * 65535.0) as u32);
+                }
+                if r < 0.34 {
+                    let symbol = rng.pick(&SYMS);
+                    let comment = rng.pick(&COMMENTS);
+                    return format!("  ; {symbol} {comment} {}", (rng.next() * 99.0) as u32);
+                }
+                let op = rng.pick(&OPS);
+                let a = if rng.next() < 0.3 {
+                    format!("#{}", (rng.next() * 64.0) as u32)
+                } else if rng.next() < 0.5 {
+                    let offset = (rng.next() * 32.0) as u32 * 4;
+                    format!("@({offset},{})", rng.pick(&REGS))
+                } else {
+                    rng.pick(&REGS).to_owned()
+                };
+                let b = if rng.next() < 0.15 {
+                    rng.pick(&SYMS)
+                } else {
+                    rng.pick(&REGS)
+                };
+                let tail = if rng.next() < 0.22 {
+                    format!("   {}", rng.pick(&SYMS))
+                } else {
+                    String::new()
+                };
+                format!("  {op:<7}{a},{b}{tail}")
             })
             .collect();
         Self::new(id, title, position, lines)
+    }
+    pub fn body_y(&self) -> f32 {
+        if self.title.is_empty() { 0.0 } else { 32.0 }
     }
 }
 
@@ -185,11 +287,25 @@ impl FlowNode {
     }
     pub fn size(&self) -> [f32; 2] {
         match self {
-            Self::Stack(node) => [
-                if node.large { 178.0 } else { 136.0 },
-                39.0 + node.cells.len() as f32 * 28.0,
+            Self::Stack(node) => {
+                let name_height = if node.name.is_empty() { 0.0 } else { 32.0 };
+                let banner_height = node.banner.as_ref().map_or(0.0, |banner| {
+                    16.0 + banner.text.chars().count() as f32 * 74.0
+                        + if banner.sub.is_empty() {
+                            0.0
+                        } else {
+                            10.0 + banner.sub.len() as f32 * 15.0
+                        }
+                });
+                [
+                    node.gutter() + node.cell_width() + 60.0,
+                    node.body_height() + name_height + banner_height,
+                ]
+            }
+            Self::Listing(node) => [
+                node.side_width + node.width,
+                node.body_y() + node.lines.len() as f32 * FLOW_LISTING_LINE + 14.0,
             ],
-            Self::Listing(node) => [node.width, 45.0 + node.lines.len() as f32 * 23.0],
         }
     }
 }
@@ -261,7 +377,8 @@ impl FlowGraph {
             if let FlowNode::Listing(listing) = node {
                 if listing.width < 120.0
                     || listing.side_width < 0.0
-                    || listing.side_width >= listing.width
+                    || listing.width > 1000.0
+                    || listing.side_width > 500.0
                 {
                     return Err(FlowError::InvalidGeometry);
                 }
@@ -269,14 +386,27 @@ impl FlowGraph {
                     .ports
                     .iter()
                     .any(|port| port.at >= listing.lines.len())
+                    || listing.sections.iter().any(|section| {
+                        section.at >= listing.lines.len()
+                            || section
+                                .at
+                                .checked_add(section.rows.len())
+                                .is_none_or(|end| end > listing.lines.len())
+                    })
                 {
                     return Err(FlowError::MissingCell);
                 }
             }
             if let FlowNode::Stack(stack) = node
-                && stack.tags.iter().any(|tag| tag.at >= stack.cells.len())
+                && (stack.tags.iter().any(|tag| tag.at >= stack.cells.len())
+                    || stack.gutter_width.is_some_and(|width| {
+                        !width.is_finite() || !(16.0..=128.0).contains(&width)
+                    })
+                    || stack.cell_width.is_some_and(|width| {
+                        !width.is_finite() || !(24.0..=256.0).contains(&width)
+                    }))
             {
-                return Err(FlowError::MissingCell);
+                return Err(FlowError::InvalidGeometry);
             }
             for row in 0..node.len() {
                 if let Some(id) = node.element_id(row) {
@@ -494,7 +624,7 @@ impl FlowColors {
             text: p.text,
             muted: p.muted,
             link: p.border,
-            border: p.caution,
+            border: p.live,
         }
     }
     fn valid(self) -> bool {
@@ -566,6 +696,18 @@ impl EvangelionLogicFlow {
         self.breached.retain(|id| self.graph.contains_element(id));
         self.pulses
             .retain(|id, _| self.graph.links().iter().any(|link| link.id == *id));
+    }
+    pub fn is_breached(&self, id: &str) -> bool {
+        if self.breached.contains(id) {
+            return true;
+        }
+        let Some((node_at, row)) = self.graph.element(id) else {
+            return false;
+        };
+        match &self.graph.nodes()[node_at] {
+            FlowNode::Stack(stack) => stack.cells.get(row).is_some_and(|cell| cell.fixed_breach),
+            FlowNode::Listing(listing) => listing.fixed_breach,
+        }
     }
     pub fn validate(&self) -> Result<(), FlowError> {
         if !self.colors.valid() {
@@ -652,5 +794,28 @@ mod tests {
         assert!(flow.total_ms() > 150);
         assert!(!FlowEdgeBreach::Both.active(true, false));
         assert!(FlowEdgeBreach::Either.active(true, false));
+    }
+
+    #[test]
+    fn generated_listing_matches_published_seed_and_fixed_breach() {
+        let mut listing = FlowListing::generated("code", "CODE", [0.0, 0.0], 42, 12);
+        assert_eq!(listing.lines[0], "  rts    r2,r4");
+        assert_eq!(listing.lines[1], "  rts    #56,r4   vbr_base");
+        assert_eq!(listing.lines[7], "  .data.l irq_mask, bd15");
+        listing.ports.push(FlowPort {
+            id: "port".into(),
+            at: 1,
+        });
+        listing.fixed_breach = true;
+        let graph = FlowGraph::new(vec![FlowNode::Listing(listing)], vec![])
+            .unwrap_or_else(|error| panic!("listing: {error:?}"));
+        let flow = EvangelionLogicFlow::new(
+            EvangelionTheme::new(
+                crate::evangelion::EvangelionPreset::Original,
+                bbui_style::ThemeKind::Dark,
+            ),
+            Arc::new(graph),
+        );
+        assert!(flow.is_breached("port"));
     }
 }

@@ -429,6 +429,7 @@ pub(super) fn spawn_primitive(
         | Primitive::WaveformTube { rect, .. }
         | Primitive::HexTile { rect, .. }
         | Primitive::ChamferedRect { rect, .. }
+        | Primitive::CutCornerRect { rect, .. }
         | Primitive::CrtOverlay { rect, .. }
         | Primitive::RadialOverlay { rect, .. }
         | Primitive::SevenSegmentDisplay { rect, .. }

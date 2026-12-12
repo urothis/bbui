@@ -2,7 +2,7 @@ use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     flow::{
         EvangelionLogicFlow, FlowCell, FlowEndpoint, FlowGraph, FlowIntrusion,
-        FlowIntrusionOptions, FlowLink, FlowNode, FlowStack,
+        FlowIntrusionOptions, FlowLink, FlowListing, FlowNode, FlowPort, FlowStack,
     },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
@@ -37,6 +37,19 @@ fn build_graph(node_count: usize) -> Option<Arc<FlowGraph>> {
         })
         .collect();
     FlowGraph::new(nodes, links).ok().map(Arc::new)
+}
+fn build_mixed_graph() -> Option<Arc<FlowGraph>> {
+    let base = build_graph(5)?;
+    let mut nodes = base.nodes().to_vec();
+    let mut listing = FlowListing::generated("n4", "CODE", [400.0, 40.0], 42, 64);
+    listing.ports = vec![FlowPort {
+        id: "c4-0".into(),
+        at: 0,
+    }];
+    nodes[4] = FlowNode::Listing(listing);
+    FlowGraph::new(nodes, base.links().to_vec())
+        .ok()
+        .map(Arc::new)
 }
 fn flow(graph: Arc<FlowGraph>) -> EvangelionLogicFlow {
     EvangelionLogicFlow::new(
@@ -96,6 +109,9 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/logic_flow_graph_build", |b| {
         b.iter(|| black_box(build_graph(5)))
     });
+    c.bench_function("evangelion/logic_flow_generated_listing_64", |b| {
+        b.iter(|| black_box(FlowListing::generated("code", "CODE", [0.0, 0.0], 42, 64)))
+    });
     let Some(graph) = build_graph(5) else {
         return;
     };
@@ -122,6 +138,28 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/logic_flow_idle_12", |b| {
         b.iter(|| idle_app.update())
     });
+    if let Some(mixed) = build_mixed_graph() {
+        let (mut mixed_app, mixed_entity) = scene(12, mixed);
+        c.bench_function("evangelion/logic_flow_mixed_listing_idle_12", |b| {
+            b.iter(|| mixed_app.update())
+        });
+        let mut step = 0.0_f32;
+        c.bench_function(
+            "evangelion/logic_flow_mixed_listing_change_one_of_12",
+            |b| {
+                b.iter(|| {
+                    step = (step + 0.013).rem_euclid(1.0);
+                    if let Some(mut flow) = mixed_app
+                        .world_mut()
+                        .get_mut::<EvangelionLogicFlow>(mixed_entity)
+                    {
+                        flow.pulses.insert("l3".into(), step);
+                    }
+                    mixed_app.update();
+                })
+            },
+        );
+    }
     let (mut app, entity) = scene(12, graph.clone());
     if let Some(mut flow) = app.world_mut().get_mut::<EvangelionLogicFlow>(entity) {
         flow.pulses.insert("l0".into(), 0.0);

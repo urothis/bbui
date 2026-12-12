@@ -477,6 +477,8 @@ pub struct MapPlaced {
     pub size: [f32; 2],
     pub core: bool,
     pub verdict_side: i8,
+    /// Top-left, top-right, bottom-right, bottom-left corner mask.
+    pub cuts: u8,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapGroupFrame {
@@ -493,6 +495,28 @@ pub struct MapGeometry {
     placed_index: Vec<Option<usize>>,
 }
 impl MapGeometry {
+    fn facing(from: [f32; 2], toward: [f32; 2]) -> u8 {
+        let dx = toward[0] - from[0];
+        let dy = toward[1] - from[1];
+        let ax = dx.abs();
+        let ay = dy.abs();
+        if ax < 0.000001 && ay < 0.000001 {
+            return 4;
+        }
+        if ay > ax * 2.2 {
+            return if dy > 0.0 { 12 } else { 3 };
+        }
+        if ax > ay * 2.2 {
+            return if dx > 0.0 { 6 } else { 9 };
+        }
+        if dx > 0.0 {
+            if dy > 0.0 { 4 } else { 2 }
+        } else if dy > 0.0 {
+            8
+        } else {
+            1
+        }
+    }
     fn placement_index(placed: &[MapPlaced], nodes: usize) -> Vec<Option<usize>> {
         let mut index = vec![None; nodes];
         for (at, node) in placed.iter().enumerate() {
@@ -524,7 +548,7 @@ impl MapGeometry {
             .collect();
         let slots = [
             (
-                [w * 0.795, h * 0.76],
+                [w * 0.795, h * if compact { 0.775 } else { 0.76 }],
                 [w * 0.28, h * if compact { 0.38 } else { 0.34 }],
                 1,
             ),
@@ -534,7 +558,7 @@ impl MapGeometry {
                 1,
             ),
             (
-                [w * 0.205, h * 0.76],
+                [w * 0.205, h * if compact { 0.775 } else { 0.76 }],
                 [w * 0.28, h * if compact { 0.38 } else { 0.34 }],
                 -1,
             ),
@@ -549,6 +573,7 @@ impl MapGeometry {
                 size: slots[i].1,
                 core: false,
                 verdict_side: slots[i].2,
+                cuts: [1, 12, 2][i],
             })
             .collect::<Vec<_>>();
         if let Some(node) = topology.center {
@@ -558,6 +583,7 @@ impl MapGeometry {
                 size: [w * 0.17, if compact { 30.0 } else { 38.0 }],
                 core: true,
                 verdict_side: 0,
+                cuts: 0,
             });
         }
         Self {
@@ -593,6 +619,10 @@ impl MapGeometry {
                     size,
                     core: false,
                     verdict_side: 0,
+                    cuts: Self::facing(
+                        [angle.cos() * radius * 1.35, angle.sin() * radius * 0.78],
+                        [0.0, 0.0],
+                    ),
                 });
             }
         } else {
@@ -658,6 +688,7 @@ impl MapGeometry {
                     size: hub_size,
                     core: false,
                     verdict_side: 0,
+                    cuts: Self::facing(hub_at, [0.0, 0.0]),
                 });
                 let rest: Vec<_> = members.into_iter().filter(|at| *at != hub).collect();
                 let spread = std::f32::consts::PI * 1.4;
@@ -674,6 +705,13 @@ impl MapGeometry {
                         size,
                         core: false,
                         verdict_side: 0,
+                        cuts: Self::facing(
+                            [
+                                hub_at[0] + a.cos() * child_radius * 1.25,
+                                hub_at[1] + a.sin() * child_radius * 0.9,
+                            ],
+                            hub_at,
+                        ),
                     });
                 }
                 if id != "\0" {
@@ -721,6 +759,7 @@ impl MapGeometry {
                 ],
                 core: true,
                 verdict_side: 0,
+                cuts: 0,
             });
         }
         let mut min = [f32::INFINITY; 2];
@@ -938,6 +977,15 @@ mod tests {
             panic!("valid triad");
         };
         assert_eq!(triad.resolved_layout(MapLayout::Auto), MapLayout::Triad);
+        let geometry = MapGeometry::build(&triad, MapLayout::Auto, false);
+        assert_eq!(
+            geometry
+                .placed
+                .iter()
+                .map(|node| node.cuts)
+                .collect::<Vec<_>>(),
+            vec![1, 12, 2, 0]
+        );
         assert!(
             triad
                 .plate()

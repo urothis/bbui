@@ -130,7 +130,9 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .with_gap(22.0),
     ])
     .with_gap(18.0);
-    WidgetTree::new(gallery).spawn(world, Some(root)).unwrap();
+    if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
+        eprintln!("disclosures gallery setup: {error:?}");
+    }
 }
 
 fn setup(world: &mut World) {

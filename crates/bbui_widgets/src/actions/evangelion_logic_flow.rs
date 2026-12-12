@@ -1,6 +1,8 @@
 use super::*;
-use crate::actions::paint::evangelion_logic_flow::{flow_frame, flow_node_position};
-use crate::evangelion::flow::{EvangelionLogicFlow, FlowNode};
+use crate::actions::paint::evangelion_logic_flow::{
+    flow_element_rect, flow_frame, flow_node_position,
+};
+use crate::evangelion::flow::{EvangelionLogicFlow, FLOW_LISTING_LINE, FlowNode};
 
 #[derive(Clone)]
 enum FlowDrag {
@@ -41,17 +43,27 @@ fn flow_hit(flow: &EvangelionLogicFlow, rect: ClipRect, point: [f32; 2]) -> Opti
         {
             continue;
         }
-        let id = node.id();
         let row = match node {
-            FlowNode::Stack(_) => ((local[1] - pos[1] - 39.0) / 28.0).floor() as isize,
-            FlowNode::Listing(_) => ((local[1] - pos[1] - 45.0) / 23.0).floor() as isize,
+            FlowNode::Stack(stack) => {
+                let y = local[1] - pos[1] - stack.body_y();
+                (y >= 0.0).then_some((y / stack.pitch()).floor() as usize)
+            }
+            FlowNode::Listing(listing) => {
+                let y = local[1] - pos[1] - listing.body_y() - 4.0;
+                (y >= 0.0).then_some((y / FLOW_LISTING_LINE).floor() as usize)
+            }
         };
-        if row >= 0
-            && let Some(cell) = node.element_id(row as usize)
+        if let Some(row) = row
+            && let Some(cell) = node.element_id(row)
+            && let Some(cell_rect) = flow_element_rect(flow, frame, cell)
+            && point[0] >= cell_rect.x
+            && point[0] <= cell_rect.x + cell_rect.width
+            && point[1] >= cell_rect.y
+            && point[1] <= cell_rect.y + cell_rect.height
         {
             return Some(FlowDrag::Cell(cell.to_owned()));
         }
-        return Some(FlowDrag::Node(id.to_owned()));
+        return Some(FlowDrag::Node(node.id().to_owned()));
     }
     None
 }
@@ -498,7 +510,7 @@ mod tests {
             &mut world,
             window,
             target,
-            [430.0, 95.0],
+            [450.0, 48.0],
             &mut emitted
         ));
         assert!(end(&mut world, window, target, false, &mut emitted));

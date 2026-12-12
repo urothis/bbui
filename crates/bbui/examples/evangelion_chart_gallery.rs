@@ -1,10 +1,11 @@
 //! Retained Evangelion line, bar, and area charts across three scoped presets.
 
+#[cfg(test)]
+use bbui::evangelion::charts::{BarSpike, BarSpikePhase};
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
     charts::{
-        BarSpike, BarSpikePhase, ChartCurve, ChartKind, ChartRangeOption, ChartSeries,
-        ChartStatusLine, EvangelionChart,
+        ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, EvangelionChart,
     },
 };
 use bbui::prelude::*;
