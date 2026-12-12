@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import argparse
 from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 import shutil
 import subprocess
@@ -31,6 +32,48 @@ def encoded_durations(path: Path) -> list[int]:
             durations.append(int.from_bytes(data[offset + 20:offset + 23], "little"))
         offset += 8 + size + (size & 1)
     return durations
+
+
+def _webp_chunk(kind: bytes, payload: bytes) -> bytes:
+    return kind + len(payload).to_bytes(4, "little") + payload + (b"\0" if len(payload) & 1 else b"")
+
+
+def _u24(value: int) -> bytes:
+    return value.to_bytes(3, "little")
+
+
+def _lossless_frame_chunk(frame: Image.Image) -> bytes:
+    buffer = BytesIO()
+    frame.save(buffer, format="WEBP", lossless=True, method=4)
+    data = buffer.getvalue()
+    offset = 12
+    while offset + 8 <= len(data):
+        kind = data[offset:offset + 4]
+        size = int.from_bytes(data[offset + 4:offset + 8], "little")
+        if kind == b"VP8L":
+            return _webp_chunk(kind, data[offset + 8:offset + 8 + size])
+        offset += 8 + size + (size & 1)
+    raise RuntimeError("lossless WebP frame has no VP8L image chunk")
+
+
+def encode_preserving_samples(frames: list[Image.Image], durations: list[int], output: Path) -> None:
+    """Mux full lossless frames when libwebp collapses identical 60 Hz samples."""
+    width, height = frames[0].size
+    canvas = _webp_chunk(b"VP8X", bytes([0x12, 0, 0, 0]) + _u24(width - 1) + _u24(height - 1))
+    animation = _webp_chunk(b"ANIM", bytes(6))
+    samples = []
+    for frame, duration in zip(frames, durations, strict=True):
+        header = _u24(0) + _u24(0) + _u24(width - 1) + _u24(height - 1) + _u24(duration) + bytes([2])
+        samples.append(_webp_chunk(b"ANMF", header + _lossless_frame_chunk(frame)))
+    body = canvas + animation + b"".join(samples)
+    output.write_bytes(b"RIFF" + (4 + len(body)).to_bytes(4, "little") + b"WEBP" + body)
+    with Image.open(output) as encoded:
+        if encoded.n_frames != len(frames):
+            raise RuntimeError(f"{output}: decoded {encoded.n_frames} frames, expected {len(frames)}")
+        for index, frame in enumerate(frames):
+            encoded.seek(index)
+            if ImageChops.difference(encoded.convert("RGB"), frame).getbbox() is not None:
+                raise RuntimeError(f"{output}: lossless frame {index} differs from renderer output")
 
 
 def main() -> None:
@@ -148,11 +191,13 @@ def main() -> None:
         if args.charts:
             screenshot = ROOT / "docs/visuals/examples/evangelion-chart-gallery-dark.png"
             with Image.open(screenshot) as dark:
-                background = dark.getpixel((50, 840))[:3]
+                # The area chart begins below its two-line heading and range
+                # controls. Sample its filled lower band, not the empty margin.
+                background = dark.getpixel((50, 980))[:3]
                 for x in (100, 180, 260, 340):
-                    fill = dark.getpixel((x, 840))[:3]
+                    fill = dark.getpixel((x, 980))[:3]
                     if max(abs(a - b) for a, b in zip(fill, background, strict=True)) < 18:
-                        raise RuntimeError(f"area fill gap near ({x}, 840) in {screenshot}")
+                        raise RuntimeError(f"area fill gap near ({x}, 980) in {screenshot}")
         if args.core_controls:
             screenshot = ROOT / "docs/visuals/examples/evangelion-core-controls-gallery-light.png"
             with Image.open(screenshot) as light:
@@ -168,7 +213,8 @@ def main() -> None:
                     raise RuntimeError(f"{path}: expected {size}, got {raw.size}")
                 frames.append(raw.convert("RGB"))
         if args.charts:
-            range_strip = (660, 699, 810, 722)
+            # The Modern area chart's 24/12/6 controls occupy this strip.
+            range_strip = (680, 820, 820, 846)
             for first, second in ((0, 40), (40, 80)):
                 before = frames[first].crop(range_strip)
                 after = frames[second].crop(range_strip)
@@ -191,6 +237,9 @@ def main() -> None:
         )
         stored = encoded_durations(output)
         expected_millis = frame_count * 1000 // 60
+        if len(stored) != frame_count:
+            encode_preserving_samples(frames, durations, output)
+            stored = encoded_durations(output)
         if len(stored) != frame_count or sum(stored) != expected_millis or set(stored) != {16, 17}:
             raise RuntimeError(f"{output}: incorrect 60 fps timing")
         if args.emergency_takeover:

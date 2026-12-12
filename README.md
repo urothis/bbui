@@ -88,6 +88,26 @@ The [Logic Flow gallery](crates/bbui/examples/evangelion_logic_flow_gallery.rs) 
 
 The [System Map gallery](crates/bbui/examples/evangelion_system_map_gallery.rs) shows contact and berserk triads, grouped Kubernetes health, and a failed fleet relay. The host owns node status, selection, flicker steps, and packet phase; a cached cascade produces the two-second animation. BBUI retains indexed topology and geometry, routes pointer and keyboard selection, and does no idle animation work. Compare [dark](docs/visuals/examples/evangelion-system-map-gallery-dark.png) and [light](docs/visuals/examples/evangelion-system-map-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --system-map` to regenerate and verify the 120-frame 60 fps WebP.
 
+![Episode, Monolith, and Chamber cards across three presets, with an opt-in GPU gradient edge over 120 frames at 60 fps](docs/visuals/animations/evangelion-cards-gallery.webp)
+
+The [Card gallery](crates/bbui/examples/evangelion_cards_gallery.rs) shows the three source archetypes with host-owned vote state and an optional gradient around the Chamber silhouette. Compare [dark](docs/visuals/examples/evangelion-cards-gallery-dark.png) and [light](docs/visuals/examples/evangelion-cards-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --cards` to regenerate the 120-frame clip.
+
+![Accordion and Collapsible revealing and closing across Original, Modern, and Mono at 60 fps](docs/visuals/animations/evangelion-disclosures-gallery.webp)
+
+The [Disclosures gallery](crates/bbui/examples/evangelion_disclosures_gallery.rs) shows native Accordion and Collapsible transitions with separate hit targets and host-owned open state. Compare [dark](docs/visuals/examples/evangelion-disclosures-gallery-dark.png) and [light](docs/visuals/examples/evangelion-disclosures-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --disclosures` to verify the two-second loop.
+
+![Contained Evangelion Alert Flash variants scrolling and blinking at 60 fps](docs/visuals/animations/evangelion-alert-flash-gallery.webp)
+
+The [contained Alert Flash gallery](crates/bbui/examples/evangelion_alert_flash_gallery.rs) shows the source alarm variants with a host-owned clock. Compare [dark](docs/visuals/examples/evangelion-alert-flash-gallery-dark.png) and [light](docs/visuals/examples/evangelion-alert-flash-gallery-light.png) screenshots; regenerate with `--alert-flash`.
+
+![Full-window Alert Flash in the native modal focus scope at 60 fps](docs/visuals/animations/evangelion-alert-flash-takeover-gallery.webp)
+
+The full-window takeover uses the same host-owned state in the native modal focus scope. Compare [dark](docs/visuals/examples/evangelion-alert-flash-takeover-gallery-dark.png) and [light](docs/visuals/examples/evangelion-alert-flash-takeover-gallery-light.png) screenshots; regenerate with `--alert-flash-takeover`.
+
+![Full-window Emergency honeycomb ignition and pulse over four seconds at 60 fps](docs/visuals/animations/evangelion-emergency-takeover-gallery.webp)
+
+The [Emergency takeover gallery](crates/bbui/examples/evangelion_emergency_takeover_gallery.rs) captures seeded wall ignition, pulse, and a native modal acknowledgement over 240 frames. CRT and tile grain are opt-in, and the showcase enables both. Compare [dark](docs/visuals/examples/evangelion-emergency-takeover-gallery-dark.png), [light](docs/visuals/examples/evangelion-emergency-takeover-gallery-light.png), and [settled](docs/visuals/examples/evangelion-emergency-takeover-gallery-settled.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --emergency-takeover` to regenerate and verify the four-second clip.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

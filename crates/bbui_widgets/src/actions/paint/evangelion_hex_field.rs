@@ -23,6 +23,38 @@ fn label(
     ));
 }
 
+fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool) {
+    let mut lines = [None; 3];
+    let mut rest = value.trim();
+    let max_chars = max_chars.max(2);
+    for (index, line) in lines.iter_mut().enumerate() {
+        if rest.is_empty() {
+            break;
+        }
+        let limit = if index == 2 {
+            max_chars.saturating_sub(1)
+        } else {
+            max_chars
+        };
+        if rest.chars().count() <= limit {
+            *line = Some(rest);
+            rest = "";
+            break;
+        }
+        let cut = rest
+            .char_indices()
+            .nth(limit)
+            .map_or(rest.len(), |(offset, _)| offset);
+        let split = rest[..cut]
+            .rfind(char::is_whitespace)
+            .filter(|offset| *offset > 0)
+            .unwrap_or(cut);
+        *line = Some(rest[..split].trim_end());
+        rest = rest[split..].trim_start();
+    }
+    (lines, !rest.is_empty())
+}
+
 pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
     let Some(field) = paint.world.get::<EvangelionHexField>(paint.entity) else {
         return;
@@ -193,11 +225,14 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
     }
     let overlay_x = grid.x + grid.width * 0.05;
     let overlay_y = grid.y + grid.height * 0.045;
+    let tag_width = |code: &str, label: &str| {
+        (code.chars().count().max(label.chars().count()) as f32 * 8.5 + 20.0).min(grid.width * 0.43)
+    };
     for (index, tag) in field.tags.iter().enumerate() {
         let tag_rect = ClipRect {
             x: overlay_x,
             y: overlay_y + index as f32 * 42.0,
-            width: (tag.code.len().max(tag.label.len()) as f32 * 8.5 + 20.0).min(grid.width * 0.43),
+            width: tag_width(&tag.code, &tag.label),
             height: 37.0,
         };
         output.push(item(
@@ -239,31 +274,35 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
         );
     }
     if let Some(word) = &field.alarm_word {
+        let tag_right = field
+            .tags
+            .iter()
+            .map(|tag| overlay_x + tag_width(&tag.code, &tag.label))
+            .fold(overlay_x, f32::max);
+        let right_edge = grid.x + grid.width * 0.95;
+        let available_width = (right_edge - tag_right - 8.0).max(40.0);
         let desired_width = field
             .alarm_line
             .as_ref()
             .map_or(0.0, |line| line.chars().count() as f32 * 8.1 + 20.0)
             .max(word.chars().count() as f32 * 9.0 + 20.0);
-        let width = desired_width.min(grid.width * 0.62).max(80.0);
-        let visible_line = field.alarm_line.as_ref().map(|line| {
-            let max_chars = ((width - 18.0) / 8.1).floor().max(1.0) as usize;
-            if line.chars().count() > max_chars {
-                format!(
-                    "{}…",
-                    line.chars()
-                        .take(max_chars.saturating_sub(1))
-                        .collect::<String>()
-                )
-            } else {
-                line.clone()
-            }
-        });
+        let width = desired_width.min(available_width).max(40.0);
+        let (visible_lines, overflow) =
+            field
+                .alarm_line
+                .as_ref()
+                .map_or(([None; 3], false), |line| {
+                    let max_chars = ((width - 18.0) / 8.1).floor().max(1.0) as usize;
+                    alarm_line_slices(line, max_chars)
+                });
+        let line_count = visible_lines.iter().flatten().count();
+        let extra_line_height = line_count.saturating_sub(1) as f32 * 14.0;
         let alarm = ClipRect {
-            x: grid.x + grid.width * 0.95 - width,
+            x: right_edge - width,
             y: overlay_y,
             width,
             height: if field.alarm_line.is_some() {
-                47.0
+                47.0 + extra_line_height
             } else {
                 30.0
             },
@@ -287,22 +326,38 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
                 color: colors.accent,
             },
         ));
-        if let Some(line) = &visible_line {
-            label(
-                output,
-                clip,
-                z + 5,
-                alarm.x + 9.0,
-                alarm.y + 3.0,
-                line,
-                colors.accent,
-            );
+        if line_count != 0 {
+            for (index, line) in visible_lines.iter().flatten().enumerate() {
+                label(
+                    output,
+                    clip,
+                    z + 5,
+                    alarm.x + 9.0,
+                    alarm.y + 3.0 + index as f32 * 14.0,
+                    line,
+                    colors.accent,
+                );
+                if overflow && index == 2 {
+                    label(
+                        output,
+                        clip,
+                        z + 5,
+                        alarm.x + 9.0 + line.chars().count() as f32 * 8.1,
+                        alarm.y + 3.0 + index as f32 * 14.0,
+                        "…",
+                        colors.accent,
+                    );
+                }
+            }
             output.push(item(
                 clip,
                 z + 5,
                 Primitive::Line {
-                    from: [alarm.x + 7.0, alarm.y + 18.0],
-                    to: [alarm.x + alarm.width - 7.0, alarm.y + 18.0],
+                    from: [alarm.x + 7.0, alarm.y + 18.0 + extra_line_height],
+                    to: [
+                        alarm.x + alarm.width - 7.0,
+                        alarm.y + 18.0 + extra_line_height,
+                    ],
                     width: 2.0,
                     color: colors.accent,
                 },
@@ -315,7 +370,7 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
             alarm.x + 9.0,
             alarm.y
                 + if field.alarm_line.is_some() {
-                    23.0
+                    23.0 + extra_line_height
                 } else {
                     7.0
                 },
@@ -400,5 +455,21 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
                 y += 5.0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod alarm_tests {
+    use super::alarm_line_slices;
+
+    #[test]
+    fn published_alarm_line_wraps_without_losing_its_state() {
+        assert_eq!(
+            alarm_line_slices("BARRIER INTEGRITY  /  COMPROMISED", 29),
+            (
+                [Some("BARRIER INTEGRITY  /"), Some("COMPROMISED"), None],
+                false
+            )
+        );
     }
 }

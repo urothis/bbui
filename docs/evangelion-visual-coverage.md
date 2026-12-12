@@ -1,6 +1,6 @@
 # Evangelion component visual coverage
 
-This table tracks animation evidence for the [42-component inventory](evangelion-widget-namespace.md). Existing group clips were captured from native BBUI examples at 120 visual samples over two seconds. Visual coverage is separate from [published-source parity](evangelion-source-audit.md); several widgets shown here remain preliminary adapters. These clips do not measure hardware frame time. Source adapter animations marked pending will be generated after the component audit and validation pass.
+This table tracks animation evidence for the [42-component inventory](evangelion-widget-namespace.md). The group clips use native BBUI examples at 60 visual samples per second: 120 frames over two seconds, except the 240-frame Emergency takeover over four seconds. Visual coverage is separate from [published-source parity](evangelion-source-audit.md); several widgets shown here remain preliminary adapters. These clips verify visual timing and changing frames, not hardware GPU frame time.
 
 | Component | Animation |
 | --- | --- |
@@ -13,18 +13,18 @@ This table tracks animation evidence for the [42-component inventory](evangelion
 | Slider | [core-controls](visuals/animations/evangelion-core-controls-gallery.webp) |
 | Switch | [core-controls](visuals/animations/evangelion-core-controls-gallery.webp) |
 | Toggle Group | [core-controls](visuals/animations/evangelion-core-controls-gallery.webp) |
-| Accordion | [catalog](visuals/animations/evangelion-catalog-gallery.webp) |
+| Accordion | [disclosures](visuals/animations/evangelion-disclosures-gallery.webp) |
 | Alert | [catalog](visuals/animations/evangelion-catalog-gallery.webp) |
 | Badge | [badges](visuals/animations/evangelion-badges-gallery.webp) |
-| Card | [overview](visuals/animations/evangelion-gallery.webp) |
-| Collapsible | [catalog](visuals/animations/evangelion-catalog-gallery.webp) |
+| Card | [cards](visuals/animations/evangelion-cards-gallery.webp) |
+| Collapsible | [disclosures](visuals/animations/evangelion-disclosures-gallery.webp) |
 | Stat Tile | [readouts](visuals/animations/evangelion-readouts-gallery.webp) |
 | Status Plate | [readouts](visuals/animations/evangelion-readouts-gallery.webp) |
 | Alert Dialog | [modals](visuals/animations/evangelion-modal-gallery.webp) |
-| Alert Flash | Source adapter animation pending; the existing [overlay clip](visuals/animations/evangelion-overlay-gallery.webp) shows the earlier static alert plate |
+| Alert Flash | [contained cards](visuals/animations/evangelion-alert-flash-gallery.webp) · [full-window takeover](visuals/animations/evangelion-alert-flash-takeover-gallery.webp) |
 | Dialog | [modals](visuals/animations/evangelion-modal-gallery.webp) |
 | Emergency Hex | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
-| Emergency | [modals](visuals/animations/evangelion-modal-gallery.webp) |
+| Emergency | [full-window takeover](visuals/animations/evangelion-emergency-takeover-gallery.webp) |
 | Popover | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
 | Toast | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
 | Tooltip | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
