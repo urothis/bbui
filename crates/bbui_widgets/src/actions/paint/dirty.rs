@@ -195,7 +195,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MeterValue>,
         )>,
     >,
-    disclosures: Query<Entity, Changed<EvangelionDisclosure>>,
+    disclosures: Query<Entity, Or<(Changed<EvangelionDisclosure>, Changed<ConnectorWiringPaint>)>>,
     models_a: Query<
         Entity,
         Or<(
@@ -409,6 +409,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 EvangelionWaveform,
                 EvangelionHexField,
                 EvangelionConnectors,
+                ConnectorWiringPaint,
                 EvangelionLogicFlow,
                 EvangelionSystemMap,
                 SevenSegmentReadout,

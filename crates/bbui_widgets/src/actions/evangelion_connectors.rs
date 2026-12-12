@@ -1,8 +1,82 @@
 use super::*;
 use crate::evangelion::connectors::{
-    ConnectorLinkAccessibility, ConnectorSeating, connector_at, connector_frame,
-    connector_link_bounds, connector_order,
+    ConnectorLinkAccessibility, ConnectorSeating, ConnectorWiringPaint, connector_at,
+    connector_frame, connector_link_bounds, connector_order,
 };
+
+#[derive(Resource, Default)]
+pub(super) struct ConnectorWiringItems {
+    owners: HashMap<Entity, Entity>,
+}
+
+/// Give fixed paths their own retained paint fragment. A sweep changes the
+/// wall fragment, while this child remains untouched until style or layout
+/// actually changes.
+pub(super) fn sync_connector_wiring_views(world: &mut World) {
+    world.init_resource::<ConnectorWiringItems>();
+    let mut query = world.query::<(Entity, &EvangelionConnectors, &UiLayoutResult)>();
+    let changed: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, wall, layout)| {
+            let snapshot = ConnectorWiringPaint {
+                colors: wall.colors,
+                preset: wall.theme.preset,
+                traces: wall.traces,
+                absolute_lines: wall.absolute_lines,
+            };
+            let child = world
+                .resource::<ConnectorWiringItems>()
+                .owners
+                .get(&owner)
+                .copied();
+            let stale = child.is_none_or(|child| {
+                world.get::<ConnectorWiringPaint>(child) != Some(&snapshot)
+                    || world.get::<UiLayoutResult>(child) != Some(layout)
+            });
+            stale.then_some((owner, *layout, snapshot))
+        })
+        .collect();
+    let removed: Vec<_> = world
+        .resource::<ConnectorWiringItems>()
+        .owners
+        .keys()
+        .copied()
+        .filter(|owner| {
+            world.get::<EvangelionConnectors>(*owner).is_none()
+                || world.get::<UiLayoutResult>(*owner).is_none()
+        })
+        .collect();
+    if changed.is_empty() && removed.is_empty() {
+        return;
+    }
+    let mut items = world
+        .remove_resource::<ConnectorWiringItems>()
+        .unwrap_or_default();
+    for owner in removed {
+        if let Some(child) = items.owners.remove(&owner)
+            && world.get_entity(child).is_ok()
+        {
+            detach_from_parent(world, child);
+            world.despawn(child);
+        }
+    }
+    for (owner, layout, snapshot) in changed {
+        let child = match items.owners.get(&owner).copied() {
+            Some(child) if world.get_entity(child).is_ok() => child,
+            _ => {
+                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let _ = set_parent(world, child, owner);
+                items.owners.insert(owner, child);
+                child
+            }
+        };
+        if world.get::<ConnectorWiringPaint>(child) != Some(&snapshot) {
+            world.entity_mut(child).insert(snapshot);
+        }
+        set_layout_result(world, child, layout);
+    }
+    world.insert_resource(items);
+}
 
 #[derive(Default)]
 struct ConnectorLinkOwner {
@@ -258,6 +332,7 @@ mod tests {
     use crate::evangelion::{EvangelionPreset, EvangelionTheme};
     use bbui_layout::Rect;
     use bbui_style::ThemeKind;
+    use bevy_time::Time;
 
     #[test]
     fn click_toggles_only_hit_connector() {
@@ -435,5 +510,98 @@ mod tests {
         world.despawn(owner);
         sync_connector_link_views(&mut world);
         assert!(world.get_entity(first).is_err());
+    }
+
+    #[test]
+    fn source_wiring_paints_once_and_stays_retained_during_sweep() {
+        let mut app = App::new();
+        app.add_plugins((
+            bbui_core::CorePlugin,
+            bbui_style::StylePlugin,
+            bbui_layout::LayoutPlugin,
+            bbui_text::TextPlugin,
+            crate::WidgetPlugin,
+        ));
+        app.insert_resource(Time::<()>::default());
+        let window = app.world_mut().spawn_empty().id();
+        let root = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1060.0, 520.0), 1.0),
+                UiLayoutNode::column(0.0),
+            ))
+            .id();
+        let owner = WidgetTree::new(
+            EvangelionConnectors::new(EvangelionTheme::new(
+                EvangelionPreset::Original,
+                ThemeKind::Dark,
+            ))
+            .view()
+            .with_height(bbui_layout::UiLength::Px(520.0)),
+        )
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+        for _ in 0..3 {
+            app.update();
+        }
+        let layer = app
+            .world()
+            .get::<UiChildren>(owner)
+            .unwrap()
+            .0
+            .iter()
+            .copied()
+            .find(|child| app.world().get::<ConnectorWiringPaint>(*child).is_some())
+            .unwrap();
+        let before = app
+            .world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .get(&layer)
+            .cloned()
+            .unwrap();
+        assert!(
+            before
+                .items
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::Line { .. }))
+                .count()
+                > 40
+        );
+        if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(owner) {
+            wall.seating = ConnectorSeating::empty();
+            wall.sweep_front = Some(0.5);
+        }
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<WidgetPaintCache>()
+                .published_fragments,
+            1
+        );
+        assert_eq!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .get(&layer),
+            Some(&before)
+        );
+        if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(owner) {
+            wall.traces = false;
+            wall.absolute_lines = false;
+        }
+        app.update();
+        assert!(
+            app.world()
+                .resource::<DisplayList>()
+                .widget_fragments()
+                .get(&layer)
+                .is_none(),
+            "an empty wiring layer does not retain a draw fragment"
+        );
+        app.world_mut().despawn(owner);
+        app.update();
+        assert!(app.world().get_entity(layer).is_err());
     }
 }

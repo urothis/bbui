@@ -1,6 +1,14 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
+    if paint
+        .world
+        .get::<ConnectorWiringPaint>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_connector_wiring(paint);
+        return true;
+    }
     if paint.world.get::<LevelBarsPaint>(paint.entity).is_some() {
         paint_evangelion_level_bars(paint);
         return true;

@@ -13,6 +13,25 @@ pub const CONNECTORS_WALL_WIDTH: f32 = 1060.0;
 pub const CONNECTORS_WALL_HEIGHT: f32 = 520.0;
 pub const CONNECTORS_SWEEP_MS: u32 = 2652;
 
+/// Static source wiring in wall units. Paths are prepared once and shared by
+/// every wall; a seating or sweep update only changes connector paint.
+pub(crate) struct ConnectorWiring {
+    pub traces: Vec<Vec<[f32; 2]>>,
+    pub absolute_traces: Vec<Vec<[f32; 2]>>,
+    pub nodes: Vec<[f32; 2]>,
+}
+
+/// Snapshot of the static wall layer. It changes only with styling, wiring
+/// visibility, or layout, never with the seating/sweep animation.
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub(crate) struct ConnectorWiringPaint {
+    pub colors: ConnectorColors,
+    pub preset: super::EvangelionPreset,
+    pub traces: bool,
+    pub absolute_lines: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConnectorFrame {
     pub origin: [f32; 2],
@@ -468,6 +487,155 @@ const COLUMNS: [Column; 11] = [
     },
 ];
 
+pub(crate) fn connector_wiring() -> &'static ConnectorWiring {
+    static WIRING: OnceLock<ConnectorWiring> = OnceLock::new();
+    WIRING.get_or_init(|| {
+        let band = |column: Column, row: u8| column.y0 + f32::from(row) * column.pitch;
+        let (b, c, d, e, f, g, h, i, j, k) = (
+            COLUMNS[1],
+            COLUMNS[2],
+            COLUMNS[3],
+            COLUMNS[4],
+            COLUMNS[5],
+            COLUMNS[6],
+            COLUMNS[7],
+            COLUMNS[8],
+            COLUMNS[9],
+            COLUMNS[10],
+        );
+        let mut traces = Vec::new();
+        let mut absolute_traces = Vec::new();
+        let mut nodes = Vec::new();
+        for column in [b, c, h, j] {
+            let x = column.x + 78.0 * 0.82;
+            traces.push(vec![[x, -10.0], [x, CONNECTORS_WALL_HEIGHT + 10.0]]);
+        }
+        for row in 0..b.rows {
+            let low = band(b, row) + 25.0 + 26.0;
+            traces.push(vec![[b.x - 58.0, low - 1.0], [b.x, low - 1.0]]);
+        }
+        for (b_row, c_row) in [(1, 0), (2, 1)] {
+            traces.push(vec![
+                [b.x + 78.0, band(b, b_row) + 8.0],
+                [c.x - 4.0, band(c, c_row) + 25.0 + 4.0],
+            ]);
+        }
+        let plate = band(c, 6);
+        absolute_traces.push(vec![
+            [c.x - 16.0, plate + 25.0 + 14.0],
+            [c.x - 42.0, plate + 25.0 + 14.0],
+            [c.x - 42.0, plate + 25.0 + 26.0],
+            [c.x - 30.0, plate + 25.0 + 26.0],
+            [c.x - 30.0, CONNECTORS_WALL_HEIGHT + 10.0],
+        ]);
+        absolute_traces.push(vec![
+            [c.x - 30.0, plate + 25.0 + 14.0],
+            [c.x - 30.0, plate + 25.0 + 4.0],
+        ]);
+        for (start_y, top_x) in [(12.0, 16.0), (20.0, 30.0)] {
+            absolute_traces.push(vec![
+                [c.x + 78.0 + 6.0, plate + start_y],
+                [c.x + 78.0 + top_x, plate + start_y],
+                [c.x + 78.0 + top_x, -10.0],
+            ]);
+        }
+        let c_bus = 344.0;
+        traces.push(vec![
+            [c_bus, band(d, 0) + 6.0],
+            [c_bus, band(d, d.rows - 1) + 40.0],
+        ]);
+        for row in 0..d.rows {
+            let y = band(d, row) + 8.0;
+            traces.push(vec![[c_bus, y], [d.x, y]]);
+            nodes.push([c_bus, y]);
+        }
+        for row in 0..2 {
+            let y = band(f, row) + 13.0;
+            traces.push(vec![[c_bus, y], [f.x, y]]);
+            traces.push(vec![[f.x + 78.0, y], [g.x, y]]);
+            traces.push(vec![
+                [g.x + 78.0, y],
+                [g.x + 96.0, y],
+                [g.x + 96.0, y + 30.0 - f32::from(row) * 15.0],
+                [h.x - 60.0, y + 30.0 - f32::from(row) * 15.0],
+            ]);
+            nodes.push([g.x + 96.0, y]);
+        }
+        traces.push(vec![
+            [c_bus, band(d, d.rows - 1) + 40.0],
+            [c_bus, band(f, 1) + 13.0],
+        ]);
+        let address_bus = 590.0;
+        traces.push(vec![
+            [address_bus, band(h, 0) + 25.0 + 6.0],
+            [address_bus, CONNECTORS_WALL_HEIGHT + 10.0],
+        ]);
+        for row in 0..8 {
+            let y = band(h, row) + 25.0 + 8.0;
+            traces.push(vec![[address_bus, y], [h.x, y]]);
+        }
+        for row in (0..e.rows).step_by(2) {
+            let y = band(e, row) + 8.0;
+            traces.push(vec![
+                [e.x + 78.0, y],
+                [e.x + 96.0, y],
+                [e.x + 96.0, y + 10.0],
+                [address_bus - 46.0, y + 10.0],
+            ]);
+        }
+        let bracket = band(h, 8) + 25.0 + 8.0;
+        traces.extend([
+            vec![[address_bus, bracket], [address_bus + 22.0, bracket]],
+            vec![
+                [address_bus + 22.0, bracket - 20.0],
+                [address_bus + 22.0, bracket + 40.0],
+            ],
+            vec![[address_bus + 22.0, bracket - 20.0], [h.x, bracket - 20.0]],
+            vec![[address_bus + 22.0, bracket + 40.0], [h.x, bracket + 40.0]],
+        ]);
+        nodes.extend([
+            [address_bus, bracket],
+            [address_bus, band(h, 0) + 25.0 + 8.0],
+        ]);
+        traces.push(vec![
+            [h.x + 78.0, band(h, 8) + 10.0],
+            [i.x + 84.0, band(h, 8) + 10.0],
+            [i.x + 84.0, band(i, i.rows - 1) + 56.0],
+        ]);
+        traces.push(vec![
+            [i.x + 22.0, band(i, i.rows - 1) + 92.0],
+            [i.x + 22.0, band(i, i.rows - 1) + 126.0],
+            [i.x + 4.0, band(i, i.rows - 1) + 126.0],
+        ]);
+        let g_bus = 878.0;
+        traces.push(vec![[g_bus, -10.0], [g_bus, CONNECTORS_WALL_HEIGHT + 10.0]]);
+        for row in 0..j.rows {
+            let y = band(j, row) + 9.0;
+            traces.push(vec![[g_bus, y], [j.x, y]]);
+        }
+        for row in (0..i.rows).step_by(3) {
+            let y = band(i, row) + 25.0 + 10.0;
+            traces.push(vec![
+                [i.x + 78.0, y],
+                [i.x + 86.0, y],
+                [i.x + 86.0, y + 14.0],
+                [g_bus, y + 14.0],
+            ]);
+            nodes.push([g_bus, y + 14.0]);
+        }
+        traces.push(vec![
+            [k.x + 80.0, band(k, 1)],
+            [k.x + 80.0, band(k, 10)],
+            [k.x + 38.0, band(k, 10)],
+        ]);
+        ConnectorWiring {
+            traces,
+            absolute_traces,
+            nodes,
+        }
+    })
+}
+
 pub fn connector_order() -> &'static [ConnectorBar] {
     static BARS: OnceLock<Vec<ConnectorBar>> = OnceLock::new();
     BARS.get_or_init(|| {
@@ -610,6 +778,31 @@ mod tests {
         assert_eq!(
             ConnectorSeating::from_ids(["a0", "bogus"]),
             Err(ConnectorError::UnknownId)
+        );
+    }
+
+    #[test]
+    fn source_wiring_paths_are_static_and_complete() {
+        let wiring = connector_wiring();
+        assert_eq!(wiring.traces.len(), 68);
+        assert_eq!(wiring.absolute_traces.len(), 4);
+        assert_eq!(wiring.nodes.len(), 15);
+        assert!((wiring.traces[0][0][0] - 187.96).abs() < 0.001);
+        assert_eq!(wiring.traces[0][0][1], -10.0);
+        assert_eq!(wiring.traces[0][1][1], 530.0);
+        assert_eq!(
+            wiring.absolute_traces[0],
+            vec![
+                [224.0, 285.0],
+                [198.0, 285.0],
+                [198.0, 297.0],
+                [210.0, 297.0],
+                [210.0, 530.0],
+            ]
+        );
+        assert_eq!(
+            wiring.traces.last().and_then(|path| path.last()),
+            Some(&[1018.0, 414.0])
         );
     }
 

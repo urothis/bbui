@@ -25,7 +25,7 @@ use crate::{
     evangelion::{
         cards::EvangelionShowCard,
         charts::EvangelionChart,
-        connectors::{ConnectorLinkControl, EvangelionConnectors},
+        connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvangelionConnectors},
         disclosures::EvangelionDisclosure,
         flow::EvangelionLogicFlow,
         hex_field::EvangelionHexField,

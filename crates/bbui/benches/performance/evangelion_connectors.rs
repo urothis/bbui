@@ -5,8 +5,9 @@ use bbui::evangelion::{
         ConnectorPreset, ConnectorSeating, EvangelionConnectors,
     },
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_core::{CorePlugin, UiChildren, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+use bbui_render::{DisplayList, Primitive};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
@@ -124,6 +125,26 @@ fn scene_with_plugins(
         "bench scene must include the target connector wall"
     );
     let changed = changed.unwrap_or(root);
+    if full_plugin {
+        let child_lines = app
+            .world()
+            .get::<UiChildren>(changed)
+            .into_iter()
+            .flat_map(|children| &children.0)
+            .filter_map(|child| {
+                app.world()
+                    .resource::<DisplayList>()
+                    .widget_fragments()
+                    .get(child)
+            })
+            .flat_map(|fragment| &fragment.items)
+            .filter(|item| matches!(item.primitive, Primitive::Line { .. }))
+            .count();
+        assert!(
+            child_lines > 40,
+            "retained wiring must publish its line fragment"
+        );
+    }
     (app, changed)
 }
 

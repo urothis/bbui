@@ -159,6 +159,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<EvangelionWaveform>(entity).is_none()
             && world.get::<EvangelionHexField>(entity).is_none()
             && world.get::<EvangelionConnectors>(entity).is_none()
+            && world.get::<ConnectorWiringPaint>(entity).is_none()
             && world.get::<EvangelionLogicFlow>(entity).is_none()
             && world.get::<EvangelionSystemMap>(entity).is_none()
             && world.get::<SevenSegmentReadout>(entity).is_none()

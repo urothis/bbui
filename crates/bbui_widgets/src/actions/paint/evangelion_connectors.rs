@@ -2,7 +2,8 @@ use super::*;
 use crate::evangelion::EvangelionPreset;
 use crate::evangelion::connectors::{
     CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame, ConnectorLabels,
-    ConnectorVariant, EvangelionConnectors, connector_frame, connector_order,
+    ConnectorVariant, ConnectorWiringPaint, EvangelionConnectors, connector_frame, connector_order,
+    connector_wiring,
 };
 use bevy_text::{Justify, LetterSpacing};
 
@@ -110,6 +111,84 @@ impl WallPaint<'_> {
     }
 }
 
+pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'_>) {
+    let Some(layer) = paint.world.get::<ConnectorWiringPaint>(paint.entity) else {
+        return;
+    };
+    let rect = ClipRect::from(paint.rect);
+    let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
+        return;
+    };
+    let clip = paint.clip;
+    let z = paint.z;
+    let scale = frame.scale;
+    let colors = layer.colors;
+    let fui = layer.preset != EvangelionPreset::Original;
+    let mut space = WallPaint {
+        output: &mut *paint.output,
+        clip,
+        frame,
+        square_bars: false,
+    };
+    let wiring = connector_wiring();
+    if layer.traces {
+        let trace = Rgba(
+            colors.traces.0,
+            colors.traces.1,
+            colors.traces.2,
+            colors.traces.3 * if fui { 0.45 } else { 1.0 },
+        );
+        for path in &wiring.traces {
+            for segment in path.windows(2) {
+                space.line(
+                    z + 1,
+                    segment[0],
+                    segment[1],
+                    if fui { 1.0 } else { 1.4 } / scale,
+                    trace,
+                );
+            }
+        }
+        let node_color = if fui { colors.plate } else { colors.traces };
+        for node in &wiring.nodes {
+            let position = space.point(*node);
+            space.output.push(item(
+                clip,
+                z + 2,
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: position[0] - 2.5 * scale,
+                        y: position[1] - 2.5 * scale,
+                        width: 5.0 * scale,
+                        height: 5.0 * scale,
+                    },
+                    radius: 0.0,
+                    color: node_color,
+                },
+            ));
+        }
+    }
+    if layer.absolute_lines {
+        let color = Rgba(
+            colors.severed[0].0,
+            colors.severed[0].1,
+            colors.severed[0].2,
+            colors.severed[0].3 * if fui { 0.8 } else { 1.0 },
+        );
+        for path in &wiring.absolute_traces {
+            for segment in path.windows(2) {
+                space.line(
+                    z + 2,
+                    segment[0],
+                    segment[1],
+                    if fui { 1.0 } else { 4.0 } / scale,
+                    color,
+                );
+            }
+        }
+    }
+}
+
 pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
     let Some(wall) = paint.world.get::<EvangelionConnectors>(paint.entity) else {
         return;
@@ -149,37 +228,9 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
             color: colors.background,
         },
     ));
-    if wall.traces {
-        let trace = Rgba(
-            colors.traces.0,
-            colors.traces.1,
-            colors.traces.2,
-            colors.traces.3 * 0.65,
-        );
-        for x in [
-            40.0, 168.0, 283.0, 399.0, 489.0, 685.0, 826.0, 936.0, 1023.0,
-        ] {
-            space.line(z + 1, [x, 0.0], [x, 520.0], 1.0, trace);
-        }
-        for (x0, x1, y) in [
-            (40.0, 168.0, 148.0),
-            (283.0, 399.0, 306.0),
-            (489.0, 685.0, 438.0),
-            (826.0, 936.0, 220.0),
-        ] {
-            space.line(z + 1, [x0, y], [x1, y], 1.3, trace);
-        }
-    }
-    if wall.absolute_lines {
-        let color = colors.traces;
-        for x in [573.0, 589.0, 605.0] {
-            space.line(z + 2, [x, 0.0], [x, 342.0], 2.0, color);
-        }
-        space.line(z + 2, [605.0, 342.0], [860.0, 342.0], 1.5, color);
-        if wall.labels == ConnectorLabels::All {
-            space.text(z + 5, [558.0, 125.0], "ABSOLUTE-LINE", colors.plate, 8.0);
-            space.text(z + 5, [579.0, 355.0], "ABSOLUTE-L", colors.plate, 8.0);
-        }
+    if wall.absolute_lines && wall.labels == ConnectorLabels::All {
+        space.text(z + 5, [558.0, 125.0], "ABSOLUTE-LINE", colors.plate, 8.0);
+        space.text(z + 5, [579.0, 355.0], "ABSOLUTE-L", colors.plate, 8.0);
     }
     for (index, bar) in connector_order().iter().enumerate() {
         let seated = wall.seating.is_seated(index);
