@@ -910,42 +910,85 @@ pub fn toggle_group(
     options: impl IntoIterator<Item = (String, String, bool)>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
+    let fui = theme.preset != EvangelionPreset::Original;
     let children = options.into_iter().map(|(id, label, selected)| {
-        let mut appearance = visuals.clone();
-        if !selected {
-            appearance.foreground.get_or_insert(theme.palette.live);
-        }
         let mut node = styled(
             theme,
             WidgetNode::button(label.clone()).with_key(id),
+            EvangelionTone::Live,
+            visuals,
+            false,
+        );
+        let mut style = node.style.take().unwrap_or_default();
+        let background = if fui {
             if selected {
-                EvangelionTone::Nominal
+                theme.palette.live.with_alpha(0.08)
             } else {
-                EvangelionTone::Live
-            },
-            &appearance,
-            selected,
+                theme.palette.background.with_alpha(0.0)
+            }
+        } else if selected {
+            theme.palette.nominal
+        } else {
+            theme.palette.surface
+        };
+        let foreground = if fui {
+            if selected {
+                theme.palette.live
+            } else {
+                theme.palette.live.mix(theme.palette.muted, 0.35)
+            }
+        } else if selected {
+            theme.palette.background
+        } else {
+            theme.palette.live
+        };
+        let border = if fui && selected {
+            theme.palette.live.with_alpha(0.38)
+        } else if selected {
+            theme.palette.nominal
+        } else {
+            theme.palette.border
+        };
+        style.set(
+            UiStyleProperty::Background,
+            UiStyleValue::Color(visuals.background.unwrap_or(background)),
+        );
+        style.set(
+            UiStyleProperty::Foreground,
+            UiStyleValue::Color(visuals.foreground.unwrap_or(foreground)),
+        );
+        style.set(
+            UiStyleProperty::BorderColor,
+            UiStyleValue::Color(visuals.border.unwrap_or(border)),
+        );
+        style.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(12.0 * theme.font_scale),
         );
         let mut effects = node.visual_effects.take().unwrap_or_default();
         if effects.border.is_none() {
             effects.border = Some(UiBorderEffect::solid(
-                if selected {
-                    theme.palette.nominal
-                } else {
-                    theme.palette.border
-                },
+                visuals.border.unwrap_or(border),
                 theme.border_width.max(1.5),
                 theme.corner_radius,
             ));
         }
         node.with_visual_effects(effects)
+            .with_style(style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+            .with_letter_spacing(0.72 * theme.font_scale)
+            .with_height(UiLength::Px(30.0 * theme.density))
             .with_toggle_pressed(selected)
-            .with_accessible_name(format!("{label}, {}", if selected { "on" } else { "off" }))
     });
-    WidgetNode::flex(UiFlexDirection::Row, true, children)
+    let mut group = WidgetNode::flex(UiFlexDirection::Row, true, children)
         .with_role("group")
-        .with_gap(4.0 * theme.density)
-        .with_padding(UiEdges::all(2.0 * theme.density))
+        .with_gap(6.0 * theme.density);
+    let mut layout = group
+        .layout
+        .take()
+        .unwrap_or_else(|| UiLayoutNode::row(6.0));
+    layout.justify_content = UiJustify::Center;
+    group.with_layout(layout)
 }
 
 pub fn tabs(
@@ -998,9 +1041,46 @@ mod tests {
         );
         assert_eq!(node.children[0].key.as_deref(), Some("a"));
         assert_eq!(node.children[1].key.as_deref(), Some("b"));
+        assert_eq!(node.children[0].toggle_pressed, Some(true));
+        assert_eq!(node.children[0].accessible_name, None);
+    }
+
+    #[test]
+    fn source_toggle_presets_keep_pressed_state_and_color_overrides() {
+        use bbui_style::ThemeKind;
+
+        let options = || [("01".into(), "AMYGDALA".into(), true)];
+        let original = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let node = toggle_group(&original, options(), &EvangelionVisuals::default());
+        let child = &node.children[0];
+        assert_eq!(child.toggle_pressed, Some(true));
         assert_eq!(
-            node.children[0].accessible_name.as_deref(),
-            Some("Alpha, on")
+            child.layout.as_ref().unwrap().size.height,
+            UiLength::Px(30.0)
+        );
+        assert_eq!(
+            child
+                .style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Background),
+            Some(&UiStyleValue::Color(original.palette.nominal))
+        );
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        let custom = EvangelionVisuals {
+            background: Some(rgb(0x123456)),
+            ..Default::default()
+        };
+        let node = toggle_group(&modern, options(), &custom);
+        assert_eq!(
+            node.children[0]
+                .style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Background),
+            Some(&UiStyleValue::Color(rgb(0x123456)))
         );
     }
 
