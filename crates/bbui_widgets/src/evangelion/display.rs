@@ -358,7 +358,8 @@ pub fn alert_with_label(
         WidgetNode::label(japanese)
             .with_key("alert:jp")
             .with_style(jp_style)
-            .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_label_horizontal_scale(0.76),
         WidgetNode::label(title.clone())
             .with_key("alert:title")
             .with_style(title_style)

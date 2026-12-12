@@ -6,6 +6,8 @@ The base dark palette and square Modern corners have been compared with the sour
 
 The basic control registry entries contain no standalone component files: their implementation contract is the documented markup, shared `@ui-sdk/react` primitives, and `eva-ui` CSS. Entries with TSX/CSS files are compared against those files directly.
 
+The published Japanese display transforms now use retained glyph scaling in the native Alert (0.76), Dialog/Alert Dialog (0.76), Toast (0.76), and Popover (0.78) headings. Accordion (0.78), Episode Card (0.76), and Countdown (0.75) already use source-scaled painter text. A temporary dark overlay frame was inspected after the latest pass; full light/preset and motion review remains open for the affected overlays.
+
 The local release core-control benchmark pass measured a 48-toggle settled update at **17.891 µs** and a keyed change of one group at **59.173 µs**. The source-row builders measured **831.43 ns** for Switch, **1.079 µs** for Checkbox, **1.9850 µs** for two Radio options, and **552.38 ns** for Select. These are CPU construction/update measurements; the 60 Hz gallery captures are indexed in [visual coverage](evangelion-visual-coverage.md) and do not measure hardware GPU frame time.
 
 | Entry | Published registry entry | Audit status |

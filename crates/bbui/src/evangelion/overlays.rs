@@ -311,6 +311,7 @@ fn source_dialog_content(
             .with_key("modal:jp")
             .with_style(jp_style)
             .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_label_horizontal_scale(0.76)
             .with_role("presentation"),
         title_node,
         message_node,
@@ -609,6 +610,7 @@ fn source_toast(theme: &EvangelionTheme, toast: &Toast, visuals: &EvangelionVisu
             .with_key(format!("toast:jp:{}", toast.id))
             .with_style(jp_style)
             .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_label_horizontal_scale(0.76)
             .with_width(UiLength::Px(22.0 * theme.density))
             .with_role("presentation"),
         body,
@@ -691,6 +693,7 @@ pub fn popover_panel(
                 .with_key("popover-japanese")
                 .with_style(style)
                 .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                .with_label_horizontal_scale(0.78)
                 .with_height(UiLength::Px(18.0 * theme.font_scale)),
         );
     }
