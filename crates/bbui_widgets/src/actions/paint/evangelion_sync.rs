@@ -1,5 +1,67 @@
 use super::*;
-use crate::evangelion::signals::{EvangelionSyncView, SyncState, SyncViewKind};
+use crate::evangelion::{
+    EvangelionPreset,
+    signals::{EvangelionSyncView, SyncState, SyncViewKind},
+};
+use bbui_style::ThemeKind;
+
+fn source_rgb(red: u8, green: u8, blue: u8) -> Rgba {
+    Rgba(
+        f32::from(red) / 255.0,
+        f32::from(green) / 255.0,
+        f32::from(blue) / 255.0,
+        1.0,
+    )
+}
+
+fn strip_inks(view: &EvangelionSyncView) -> (Rgba, Rgba, Rgba, Rgba) {
+    let palette = view.theme.palette;
+    match (view.theme.preset, view.theme.kind) {
+        (EvangelionPreset::Original, ThemeKind::Dark) => (
+            source_rgb(243, 215, 106),
+            palette.danger,
+            palette.nominal.with_alpha(0.1),
+            palette.nominal.with_alpha(0.55),
+        ),
+        (EvangelionPreset::Modern, ThemeKind::Dark) => (
+            source_rgb(138, 115, 63),
+            palette.danger,
+            source_rgb(31, 31, 35),
+            source_rgb(113, 113, 123),
+        ),
+        (EvangelionPreset::Mono, ThemeKind::Dark) => (
+            source_rgb(95, 95, 95),
+            source_rgb(255, 255, 255),
+            source_rgb(26, 26, 26),
+            source_rgb(95, 95, 95),
+        ),
+        _ => (
+            palette.caution,
+            palette.danger,
+            palette.nominal.with_alpha(0.1),
+            palette.nominal.with_alpha(0.55),
+        ),
+    }
+}
+
+/// Split a linear history segment where it crosses either limit edge.
+/// The fixed array avoids allocating per sample during a changed snapshot.
+fn strip_limit_splits(from: f32, to: f32, threshold: f32) -> ([f32; 4], usize) {
+    let mut points = [0.0, 1.0, 1.0, 1.0];
+    let mut len = 2;
+    let delta = to - from;
+    if delta.abs() > f32::EPSILON {
+        for edge in [-threshold, threshold] {
+            let t = (edge - from) / delta;
+            if t > 0.0 && t < 1.0 {
+                points[len] = t;
+                len += 1;
+            }
+        }
+    }
+    points[..len].sort_by(f32::total_cmp);
+    (points, len)
+}
 
 fn sync_line(
     output: &mut Vec<DrawItem>,
@@ -521,6 +583,7 @@ fn paint_offset_strips(
     plot: ClipRect,
 ) {
     let palette = view.theme.palette;
+    let (in_ink, out_ink, band_fill, band_edge) = strip_inks(view);
     let count = view.model.channels.len();
     let row_height = plot.height / count as f32;
     let compact = plot.width < 462.0;
@@ -534,11 +597,52 @@ fn paint_offset_strips(
     for (index, channel) in view.model.channels.iter().enumerate() {
         let row_top = plot.y + index as f32 * row_height;
         let baseline = row_top + row_height * 0.5;
-        let amplitude = (row_height * 0.43).min(16.0);
+        let amplitude = (row_height * (18.0 / 46.0)).min(18.0);
+        let band_half = amplitude * (view.model.threshold_degrees / view.model.range_degrees);
         let map_y = |offset: f32| {
             baseline - (offset / view.model.range_degrees).clamp(-1.0, 1.0) * amplitude
         };
         let color = channel_color(view, index);
+        output.push(item(
+            clip,
+            z + 1,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: plot.x,
+                    y: baseline - band_half,
+                    width: history_width,
+                    height: band_half * 2.0,
+                },
+                radius: 0.0,
+                color: band_fill,
+            },
+        ));
+        for y in [baseline - band_half, baseline + band_half] {
+            sync_line(
+                output,
+                clip,
+                z + 2,
+                [plot.x, y],
+                [plot.x + history_width, y],
+                band_edge.with_alpha(band_edge.3 * 0.5),
+                1.0,
+            );
+        }
+        output.push(item(
+            clip,
+            z + 2,
+            Primitive::RoundedBorder {
+                rect: ClipRect {
+                    x: plot.x,
+                    y: baseline - amplitude,
+                    width: history_width,
+                    height: amplitude * 2.0,
+                },
+                radius: 0.0,
+                width: 1.0,
+                color: palette.border.with_alpha(0.34),
+            },
+        ));
         sync_line(
             output,
             clip,
@@ -561,28 +665,94 @@ fn paint_offset_strips(
         let values = &channel.history_degrees;
         if values.len() >= 2 {
             for segment in 0..values.len() - 1 {
+                let from = values[segment];
+                let to = values[segment + 1];
+                if (to - from).abs() > 180.0 {
+                    continue;
+                }
                 let x0 = plot.x + history_width * segment as f32 / (values.len() - 1) as f32;
                 let x1 = plot.x + history_width * (segment + 1) as f32 / (values.len() - 1) as f32;
-                let y0 = map_y(values[segment]);
-                let y1 = map_y(values[segment + 1]);
-                let dx = (x1 - x0) / 3.0;
-                let dy = (y1 - y0) / 3.0;
-                let gradient = channel.gradient.map(|[first, last]| {
-                    [
-                        first.mix(last, segment as f32 / (values.len() - 1) as f32),
-                        first.mix(last, (segment + 1) as f32 / (values.len() - 1) as f32),
-                    ]
-                });
-                sync_curve(
-                    output,
-                    clip,
-                    z + 4,
-                    [[x0, y0], [x0 + dx, y0 + dy], [x1 - dx, y1 - dy], [x1, y1]],
-                    color,
-                    gradient,
-                );
+                let threshold = view.model.threshold_degrees;
+                let inside = from.abs() <= threshold && to.abs() <= threshold;
+                if inside
+                    || (from >= threshold && to >= threshold)
+                    || (from <= -threshold && to <= -threshold)
+                {
+                    let y0 = map_y(from);
+                    let y1 = map_y(to);
+                    let dx = (x1 - x0) / 3.0;
+                    let dy = (y1 - y0) / 3.0;
+                    let gradient = if inside {
+                        channel.gradient.map(|[first, last]| {
+                            let denom = (values.len() - 1) as f32;
+                            [
+                                first.mix(last, segment as f32 / denom),
+                                first.mix(last, (segment + 1) as f32 / denom),
+                            ]
+                        })
+                    } else {
+                        None
+                    };
+                    sync_curve(
+                        output,
+                        clip,
+                        z + 4,
+                        [[x0, y0], [x0 + dx, y0 + dy], [x1 - dx, y1 - dy], [x1, y1]],
+                        channel
+                            .color
+                            .unwrap_or(if inside { in_ink } else { out_ink }),
+                        gradient,
+                    );
+                    continue;
+                }
+                let (splits, len) = strip_limit_splits(from, to, threshold);
+                for pair in splits[..len].windows(2) {
+                    let (start_t, end_t) = (pair[0], pair[1]);
+                    let start_value = from + (to - from) * start_t;
+                    let end_value = from + (to - from) * end_t;
+                    let outside = (from + (to - from) * (start_t + end_t) * 0.5).abs() > threshold;
+                    let start = [x0 + (x1 - x0) * start_t, map_y(start_value)];
+                    let end = [x0 + (x1 - x0) * end_t, map_y(end_value)];
+                    let dx = (end[0] - start[0]) / 3.0;
+                    let dy = (end[1] - start[1]) / 3.0;
+                    let gradient = if outside {
+                        None
+                    } else {
+                        channel.gradient.map(|[first, last]| {
+                            let denom = (values.len() - 1) as f32;
+                            [
+                                first.mix(last, (segment as f32 + start_t) / denom),
+                                first.mix(last, (segment as f32 + end_t) / denom),
+                            ]
+                        })
+                    };
+                    sync_curve(
+                        output,
+                        clip,
+                        z + 4,
+                        [
+                            start,
+                            [start[0] + dx, start[1] + dy],
+                            [end[0] - dx, end[1] - dy],
+                            end,
+                        ],
+                        channel
+                            .color
+                            .unwrap_or(if outside { out_ink } else { in_ink }),
+                        gradient,
+                    );
+                }
             }
         }
+        sync_line(
+            output,
+            clip,
+            z + 3,
+            [plot.x + history_width, baseline - amplitude - 2.0],
+            [plot.x + history_width, baseline + amplitude + 2.0],
+            palette.border,
+            2.0,
+        );
         if view.show_values {
             sync_text(
                 output,
@@ -665,8 +835,13 @@ fn paint_offset_strips(
 }
 
 #[cfg(test)]
-mod scope_source_tests {
+mod sync_source_tests {
     use super::*;
+    use crate::evangelion::{
+        EvangelionTheme, EvangelionTone,
+        signals::{SyncChannel, SyncModel},
+    };
+    use std::sync::Arc;
 
     #[test]
     fn reference_scope_matches_source_four_cycle_phase_and_height() {
@@ -688,5 +863,52 @@ mod scope_source_tests {
         }
         let shifted = scope_sample(screen, 0.0, 90.0, 1.0, 1.0);
         assert!((shifted.0 - peak).abs() < 0.001);
+    }
+
+    #[test]
+    fn history_trace_splits_at_both_edges_without_zero_length_pieces() {
+        let (crossing, len) = strip_limit_splits(-45.0, 45.0, 30.0);
+        assert_eq!(len, 4);
+        assert!((crossing[1] - 1.0 / 6.0).abs() < 0.0001);
+        assert!((crossing[2] - 5.0 / 6.0).abs() < 0.0001);
+        let (touching, len) = strip_limit_splits(30.0, 45.0, 30.0);
+        assert_eq!(&touching[..len], &[0.0, 1.0]);
+    }
+
+    #[test]
+    fn strip_paint_uses_outside_ink_and_breaks_wrapped_offsets() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let paint = |history: Vec<f32>| {
+            let channel = SyncChannel::new("link-1", "LINK 01", 0.0, history, EvangelionTone::Live);
+            let model = Arc::new(
+                SyncModel::new(vec![channel], 30.0, 180.0, 1.0, 12.0).expect("valid fixture"),
+            );
+            let view = EvangelionSyncView::new(SyncViewKind::OffsetStrips, theme.clone(), model)
+                .expect("valid view");
+            let rect = ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 500.0,
+                height: 100.0,
+            };
+            let mut output = Vec::new();
+            paint_offset_strips(&mut output, rect, 0, &view, rect);
+            output
+                .into_iter()
+                .filter_map(|item| match item.primitive {
+                    Primitive::Bezier { color, .. } => Some(color),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            paint(vec![-45.0, 45.0]),
+            vec![
+                theme.palette.danger,
+                source_rgb(243, 215, 106),
+                theme.palette.danger
+            ]
+        );
+        assert!(paint(vec![170.0, -170.0]).is_empty());
     }
 }
