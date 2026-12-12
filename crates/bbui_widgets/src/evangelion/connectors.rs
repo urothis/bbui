@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 use super::EvangelionTheme;
 use crate::{WidgetNode, WidgetSpec};
 use bbui_style::Rgba;
-use bevy_ecs::prelude::Component;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::prelude::{Component, Resource};
 
 pub const CONNECTORS_TOTAL: usize = 95;
 pub const CONNECTORS_WALL_WIDTH: f32 = 1060.0;
@@ -312,6 +313,34 @@ pub struct ConnectorBar {
     pub band: f32,
     pub slope: f32,
     pub step: u8,
+}
+
+/// Screen-reader representation of one painted connector. The wall keeps its
+/// single roving keyboard target; these children expose per-link pressed state.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct ConnectorLinkControl {
+    pub owner: Entity,
+    pub index: usize,
+    pub code: String,
+    pub seated: bool,
+    pub enabled: bool,
+}
+
+/// Enable virtual AccessKit buttons for each connector when an accessibility
+/// bridge is installed. The regular wall retains a single roving keyboard target.
+#[derive(Resource, Default)]
+pub struct ConnectorLinkAccessibility;
+
+pub fn connector_link_bounds(frame: ConnectorFrame, bar: &ConnectorBar, height: f32) -> [f32; 4] {
+    let start_y = bar.band + 13.0 + if bar.slope < 0.0 { -bar.slope } else { 0.0 };
+    let end_y = bar.band + 13.0 + if bar.slope > 0.0 { bar.slope } else { 0.0 };
+    [
+        frame.origin[0] + bar.x * frame.scale,
+        frame.origin[1] + (start_y.min(end_y) - height * 0.5) * frame.scale,
+        78.0 * frame.scale,
+        ((start_y - end_y).abs() + height) * frame.scale,
+    ]
 }
 
 #[derive(Clone, Copy)]

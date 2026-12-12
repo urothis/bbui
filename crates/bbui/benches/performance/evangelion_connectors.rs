@@ -1,7 +1,8 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     connectors::{
-        ConnectorAutoplay, ConnectorLabels, ConnectorPreset, ConnectorSeating, EvangelionConnectors,
+        ConnectorAutoplay, ConnectorLabels, ConnectorLinkAccessibility, ConnectorPreset,
+        ConnectorSeating, EvangelionConnectors,
     },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
@@ -113,5 +114,30 @@ pub fn bench(c: &mut Criterion) {
     let (mut no_text_app, _) = scene(12, ConnectorLabels::None);
     c.bench_function("evangelion/connectors_no_text_idle_12", |b| {
         b.iter(|| no_text_app.update())
+    });
+    let (mut accessible_idle, _) = scene(12, ConnectorLabels::All);
+    accessible_idle.init_resource::<ConnectorLinkAccessibility>();
+    accessible_idle.update();
+    c.bench_function("evangelion/connectors_accessible_idle_12", |b| {
+        b.iter(|| accessible_idle.update())
+    });
+    let (mut accessible_changed, accessible_target) = scene(12, ConnectorLabels::All);
+    accessible_changed.init_resource::<ConnectorLinkAccessibility>();
+    accessible_changed.update();
+    let mut accessible_progress = 0.0_f32;
+    c.bench_function("evangelion/connectors_accessible_change_one_of_12", |b| {
+        b.iter(|| {
+            accessible_progress = (accessible_progress + 0.011).rem_euclid(1.0);
+            if let Some(mut wall) = accessible_changed
+                .world_mut()
+                .get_mut::<EvangelionConnectors>(accessible_target)
+            {
+                if let Ok(seating) = ConnectorSeating::sweep(target, accessible_progress) {
+                    wall.seating = seating;
+                }
+                wall.sweep_front = Some(accessible_progress);
+            }
+            accessible_changed.update();
+        })
     });
 }

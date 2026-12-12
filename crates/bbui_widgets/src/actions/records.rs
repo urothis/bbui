@@ -11,6 +11,8 @@ pub enum WidgetActionKind {
     ResetNumber,
     InsertText(String),
     ChooseOption(usize),
+    ConnectorFocus(usize),
+    ConnectorToggle(usize),
     FileNavigateUp,
     FileNavigateTo(PathBuf),
     FileRefresh,

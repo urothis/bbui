@@ -1,5 +1,195 @@
 use super::*;
-use crate::evangelion::connectors::{connector_at, connector_frame, connector_order};
+use crate::evangelion::connectors::{
+    ConnectorLinkAccessibility, ConnectorSeating, connector_at, connector_frame,
+    connector_link_bounds, connector_order,
+};
+
+#[derive(Default)]
+struct ConnectorLinkOwner {
+    entities: Vec<Entity>,
+    preset: Option<crate::evangelion::EvangelionPreset>,
+    layout_changed: Option<u32>,
+    seating: ConnectorSeating,
+    interactive: bool,
+}
+
+#[derive(Resource, Default)]
+pub(super) struct ConnectorLinkItems {
+    owners: HashMap<Entity, ConnectorLinkOwner>,
+}
+
+/// Keep semantic children stable while the host changes seating or viewport.
+/// They have bounds for AccessKit but no pointer hit boxes; native wall input
+/// continues to use the same painted geometry and roving keyboard target.
+pub(super) fn sync_connector_link_views(world: &mut World) {
+    if !world.contains_resource::<ConnectorLinkAccessibility>() {
+        return;
+    }
+    world.init_resource::<ConnectorLinkItems>();
+    let mut query = world.query::<(Entity, &EvangelionConnectors, &UiLayoutResult)>();
+    let mut changed = Vec::new();
+    for (owner, wall, layout) in query.iter(world) {
+        let layout_changed = entity_component_changed_tick::<UiLayoutResult>(world, owner);
+        let frame = connector_frame([
+            layout.rect.x,
+            layout.rect.y,
+            layout.rect.width,
+            layout.rect.height,
+        ]);
+        let expected_count = if frame.is_some() {
+            connector_order().len()
+        } else {
+            0
+        };
+        let stale = world
+            .resource::<ConnectorLinkItems>()
+            .owners
+            .get(&owner)
+            .is_none_or(|items| {
+                items.preset != Some(wall.theme.preset)
+                    || items.layout_changed != layout_changed
+                    || items.seating != wall.seating
+                    || items.interactive != wall.interactive
+                    || items.entities.len() != expected_count
+            });
+        if stale {
+            changed.push((owner, wall.clone(), *layout, frame, layout_changed));
+        }
+    }
+    let stale_owners: Vec<_> = world
+        .resource::<ConnectorLinkItems>()
+        .owners
+        .keys()
+        .copied()
+        .filter(|owner| {
+            world.get::<EvangelionConnectors>(*owner).is_none()
+                || world.get::<UiLayoutResult>(*owner).is_none()
+        })
+        .collect();
+    if changed.is_empty() && stale_owners.is_empty() {
+        return;
+    }
+    let mut items = world
+        .remove_resource::<ConnectorLinkItems>()
+        .unwrap_or_default();
+    for owner in stale_owners {
+        if let Some(previous) = items.owners.remove(&owner) {
+            for entity in previous.entities {
+                if world.get_entity(entity).is_ok() {
+                    detach_from_parent(world, entity);
+                    world.despawn(entity);
+                }
+            }
+        }
+    }
+    for (owner, wall, layout, frame, layout_changed) in changed {
+        let previous = items.owners.entry(owner).or_default();
+        let Some(frame) = frame else {
+            for entity in previous.entities.drain(..) {
+                if world.get_entity(entity).is_ok() {
+                    detach_from_parent(world, entity);
+                    world.despawn(entity);
+                }
+            }
+            previous.preset = Some(wall.theme.preset);
+            previous.layout_changed = layout_changed;
+            previous.seating = wall.seating;
+            previous.interactive = wall.interactive;
+            continue;
+        };
+        while previous.entities.len() < connector_order().len() {
+            let entity = world
+                .spawn((
+                    UiNode,
+                    UiVisible(true),
+                    UiEnabled(wall.interactive),
+                    UiRole::new("connector-link"),
+                ))
+                .id();
+            let _ = set_parent(world, entity, owner);
+            previous.entities.push(entity);
+        }
+        for (index, entity) in previous.entities.iter().copied().enumerate() {
+            let bar = &connector_order()[index];
+            let state = ConnectorLinkControl {
+                owner,
+                index,
+                code: bar.code.clone(),
+                seated: wall.seating.is_seated(index),
+                enabled: wall.interactive,
+            };
+            if world.get::<ConnectorLinkControl>(entity) != Some(&state) {
+                world.entity_mut(entity).insert(state);
+            }
+            set_enabled(world, entity, wall.interactive);
+            let bounds = connector_link_bounds(
+                frame,
+                bar,
+                if wall.theme.preset == crate::evangelion::EvangelionPreset::Original {
+                    26.0
+                } else {
+                    23.0
+                },
+            );
+            set_layout_result(
+                world,
+                entity,
+                UiLayoutResult {
+                    window: layout.window,
+                    rect: Rect::new(bounds[0], bounds[1], bounds[2], bounds[3]),
+                    clip: layout.clip,
+                    z: layout.z.saturating_add(1),
+                    content_size: [bounds[2], bounds[3]],
+                    dpi_scale: layout.dpi_scale,
+                },
+            );
+        }
+        previous.preset = Some(wall.theme.preset);
+        previous.layout_changed = layout_changed;
+        previous.seating = wall.seating;
+        previous.interactive = wall.interactive;
+    }
+    world.insert_resource(items);
+}
+
+pub(super) fn focus_connector_index(world: &mut World, target: Entity, index: usize) -> bool {
+    let Some(mut wall) = world.get_mut::<EvangelionConnectors>(target) else {
+        return false;
+    };
+    if !wall.interactive || index >= connector_order().len() {
+        return false;
+    }
+    if wall.focused_index != index {
+        wall.focused_index = index;
+    }
+    true
+}
+
+pub(super) fn toggle_connector_index(
+    world: &mut World,
+    target: Entity,
+    index: usize,
+    emitted: &mut Vec<WidgetEvent>,
+) -> bool {
+    let Some(bar) = connector_order().get(index) else {
+        return false;
+    };
+    let Some(mut wall) = world.get_mut::<EvangelionConnectors>(target) else {
+        return false;
+    };
+    if !wall.interactive {
+        return false;
+    }
+    let seated = !wall.seating.is_seated(index);
+    wall.focused_index = index;
+    wall.seating.set_index(index, seated);
+    emitted.push(WidgetEvent::ConnectorChanged {
+        target,
+        id: bar.id.clone(),
+        seated,
+    });
+    true
+}
 
 pub(super) fn click_connector(
     world: &mut World,
@@ -23,18 +213,7 @@ pub(super) fn click_connector(
     let Some(index) = connector_at(frame, position) else {
         return false;
     };
-    let Some(bar) = connector_order().get(index) else {
-        return false;
-    };
-    let id = bar.id.clone();
-    let Some(mut wall) = world.get_mut::<EvangelionConnectors>(target) else {
-        return false;
-    };
-    let seated = !wall.seating.is_seated(index);
-    wall.focused_index = index;
-    wall.seating.set_index(index, seated);
-    emitted.push(WidgetEvent::ConnectorChanged { target, id, seated });
-    true
+    toggle_connector_index(world, target, index, emitted)
 }
 
 pub(super) fn key_connector(
@@ -70,14 +249,7 @@ pub(super) fn key_connector(
     if !matches!(key, UiKeyCode::Space | UiKeyCode::Enter) {
         return false;
     }
-    let seated = !wall.seating.is_seated(previous);
-    wall.seating.set_index(previous, seated);
-    emitted.push(WidgetEvent::ConnectorChanged {
-        target,
-        id: connector_order()[previous].id.clone(),
-        seated,
-    });
-    true
+    toggle_connector_index(world, target, previous, emitted)
 }
 
 #[cfg(test)]
@@ -188,5 +360,80 @@ mod tests {
         assert!(
             matches!(emitted.last(), Some(WidgetEvent::ConnectorChanged { id, .. }) if id == "a0")
         );
+    }
+
+    #[test]
+    fn semantic_links_keep_stable_entities_and_follow_wall_state() {
+        let mut world = World::new();
+        world.init_resource::<ConnectorLinkAccessibility>();
+        let owner = world
+            .spawn((
+                UiNode,
+                EvangelionConnectors::new(EvangelionTheme::new(
+                    EvangelionPreset::Original,
+                    ThemeKind::Dark,
+                )),
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: Rect::new(0.0, 0.0, 1060.0, 520.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [1060.0, 520.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        sync_connector_link_views(&mut world);
+        let children = world
+            .get::<UiChildren>(owner)
+            .map(|children| children.0.clone())
+            .unwrap_or_default();
+        assert_eq!(children.len(), connector_order().len());
+        assert!(
+            children
+                .iter()
+                .all(|child| world.get::<UiHitBox>(*child).is_none())
+        );
+        let first = children[0];
+        assert_eq!(
+            world
+                .get::<ConnectorLinkControl>(first)
+                .map(|link| link.index),
+            Some(0)
+        );
+        let first_layout = world.get::<UiLayoutResult>(first).copied();
+        assert!(first_layout.is_some_and(|layout| layout.rect.width > 0.0));
+        sync_connector_link_views(&mut world);
+        assert_eq!(
+            world
+                .get::<UiChildren>(owner)
+                .map(|children| children.0.as_slice()),
+            Some(children.as_slice())
+        );
+        let mut emitted = Vec::new();
+        assert!(toggle_connector_index(&mut world, owner, 0, &mut emitted));
+        sync_connector_link_views(&mut world);
+        assert_eq!(
+            world
+                .get::<ConnectorLinkControl>(first)
+                .map(|link| link.seated),
+            world
+                .get::<EvangelionConnectors>(owner)
+                .map(|wall| wall.seating.is_seated(0))
+        );
+        assert_eq!(world.get::<UiLayoutResult>(first).copied(), first_layout);
+        if let Some(mut wall) = world.get_mut::<EvangelionConnectors>(owner) {
+            wall.interactive = false;
+        }
+        sync_connector_link_views(&mut world);
+        assert_eq!(
+            world
+                .get::<ConnectorLinkControl>(first)
+                .map(|link| link.enabled),
+            Some(false)
+        );
+        world.despawn(owner);
+        sync_connector_link_views(&mut world);
+        assert!(world.get_entity(first).is_err());
     }
 }

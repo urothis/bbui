@@ -159,6 +159,12 @@ pub(super) fn apply_action(
                 }
             }
         }
+        WidgetActionKind::ConnectorFocus(index) => {
+            focus_connector_index(world, target, index);
+        }
+        WidgetActionKind::ConnectorToggle(index) => {
+            toggle_connector_index(world, target, index, emitted);
+        }
         WidgetActionKind::FileNavigateUp => {
             let before = file_browser_snapshot(world, target);
             if let Some(mut browser) = world.get_mut::<FileBrowser>(target) {

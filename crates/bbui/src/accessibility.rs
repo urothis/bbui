@@ -18,6 +18,7 @@ use bbui_render::UiWorldSurface;
 use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
+use bbui_widgets::evangelion::connectors::ConnectorLinkControl;
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,
@@ -453,6 +454,7 @@ pub struct AccessControlQueries<'w, 's> {
     radios: Query<'w, 's, &'static RadioGroup>,
     choice_tabs: Query<'w, 's, &'static ChoiceTabs>,
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
+    connector_links: Query<'w, 's, &'static ConnectorLinkControl>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
@@ -567,12 +569,19 @@ pub fn route_accessibility_actions(
                     .get(target)
                     .map(|option| option.owner)
             })
+            .or_else(|_| controls.connector_links.get(target).map(|link| link.owner))
             .unwrap_or(target);
         match request.action {
             Action::Focus => {
                 if let Ok(layout) = layouts.get(focus_target) {
                     focus.state_mut(layout.window).focused = Some(focus_target);
                     focus.focused = Some(focus_target);
+                }
+                if let Ok(link) = controls.connector_links.get(target) {
+                    actions.push(WidgetAction::new(
+                        link.owner,
+                        WidgetActionKind::ConnectorFocus(link.index),
+                    ));
                 }
             }
             Action::Blur => {
@@ -598,6 +607,13 @@ pub fn route_accessibility_actions(
                         actions.push(WidgetAction::new(
                             option.owner,
                             WidgetActionKind::ChooseOption(option.index),
+                        ));
+                    }
+                } else if let Ok(link) = controls.connector_links.get(target) {
+                    if link.enabled {
+                        actions.push(WidgetAction::new(
+                            link.owner,
+                            WidgetActionKind::ConnectorToggle(link.index),
                         ));
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {

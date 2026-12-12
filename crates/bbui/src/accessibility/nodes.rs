@@ -108,6 +108,28 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(link) = world.get::<ConnectorLinkControl>(entity) {
+        let mut node = Node::new(Role::Button);
+        node.set_label(format!(
+            "{} {}",
+            link.code,
+            if link.seated { "seated" } else { "severed" }
+        ));
+        node.set_toggled(if link.seated {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+        node.set_position_in_set(link.index.saturating_add(1));
+        node.set_size_of_set(crate::evangelion::connectors::CONNECTORS_TOTAL);
+        if !link.enabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Focus);
+            node.add_action(Action::Click);
+        }
+        return Some(node);
+    }
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
         let mut node = Node::new(Role::ListBoxOption);
         node.set_label(option.label.clone());

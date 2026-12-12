@@ -14,6 +14,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetFileBrowserFilterEdits>()
         .init_resource::<WidgetCollectionItems>()
         .init_resource::<WidgetControlOptionItems>()
+        .init_resource::<ConnectorLinkItems>()
         .init_resource::<WidgetDataTableItems>()
         .init_resource::<WidgetNodeGraphItems>()
         .init_resource::<WidgetNodeGraphBodies>()
@@ -60,7 +61,7 @@ pub fn install_widget_systems(app: &mut App) {
                 )
                     .chain(),
                 sync_menu_animations,
-                sync_control_option_views,
+                (sync_control_option_views, sync_connector_link_views).chain(),
                 sync_file_browser_items,
                 sync_collection_views,
                 sync_data_table_views,

@@ -920,6 +920,159 @@ pub(super) fn radio_and_dropdown_options_expose_and_route_individual_actions() {
 }
 
 #[test]
+fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
+    use bbui_widgets::evangelion::{
+        EvangelionTheme,
+        connectors::{ConnectorLinkControl, EvangelionConnectors},
+    };
+
+    let mut app = App::new();
+    app.add_message::<ActionRequest>()
+        .init_resource::<UiFocus>()
+        .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
+        .add_systems(
+            Update,
+            (
+                route_accessibility_actions,
+                bbui_widgets::actions::apply_widget_actions,
+            )
+                .chain(),
+        );
+    let window = app.world_mut().spawn_empty().id();
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            EvangelionConnectors::new(EvangelionTheme::default()),
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(0.0, 0.0, 1060.0, 520.0),
+                clip: None,
+                z: 1,
+                content_size: [1060.0, 520.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let initially_seated = app
+        .world()
+        .get::<EvangelionConnectors>(owner)
+        .is_some_and(|wall| wall.seating.is_seated(13));
+    let link = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiParent(owner),
+            ConnectorLinkControl {
+                owner,
+                index: 13,
+                code: "B0".into(),
+                seated: initially_seated,
+                enabled: true,
+            },
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(130.0, 15.0, 78.0, 26.0),
+                clip: None,
+                z: 2,
+                content_size: [78.0, 26.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    sync_accessibility(app.world_mut());
+    let node = &app.world().get::<AccessibilityNode>(link).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(
+        node.label(),
+        Some(if initially_seated {
+            "B0 seated"
+        } else {
+            "B0 severed"
+        })
+    );
+    assert_eq!(
+        node.toggled(),
+        Some(if initially_seated {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+    );
+    assert_eq!(node.position_in_set(), Some(14));
+    assert_eq!(node.size_of_set(), Some(95));
+    for action in [Action::Focus, Action::Click] {
+        app.world_mut()
+            .write_message(ActionRequest(AccessKitActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(link.to_bits()),
+                data: None,
+            }));
+        app.update();
+    }
+    assert_eq!(app.world().resource::<UiFocus>().focused, Some(owner));
+    assert_eq!(
+        app.world()
+            .get::<EvangelionConnectors>(owner)
+            .map(|wall| wall.focused_index),
+        Some(13)
+    );
+    assert_eq!(
+        app.world()
+            .get::<EvangelionConnectors>(owner)
+            .map(|wall| wall.seating.is_seated(13)),
+        Some(!initially_seated)
+    );
+    assert_eq!(
+        app.world()
+            .resource::<bbui_widgets::actions::WidgetEventQueue>()
+            .0
+            .len(),
+        1
+    );
+    if let Some(mut control) = app.world_mut().get_mut::<ConnectorLinkControl>(link) {
+        control.seated = !initially_seated;
+        control.enabled = false;
+    }
+    sync_accessibility(app.world_mut());
+    let disabled = &app.world().get::<AccessibilityNode>(link).unwrap().0;
+    assert_eq!(
+        disabled.label(),
+        Some(if initially_seated {
+            "B0 severed"
+        } else {
+            "B0 seated"
+        })
+    );
+    assert_eq!(
+        disabled.toggled(),
+        Some(if initially_seated {
+            Toggled::False
+        } else {
+            Toggled::True
+        })
+    );
+    assert!(disabled.is_disabled());
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(link.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<bbui_widgets::actions::WidgetEventQueue>()
+            .0
+            .len(),
+        1
+    );
+}
+
+#[test]
 pub(super) fn reorderable_panel_exposes_screen_reader_move_actions() {
     let mut app = App::new();
     app.add_message::<ActionRequest>()
