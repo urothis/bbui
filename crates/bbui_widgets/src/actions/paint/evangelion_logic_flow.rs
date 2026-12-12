@@ -213,6 +213,7 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
         .world
         .get_resource::<bbui_style::UiReducedMotion>()
         .is_some_and(|setting| setting.0);
+    let has_strikes = !reduced_motion && !flow.strike_motion_ms.is_empty();
     let mut ctx = FlowPaint {
         out: &mut *paint.output,
         clip: paint.clip,
@@ -307,6 +308,13 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
         let selected = flow.selected.as_deref() == Some(node.id());
         match node {
             FlowNode::Stack(stack) => {
+                let flash_frame = has_strikes
+                    && stack.cells.iter().any(|cell| {
+                        flow.strike_motion_ms
+                            .get(&cell.id)
+                            .is_some_and(|elapsed| *elapsed < 100)
+                    });
+                let strike = Rgba::new(1.0, 1.0, 1.0, 1.0);
                 let body_y = pos[1] + stack.body_y();
                 let body_height = stack.body_height();
                 let gutter = stack.gutter();
@@ -316,7 +324,7 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                     [pos[0] + gutter - 1.5, body_y - 2.0],
                     [cell_width + 4.5, body_height + 2.0],
                 );
-                for box_rect in [gutter_box, column_box] {
+                for (index, box_rect) in [gutter_box, column_box].into_iter().enumerate() {
                     let a = [box_rect.x, box_rect.y];
                     let b = [box_rect.x + box_rect.width, box_rect.y + box_rect.height];
                     let width = if selected { 2.0 } else { 1.5 };
@@ -326,14 +334,31 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                         (b, [a[0], b[1]]),
                         ([a[0], b[1]], a),
                     ] {
-                        ctx.line(4, from, to, width, colors.border);
+                        ctx.line(
+                            4,
+                            from,
+                            to,
+                            width,
+                            if index == 1 && flash_frame {
+                                strike
+                            } else {
+                                colors.border
+                            },
+                        );
                     }
                 }
                 for (row, cell) in stack.cells.iter().enumerate() {
                     let at = [pos[0] + gutter + 1.5, body_y + row as f32 * stack.pitch()];
                     let cell_rect = frame.box_at(at, [cell_width, stack.pitch() - stack.gap()]);
                     let breached = flow.is_breached(&cell.id);
-                    let color = if breached {
+                    let flash_cell = has_strikes
+                        && flow
+                            .strike_motion_ms
+                            .get(&cell.id)
+                            .is_some_and(|elapsed| *elapsed < 50);
+                    let color = if flash_cell {
+                        strike
+                    } else if breached {
                         colors.breached
                     } else {
                         colors.cell
@@ -342,7 +367,9 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                         5,
                         cell_rect,
                         color,
-                        if breached {
+                        if flash_cell {
+                            None
+                        } else if breached {
                             colors.breached_gradient
                         } else {
                             colors.cell_gradient
@@ -447,7 +474,15 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                 ctx.rect(3, box_rect, colors.background, 0.0);
                 let listing_breached = listing.fixed_breach
                     || listing.ports.iter().any(|port| flow.is_breached(&port.id));
-                let border = if selected || listing_breached {
+                let frame_flash = !reduced_motion
+                    && listing_breached
+                    && flow
+                        .listing_motion_ms
+                        .get(&listing.id)
+                        .is_some_and(|elapsed| *elapsed < 100);
+                let border = if frame_flash {
+                    Rgba::new(1.0, 1.0, 1.0, 1.0)
+                } else if selected || listing_breached {
                     colors.breached
                 } else {
                     colors.border

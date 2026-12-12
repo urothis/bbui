@@ -673,6 +673,12 @@ impl FlowIntrusion {
             .find(|(_, hit)| hit == id)
             .map(|(at, _)| *at)
     }
+    pub fn recent_hits(&self, elapsed_ms: u32, window_ms: u32) -> &[(u32, String)] {
+        let end = self.hits.partition_point(|(at, _)| *at <= elapsed_ms);
+        let start =
+            self.hits[..end].partition_point(|(at, _)| elapsed_ms.saturating_sub(*at) >= window_ms);
+        &self.hits[start..end]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -738,6 +744,8 @@ pub struct EvangelionLogicFlow {
     pub zoom: f32,
     pub positions: HashMap<String, [f32; 2]>,
     pub pulses: HashMap<String, f32>,
+    /// Active cell strikes; hosts remove each ID after 100 ms.
+    pub strike_motion_ms: HashMap<String, u32>,
     /// Host-clocked source scan/roll progress, keyed by listing node ID.
     pub listing_motion_ms: HashMap<String, u32>,
     pub selected: Option<String>,
@@ -760,6 +768,7 @@ impl EvangelionLogicFlow {
             zoom: 1.0,
             positions: HashMap::new(),
             pulses: HashMap::new(),
+            strike_motion_ms: HashMap::new(),
             listing_motion_ms: HashMap::new(),
             selected: None,
             interactive: true,
@@ -776,6 +785,8 @@ impl EvangelionLogicFlow {
         self.breached.retain(|id| self.graph.contains_element(id));
         self.pulses
             .retain(|id, _| self.graph.links().iter().any(|link| link.id == *id));
+        self.strike_motion_ms
+            .retain(|id, _| self.graph.contains_element(id));
         self.listing_motion_ms.retain(|id, _| {
             self.graph
                 .node(id)
@@ -811,6 +822,10 @@ impl EvangelionLogicFlow {
             .breached
             .iter()
             .any(|id| !self.graph.contains_element(id))
+            || self
+                .strike_motion_ms
+                .keys()
+                .any(|id| !self.graph.contains_element(id))
         {
             return Err(FlowError::MissingCell);
         }
@@ -885,6 +900,18 @@ mod tests {
         assert_eq!(flow.step(0), 0);
         assert_eq!(flow.complete().len(), 3);
         assert!(flow.total_ms() > 150);
+        let first = flow.first_hit_ms("a0").unwrap_or(0);
+        assert!(first > 0);
+        assert!(
+            flow.recent_hits(first, 100)
+                .iter()
+                .any(|(_, id)| id == "a0")
+        );
+        assert!(
+            flow.recent_hits(first + 100, 100)
+                .iter()
+                .all(|(_, id)| id != "a0")
+        );
         assert!(!FlowEdgeBreach::Both.active(true, false));
         assert!(FlowEdgeBreach::Either.active(true, false));
     }

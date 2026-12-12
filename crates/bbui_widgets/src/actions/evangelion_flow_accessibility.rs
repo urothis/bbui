@@ -319,11 +319,11 @@ mod tests {
         let prior_bounds = world.get::<UiLayoutResult>(alpha).unwrap().rect;
         let prior_tick = entity_component_changed_tick::<FlowCellControl>(&world, alpha);
         world.increment_change_tick();
-        world
-            .get_mut::<EvangelionLogicFlow>(owner)
-            .unwrap()
-            .pulses
-            .insert("pulse".into(), 0.5);
+        {
+            let mut flow = world.get_mut::<EvangelionLogicFlow>(owner).unwrap();
+            flow.pulses.insert("pulse".into(), 0.5);
+            flow.strike_motion_ms.insert("a".into(), 25);
+        }
         sync_flow_cell_views(&mut world);
         assert_eq!(ids(&world), before);
         assert_eq!(

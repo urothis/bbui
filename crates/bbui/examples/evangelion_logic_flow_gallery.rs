@@ -367,6 +367,17 @@ fn animate(world: &mut World, frame: usize) {
                 if flow.breached.len() != intrusion.step(elapsed) {
                     flow.breached = intrusion.breached_at(elapsed);
                 }
+                let recent = intrusion.recent_hits(elapsed, 100);
+                if !recent.is_empty() || !flow.strike_motion_ms.is_empty() {
+                    flow.strike_motion_ms
+                        .retain(|id, _| recent.iter().any(|(_, hit)| hit == id));
+                    for (at, id) in recent {
+                        let next = elapsed - at;
+                        if flow.strike_motion_ms.get(id) != Some(&next) {
+                            flow.strike_motion_ms.insert(id.clone(), next);
+                        }
+                    }
+                }
                 if let Some(first) = first_listing_hit.filter(|first| elapsed >= *first) {
                     let next = (elapsed - first).min(*scan_ms);
                     if flow.listing_motion_ms.get("c") != Some(&next) {

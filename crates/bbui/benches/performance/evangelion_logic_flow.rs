@@ -281,6 +281,30 @@ pub fn bench(c: &mut Criterion) {
             app.update();
         })
     });
+    let (mut strike_app, strike_entity) = scene(12, large.clone());
+    if let Some(mut flow) = strike_app
+        .world_mut()
+        .get_mut::<EvangelionLogicFlow>(strike_entity)
+    {
+        flow.breached.insert("c0-0".into());
+    }
+    strike_app.update();
+    c.bench_function("evangelion/logic_flow_strike_baseline_12_256_cells", |b| {
+        b.iter(|| strike_app.update())
+    });
+    let mut strike_elapsed = 0_u32;
+    c.bench_function("evangelion/logic_flow_strike_one_of_12_256_cells", |b| {
+        b.iter(|| {
+            strike_elapsed = (strike_elapsed + 10) % 100;
+            if let Some(mut flow) = strike_app
+                .world_mut()
+                .get_mut::<EvangelionLogicFlow>(strike_entity)
+            {
+                flow.strike_motion_ms.insert("c0-0".into(), strike_elapsed);
+            }
+            strike_app.update();
+        })
+    });
     let (mut gradient_app, gradient_entity) = scene(12, graph);
     if let Some(mut flow) = gradient_app
         .world_mut()
