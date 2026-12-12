@@ -1,6 +1,7 @@
 //! Window overlays styled with a scoped Evangelion palette.
 
 use bevy::ecs::entity::Entity;
+use std::time::Duration;
 
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
@@ -20,7 +21,8 @@ use bbui_widgets::{
 use crate::{
     modal::{ModalAction, ModalDialog, ModalDialogAppearance},
     toasts::{
-        Toast, ToastAppearance, ToastCenter, ToastOverlayAppearance, ToastSeverity, ToastSlots,
+        Toast, ToastAppearance, ToastCenter, ToastMotion, ToastOverlayAppearance, ToastSeverity,
+        ToastSlots,
     },
 };
 
@@ -491,6 +493,22 @@ pub fn toast_view(
             ..Default::default()
         },
     )
+}
+
+/// The published toast's 200 ms, 8 px entry with its shared ease-out curve.
+/// Apply this once with `ToastCenter::set_motion` before posting source toasts;
+/// callers may still replace individual timing and curves afterward.
+pub fn toast_motion() -> ToastMotion {
+    let curve = MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut);
+    ToastMotion {
+        enter: Duration::from_millis(200),
+        exit: Duration::from_millis(200),
+        travel: 8.0,
+        enter_opacity_curve: curve,
+        enter_travel_curve: curve,
+        exit_opacity_curve: curve,
+        exit_travel_curve: curve,
+    }
 }
 
 pub fn floating_toast_view(
@@ -1189,6 +1207,23 @@ mod tests {
             card.children[2].key.as_deref(),
             Some(format!("toast:dismiss:{id}").as_str())
         );
+    }
+
+    #[test]
+    fn source_toast_motion_matches_published_entry_and_respects_host_override() {
+        let source = toast_motion();
+        assert_eq!(source.enter, Duration::from_millis(200));
+        assert_eq!(source.travel, 8.0);
+        assert!(source.enter_travel_curve.sample(0.5) > 0.5);
+        let mut center = ToastCenter::default();
+        center.set_motion(source);
+        assert_eq!(center.motion(), source);
+        let custom = ToastMotion {
+            travel: 12.0,
+            ..source
+        };
+        center.set_motion(custom);
+        assert_eq!(center.motion(), custom);
     }
 
     #[test]
