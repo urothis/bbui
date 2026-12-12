@@ -172,12 +172,27 @@ def main() -> None:
                         "BBUI_EVANGELION_CAPTURE_START_FRAME": str(start),
                         "BBUI_EVANGELION_CAPTURE_END_FRAME": str(end),
                         "BBUI_EVANGELION_CAPTURE_TOTAL_FRAMES": str(frame_count),
-                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts or args.disclosures or args.core_controls else {}),
+                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts or args.disclosures or args.core_controls or args.overlay else {}),
+                        **({"BBUI_EVANGELION_ANIMATE_OVERLAY_INTERACTIONS": "1"} if args.overlay else {}),
                         "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                     },
                     check=True,
                 )
         if args.overlay and not args.frames_dir:
+            subprocess.run(
+                [
+                    "cargo", "test", "-p", "bbui", "--example", example,
+                    "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "BBUI_EVANGELION_OPEN_CONTENT_POPOVER": "1",
+                    "BBUI_EVANGELION_CAPTURE_OPEN_TOOLTIP": "1",
+                    "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
+                },
+                check=True,
+            )
             subprocess.run(
                 [
                     "cargo", "test", "-p", "bbui", "--example", example,

@@ -25,9 +25,9 @@ This table tracks animation evidence for the [42-component inventory](evangelion
 | Dialog | [modals](visuals/animations/evangelion-modal-gallery.webp) |
 | Emergency Hex | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
 | Emergency | [full-window takeover](visuals/animations/evangelion-emergency-takeover-gallery.webp) |
-| Popover | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
+| Popover | [overlays](visuals/animations/evangelion-overlay-gallery.webp): host-opened panel and return to closed state |
 | Toast | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
-| Tooltip | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
+| Tooltip | [overlays](visuals/animations/evangelion-overlay-gallery.webp): pointer dwell, reveal, and departure |
 | Tabs | [catalog](visuals/animations/evangelion-catalog-gallery.webp) |
 | Area Chart | [charts](visuals/animations/evangelion-chart-gallery.webp) |
 | Bar Chart | [charts](visuals/animations/evangelion-chart-gallery.webp) |

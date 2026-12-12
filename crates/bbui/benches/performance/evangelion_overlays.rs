@@ -93,9 +93,59 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion_overlays/popover_content_idle_48", |b| {
         b.iter(|| idle_content_popovers.update())
     });
+    let mut changing_content_popovers = content_popover_scene(48);
+    let popover_target = changing_content_popovers
+        .world()
+        .iter_entities()
+        .find(|entry| {
+            entry
+                .get::<bbui_widgets::PopoverPanel>()
+                .is_some_and(|panel| !panel.options.open)
+        })
+        .map(|entry| entry.id());
+    assert!(popover_target.is_some(), "closed benchmark popover");
+    let Some(popover_target) = popover_target else {
+        return;
+    };
+    c.bench_function("evangelion_overlays/popover_content_toggle_48", |b| {
+        b.iter(|| {
+            let panel = changing_content_popovers
+                .world_mut()
+                .get_mut::<bbui_widgets::PopoverPanel>(popover_target);
+            assert!(panel.is_some(), "mounted benchmark popover");
+            if let Some(mut panel) = panel {
+                panel.options.open = !panel.options.open;
+            }
+            changing_content_popovers.update();
+            changing_content_popovers.update();
+        })
+    });
     let mut idle_tooltips = tooltip_scene(48);
     c.bench_function("evangelion_overlays/tooltip_idle_48", |b| {
         b.iter(|| idle_tooltips.update())
+    });
+    let mut revealing_tooltips = tooltip_scene(48);
+    let tooltip_target = revealing_tooltips
+        .world()
+        .iter_entities()
+        .find(|entry| entry.contains::<bbui_widgets::Tooltip>())
+        .map(|entry| entry.id());
+    assert!(tooltip_target.is_some(), "benchmark tooltip");
+    let Some(tooltip_target) = tooltip_target else {
+        return;
+    };
+    c.bench_function("evangelion_overlays/tooltip_reveal_changed_48", |b| {
+        b.iter(|| {
+            let tooltip = revealing_tooltips
+                .world_mut()
+                .get_mut::<bbui_widgets::Tooltip>(tooltip_target);
+            assert!(tooltip.is_some(), "mounted benchmark tooltip");
+            if let Some(mut tooltip) = tooltip {
+                tooltip.visible = true;
+                tooltip.reveal_progress = (tooltip.reveal_progress + 137) % 1001;
+            }
+            revealing_tooltips.update();
+        })
     });
     c.bench_function("evangelion_overlays/emergency_wall_24", |b| {
         b.iter(|| {

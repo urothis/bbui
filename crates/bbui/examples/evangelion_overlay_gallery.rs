@@ -254,6 +254,40 @@ fn main() {
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
+    if std::env::var_os("BBUI_EVANGELION_ANIMATE_OVERLAY_INTERACTIONS").is_some() {
+        if let Some(entity) = capture::keyed(world, "content-popover-Original")
+            && let Some(mut panel) = world.get_mut::<bbui::widgets::PopoverPanel>(entity)
+        {
+            panel.options.open = (16..88).contains(&frame);
+        }
+        if frame == 45 || frame == 105 {
+            use bbui_core::{UiChildren, UiInputEvent, UiInputQueue};
+            use bbui_layout::UiLayoutResult;
+            let host = capture::keyed(world, "tooltip-Original").expect("source tooltip host");
+            let trigger = world.get::<UiChildren>(host).expect("tooltip children").0[0];
+            let window = world
+                .iter_entities()
+                .find(|entry| entry.contains::<PrimaryWindow>())
+                .expect("capture window")
+                .id();
+            let position = if frame == 45 {
+                let rect = world
+                    .get::<UiLayoutResult>(trigger)
+                    .expect("tooltip trigger layout")
+                    .rect;
+                [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5]
+            } else {
+                [0.0, 0.0]
+            };
+            world
+                .resource_mut::<UiInputQueue>()
+                .push(UiInputEvent::PointerMove {
+                    window,
+                    position,
+                    time_seconds: frame as f64 / 60.0,
+                });
+        }
+    }
     let phase = frame as f32 / 120.0;
     let beat = (frame / 30) % 2 == 0;
     if let Some(entity) = capture::keyed(world, "hex-original")

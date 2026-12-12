@@ -272,6 +272,40 @@ fn capture_gallery() {
             animate(app.world_mut(), frame);
             app.update();
             app.update();
+            if std::env::var_os("BBUI_EVANGELION_ANIMATE_OVERLAY_INTERACTIONS").is_some()
+                && [0, 35, 74, 110].contains(&frame)
+            {
+                use bbui_core::{UiChildren, UiVisible};
+                let panel = keyed(app.world(), "content-popover-Original")
+                    .expect("source content popover host");
+                let content = app
+                    .world()
+                    .get::<UiChildren>(panel)
+                    .expect("panel children")
+                    .0[1];
+                let expected_panel = frame == 35 || frame == 74;
+                assert_eq!(
+                    app.world()
+                        .get::<UiVisible>(content)
+                        .expect("panel visible")
+                        .0,
+                    expected_panel,
+                    "Popover open state at frame {frame}"
+                );
+                let tooltip = keyed(app.world(), "tooltip-Original").expect("source tooltip host");
+                let tooltip = app
+                    .world()
+                    .get::<bbui_widgets::Tooltip>(tooltip)
+                    .expect("source tooltip state");
+                assert_eq!(
+                    tooltip.visible,
+                    frame == 74,
+                    "Tooltip dwell at frame {frame}"
+                );
+                if frame == 74 {
+                    assert_eq!(tooltip.reveal_progress, 1000);
+                }
+            }
             let bytes = read_frame(&mut app, &target, frame + 1);
             save_png(&frames_dir.join(format!("{frame:03}.png")), &bytes);
             app.world_mut()
