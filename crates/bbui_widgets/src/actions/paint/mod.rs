@@ -26,6 +26,12 @@ use entity_menus::*;
 mod show_card;
 use show_card::*;
 
+mod source_text;
+use source_text::*;
+
+mod source_disclosure;
+use source_disclosure::*;
+
 mod entity_text;
 use entity_text::*;
 

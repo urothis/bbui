@@ -19,6 +19,7 @@ pub mod cards;
 pub mod charts;
 pub mod connectors;
 pub mod controls;
+pub mod disclosures;
 pub mod display;
 pub mod flow;
 pub(crate) mod fonts;

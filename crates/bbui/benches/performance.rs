@@ -26,6 +26,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::evangelion_readouts::bench(c);
     suite::evangelion_badges::bench(c);
     suite::evangelion_cards::bench(c);
+    suite::evangelion_disclosures::bench(c);
     suite::evangelion_catalog::bench(c);
     suite::evangelion_overlays::bench(c);
     suite::evangelion_telemetry::bench(c);

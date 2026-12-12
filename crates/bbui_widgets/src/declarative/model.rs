@@ -244,6 +244,7 @@ pub struct WidgetNode {
     pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
+    pub evangelion_disclosure: Option<EvangelionDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -271,6 +272,7 @@ pub(crate) struct WidgetProps {
     pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
+    pub evangelion_disclosure: Option<EvangelionDisclosure>,
 }
 
 impl From<&WidgetNode> for WidgetProps {
@@ -299,6 +301,7 @@ impl From<&WidgetNode> for WidgetProps {
             meter_value: node.meter_value,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
+            evangelion_disclosure: node.evangelion_disclosure.clone(),
         }
     }
 }
@@ -332,6 +335,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
@@ -593,6 +597,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn container(kind: WidgetContainer, children: impl IntoIterator<Item = Self>) -> Self {
@@ -637,6 +642,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
@@ -801,6 +807,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn text_field(label: impl Into<String>, value: impl Into<String>) -> Self {
@@ -1139,6 +1146,10 @@ impl WidgetNode {
 
     pub fn with_palette_action_text(mut self, text: crate::commands::PaletteActionText) -> Self {
         self.palette_action_text = Some(text);
+        self
+    }
+    pub fn with_evangelion_disclosure(mut self, disclosure: EvangelionDisclosure) -> Self {
+        self.evangelion_disclosure = Some(disclosure);
         self
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {

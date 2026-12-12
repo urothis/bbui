@@ -463,6 +463,15 @@ pub(super) fn reconcile_node(
         }
     }
 
+    if spec_changed
+        || previous.key != node.key
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.evangelion_disclosure != props.evangelion_disclosure)
+    {
+        sync_evangelion_disclosure(world, entity, node);
+    }
+
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {

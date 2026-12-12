@@ -363,6 +363,7 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
+    sync_evangelion_disclosure(world, id, node);
     if let Some(pixels) = node.letter_spacing {
         if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
             layout.letter_spacing = LetterSpacing::Px(pixels);
@@ -393,6 +394,27 @@ pub(super) fn spawn_node(
         }
     }
     Ok(id)
+}
+
+pub(super) fn sync_evangelion_disclosure(world: &mut World, entity: Entity, node: &WidgetNode) {
+    let Some(disclosure) = &node.evangelion_disclosure else {
+        world.entity_mut(entity).remove::<EvangelionDisclosure>();
+        return;
+    };
+    for face in [
+        &disclosure.theme.typography.action,
+        &disclosure.theme.typography.mono,
+        &disclosure.theme.typography.mincho,
+    ] {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
+    if world.get::<EvangelionDisclosure>(entity) != Some(disclosure) {
+        world.entity_mut(entity).insert(disclosure.clone());
+    }
+    if let Some(mut panel) = world.get_mut::<Panel>(entity) {
+        panel.exclusive = disclosure.exclusive;
+        panel.persistence_key.clone_from(&node.key);
+    }
 }
 
 pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree) {

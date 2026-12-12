@@ -8,6 +8,7 @@ pub mod evangelion_catalog;
 pub mod evangelion_charts;
 pub mod evangelion_connectors;
 pub mod evangelion_core_controls;
+pub mod evangelion_disclosures;
 pub mod evangelion_gauges;
 pub mod evangelion_hex_field;
 pub mod evangelion_logic_flow;

@@ -92,14 +92,21 @@ pub(super) fn activate_target(
                 after: WidgetValue::Bool(checkbox.is_checked()),
             });
         }
-    } else if let Some(mut panel) = world.get_mut::<Panel>(target) {
-        let before = panel.state.target_expanded;
-        if panel.toggle() {
-            emitted.push(WidgetEvent::ValueChanged {
-                target,
-                before: WidgetValue::Bool(before),
-                after: WidgetValue::Bool(panel.state.target_expanded),
-            });
+    } else if world.get::<Panel>(target).is_some() {
+        if world
+            .get::<Panel>(target)
+            .is_some_and(|panel| panel.exclusive)
+        {
+            toggle_exclusive_panel(world, target, emitted);
+        } else if let Some(mut panel) = world.get_mut::<Panel>(target) {
+            let before = panel.state.target_expanded;
+            if panel.toggle() {
+                emitted.push(WidgetEvent::ValueChanged {
+                    target,
+                    before: WidgetValue::Bool(before),
+                    after: WidgetValue::Bool(panel.state.target_expanded),
+                });
+            }
         }
     } else if let Some(mut dropdown) = world.get_mut::<Dropdown>(target) {
         if dropdown.open {

@@ -1046,6 +1046,18 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(panel) = world.get::<Panel>(entity) {
+        if let Some(disclosure) = world.get::<EvangelionDisclosure>(entity).cloned() {
+            let panel = panel.clone();
+            paint_evangelion_disclosure(
+                world,
+                &panel,
+                &disclosure,
+                DisclosureGeometry { rect, clip, z },
+                theme,
+                camera_items,
+            );
+            return true;
+        }
         let panel_hovered = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
@@ -1056,7 +1068,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let sub_panel = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == EditorRole::SUB_PANEL);
-        let header_height = rect.height.min(theme.spacing.panel.header_height);
+        let header_height = rect.height.min(panel_header_height(world, entity, theme));
         let panel_rect = Rect {
             height: header_height + (rect.height - header_height).max(0.0) * panel.state.progress,
             ..rect

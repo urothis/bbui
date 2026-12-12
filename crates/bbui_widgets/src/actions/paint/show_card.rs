@@ -4,8 +4,6 @@ use crate::evangelion::{
     cards::{ChamberVote, ShowCardContent},
 };
 use bbui_style::ThemeKind;
-use bbui_text::UI_SYMBOL_FONT_FAMILY;
-use bevy_text::{FontSource, FontWeight};
 
 struct CardText<'a> {
     text: &'a str,
@@ -56,56 +54,26 @@ fn card_text(
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
-    let face = card.theme.typography.face(text.role);
-    let font_size = text.size * card.theme.font_scale;
-    let font = TextFont {
-        font: FontSource::list([
-            FontSource::Family(face.family.clone().into()),
-            FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
-        ]),
-        weight: FontWeight(face.weight),
-        ..TextFont::from_font_size(font_size)
-    };
-    let letter_spacing = LetterSpacing::Px(text.spacing * card.theme.font_scale);
-    let mut origin = text.origin;
-    if text.centered {
-        let measured =
-            measured_text_width_with_font(world, None, text.text, &font, letter_spacing, font_size)
-                * text.scale_x;
-        origin[0] += ((text.width - measured) * 0.5).max(0.0);
-    }
-    let mut primitive = styled_text_primitive(
+    paint_source_text(
+        world,
         clip,
-        origin,
-        text.text.to_owned(),
-        text.color,
+        z,
+        SourceText {
+            text: text.text,
+            origin: text.origin,
+            width: text.width,
+            size: text.size * card.theme.font_scale,
+            color: text.color,
+            face: card.theme.typography.face(text.role),
+            centered: text.centered,
+            scale_x: text.scale_x,
+            spacing: text.spacing * card.theme.font_scale,
+            outline: text.outline,
+            wrap: text.wrap,
+        },
         theme,
-        text.wrap,
+        output,
     );
-    if let Primitive::TextWrapped {
-        max_width,
-        style: Some(style),
-        ..
-    } = &mut primitive
-    {
-        *max_width = text.width.max(1.0);
-        style.font = Some(font);
-        style.line_height = Some(LineHeight::RelativeToFont(1.0));
-        style.justify = bevy_text::Justify::Left;
-        style.horizontal_scale = text.scale_x;
-        style.letter_spacing = letter_spacing;
-        if text.outline > 0.0 {
-            style.effect = Some(TextEffectRender {
-                colors: [text.color; 4],
-                fill: false,
-                outline_width: text.outline,
-                glow_radius: 0.0,
-                glow_strength: 0.0,
-                cycle_seconds: 0.0,
-            });
-        }
-    }
-    output.push(item(clip, z, primitive));
 }
 
 pub(in crate::actions) fn paint_evangelion_show_card(

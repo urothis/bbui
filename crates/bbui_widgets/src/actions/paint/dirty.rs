@@ -193,6 +193,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MeterValue>,
         )>,
     >,
+    disclosures: Query<Entity, Changed<EvangelionDisclosure>>,
     models_a: Query<
         Entity,
         Or<(
@@ -343,6 +344,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in controls
         .iter()
         .chain(&additional_controls)
+        .chain(&disclosures)
         .chain(&models_a)
         .chain(&models_b)
         .chain(&states)
@@ -411,6 +413,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Dropdown,
                 Combobox,
                 Panel,
+                EvangelionDisclosure,
                 Progress,
                 EvangelionShowCard,
                 MenuControl,

@@ -1,6 +1,100 @@
 use super::*;
 
 #[test]
+fn evangelion_accordion_uses_keyed_exclusive_state_and_source_header_hit_area() {
+    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, display};
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, bbui_layout::LayoutPlugin, WidgetPlugin));
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let root = WidgetTree::new(display::accordion(
+        &theme,
+        [
+            ("at-field".into(), "A.T. Field".into(), true, vec![]),
+            ("entry-plug".into(), "Entry Plug".into(), false, vec![]),
+        ],
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let panels: Vec<_> = app.world().get::<UiChildren>(root).unwrap().0.clone();
+    assert_eq!(panels.len(), 2);
+    app.world_mut()
+        .entity_mut(panels[1])
+        .insert(UiLayoutResult {
+            window: Entity::PLACEHOLDER,
+            rect: Rect::new(0.0, 50.0, 300.0, 150.0),
+            clip: None,
+            z: 0,
+            content_size: [300.0, 150.0],
+            dpi_scale: 1.0,
+        });
+    assert!(panel_header_contains(app.world(), panels[1], [25.0, 90.0]));
+    assert!(!panel_header_contains(app.world(), panels[1], [25.0, 95.0]));
+    assert!(app.world().get::<Panel>(panels[1]).unwrap().exclusive);
+    assert_eq!(
+        app.world()
+            .get::<Panel>(panels[1])
+            .unwrap()
+            .persistence_key
+            .as_deref(),
+        Some("entry-plug")
+    );
+    let mut events = Vec::new();
+    toggle_exclusive_panel(app.world_mut(), panels[1], &mut events);
+    assert!(
+        !app.world()
+            .get::<Panel>(panels[0])
+            .unwrap()
+            .state
+            .target_expanded
+    );
+    assert!(
+        app.world()
+            .get::<Panel>(panels[1])
+            .unwrap()
+            .state
+            .target_expanded
+    );
+    assert!(matches!(
+        events.as_slice(),
+        [WidgetEvent::PanelGroupCommitted { .. }]
+    ));
+}
+
+#[test]
+fn evangelion_collapsible_only_activates_its_separate_button() {
+    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, display};
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, bbui_layout::LayoutPlugin, WidgetPlugin));
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let panel = WidgetTree::new(display::collapsible(
+        &theme,
+        "biometrics",
+        "ENTRY PLUG BIO-METRICS",
+        false,
+        [WidgetNode::label("LCL Purity")],
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(panel).insert(UiLayoutResult {
+        window: Entity::PLACEHOLDER,
+        rect: Rect::new(20.0, 30.0, 320.0, 180.0),
+        clip: None,
+        z: 0,
+        content_size: [320.0, 180.0],
+        dpi_scale: 1.0,
+    });
+    assert!(!panel_header_contains(app.world(), panel, [35.0, 55.0]));
+    assert!(panel_header_contains(app.world(), panel, [255.0, 55.0]));
+    assert!(!panel_header_contains(app.world(), panel, [255.0, 100.0]));
+}
+
+#[test]
 pub(super) fn collapsing_panel_moves_following_panel_and_hit_box_during_motion() {
     let mut app = App::new();
     app.add_plugins((CorePlugin, bbui_layout::LayoutPlugin, WidgetPlugin))

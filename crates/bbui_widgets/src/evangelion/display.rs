@@ -1,5 +1,6 @@
 //! Cards, disclosures, and state readouts assembled from native BBUI widgets.
 
+use super::disclosures::{DisclosureKind, EvangelionDisclosure};
 use super::{
     EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals,
     plate, rgb,
@@ -61,6 +62,19 @@ pub fn collapsible(
     content: impl IntoIterator<Item = WidgetNode>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
+    collapsible_with_japanese(theme, id, "", title, expanded, content, visuals)
+}
+
+/// Source Collapsible header with a separate Japanese eyebrow and reveal label.
+pub fn collapsible_with_japanese(
+    theme: &EvangelionTheme,
+    id: impl Into<String>,
+    japanese: impl Into<String>,
+    title: impl Into<String>,
+    expanded: bool,
+    content: impl IntoIterator<Item = WidgetNode>,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
     let title = title.into();
     let mut style = UiInlineStyle::default();
     style.set(
@@ -79,15 +93,109 @@ pub fn collapsible(
         UiStyleProperty::CornerRadius,
         UiStyleValue::Scalar(theme.corner_radius),
     );
-    WidgetNode::panel(title, expanded, content)
+    let region = WidgetNode::column(content)
+        .with_role("region")
+        .with_accessible_name(format!("{title} content"));
+    WidgetNode::panel(title, expanded, [region])
         .with_key(id)
         .with_style(style)
         .with_padding(UiEdges {
-            left: 8.0 * theme.density,
-            top: 28.0 * theme.density,
-            right: 8.0 * theme.density,
-            bottom: 8.0 * theme.density,
+            left: 14.0 * theme.density,
+            top: 76.0 * theme.density,
+            right: 14.0 * theme.density,
+            bottom: 12.0 * theme.density,
         })
+        .with_evangelion_disclosure(EvangelionDisclosure {
+            theme: theme.clone(),
+            visuals: visuals.clone(),
+            kind: DisclosureKind::Collapsible {
+                japanese: japanese.into(),
+                reveal_label: "REVEAL".into(),
+                conceal_label: "CONCEAL".into(),
+            },
+            exclusive: false,
+        })
+        .with_width(UiLength::Fill(1.0))
+}
+
+pub struct AccordionSection {
+    pub id: String,
+    pub number: String,
+    pub title: String,
+    pub japanese: String,
+    pub expanded: bool,
+    pub content: Vec<WidgetNode>,
+}
+
+/// Source numbered Accordion with optional multiple-open behavior.
+pub fn accordion_with_japanese(
+    theme: &EvangelionTheme,
+    sections: impl IntoIterator<Item = AccordionSection>,
+    multiple: bool,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let sections: Vec<_> = sections.into_iter().collect();
+    let last = sections.len().saturating_sub(1);
+    let mut seen_open = false;
+    let panels = sections.into_iter().enumerate().map(|(index, section)| {
+        let expanded = section.expanded && (multiple || !seen_open);
+        seen_open |= expanded;
+        let region = WidgetNode::column(section.content)
+            .with_role("region")
+            .with_accessible_name(format!("{} content", section.title));
+        WidgetNode::panel(section.title, expanded, [region])
+            .with_key(section.id)
+            .with_padding(UiEdges {
+                left: 52.0 * theme.density,
+                top: 54.0 * theme.density,
+                right: 14.0 * theme.density,
+                bottom: 14.0 * theme.density,
+            })
+            .with_evangelion_disclosure(EvangelionDisclosure {
+                theme: theme.clone(),
+                visuals: visuals.clone(),
+                kind: DisclosureKind::Accordion {
+                    number: section.number,
+                    japanese: section.japanese,
+                    last: index == last,
+                },
+                exclusive: !multiple,
+            })
+            .with_width(UiLength::Fill(1.0))
+    });
+    let background = visuals.background.unwrap_or(theme.palette.surface);
+    let border = visuals.border.unwrap_or(theme.palette.border);
+    let mut style = UiInlineStyle::default();
+    style.set(UiStyleProperty::Background, UiStyleValue::Color(background));
+    style.set(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
+    let border_effect = if visuals.gradient.len() >= 2 {
+        UiBorderEffect::gradient(
+            visuals.gradient.iter().copied(),
+            2.0 * theme.density,
+            theme.corner_radius,
+        )
+    } else {
+        UiBorderEffect::solid(border, 2.0 * theme.density, theme.corner_radius)
+    };
+    WidgetNode::column(panels)
+        .with_role("group")
+        .with_style(style)
+        .with_paint(Primitive::RoundedRect {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+            radius: theme.corner_radius,
+            color: background,
+        })
+        .with_visual_effects(UiVisualEffects {
+            border: Some(border_effect),
+            ..Default::default()
+        })
+        .with_gap(0.0)
+        .with_width(UiLength::Fill(1.0))
 }
 
 pub fn accordion(
@@ -95,12 +203,22 @@ pub fn accordion(
     sections: impl IntoIterator<Item = (String, String, bool, Vec<WidgetNode>)>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    WidgetNode::column(sections.into_iter().map(|(id, title, expanded, content)| {
-        collapsible(theme, id, title, expanded, content, visuals)
-    }))
-    .with_role("group")
-    .with_gap(2.0 * theme.density)
-    .with_width(UiLength::Fill(1.0))
+    accordion_with_japanese(
+        theme,
+        sections
+            .into_iter()
+            .enumerate()
+            .map(|(index, (id, title, expanded, content))| AccordionSection {
+                id,
+                number: format!("{:02}", index + 1),
+                title,
+                japanese: String::new(),
+                expanded,
+                content,
+            }),
+        false,
+        visuals,
+    )
 }
 
 pub fn alert(
@@ -792,8 +910,44 @@ mod source_readout_tests {
             [WidgetNode::label("Content")],
             &EvangelionVisuals::default(),
         );
-        assert_eq!(node.layout.map(|layout| layout.padding.top), Some(28.0));
-        assert_eq!(node.layout.map(|layout| layout.padding.left), Some(8.0));
+        assert_eq!(node.layout.map(|layout| layout.padding.top), Some(76.0));
+        assert_eq!(node.layout.map(|layout| layout.padding.left), Some(14.0));
+        let disclosure = node.evangelion_disclosure.as_ref().unwrap();
+        assert_eq!(disclosure.header_height(), 64.0);
+        assert!(matches!(
+            disclosure.kind,
+            DisclosureKind::Collapsible { .. }
+        ));
+    }
+
+    #[test]
+    fn accordion_single_mode_normalizes_initially_open_sections() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let sections = || {
+            (0..2).map(|index| AccordionSection {
+                id: format!("section-{index}"),
+                number: format!("0{}", index + 1),
+                title: format!("Section {index}"),
+                japanese: String::new(),
+                expanded: true,
+                content: vec![],
+            })
+        };
+        let single =
+            accordion_with_japanese(&theme, sections(), false, &EvangelionVisuals::default());
+        let multiple =
+            accordion_with_japanese(&theme, sections(), true, &EvangelionVisuals::default());
+        let expanded = |node: &WidgetNode| {
+            node.children
+                .iter()
+                .map(|child| match &child.spec {
+                    crate::WidgetSpec::Panel { expanded, .. } => *expanded,
+                    _ => panic!("accordion children must be panels"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(expanded(&single), vec![true, false]);
+        assert_eq!(expanded(&multiple), vec![true, true]);
     }
 
     #[test]

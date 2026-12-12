@@ -31,6 +31,7 @@ use crate::{
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     evangelion::cards::EvangelionShowCard,
     evangelion::charts::EvangelionChart,
+    evangelion::disclosures::EvangelionDisclosure,
     evangelion::telemetry::{LevelBarsPaint, SevenSegmentReadout},
     menus::{MenuEntry, PopupState},
 };

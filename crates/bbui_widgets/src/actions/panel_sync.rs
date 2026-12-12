@@ -241,7 +241,11 @@ pub(super) fn panel_reveal_rect(
         return None;
     }
     let panel_layout = world.get::<UiLayoutResult>(panel).copied()?;
-    let header_height = panel_layout.rect.height.min(header_spacing);
+    let header_height = panel_layout.rect.height.min(
+        world
+            .get::<EvangelionDisclosure>(panel)
+            .map_or(header_spacing, EvangelionDisclosure::header_height),
+    );
     let natural_content_height = (panel_layout.content_size[1] - header_height).max(0.0);
     let allocated_content_height = (panel_layout.rect.height - header_height).max(0.0);
     let content_height = (natural_content_height * progress).min(allocated_content_height);
@@ -336,8 +340,8 @@ pub(super) fn apply_panel_clip(
         return;
     };
     let header_spacing = world.get_resource::<Theme>().map_or_else(
-        || Theme::default().spacing.panel.header_height,
-        |theme| theme.spacing.panel.header_height,
+        || panel_header_height(world, panel, &Theme::default()),
+        |theme| panel_header_height(world, panel, theme),
     );
     let descendants = panel_descendant_entities(world, panel);
     let mut live_descendants = HashSet::with_capacity(descendants.len());
