@@ -4,6 +4,8 @@ This table tracks animation evidence for the [42-component inventory](evangelion
 
 The current 42 rows reference 21 distinct WebP files. An encoded-frame audit on 2026-12-12 found 120 samples and a 2,000 ms total duration in each standard clip, and 240 samples over 4,000 ms in the Emergency takeover. Individual frame delays are 16 or 17 ms. Every referenced clip changes on at least one frame transition; the shared gallery motion in a clip does not prove that every static component within it animates.
 
+Run `python3 scripts/check_evangelion_coverage.py` before publishing media. It checks the 42-row mapping, every referenced WebP and dark/light screenshot, decoded frame count, and encoded 60 Hz durations against the capture script. The current Connectors clip is stale: it contains 120 samples, while its updated capture now requires 180. Recapture it with the final media set after the remaining source review.
+
 | Component | Animation |
 | --- | --- |
 | Button | [core-controls](visuals/animations/evangelion-core-controls-gallery.webp) |

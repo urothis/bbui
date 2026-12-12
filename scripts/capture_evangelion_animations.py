@@ -19,6 +19,14 @@ ROOT = Path(__file__).resolve().parent.parent
 FRAME_COUNT = 120
 
 
+def frame_count_for(prefix: str) -> int:
+    if prefix == "evangelion-emergency-takeover-gallery":
+        return 240
+    if prefix == "evangelion-connectors-gallery":
+        return 180
+    return FRAME_COUNT
+
+
 def encoded_durations(path: Path) -> list[int]:
     data = path.read_bytes()
     if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
@@ -147,7 +155,7 @@ def main() -> None:
         example, size, prefix = "evangelion_overlay_gallery", (1280, 900), "evangelion-overlay-gallery"
     else:
         example, size, prefix = "evangelion_gallery", (1280, 760), "evangelion-gallery"
-    frame_count = 240 if args.emergency_takeover else 180 if args.connectors else FRAME_COUNT
+    frame_count = frame_count_for(prefix)
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     frame_context = (
         nullcontext(args.frames_dir)
