@@ -107,6 +107,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             } else {
                 full_text
             };
+            let hex_word = world
+                .get::<UiParent>(entity)
+                .and_then(|parent| world.get::<bbui_render::UiPaint>(parent.0))
+                .is_some_and(|paint| matches!(&paint.0, Primitive::HexTile { .. }));
+            let natural_hex_width =
+                hex_word.then(|| measured_text_width(world, entity, &label_text, theme));
             let property_label = world
                 .get::<UiRole>(entity)
                 .is_some_and(|role| role.0 == "property-label");
@@ -179,11 +185,18 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 wrapped_label,
             );
             if let Primitive::TextWrapped {
+                origin,
                 max_width,
                 style: Some(style),
                 ..
             } = &mut primitive
             {
+                if let Some(natural_width) = natural_hex_width {
+                    let source_width = (natural_width + 2.0).max(1.0);
+                    origin[0] = rect.x + (rect.width - source_width) * 0.5;
+                    *max_width = source_width;
+                    style.horizontal_scale = (rect.width * 0.82 / source_width).clamp(0.1, 20.0);
+                }
                 if wrapped_label {
                     *max_width = rect.width.max(1.0);
                     if centered_label {
@@ -223,16 +236,27 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let filled = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "filled-slider");
-        let value_width = filled.then(|| {
-            let value = if slider.kind() == NumericFieldKind::Float {
+        let source_fui = world
+            .get::<UiRole>(entity)
+            .and_then(|role| match role.0.as_str() {
+                "evangelion-slider" => Some(false),
+                "evangelion-slider-fui" => Some(true),
+                _ => None,
+            });
+        let value_text = (filled || source_fui.is_some()).then(|| {
+            if slider.kind() == NumericFieldKind::Float && filled {
                 format!("{:.3}", slider.value_projection())
             } else {
                 slider.value_text()
-            };
-            measured_text_width(world, entity, &value, theme)
+            }
         });
+        let value_width = value_text
+            .as_ref()
+            .map(|value| slider_value_text_width(world, entity, &slider, value, theme));
         paint_slider(
             SliderPaint {
+                world,
+                entity,
                 slider: &slider,
                 label: &label,
                 rect,
@@ -242,7 +266,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 focused,
                 dragging,
                 filled,
+                source_fui,
                 value_width,
+                value_text: value_text.as_deref(),
                 theme,
             },
             camera_items,
@@ -420,38 +446,86 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if world.get::<Combobox>(entity).is_none()
         && let Some(field) = world.get::<TextField>(entity)
     {
+        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        let source_field = matches!(
+            field_role,
+            Some("evangelion-field" | "evangelion-field-fui")
+        );
+        let fui = field_role == Some("evangelion-field-fui");
         let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
             .is_some_and(|state| state.focused == Some(entity));
-        camera_items.push(item(
-            clip,
-            z,
-            Primitive::RoundedRect {
-                rect: ClipRect::from(rect),
-                radius: theme.corner_radius,
-                color: if focused {
-                    theme.focus
+        if source_field {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.background,
+                },
+            ));
+            let border_width = world
+                .get::<UiComputedStyle>(entity)
+                .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                .unwrap_or(1.5)
+                .clamp(0.0, 8.0);
+            if border_width > 0.0 {
+                if fui {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        Primitive::RoundedRect {
+                            rect: ClipRect::from(Rect {
+                                x: rect.x,
+                                y: rect.y + rect.height - border_width,
+                                width: rect.width,
+                                height: border_width,
+                            }),
+                            radius: 0.0,
+                            color: if focused { theme.focus } else { theme.border },
+                        },
+                    ));
                 } else {
-                    base_theme.text_muted.mix(base_theme.border, 0.5)
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        Primitive::RoundedBorder {
+                            rect: ClipRect::from(rect),
+                            radius: theme.corner_radius,
+                            width: border_width,
+                            color: if focused { theme.focus } else { theme.border },
+                        },
+                    ));
+                }
+            }
+        } else {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: if focused { theme.focus } else { theme.border },
                 },
-            },
-        ));
-        camera_items.push(item(
-            clip,
-            z.saturating_add(1),
-            Primitive::RoundedRect {
-                rect: ClipRect {
-                    x: rect.x + 1.0,
-                    y: rect.y + 1.0,
-                    width: (rect.width - 2.0).max(0.0),
-                    height: (rect.height - 2.0).max(0.0),
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: rect.x + 1.0,
+                        y: rect.y + 1.0,
+                        width: (rect.width - 2.0).max(0.0),
+                        height: (rect.height - 2.0).max(0.0),
+                    },
+                    radius: (theme.corner_radius - 1.0).max(0.0),
+                    color: theme.background,
                 },
-                radius: (theme.corner_radius - 1.0).max(0.0),
-                color: theme.background.mix(base_theme.background, 0.65),
-            },
-        ));
+            ));
+        }
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(field.text.as_str(), TextBuffer::as_str);
@@ -509,7 +583,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                                 width: 8.0,
                                 height: 8.0,
                             },
-                            color: theme.background.mix(base_theme.background, 0.65),
+                            color: theme.background,
                         },
                     ));
                     camera_items.push(item(
@@ -583,6 +657,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let composer_input = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "assistant-composer-input");
+        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        let source_field = matches!(
+            field_role,
+            Some("evangelion-field" | "evangelion-field-fui")
+        );
+        let fui = field_role == Some("evangelion-field-fui");
         if !composer_input {
             camera_items.push(item(
                 clip,
@@ -590,9 +670,45 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 Primitive::RoundedRect {
                     rect: ClipRect::from(rect),
                     radius: theme.corner_radius,
-                    color: theme.surface,
+                    color: if source_field {
+                        theme.background
+                    } else {
+                        theme.surface
+                    },
                 },
             ));
+            if source_field {
+                let border_width = world
+                    .get::<UiComputedStyle>(entity)
+                    .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                    .unwrap_or(1.5)
+                    .clamp(0.0, 8.0);
+                if border_width > 0.0 {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(1),
+                        if fui {
+                            Primitive::RoundedRect {
+                                rect: ClipRect::from(Rect {
+                                    x: rect.x,
+                                    y: rect.y + rect.height - border_width,
+                                    width: rect.width,
+                                    height: border_width,
+                                }),
+                                radius: 0.0,
+                                color: theme.border,
+                            }
+                        } else {
+                            Primitive::RoundedBorder {
+                                rect: ClipRect::from(rect),
+                                radius: theme.corner_radius,
+                                width: border_width,
+                                color: theme.border,
+                            }
+                        },
+                    ));
+                }
+            }
         }
         let live_text = world
             .get::<TextBuffer>(entity)

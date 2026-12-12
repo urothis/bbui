@@ -18,6 +18,96 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 [All example screenshots and animations](docs/visuals/README.md) · [Controls](docs/visuals/examples/controls.png) · [Menus](docs/visuals/examples/menus.png) · [Accessibility](docs/accessibility.md) · [Performance](docs/performance.md)
 
+## Evangelion visual namespace
+
+![Original, Modern, and Mono BBUI presets with a full gradient cycle at 60 fps](docs/visuals/animations/evangelion-gallery.webp)
+
+The [Evangelion gallery](crates/bbui/examples/evangelion_gallery.rs) compares scoped Original, Modern, and Mono palettes in native BBUI controls. Dark preset colors and Modern square corners follow the [published source theme](https://www.ff.bio/r/eva-ui.json); light palettes are BBUI adaptations. Licensed source typefaces are embedded and loaded only for the roles a mounted widget uses; typography mapping across the remaining components is still being audited. The two-second clip contains 120 renderer samples and one complete border and progress gradient rotation. Compare [dark](docs/visuals/examples/evangelion-gallery-dark.png) and [light](docs/visuals/examples/evangelion-gallery-light.png) screenshots. The [42-entry inventory](docs/evangelion-widget-namespace.md) tracks the full widget effort; the [visual coverage index](docs/evangelion-visual-coverage.md) links every entry to a WebP. Most entries currently have preliminary BBUI adapters; the [source audit](docs/evangelion-source-audit.md) records which entries have actually been checked against published implementation code. Run `python3 scripts/capture_evangelion_animations.py` to regenerate and verify the captures.
+
+![Original, Modern, and Mono native controls showing five action variants and changing pressed circuits across 120 frames at 60 fps](docs/visuals/animations/evangelion-core-controls-gallery.webp)
+
+The [core controls gallery](crates/bbui/examples/evangelion_core_controls_gallery.rs) shows all five source button treatments, a disabled action, controlled multi-select toggles, mint and alert segmented choices, clearable input, and native checkbox, radio, select, textarea, slider, and switch behavior. The source Slider uses an independent mono face for its right-aligned value; callers can use `with_slider_value_face` on other sliders. Pressed toggle buttons expose their state to AccessKit. The host owns selections; BBUI reconciles keyed controls and retains their keyboard handling. Compare [dark](docs/visuals/examples/evangelion-core-controls-gallery-dark.png) and [light](docs/visuals/examples/evangelion-core-controls-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --core-controls` to regenerate and verify the two-second 60 fps WebP.
+
+![Original, Modern, and Mono Stat Tiles and Status Plates showing a full two-second host-owned update cycle at 60 fps](docs/visuals/animations/evangelion-readouts-gallery.webp)
+
+The [source readouts gallery](crates/bbui/examples/evangelion_readouts_gallery.rs) shows optional Stat Tile fields, separately styled units, Japanese labels, and one-line Status Plates with default state words. One value cycles BBUI's GPU glyph gradient over two seconds as an opt-in extension; omit `gradient_cycle_seconds` to keep it static. Static plates do not announce updates; a live plate uses a polite status region. The host publishes readings only when they change. Compare [dark](docs/visuals/examples/evangelion-readouts-gallery-dark.png) and [light](docs/visuals/examples/evangelion-readouts-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --readouts` to regenerate the verified 120-frame WebP.
+
+![Six single-surface Badge treatments across Original, Modern, and Mono, with an optional cycling border at 60 fps](docs/visuals/animations/evangelion-badges-gallery.webp)
+
+The [Badge gallery](crates/bbui/examples/evangelion_badges_gallery.rs) shows the six treatments in the [published stylesheet](https://www.ff.bio/r/eva-ui.json): default, blue, mint, emergency, Red Plate, and Monolith. Original uses compact square badges; Modern and Mono follow the source's bare FUI text treatment. The source action font is embedded; colors, typography, and a gradient border can be overridden per widget. The extra gradient border is host-clocked and opt-in. Compare [dark](docs/visuals/examples/evangelion-badges-gallery-dark.png) and [light](docs/visuals/examples/evangelion-badges-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --badges` to regenerate the 120-frame WebP.
+
+![Accordion, Collapsible, Alert, Tabs, and Table changing across 120 native BBUI samples](docs/visuals/animations/evangelion-catalog-gallery.webp)
+
+The [display and data gallery](crates/bbui/examples/evangelion_catalog_gallery.rs) shows Accordion expansion, a separate Collapsible, changing Alert severity, selected Tabs, and a host-updated Table across Original, Modern, and Mono. The Table uses an independent action face for its virtual headers and a mono face for its cells; `WidgetNode::with_table_header_face` can override that header face without replacing the table. Compare [dark](docs/visuals/examples/evangelion-catalog-gallery-dark.png) and [light](docs/visuals/examples/evangelion-catalog-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --catalog` to regenerate the 120-frame WebP. These are visual examples of adapters whose source parity is still open in the audit.
+
+![Native Dialog and Alert Dialog switching to an unobscured Emergency wall at 60 fps](docs/visuals/animations/evangelion-modal-gallery.webp)
+
+The [modal and emergency gallery](crates/bbui/examples/evangelion_modal_gallery.rs) shows BBUI's native Dialog, then Alert Dialog, then dismisses the modal to expose the Emergency wall. The modals retain focus trapping and host action IDs. Compare [dark](docs/visuals/examples/evangelion-modal-gallery-dark.png) and [light](docs/visuals/examples/evangelion-modal-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --modals` to regenerate the 120-frame WebP. Emergency's source takeover motion remains open in the audit.
+
+![Original, Modern, and Mono alert, Emergency Hex, and toast surfaces, with an opened Popover and Tooltip dwell at 60 fps](docs/visuals/animations/evangelion-overlay-gallery.webp)
+
+The [overlay gallery](crates/bbui/examples/evangelion_overlay_gallery.rs) shows alerts, three tones and lit/outline Emergency Hex tiles, toasts, a host-opened content Popover, and a Tooltip after native pointer dwell. Its [dark](docs/visuals/examples/evangelion-overlay-gallery-dark.png) and [light](docs/visuals/examples/evangelion-overlay-gallery-light.png) captures show both overlay contents beside actual [dark](docs/visuals/examples/evangelion-alert-dialog-dark.png) and [light](docs/visuals/examples/evangelion-alert-dialog-light.png) alert-dialog captures. The modal adapter keeps BBUI's focus trap and host action IDs; the toast adapter keeps its queue and motion. `emergency_hex_with` accepts a host-clocked strike progress; the tile stays still after it settles. Run `python3 scripts/capture_evangelion_animations.py --overlay` to regenerate the 120-frame clip and all four screenshots.
+
+![Original, Modern, and Mono seven-segment countdown, meter, and level-bar readings changing across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-telemetry-gallery.webp)
+
+The [telemetry gallery](crates/bbui/examples/evangelion_telemetry_gallery.rs) shows a host-fed seven-segment countdown with internal, external, final-seconds, and power-off states, plus a threshold meter and Level Bars. `CountdownReading` accepts centiseconds and `CountdownPower`; its pure `advanced` helper applies a host-selected tempo without a widget timer. The digits paint through one retained fragment. Level Bars show source-style bare cells, low-threshold danger, a custom tone without the threshold line, and a framed layout with labels and a per-column max. The compatibility view additionally shows numeric values. Each column has native AccessKit meter semantics. Their cells and threshold line paint in one retained fragment. Compare the [dark](docs/visuals/examples/evangelion-telemetry-gallery-dark.png) and [light](docs/visuals/examples/evangelion-telemetry-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --telemetry` to regenerate the two-second 60 fps WebP and screenshots.
+
+![Original, Modern, and Mono Progress and Meter source variants with a full sweep and gradient cycle at 60 fps](docs/visuals/animations/evangelion-gauges-gallery.webp)
+
+The [Progress and Meter gallery](crates/bbui/examples/evangelion_gauges_gallery.rs) shows bare, small indeterminate, custom-readout, and framed Progress, plus bare, segmented, ticked, and threshold-marked Meter variants. The host supplies value and optional sweep or gradient phase; BBUI retains the geometry and exposes native progress or meter semantics. Compare [dark](docs/visuals/examples/evangelion-gauges-gallery-dark.png) and [light](docs/visuals/examples/evangelion-gauges-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --gauges` to regenerate the 120-frame WebP and screenshots.
+
+![Original, Modern, and Mono line, bar, and GPU-filled area charts with host-fed values across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-chart-gallery.webp)
+
+The [chart gallery](crates/bbui/examples/evangelion_chart_gallery.rs) shows retained line, stacked bar, and GPU-filled area charts with axes, legends, thresholds, sample tooltips, range controls, and host-fed values. The line row shows Original limit alarms, Modern point markers, and Mono status text. Its area row shows stacked draw, 100% share, and step variants across the presets. The Original tooltip moves between samples while Modern switches between 24, 12, and 6 visible points. Range controls accept pointer clicks and keyboard arrows. Compare [dark](docs/visuals/examples/evangelion-chart-gallery-dark.png) and [light](docs/visuals/examples/evangelion-chart-gallery-light.png) captures. Each chart owns one retained display-list fragment, and pointer motion within one sample does no paint work. Run `python3 scripts/capture_evangelion_animations.py --charts` to regenerate and verify the full 60 fps cycle.
+
+![Original, Modern, and Mono phase convergence and offset histories from one shared host snapshot across 120 renderer samples at 60 fps](docs/visuals/animations/evangelion-signal-gallery.webp)
+
+The [signal gallery](crates/bbui/examples/evangelion_signal_gallery.rs) shows six-channel Phase Plot and Offset Strips views reading the same host-owned `SyncModel`. Each preset draws a signed phase limit band, retained curves, history traces, current values, and state tags. Compare [dark](docs/visuals/examples/evangelion-signal-gallery-dark.png) and [light](docs/visuals/examples/evangelion-signal-gallery-light.png) captures. Run `python3 scripts/capture_evangelion_animations.py --signals` to regenerate and verify the two-second 60 fps cycle.
+
+![A full Original synchronization dashboard and compact Modern and Mono variants driven by one host snapshot over 120 frames at 60 fps](docs/visuals/animations/evangelion-sync-block-gallery.webp)
+
+The [Sync Block gallery](crates/bbui/examples/evangelion_sync_block_gallery.rs) composes status, ratio and drift readouts, Phase Plot, Reference Scope, and Offset Strips from one bounded model. The Scope draws an 8×4 grid, reference trace, six offset traces, scale, and limit alarm. The block can hide its header, readouts, plot, scope, or strips as a whole. Compare [dark](docs/visuals/examples/evangelion-sync-block-gallery-dark.png) and [light](docs/visuals/examples/evangelion-sync-block-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --sync-block` to regenerate the two-second 60 fps cycle.
+
+![Original, Modern, and Mono host-clocked Waveform variants completing one full 60 fps tube cycle](docs/visuals/animations/evangelion-waveform-gallery.webp)
+
+The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) shows a labelled dual-phase card, bare tubes, custom colors, a still reference, and an alert offset. BBUI retains the curve geometry until the host publishes a new clock position or reading; `EvangelionWaveform::advance` is an optional pure clock helper that respects speed and pause. Compare [dark](docs/visuals/examples/evangelion-waveform-gallery-dark.png) and [light](docs/visuals/examples/evangelion-waveform-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --waveform` to regenerate and verify the two-second 60 fps cycle.
+
+![Original, Modern, and Mono Hex Field operation, breach, and spread modes advancing across 120 frames at 60 fps](docs/visuals/animations/evangelion-hex-field-gallery.webp)
+
+The [Hex Field gallery](crates/bbui/examples/evangelion_hex_field_gallery.rs) shows operation density, a breach alarm and ripple, spreading cells, a bare grid, an active-cell gradient, and pointer glow. The grid is one GPU material. Hosts supply progress and optional ripple position; BBUI routes pointer hover and click coordinates. Idle fields schedule no animation work. Compare [dark](docs/visuals/examples/evangelion-hex-field-gallery-dark.png) and [light](docs/visuals/examples/evangelion-hex-field-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --hex-field` to regenerate and verify the two-second 60 fps cycle.
+
+![Original, Modern, and Mono Connectors completing a host-driven 120-frame sweep at 60 fps](docs/visuals/animations/evangelion-connectors-gallery.webp)
+
+The [Connectors gallery](crates/bbui/examples/evangelion_connectors_gallery.rs) shows the 95-link source wall with controlled seating, slab and coupling variants, trace overlays, and a source-timed sweep. The animation is host-driven; idle walls require no redraw. Compare [dark](docs/visuals/examples/evangelion-connectors-gallery-dark.png) and [light](docs/visuals/examples/evangelion-connectors-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --connectors` to regenerate and verify the two-second 60 fps sweep.
+
+![Original, Modern, and Mono Logic Flow views advancing a deterministic intrusion with GPU packet trails over 120 frames at 60 fps](docs/visuals/animations/evangelion-logic-flow-gallery.webp)
+
+The [Logic Flow gallery](crates/bbui/examples/evangelion_logic_flow_gallery.rs) shows register stacks, a listing node, breach-aware links, pan/zoom controls, and host-driven packets. The graph and intrusion timeline are indexed and retained; idle graphs do no paint work. Compare [dark](docs/visuals/examples/evangelion-logic-flow-gallery-dark.png) and [light](docs/visuals/examples/evangelion-logic-flow-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --logic-flow` to regenerate and verify its two-second 60 fps capture.
+
+![Original, Modern, and Mono System Map triads, Kubernetes nodes, and fleet relays advancing a failure cascade over 120 frames at 60 fps](docs/visuals/animations/evangelion-system-map-gallery.webp)
+
+The [System Map gallery](crates/bbui/examples/evangelion_system_map_gallery.rs) shows contact and berserk triads, grouped Kubernetes health, and a failed fleet relay. The host owns node status, selection, flicker steps, and packet phase; a cached cascade produces the two-second animation. BBUI retains indexed topology and geometry, routes pointer and keyboard selection, and does no idle animation work. Compare [dark](docs/visuals/examples/evangelion-system-map-gallery-dark.png) and [light](docs/visuals/examples/evangelion-system-map-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --system-map` to regenerate and verify the 120-frame 60 fps WebP.
+
+![Episode, Monolith, and Chamber cards across three presets, with an opt-in GPU gradient edge over 120 frames at 60 fps](docs/visuals/animations/evangelion-cards-gallery.webp)
+
+The [Card gallery](crates/bbui/examples/evangelion_cards_gallery.rs) shows the three source archetypes with host-owned vote state and an optional gradient around the Chamber silhouette. Compare [dark](docs/visuals/examples/evangelion-cards-gallery-dark.png) and [light](docs/visuals/examples/evangelion-cards-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --cards` to regenerate the 120-frame clip.
+
+![Accordion and Collapsible revealing and closing across Original, Modern, and Mono at 60 fps](docs/visuals/animations/evangelion-disclosures-gallery.webp)
+
+The [Disclosures gallery](crates/bbui/examples/evangelion_disclosures_gallery.rs) shows native Accordion and Collapsible transitions with separate hit targets and host-owned open state. Compare [dark](docs/visuals/examples/evangelion-disclosures-gallery-dark.png) and [light](docs/visuals/examples/evangelion-disclosures-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --disclosures` to verify the two-second loop.
+
+![Contained Evangelion Alert Flash variants scrolling and blinking at 60 fps](docs/visuals/animations/evangelion-alert-flash-gallery.webp)
+
+The [contained Alert Flash gallery](crates/bbui/examples/evangelion_alert_flash_gallery.rs) shows the source alarm variants with a host-owned clock. Compare [dark](docs/visuals/examples/evangelion-alert-flash-gallery-dark.png) and [light](docs/visuals/examples/evangelion-alert-flash-gallery-light.png) screenshots; regenerate with `--alert-flash`.
+
+![Full-window Alert Flash in the native modal focus scope at 60 fps](docs/visuals/animations/evangelion-alert-flash-takeover-gallery.webp)
+
+The full-window takeover uses the same host-owned state in the native modal focus scope. Compare [dark](docs/visuals/examples/evangelion-alert-flash-takeover-gallery-dark.png) and [light](docs/visuals/examples/evangelion-alert-flash-takeover-gallery-light.png) screenshots; regenerate with `--alert-flash-takeover`.
+
+![Full-window Emergency honeycomb ignition and pulse over four seconds at 60 fps](docs/visuals/animations/evangelion-emergency-takeover-gallery.webp)
+
+The [Emergency takeover gallery](crates/bbui/examples/evangelion_emergency_takeover_gallery.rs) captures seeded wall ignition, pulse, and a native modal acknowledgement over 240 frames. CRT and tile grain are opt-in, and the showcase enables both. Compare [dark](docs/visuals/examples/evangelion-emergency-takeover-gallery-dark.png), [light](docs/visuals/examples/evangelion-emergency-takeover-gallery-light.png), and [settled](docs/visuals/examples/evangelion-emergency-takeover-gallery-settled.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --emergency-takeover` to regenerate and verify the four-second clip.
+
 ## Assistant conversations
 
 ![A mock conversation: compose and send, stream a reply, approve a tool, and render a diagram](docs/visuals/animations/assistant-conversation.webp)

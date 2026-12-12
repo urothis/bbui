@@ -1,6 +1,518 @@
 use super::*;
 
 #[test]
+fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
+    use crate::evangelion::{EvangelionPreset, EvangelionTheme, waveform::EvangelionWaveform};
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let wave = EvangelionWaveform::new(EvangelionTheme::new(
+        EvangelionPreset::Original,
+        ThemeKind::Dark,
+    ));
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            wave,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 240.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 240.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let tubes = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::WaveformTube { .. }))
+            .count()
+    };
+    assert_eq!(tubes(&app), 3);
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .advance(1.0 / 60.0)
+        .unwrap();
+    app.update();
+    assert_eq!(tubes(&app), 3);
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .reference = true;
+    app.update();
+    assert_eq!(tubes(&app), 2);
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .readout = true;
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "PHASE"))
+    );
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "+12°"))
+    );
+}
+
+#[test]
+fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme,
+        hex_field::{EvangelionHexField, HexFieldTag},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut field = EvangelionHexField::new(EvangelionTheme::new(
+        EvangelionPreset::Original,
+        ThemeKind::Dark,
+    ));
+    field.nameplate = Some("TOP BAND".into());
+    field.tags.push(HexFieldTag {
+        code: "SYN".into(),
+        label: "SYNC".into(),
+    });
+    field.alarm_word = Some("BREACH".into());
+    field.alarm_line = Some("PATTERN".into());
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            field,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 400.0, 340.0),
+                clip: None,
+                z: 1,
+                content_size: [400.0, 340.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert_eq!(
+        items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::AlarmTape { .. }))
+            .count(),
+        2
+    );
+    let text_position = |value: &str| {
+        items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::Text { origin, text, .. } if text == value => Some(*origin),
+                _ => None,
+            })
+            .expect("expected source overlay text")
+    };
+    assert!(text_position("TOP BAND")[1] < 32.0);
+    assert!(text_position("SYN")[1] > 32.0 && text_position("SYN")[0] < 100.0);
+    assert!(text_position("BREACH")[0] > text_position("SYN")[0] + 60.0);
+    assert!(text_position("FIELD ACTIVE")[1] > 200.0);
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    app.world_mut()
+        .get_mut::<EvangelionHexField>(entity)
+        .unwrap()
+        .label = false;
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items.iter().any(
+            |item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "TOP BAND")
+        )
+    );
+    assert!(!items.iter().any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "SYN" || text == "BREACH" || text == "FIELD ACTIVE")));
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
+}
+
+#[test]
+fn evangelion_level_bars_idle_and_one_channel_change_are_local() {
+    use crate::evangelion::telemetry::LevelBarsPaint;
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let bars = LevelBarsPaint {
+        count: 8,
+        segments: 12,
+        active: [6; 16],
+        colors: [Rgba(0.2, 0.8, 0.5, 1.0); 16],
+        gradient_allowed: [false; 16],
+        track: Rgba(0.08, 0.10, 0.11, 1.0),
+        threshold: Some(0.55),
+        threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
+        gradient: None,
+    };
+    let entities = (0..12)
+        .map(|index| {
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    bars,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 120.0, 326.0, 106.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [326.0, 106.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id()
+        })
+        .collect::<Vec<_>>();
+    app.update();
+    app.update();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    app.world_mut()
+        .get_mut::<LevelBarsPaint>(entities[6])
+        .unwrap()
+        .active[3] = 9;
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        12
+    );
+}
+
+#[test]
+fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
+    use crate::evangelion::telemetry::{SevenSegmentReadout, seven_segment_mask};
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let readout = SevenSegmentReadout {
+        masks: [1, 3, 5, 0, 0].map(seven_segment_mask),
+        on: Rgba(0.9, 0.2, 0.1, 1.0),
+        off: Rgba(0.12, 0.08, 0.06, 1.0),
+    };
+    let digits = (0..12)
+        .map(|index| {
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    readout,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 80.0, 215.0, 68.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [215.0, 68.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id()
+        })
+        .collect::<Vec<_>>();
+    app.update();
+    app.update();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    let target = digits[6];
+    app.world_mut()
+        .get_mut::<SevenSegmentReadout>(target)
+        .unwrap()
+        .masks[4] = seven_segment_mask(1);
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        12
+    );
+}
+
+#[test]
+fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartSeries, EvangelionChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut charts = Vec::new();
+    for index in 0..48 {
+        let chart = EvangelionChart::new(
+            ChartKind::Line,
+            EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+            (0..24).map(|value| value.to_string()).collect(),
+            vec![ChartSeries::new(
+                "LINK",
+                vec![50.0; 24],
+                EvangelionTone::Live,
+            )],
+        )
+        .expect("valid chart");
+        charts.push(
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    chart,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 250.0, 360.0, 240.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [360.0, 240.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id(),
+        );
+    }
+    app.update();
+    app.update();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    let skipped = app.world().resource::<WidgetPaintCache>().skipped_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().skipped_frames,
+        skipped + 1
+    );
+    let changed = charts[24];
+    app.world_mut()
+        .get_mut::<EvangelionChart>(changed)
+        .unwrap()
+        .set_values(0, vec![75.0; 24])
+        .expect("valid update");
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        48
+    );
+    {
+        let mut chart = app.world_mut().get_mut::<EvangelionChart>(changed).unwrap();
+        chart.dots = true;
+        chart.limit = Some(70.0);
+    }
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::Ellipse { .. }))
+            .count(),
+        24
+    );
+    assert!(fragment.items.iter().any(|item| {
+        matches!(&item.primitive, Primitive::Text { text, .. } if text == "NEAR LIMIT")
+    }));
+    app.world_mut()
+        .get_mut::<EvangelionChart>(changed)
+        .unwrap()
+        .kind = ChartKind::Area;
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::BezierArea { .. }))
+            .count(),
+        23
+    );
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
+}
+
+#[test]
+fn evangelion_original_bar_highlights_use_capsules_and_settle_without_repaint() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartSeries, EvangelionChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut chart = EvangelionChart::new(
+        ChartKind::Bar,
+        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        ["A", "B", "C", "D"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        vec![ChartSeries::new(
+            "CORE",
+            vec![45.0, 65.0, 48.0, 54.0],
+            EvangelionTone::Live,
+        )],
+    )
+    .unwrap();
+    chart.highlight = vec![1];
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            chart,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 240.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 240.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&entity];
+    assert!(fragment.items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedLinearGradient { radius: 0.0, .. }
+    )));
+    assert!(fragment.items.iter().any(
+        |item| matches!(item.primitive, Primitive::RoundedRect { radius, .. } if radius > 4.0)
+    ));
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+}
+
+#[test]
 pub(super) fn background_transition_recolors_retained_checkbox_text() {
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;

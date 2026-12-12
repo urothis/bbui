@@ -10,24 +10,37 @@ use crate::{
     DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView, HsvColorEditor,
     HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
-    MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
+    MenuControl, MenuDisplay, MenuItemControl, MeterValue, NodeCategory, NodeGraph, NodeGraphError,
     NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
-    NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
-    SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
-    TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    NumericFieldKind, NumericValue, Panel, PanelGroup, PopoverPanel, PreviewGrid, Progress,
+    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
+    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
-        NodeGraphSocketControl, RadioOptionControl,
+        NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
+    },
+    evangelion::{
+        cards::EvangelionShowCard,
+        charts::EvangelionChart,
+        connectors::EvangelionConnectors,
+        disclosures::EvangelionDisclosure,
+        flow::EvangelionLogicFlow,
+        hex_field::EvangelionHexField,
+        signals::EvangelionSyncView,
+        system_map::EvangelionSystemMap,
+        telemetry::{LevelBarsPaint, SevenSegmentReadout},
+        waveform::EvangelionWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
 };
 use bbui_core::{
-    TextSelection, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
-    UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
-    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible,
+    TextSelection, UiAccessibleName, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled,
+    UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
+    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
 };
@@ -45,8 +58,8 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    TextBuffer, TextLayout, UiFontAsset, UiReadOnly, UiSubmitOnEnter, UiTextBuffer, UiTextLayout,
-    resolve_text_font, ui_default_text_font,
+    BevyTextLayoutConfig, TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly,
+    UiSubmitOnEnter, UiTextBuffer, UiTextLayout, resolve_text_font, ui_default_text_font,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -58,7 +71,9 @@ use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::{QueryFilter, QueryState};
 use bevy_ecs::system::SystemParam;
-use bevy_text::{Font, FontCx, FontSize, LayoutCx, LineBreak, LineHeight, TextFont, TextPipeline};
+use bevy_text::{
+    Font, FontCx, FontSize, LayoutCx, LetterSpacing, LineBreak, LineHeight, TextFont, TextPipeline,
+};
 
 mod records;
 pub use records::*;
@@ -340,6 +355,8 @@ struct WidgetPaintCache {
     node_graph_output_measurements:
         HashMap<Entity, HashMap<NodeId, NodeGraphOutputLabelMeasurements>>,
     text_measurements: HashMap<Entity, (String, f32)>,
+    shared_text_measurements: HashMap<String, f32>,
+    shared_text_measurement_order: VecDeque<String>,
     fragments: HashSet<Entity>,
     checkbox_static_stamps: HashMap<Entity, CheckboxPaintStaticStamp>,
     paint_ranks: HashMap<Entity, u64>,
@@ -369,6 +386,7 @@ struct CheckboxPaintStaticStamp {
 #[derive(Resource, Debug, Default)]
 struct WidgetPaintSummaryGate {
     components: Vec<ComponentId>,
+    font_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
 }
@@ -489,6 +507,7 @@ struct ControlOptionStamp {
     kind: u8,
     model_changed: u32,
     layout_changed: Option<u32>,
+    role_changed: Option<u32>,
     popup_changed: Option<u32>,
     theme_changed: Option<u32>,
     viewport_changed: Option<u32>,
@@ -766,6 +785,17 @@ mod events;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
+
+mod evangelion_chart;
+use evangelion_chart::*;
+mod evangelion_hex_field;
+use evangelion_hex_field::*;
+mod evangelion_connectors;
+use evangelion_connectors::*;
+mod evangelion_logic_flow;
+use evangelion_logic_flow::*;
+mod evangelion_system_map;
+use evangelion_system_map::*;
 
 mod color_ramp;
 use color_ramp::*;

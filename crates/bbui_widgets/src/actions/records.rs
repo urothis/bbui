@@ -198,6 +198,48 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    /// The host should publish a new controlled content-popover snapshot.
+    PopoverOpenRequested {
+        target: Entity,
+        open: bool,
+    },
+    SystemMapSelected {
+        target: Entity,
+        id: Option<String>,
+    },
+    LogicFlowBreached {
+        target: Entity,
+        id: String,
+        breached: bool,
+    },
+    LogicFlowSelected {
+        target: Entity,
+        id: String,
+    },
+    LogicFlowNodeMoved {
+        target: Entity,
+        id: String,
+        position: [f32; 2],
+    },
+    LogicFlowViewportChanged {
+        target: Entity,
+        pan: [f32; 2],
+        zoom: f32,
+    },
+    ConnectorChanged {
+        target: Entity,
+        id: String,
+        seated: bool,
+    },
+    HexFieldClicked {
+        target: Entity,
+        position: [f32; 2],
+    },
+    ChartRangeChanged {
+        target: Entity,
+        before: Option<usize>,
+        after: usize,
+    },
     ComboboxSelectionChanged {
         target: Entity,
         before: Vec<usize>,

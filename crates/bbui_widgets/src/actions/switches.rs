@@ -27,9 +27,12 @@ pub(super) fn switch_work_items(world: &mut World) -> Vec<(Entity, f32)> {
     targets
         .into_iter()
         .filter_map(|entity| {
-            let is_switch = world
-                .get::<UiRole>(entity)
-                .is_some_and(|role| matches!(role.0.as_str(), "switch" | "switch-square"));
+            let is_switch = world.get::<UiRole>(entity).is_some_and(|role| {
+                matches!(
+                    role.0.as_str(),
+                    "switch" | "switch-square" | "switch-row" | "switch-row-square"
+                )
+            });
             if !is_switch {
                 world.entity_mut(entity).remove::<SwitchAnimating>();
                 return None;

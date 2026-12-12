@@ -26,6 +26,58 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    if let WidgetSpec::EvangelionChart { chart } = &node.spec {
+        chart
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionChart {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionSyncView { view } = &node.spec {
+        view.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionSyncView {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionWaveform { waveform } = &node.spec {
+        waveform
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionWaveform {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionHexField { field } = &node.spec {
+        field
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionHexField {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionConnectors { wall } = &node.spec {
+        wall.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionConnectors {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionLogicFlow { flow } = &node.spec {
+        flow.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionLogicFlow {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
+    if let WidgetSpec::EvangelionSystemMap { map } = &node.spec {
+        map.validate()
+            .map_err(|error| WidgetTreeError::InvalidEvangelionSystemMap {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::Image {
         asset_id,
         width,
@@ -59,6 +111,16 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 message,
             });
         }
+    }
+    if let WidgetSpec::PopoverPanel { options } = &node.spec
+        && (node.children.len() != 2
+            || options.trigger_size.contains(&0)
+            || options.content_size.contains(&0))
+    {
+        return Err(WidgetTreeError::InvalidLayout {
+            key: node.key.clone(),
+            message: "content popover requires a trigger, content, and positive dimensions",
+        });
     }
     if let WidgetSpec::Number {
         value,
@@ -180,6 +242,12 @@ pub(super) fn spawn_node(
     node: &WidgetNode,
     parent: Option<Entity>,
 ) -> Result<Entity, WidgetTreeError> {
+    if let Some(face) = &node.font_face {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
+    if let Some(face) = &node.table_header_face {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
         layout.clip_contents = true;
@@ -213,6 +281,18 @@ pub(super) fn spawn_node(
     if let Some(selected) = node.tab_selected {
         entity.insert(UiTab { selected });
     }
+    if let Some(pressed) = node.toggle_pressed {
+        entity.insert(ToggleButtonPressed(pressed));
+    }
+    if let Some(readout) = node.seven_segment {
+        entity.insert(readout);
+    }
+    if let Some(bars) = node.level_bars_paint {
+        entity.insert(bars);
+    }
+    if let Some(meter) = node.meter_value {
+        entity.insert(meter);
+    }
     if node.tab_list {
         entity.insert(UiTabList);
     }
@@ -231,17 +311,32 @@ pub(super) fn spawn_node(
     if let Some(style) = &node.style {
         entity.insert(style.clone());
     }
+    if let Some(path) = &node.font_asset {
+        entity.insert(UiFontAsset::new(path.clone()));
+    }
+    if let Some(face) = &node.font_face {
+        entity.insert(face.clone());
+    }
+    if let Some(face) = &node.table_header_face {
+        entity.insert(TableHeaderFace(face.clone()));
+    }
     if let Some(animations) = &node.auto_animations {
         entity.insert(animations.clone());
     }
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
+    if let Some(paint) = &node.paint {
+        entity.insert(paint.clone());
+    }
     if let Some(visuals) = &node.switch_visuals {
         entity.insert(visuals.clone());
     }
     if node.scrollable {
         entity.insert(UiScroll::new());
+    }
+    if node.hit_test_exclude {
+        entity.insert(UiHitTestExclude);
     }
     if matches!(
         &node.spec,
@@ -272,7 +367,12 @@ pub(super) fn spawn_node(
             | WidgetSpec::DataTable { .. }
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
-    ) {
+    ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
+        || matches!(&node.spec, WidgetSpec::EvangelionShowCard { card } if card.interactive())
+        || matches!(&node.spec, WidgetSpec::EvangelionConnectors { wall } if wall.interactive)
+        || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
+        || matches!(&node.spec, WidgetSpec::EvangelionSystemMap { map } if map.interactive)
+    {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
     let id = entity.id();
@@ -280,6 +380,21 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
+    sync_evangelion_disclosure(world, id, node);
+    if let Some(pixels) = node.letter_spacing {
+        if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+        } else {
+            let mut layout = UiTextLayout::default();
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+            world.entity_mut(id).insert(layout);
+        }
+    }
+    if let Some(inset) = node.text_inset
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.inset = inset;
+    }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.
     if let Some(role) = &node.role {
@@ -299,8 +414,36 @@ pub(super) fn spawn_node(
         ) {
             world.entity_mut(child_id).insert(UiVisible(false));
         }
+        if matches!(&node.spec, WidgetSpec::PopoverPanel { .. })
+            && world
+                .get::<UiChildren>(id)
+                .is_some_and(|children| children.0.len() == 2)
+        {
+            world.entity_mut(child_id).insert(UiVisible(false));
+        }
     }
     Ok(id)
+}
+
+pub(super) fn sync_evangelion_disclosure(world: &mut World, entity: Entity, node: &WidgetNode) {
+    let Some(disclosure) = &node.evangelion_disclosure else {
+        world.entity_mut(entity).remove::<EvangelionDisclosure>();
+        return;
+    };
+    for face in [
+        &disclosure.theme.typography.action,
+        &disclosure.theme.typography.mono,
+        &disclosure.theme.typography.mincho,
+    ] {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
+    if world.get::<EvangelionDisclosure>(entity) != Some(disclosure) {
+        world.entity_mut(entity).insert(disclosure.clone());
+    }
+    if let Some(mut panel) = world.get_mut::<Panel>(entity) {
+        panel.exclusive = disclosure.exclusive;
+        panel.persistence_key.clone_from(&node.key);
+    }
 }
 
 pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree) {
@@ -383,6 +526,14 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLength::Px(22.0),
         ),
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
+        WidgetSpec::PopoverPanel { options } => UiLayoutNode {
+            mode: UiLayoutMode::Overlay,
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(f32::from(options.trigger_size[0])),
+                height: UiLength::Px(f32::from(options.trigger_size[1])),
+            },
+            ..UiLayoutNode::default()
+        },
         WidgetSpec::Panel { .. } => UiLayoutNode {
             mode: UiLayoutMode::Column,
             gap: 4.0,
@@ -400,6 +551,30 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         ),
         WidgetSpec::ChoiceTabs { .. } => {
             UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
+        }
+        WidgetSpec::EvangelionChart { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
+        WidgetSpec::EvangelionShowCard { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
+        }
+        WidgetSpec::EvangelionSyncView { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
+        WidgetSpec::EvangelionWaveform { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
+        WidgetSpec::EvangelionHexField { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+        }
+        WidgetSpec::EvangelionConnectors { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(1060.0), UiLength::Px(520.0))
+        }
+        WidgetSpec::EvangelionLogicFlow { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
+        }
+        WidgetSpec::EvangelionSystemMap { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
         }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
@@ -455,10 +630,13 @@ pub(super) fn insert_control(
 ) -> Result<(), WidgetTreeError> {
     match spec {
         WidgetSpec::Container { .. } => {}
-        WidgetSpec::Tooltip { text } => {
+        WidgetSpec::Tooltip { text, options } => {
             world
                 .entity_mut(entity)
-                .insert(TooltipControl::new(text.clone()));
+                .insert(TooltipControl::new(text.clone()).with_options(*options));
+        }
+        WidgetSpec::PopoverPanel { options } => {
+            world.entity_mut(entity).insert(PopoverPanel::new(*options));
         }
         WidgetSpec::Label { text, wrap } => {
             let mut text_layout = UiTextLayout::default();
@@ -570,6 +748,9 @@ pub(super) fn insert_control(
                 .insert((Label::new(label.clone()), field.clone()));
         }
         WidgetSpec::Slider { label, slider } => {
+            if let Some(face) = &slider.value_face {
+                crate::evangelion::fonts::register_if_used(world, face);
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider.clone(),
@@ -583,9 +764,14 @@ pub(super) fn insert_control(
             max,
             step,
             kind,
+            value_face,
         } => {
-            let slider = Slider::with_kind(*value, *min, *max, *step, *kind)
+            let mut slider = Slider::with_kind(*value, *min, *max, *step, *kind)
                 .map_err(|message| WidgetTreeError::InvalidSlider { key: None, message })?;
+            if let Some(face) = value_face {
+                crate::evangelion::fonts::register_if_used(world, face);
+                slider.value_face = Some(face.clone());
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider,
@@ -695,6 +881,46 @@ pub(super) fn insert_control(
         WidgetSpec::Progress { progress } => {
             world.entity_mut(entity).insert(progress.clone());
         }
+        WidgetSpec::EvangelionChart { chart } => {
+            world.entity_mut(entity).insert(chart.as_ref().clone());
+        }
+        WidgetSpec::EvangelionShowCard { card } => {
+            for face in [
+                &card.theme.typography.action,
+                &card.theme.typography.display,
+                &card.theme.typography.mincho,
+                &card.theme.typography.mono,
+                &card.theme.typography.serif,
+            ] {
+                crate::evangelion::fonts::register_if_used(world, face);
+            }
+            if card.interactive() {
+                world
+                    .entity_mut(entity)
+                    .insert(Button::new(card.accessible_label()));
+            } else {
+                world.entity_mut(entity).remove::<Button>();
+            }
+            world.entity_mut(entity).insert(card.as_ref().clone());
+        }
+        WidgetSpec::EvangelionSyncView { view } => {
+            world.entity_mut(entity).insert(view.as_ref().clone());
+        }
+        WidgetSpec::EvangelionWaveform { waveform } => {
+            world.entity_mut(entity).insert(waveform.as_ref().clone());
+        }
+        WidgetSpec::EvangelionHexField { field } => {
+            world.entity_mut(entity).insert(field.as_ref().clone());
+        }
+        WidgetSpec::EvangelionConnectors { wall } => {
+            world.entity_mut(entity).insert(wall.as_ref().clone());
+        }
+        WidgetSpec::EvangelionLogicFlow { flow } => {
+            world.entity_mut(entity).insert(flow.as_ref().clone());
+        }
+        WidgetSpec::EvangelionSystemMap { map } => {
+            world.entity_mut(entity).insert(map.as_ref().clone());
+        }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =
                 FileBrowser::new(directory).map_err(|error| WidgetTreeError::FileBrowser {
@@ -769,12 +995,19 @@ pub(super) fn insert_control(
             ));
         }
         WidgetSpec::DataTable { label, model } => {
-            world.entity_mut(entity).insert((
-                Label::new(label.clone()),
-                model.clone(),
-                UiRole::new("table"),
-                UiWheelHandled,
-            ));
+            if world
+                .get::<Label>(entity)
+                .is_none_or(|current| current.text != *label)
+            {
+                world.entity_mut(entity).insert(Label::new(label.clone()));
+            }
+            world.entity_mut(entity).insert(model.clone());
+            if world.get::<UiRole>(entity).is_none() {
+                world.entity_mut(entity).insert(UiRole::new("table"));
+            }
+            if world.get::<UiWheelHandled>(entity).is_none() {
+                world.entity_mut(entity).insert(UiWheelHandled);
+            }
         }
         WidgetSpec::NodeGraph { label, model } => {
             world.entity_mut(entity).insert((

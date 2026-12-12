@@ -656,6 +656,7 @@ dependencies = [
  "bevy_time",
  "latex-rust",
  "merman",
+ "parley",
  "pulldown-cmark",
  "serde",
  "serde_json",

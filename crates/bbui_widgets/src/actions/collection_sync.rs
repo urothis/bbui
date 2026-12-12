@@ -598,6 +598,7 @@ pub(super) fn control_option_stamp<T: Component>(
         kind,
         model_changed: entity_component_changed_tick::<T>(world, owner)?,
         layout_changed: entity_component_changed_tick::<UiLayoutResult>(world, owner),
+        role_changed: entity_component_changed_tick::<UiRole>(world, owner),
         popup_changed: (kind == 0)
             .then(|| entity_component_changed_tick::<DropdownPopupState>(world, owner))
             .flatten(),

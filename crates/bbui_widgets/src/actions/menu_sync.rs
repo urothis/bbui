@@ -87,6 +87,7 @@ pub fn sync_menu_popups(world: &mut World) {
             path,
             width,
             row_height,
+            popup_gap,
             item_entities,
             tree,
             search_order_ids,
@@ -108,6 +109,7 @@ pub fn sync_menu_popups(world: &mut World) {
                 } else {
                     menu.row_height
                 },
+                menu.popup_gap,
                 menu.items.clone(),
                 menu.tree.clone(),
                 if menu.query.is_empty() {
@@ -185,12 +187,35 @@ pub fn sync_menu_popups(world: &mut World) {
                 .map_or_else(|| crate::PopupState::new(anchor), |menu| menu.popup);
             popup.anchor = anchor;
             popup.open = open;
-            let bounds = popup.place(
+            let preferred = if display == MenuDisplay::Popover
+                && viewport.y + viewport.height - (anchor.y + anchor.height)
+                    < count.max(1) as f32 * row_height + popup_gap
+                && anchor.y - viewport.y >= count.max(1) as f32 * row_height + popup_gap
+            {
+                crate::menus::PopupSide::Above
+            } else {
+                crate::menus::PopupSide::Below
+            };
+            let mut bounds = popup.place(
                 viewport,
                 [width, count.max(1) as f32 * row_height],
-                crate::menus::PopupSide::Below,
+                preferred,
                 menu_spacing.popup_padding,
             );
+            if display == MenuDisplay::Popover && popup_gap.is_finite() {
+                let gap = popup_gap.max(0.0);
+                let direction = if popup.side == crate::menus::PopupSide::Above {
+                    -1.0
+                } else {
+                    1.0
+                };
+                bounds.y = (bounds.y + direction * gap).clamp(
+                    viewport.y + menu_spacing.popup_padding,
+                    (viewport.y + viewport.height - menu_spacing.popup_padding - bounds.height)
+                        .max(viewport.y + menu_spacing.popup_padding),
+                );
+                popup.bounds = bounds;
+            }
             (bounds, anchor, [0.0, 0.0], popup.side)
         };
         if let Some(current) = world.get::<MenuControl>(owner) {

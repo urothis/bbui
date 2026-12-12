@@ -7,6 +7,7 @@ pub mod chrome;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
 mod cursor_bridge;
+pub mod evangelion;
 mod input_bridge;
 pub mod modal;
 pub mod toasts;
@@ -158,7 +159,7 @@ pub mod prelude {
     };
     pub use bbui_text::{
         TextBuffer, UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus,
-        UiTextLayout, resolve_text_font, ui_default_text_font,
+        UiFontFace, UiTextLayout, resolve_text_font, ui_default_text_font,
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;

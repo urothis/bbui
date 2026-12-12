@@ -99,4 +99,32 @@ pub enum WidgetTreeError {
         key: Option<String>,
         message: String,
     },
+    InvalidEvangelionChart {
+        key: Option<String>,
+        error: crate::evangelion::charts::ChartError,
+    },
+    InvalidEvangelionSyncView {
+        key: Option<String>,
+        error: crate::evangelion::signals::SyncError,
+    },
+    InvalidEvangelionWaveform {
+        key: Option<String>,
+        error: crate::evangelion::waveform::WaveformError,
+    },
+    InvalidEvangelionHexField {
+        key: Option<String>,
+        error: crate::evangelion::hex_field::HexFieldError,
+    },
+    InvalidEvangelionConnectors {
+        key: Option<String>,
+        error: crate::evangelion::connectors::ConnectorError,
+    },
+    InvalidEvangelionLogicFlow {
+        key: Option<String>,
+        error: crate::evangelion::flow::FlowError,
+    },
+    InvalidEvangelionSystemMap {
+        key: Option<String>,
+        error: crate::evangelion::system_map::SystemMapError,
+    },
 }

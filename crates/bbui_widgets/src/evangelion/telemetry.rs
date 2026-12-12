@@ -1,0 +1,793 @@
+//! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
+
+use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
+use crate::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
+use bbui_core::UiLiveRegion;
+use bbui_layout::{UiEdges, UiLength};
+use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bevy_ecs::prelude::Component;
+
+mod gauges;
+pub use gauges::{
+    GaugeError, GaugeSize, MeterGaugeLevel, MeterGaugeOptions, ProgressGaugeOptions, meter_level,
+    meter_tone, meter_with, progress_with,
+};
+
+fn text(color: Rgba, size: f32) -> UiInlineStyle {
+    let mut style = UiInlineStyle::default();
+    style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
+    style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
+    style
+}
+
+/// Power source controls the countdown chassis and digit palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountdownPower {
+    Internal,
+    External,
+    Off,
+}
+
+/// A caller-owned countdown snapshot. Centiseconds allow a visible 60 Hz cycle
+/// without running a timer inside BBUI. The one-minute-digit display caps
+/// readings above 9:59.99 at that visible maximum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountdownReading {
+    pub remaining_centiseconds: u64,
+    pub power: CountdownPower,
+}
+
+impl CountdownReading {
+    /// Advance a host snapshot by elapsed milliseconds at the chosen tempo.
+    /// Call this only when the host clock advances; off pauses the reading.
+    pub fn advanced(self, elapsed_millis: u64, tempo: f32) -> Self {
+        if self.power == CountdownPower::Off || !tempo.is_finite() || tempo <= 0.0 {
+            return self;
+        }
+        let consumed = ((elapsed_millis as f64 * f64::from(tempo)) / 10.0)
+            .floor()
+            .min(u64::MAX as f64) as u64;
+        Self {
+            remaining_centiseconds: self.remaining_centiseconds.saturating_sub(consumed),
+            ..self
+        }
+    }
+}
+
+pub(crate) fn seven_segment_mask(digit: u8) -> u8 {
+    // Bits: top, upper-right, lower-right, bottom, lower-left,
+    // upper-left, middle. This is the same mapping as the source SVG.
+    match digit {
+        0 => 0b0111111,
+        1 => 0b0000110,
+        2 => 0b1011011,
+        3 => 0b1001111,
+        4 => 0b1100110,
+        5 => 0b1101101,
+        6 => 0b1111101,
+        7 => 0b0000111,
+        8 => 0b1111111,
+        9 => 0b1101111,
+        10 => 0b1000000,
+        _ => 0,
+    }
+}
+
+/// Five fixed digit masks and colors painted into one retained BBUI fragment.
+/// Only a changed host reading invalidates its fragment; idle frames do no
+/// digit layout or segment reconstruction.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SevenSegmentReadout {
+    pub masks: [u8; 5],
+    pub on: Rgba,
+    pub off: Rgba,
+}
+
+/// Native seven-segment countdown with host-owned centiseconds and power.
+pub fn countdown_reading(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    reading: CountdownReading,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let label = label.into();
+    let visible_centiseconds = reading.remaining_centiseconds.min(59_999);
+    let centis = visible_centiseconds % 100;
+    let secs = visible_centiseconds / 100 % 60;
+    let mins = visible_centiseconds / 6_000;
+    let value = format!("{mins}:{secs:02}.{centis:02}");
+    let tone = match reading.power {
+        CountdownPower::Internal => EvangelionTone::Danger,
+        CountdownPower::External => EvangelionTone::Nominal,
+        CountdownPower::Off => EvangelionTone::Neutral,
+    };
+    let source_color = match reading.power {
+        CountdownPower::Internal => theme.palette.danger,
+        CountdownPower::External => theme.palette.nominal,
+        CountdownPower::Off => theme.palette.muted,
+    };
+    let on = visuals.accent.unwrap_or(source_color);
+    // Keep dormant bars opaque. Transparent UI primitives darken on some
+    // renderer backends, which made the light preset resemble solid eights.
+    let off = visuals
+        .background
+        .unwrap_or(theme.palette.surface)
+        .mix(on, 0.09);
+    let digits = if reading.power == CountdownPower::Off {
+        [10; 5]
+    } else {
+        [
+            mins as u8,
+            (secs / 10) as u8,
+            (secs % 10) as u8,
+            (centis / 10) as u8,
+            (centis % 10) as u8,
+        ]
+    };
+    let mut row = WidgetNode::row([])
+        .with_key("seven-segment-digits")
+        .with_width(UiLength::Px(205.0 * theme.density))
+        .with_height(UiLength::Px(205.0 * 104.0 / 338.0 * theme.density));
+    row.seven_segment = Some(SevenSegmentReadout {
+        masks: digits.map(seven_segment_mask),
+        on,
+        off,
+    });
+    plate(
+        theme,
+        tone,
+        [
+            WidgetNode::row([
+                WidgetNode::label(label.clone())
+                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale)),
+                WidgetNode::label(
+                    if reading.power != CountdownPower::Off
+                        && reading.remaining_centiseconds < 1_000
+                    {
+                        "FINAL SECONDS"
+                    } else {
+                        match reading.power {
+                            CountdownPower::Internal => "INTERNAL",
+                            CountdownPower::External => "EXTERNAL",
+                            CountdownPower::Off => "POWER OFF",
+                        }
+                    },
+                )
+                .with_style(text(on, 10.0 * theme.font_scale)),
+            ])
+            .with_gap(12.0),
+            row,
+        ],
+        visuals,
+    )
+    .with_accessible_name(format!(
+        "{label}: {}",
+        if reading.power == CountdownPower::Off {
+            "powered off".to_owned()
+        } else {
+            value
+        }
+    ))
+}
+
+/// A host-clock countdown. `remaining_seconds` is a snapshot; BBUI does not run a timer.
+pub fn countdown(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    remaining_seconds: u64,
+    powered: bool,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    countdown_reading(
+        theme,
+        label,
+        CountdownReading {
+            remaining_centiseconds: remaining_seconds.saturating_mul(100),
+            power: if powered {
+                CountdownPower::Internal
+            } else {
+                CountdownPower::Off
+            },
+        },
+        visuals,
+    )
+}
+
+/// Meter thresholds follow the native HTML meter meaning: a value outside the
+/// optimum interval is caution, and a value outside the low/high interval is danger.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeterReading {
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+    pub low: f32,
+    pub high: f32,
+    pub optimum_low: f32,
+    pub optimum_high: f32,
+}
+
+impl MeterReading {
+    pub fn normalized(self) -> f32 {
+        if !self.value.is_finite()
+            || !self.min.is_finite()
+            || !self.max.is_finite()
+            || self.max <= self.min
+        {
+            return 0.0;
+        }
+        ((self.value - self.min) / (self.max - self.min)).clamp(0.0, 1.0)
+    }
+
+    pub fn tone(self) -> EvangelionTone {
+        if !self.value.is_finite() || self.value < self.low || self.value > self.high {
+            EvangelionTone::Danger
+        } else if self.value < self.optimum_low || self.value > self.optimum_high {
+            EvangelionTone::Caution
+        } else {
+            EvangelionTone::Nominal
+        }
+    }
+}
+
+/// Segmented meter with visible numeric and status labels. BBUI paints all 16
+/// active segments in one retained progress fragment.
+pub fn meter(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    reading: MeterReading,
+    unit: &str,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let label = label.into();
+    let tone = reading.tone();
+    let color = visuals.accent.unwrap_or(theme.palette.tone(tone));
+    let track = theme.palette.surface.with_alpha(0.0);
+    let style = ProgressStyle {
+        fill: ProgressFill::Solid(color.into()),
+        track: Some(track.into()),
+        corners: ProgressCorners::Radius(theme.corner_radius.min(2.0)),
+        segments: Some(16),
+        fill_border: None,
+        fill_glow: None,
+        ..Default::default()
+    };
+    let value = if reading.value.is_finite() {
+        format!("{:.1} {unit}", reading.value)
+    } else {
+        "INVALID".into()
+    };
+    plate(
+        theme,
+        tone,
+        [
+            WidgetNode::row([
+                WidgetNode::label(label.clone())
+                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale)),
+                WidgetNode::label(value.clone()).with_style(text(color, 14.0 * theme.font_scale)),
+            ])
+            .with_gap(12.0 * theme.density),
+            WidgetNode::overlay([
+                WidgetNode::progress(1.0)
+                    .with_progress_style(ProgressStyle {
+                        fill: ProgressFill::Solid(theme.palette.raised.into()),
+                        ..style.clone()
+                    })
+                    .with_key("meter-track")
+                    .with_width(UiLength::Px(270.0 * theme.density))
+                    .with_height(UiLength::Px(13.0 * theme.density)),
+                WidgetNode::progress(reading.normalized())
+                    .with_progress_style(style)
+                    .with_key("meter-fill")
+                    .with_width(UiLength::Px(270.0 * theme.density))
+                    .with_height(UiLength::Px(13.0 * theme.density)),
+            ])
+            .with_width(UiLength::Px(270.0 * theme.density))
+            .with_height(UiLength::Px(13.0 * theme.density)),
+        ],
+        visuals,
+    )
+    .with_accessible_name(format!("{label}: {value}, {tone:?}"))
+    .with_live_region(UiLiveRegion::polite().atomic())
+}
+
+/// One channel of a bounded, host-fed level display.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelChannel {
+    pub id: String,
+    pub label: String,
+    pub level: f32,
+}
+
+/// One source-style level column. Values use `max`, or the group maximum when
+/// omitted; unlike the legacy normalized adapter, they are not percentages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBarColumn {
+    pub id: String,
+    pub label: Option<String>,
+    pub value: f32,
+    pub max: Option<f32>,
+    pub tone: Option<EvangelionTone>,
+    pub color: Option<Rgba>,
+}
+
+/// Source variants share one bounded, host-owned drawing path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBarsOptions {
+    pub segments: u8,
+    pub max: f32,
+    pub threshold: Option<f32>,
+    pub threshold_line: bool,
+    pub threshold_label: Option<String>,
+    pub label: Option<String>,
+    pub labels: bool,
+    /// BBUI extension: show numeric values above cells. The source default is off.
+    pub show_values: bool,
+    pub box_frame: bool,
+    pub accessible_name: Option<String>,
+}
+
+impl Default for LevelBarsOptions {
+    fn default() -> Self {
+        Self {
+            segments: 8,
+            max: 100.0,
+            threshold: None,
+            threshold_line: true,
+            threshold_label: None,
+            label: None,
+            labels: true,
+            show_values: false,
+            box_frame: false,
+            accessible_name: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelBarsError {
+    Empty,
+    TooManyColumns,
+    InvalidSegments,
+    InvalidMax,
+    InvalidThreshold,
+    InvalidColumn(usize),
+    DuplicateId(usize),
+}
+
+/// Fixed-size paint data avoids allocating or reconciling a widget per cell.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct LevelBarsPaint {
+    pub count: u8,
+    pub segments: u8,
+    pub active: [u8; 16],
+    pub colors: [Rgba; 16],
+    pub gradient_allowed: [bool; 16],
+    pub track: Rgba,
+    pub threshold: Option<f32>,
+    pub threshold_color: Rgba,
+    pub gradient: Option<[Rgba; 2]>,
+}
+
+/// Build the bare, threshold, or framed Level Bars variants from typed data.
+/// Low values below `threshold` receive the danger tone unless overridden.
+pub fn level_bars_with(
+    theme: &EvangelionTheme,
+    columns: &[LevelBarColumn],
+    options: &LevelBarsOptions,
+    visuals: &EvangelionVisuals,
+) -> Result<WidgetNode, LevelBarsError> {
+    if columns.is_empty() {
+        return Err(LevelBarsError::Empty);
+    }
+    if columns.len() > 16 {
+        return Err(LevelBarsError::TooManyColumns);
+    }
+    if !(1..=24).contains(&options.segments) {
+        return Err(LevelBarsError::InvalidSegments);
+    }
+    if !options.max.is_finite() || options.max <= 0.0 {
+        return Err(LevelBarsError::InvalidMax);
+    }
+    if options.threshold.is_some_and(|threshold| {
+        !threshold.is_finite() || threshold < 0.0 || threshold > options.max
+    }) {
+        return Err(LevelBarsError::InvalidThreshold);
+    }
+    let mut paint = LevelBarsPaint {
+        count: columns.len() as u8,
+        segments: options.segments,
+        active: [0; 16],
+        colors: [theme.palette.nominal; 16],
+        gradient_allowed: [false; 16],
+        track: theme.palette.raised,
+        threshold: options
+            .threshold
+            .filter(|_| options.threshold_line)
+            .map(|value| value / options.max),
+        threshold_color: theme.palette.danger,
+        gradient: visuals
+            .gradient
+            .first()
+            .copied()
+            .zip(visuals.gradient.last().copied())
+            .map(|(start, end)| [start, end]),
+    };
+    let mut values = Vec::with_capacity(columns.len());
+    let mut labels = Vec::with_capacity(columns.len());
+    for (index, column) in columns.iter().enumerate() {
+        if column.id.is_empty() || !column.value.is_finite() {
+            return Err(LevelBarsError::InvalidColumn(index));
+        }
+        if columns[..index].iter().any(|prior| prior.id == column.id) {
+            return Err(LevelBarsError::DuplicateId(index));
+        }
+        let max = column.max.unwrap_or(options.max);
+        if !max.is_finite() || max <= 0.0 {
+            return Err(LevelBarsError::InvalidColumn(index));
+        }
+        let fraction = (column.value / max).clamp(0.0, 1.0);
+        let low = options
+            .threshold
+            .is_some_and(|threshold| fraction < threshold / options.max);
+        let tone = column.tone.unwrap_or(if low {
+            EvangelionTone::Danger
+        } else {
+            EvangelionTone::Nominal
+        });
+        let color = column
+            .color
+            .or(visuals.accent)
+            .unwrap_or(theme.palette.tone(tone));
+        paint.active[index] = if column.value <= 0.0 {
+            0
+        } else {
+            (fraction * f32::from(options.segments)).round().max(1.0) as u8
+        };
+        paint.colors[index] = color;
+        paint.gradient_allowed[index] =
+            !low && column.tone.is_none() && column.color.is_none() && visuals.accent.is_none();
+        let name = column.label.as_deref().unwrap_or(&column.id);
+        let status = if low { ", below threshold" } else { "" };
+        let value_node = if options.show_values {
+            WidgetNode::label(format!("{:.0}", column.value))
+                .with_style(text(color, 11.0 * theme.font_scale))
+                .with_width(UiLength::Px(30.0 * theme.density))
+                .with_height(UiLength::Px(16.0 * theme.density))
+        } else {
+            WidgetNode::row([])
+                .with_width(UiLength::Px(0.0))
+                .with_height(UiLength::Px(0.0))
+        };
+        values.push(
+            value_node
+                .with_key(format!("{}:value", column.id))
+                .with_meter_value(MeterValue {
+                    value: column.value.clamp(0.0, max),
+                    min: 0.0,
+                    max,
+                })
+                .with_accessible_name(format!("{name}: {:.1} of {max:.1}{status}", column.value)),
+        );
+        if options.labels {
+            labels.push(
+                WidgetNode::label(column.label.clone().unwrap_or_default())
+                    .with_key(format!("{}:label", column.id))
+                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale))
+                    .with_width(UiLength::Px(30.0 * theme.density))
+                    .with_height(UiLength::Px(16.0 * theme.density)),
+            );
+        }
+    }
+    let width = (columns.len() as f32 * 30.0 + (columns.len() - 1) as f32 * 12.0) * theme.density;
+    let cells_height = (f32::from(options.segments) * 9.0 - 2.0) * theme.density;
+    let mut bars = WidgetNode::row([])
+        .with_key("level-cells")
+        .with_width(UiLength::Px(width))
+        .with_height(UiLength::Px(cells_height));
+    bars.level_bars_paint = Some(paint);
+    let value_row = if options.show_values {
+        Some(WidgetNode::row(values).with_gap(12.0 * theme.density))
+    } else {
+        bars.children = values;
+        None
+    };
+    let mut content = Vec::with_capacity(4);
+    if options.label.is_some() || options.threshold_label.is_some() {
+        content.push(
+            WidgetNode::row([
+                WidgetNode::label(options.label.clone().unwrap_or_default())
+                    .with_style(text(theme.palette.live, 11.0 * theme.font_scale)),
+                WidgetNode::label(options.threshold_label.clone().unwrap_or_default())
+                    .with_style(text(theme.palette.danger, 10.0 * theme.font_scale)),
+            ])
+            .with_gap(12.0 * theme.density),
+        );
+    }
+    if let Some(row) = value_row {
+        content.push(row);
+    }
+    content.push(bars);
+    if options.labels && columns.iter().any(|column| column.label.is_some()) {
+        content.push(WidgetNode::row(labels).with_gap(12.0 * theme.density));
+    }
+    let root = if options.box_frame {
+        plate(theme, EvangelionTone::Nominal, content, visuals)
+            .with_padding(UiEdges::all(10.0 * theme.density))
+    } else {
+        WidgetNode::column(content).with_gap(5.0 * theme.density)
+    };
+    Ok(root.with_accessible_name(
+        options
+            .accessible_name
+            .as_deref()
+            .or(options.label.as_deref())
+            .unwrap_or("Level bars"),
+    ))
+}
+
+/// Compatibility adapter for normalized host channels. Its threshold follows
+/// source semantics: values below the limit are in danger.
+pub fn level_bars(
+    theme: &EvangelionTheme,
+    channels: &[LevelChannel],
+    threshold: f32,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    if channels.is_empty() {
+        return plate(
+            theme,
+            EvangelionTone::Nominal,
+            [WidgetNode::label("NO CHANNEL LEVELS")],
+            visuals,
+        )
+        .with_accessible_name("No channel levels");
+    }
+    let columns = channels
+        .iter()
+        .take(8)
+        .enumerate()
+        .map(|(index, channel)| LevelBarColumn {
+            id: format!("{index}:{}", channel.id),
+            label: Some(channel.label.clone()),
+            value: if channel.level.is_finite() {
+                channel.level.clamp(0.0, 1.0) * 100.0
+            } else {
+                0.0
+            },
+            max: None,
+            tone: None,
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    let normalized_threshold = if threshold.is_finite() {
+        threshold.clamp(0.0, 1.0) * 100.0
+    } else {
+        0.0
+    };
+    let options = LevelBarsOptions {
+        segments: 12,
+        threshold: Some(normalized_threshold),
+        threshold_label: Some(format!("MIN {normalized_threshold:.0}%")),
+        label: Some("CHANNEL LEVELS".to_owned()),
+        box_frame: true,
+        show_values: true,
+        ..Default::default()
+    };
+    match level_bars_with(theme, &columns, &options, visuals) {
+        Ok(node) => node,
+        Err(error) => {
+            debug_assert!(false, "normalized level bars must be valid: {error:?}");
+            WidgetNode::label("INVALID CHANNEL LEVELS")
+        }
+    }
+}
+
+#[cfg(test)]
+mod countdown_tests {
+    use super::*;
+
+    #[test]
+    fn host_clock_tempo_and_power_are_bounded() {
+        let reading = CountdownReading {
+            remaining_centiseconds: 150,
+            power: CountdownPower::Internal,
+        };
+        assert_eq!(reading.advanced(500, 1.0).remaining_centiseconds, 100);
+        assert_eq!(reading.advanced(500, 2.0).remaining_centiseconds, 50);
+        assert_eq!(reading.advanced(5_000, 1.0).remaining_centiseconds, 0);
+        assert_eq!(reading.advanced(500, f32::NAN), reading);
+        assert_eq!(
+            CountdownReading {
+                power: CountdownPower::Off,
+                ..reading
+            }
+            .advanced(500, 2.0)
+            .remaining_centiseconds,
+            150
+        );
+    }
+
+    #[test]
+    fn countdown_distinguishes_power_and_final_seconds() {
+        let theme = EvangelionTheme::default();
+        let visuals = EvangelionVisuals::default();
+        let internal = countdown_reading(
+            &theme,
+            "LIMIT",
+            CountdownReading {
+                remaining_centiseconds: 9_500,
+                power: CountdownPower::Internal,
+            },
+            &visuals,
+        );
+        let external = countdown_reading(
+            &theme,
+            "LIMIT",
+            CountdownReading {
+                remaining_centiseconds: 9_500,
+                power: CountdownPower::External,
+            },
+            &visuals,
+        );
+        let final_seconds = countdown_reading(
+            &theme,
+            "LIMIT",
+            CountdownReading {
+                remaining_centiseconds: 900,
+                power: CountdownPower::Internal,
+            },
+            &visuals,
+        );
+        assert_ne!(internal, external);
+        assert_ne!(internal, final_seconds);
+    }
+}
+
+#[cfg(test)]
+mod level_bars_tests {
+    use super::*;
+
+    fn columns() -> Vec<LevelBarColumn> {
+        [
+            ("low", 34.0, None),
+            ("scaled-low", 86.0, Some(200.0)),
+            ("safe", 120.0, Some(200.0)),
+            ("tiny", 0.1, None),
+        ]
+        .into_iter()
+        .map(|(id, value, max)| LevelBarColumn {
+            id: id.to_owned(),
+            label: Some(id.to_owned()),
+            value,
+            max,
+            tone: None,
+            color: None,
+        })
+        .collect()
+    }
+
+    #[test]
+    fn low_threshold_and_column_max_follow_source_semantics() {
+        let theme = EvangelionTheme::default();
+        let options = LevelBarsOptions {
+            threshold: Some(55.0),
+            threshold_line: false,
+            ..Default::default()
+        };
+        let node =
+            level_bars_with(&theme, &columns(), &options, &EvangelionVisuals::default()).unwrap();
+        let paint = node
+            .children
+            .iter()
+            .find_map(|child| child.level_bars_paint)
+            .unwrap();
+        assert_eq!(paint.colors[0], theme.palette.danger);
+        assert_eq!(paint.colors[1], theme.palette.danger);
+        assert_eq!(paint.colors[2], theme.palette.nominal);
+        assert_eq!(paint.active[0], 3);
+        assert_eq!(paint.active[1], 3, "per-column max scales the value");
+        assert_eq!(paint.active[2], 5);
+        assert_eq!(paint.active[3], 1, "positive readings light one cell");
+        assert_eq!(paint.threshold, None);
+        let visuals = EvangelionVisuals {
+            gradient: vec![theme.palette.live, theme.palette.secondary],
+            ..Default::default()
+        };
+        let gradient_node = level_bars_with(&theme, &columns(), &options, &visuals).unwrap();
+        let gradient_paint = gradient_node
+            .children
+            .iter()
+            .find_map(|child| child.level_bars_paint)
+            .unwrap();
+        assert!(
+            !gradient_paint.gradient_allowed[0],
+            "low status keeps danger color"
+        );
+        assert!(!gradient_paint.gradient_allowed[1]);
+        assert!(gradient_paint.gradient_allowed[2]);
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_and_invalid_ranges() {
+        let theme = EvangelionTheme::default();
+        let mut duplicate = columns();
+        duplicate[1].id = duplicate[0].id.clone();
+        assert_eq!(
+            level_bars_with(
+                &theme,
+                &duplicate,
+                &LevelBarsOptions::default(),
+                &EvangelionVisuals::default()
+            ),
+            Err(LevelBarsError::DuplicateId(1))
+        );
+        let invalid = LevelBarsOptions {
+            segments: 0,
+            ..Default::default()
+        };
+        assert_eq!(
+            level_bars_with(&theme, &columns(), &invalid, &EvangelionVisuals::default()),
+            Err(LevelBarsError::InvalidSegments)
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meter_classifies_thresholds_and_handles_invalid_ranges() {
+        let reading = MeterReading {
+            value: 50.0,
+            min: 0.0,
+            max: 100.0,
+            low: 20.0,
+            high: 90.0,
+            optimum_low: 40.0,
+            optimum_high: 80.0,
+        };
+        assert_eq!(reading.normalized(), 0.5);
+        assert_eq!(reading.tone(), EvangelionTone::Nominal);
+        assert_eq!(
+            MeterReading {
+                value: 85.0,
+                ..reading
+            }
+            .tone(),
+            EvangelionTone::Caution
+        );
+        assert_eq!(
+            MeterReading {
+                value: 95.0,
+                ..reading
+            }
+            .tone(),
+            EvangelionTone::Danger
+        );
+        assert_eq!(
+            MeterReading {
+                value: f32::NAN,
+                ..reading
+            }
+            .normalized(),
+            0.0
+        );
+        assert_eq!(
+            MeterReading {
+                value: f32::NAN,
+                ..reading
+            }
+            .tone(),
+            EvangelionTone::Danger
+        );
+        assert_eq!(
+            MeterReading {
+                max: 0.0,
+                ..reading
+            }
+            .normalized(),
+            0.0
+        );
+    }
+}

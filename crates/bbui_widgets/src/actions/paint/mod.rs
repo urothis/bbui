@@ -23,6 +23,15 @@ use switches::*;
 mod entity_menus;
 use entity_menus::*;
 
+mod show_card;
+use show_card::*;
+
+mod source_text;
+use source_text::*;
+
+mod source_disclosure;
+use source_disclosure::*;
+
 mod entity_text;
 use entity_text::*;
 
@@ -34,6 +43,26 @@ use entity_indicators::*;
 
 mod progress;
 use progress::*;
+
+mod evangelion_chart;
+use evangelion_chart::*;
+
+mod evangelion_sync;
+use evangelion_sync::*;
+mod evangelion_connectors;
+mod evangelion_hex_field;
+mod evangelion_level_bars;
+pub(in crate::actions) mod evangelion_logic_flow;
+mod evangelion_seven_segment;
+pub(in crate::actions) mod evangelion_system_map;
+mod evangelion_waveform;
+use evangelion_connectors::*;
+use evangelion_hex_field::*;
+use evangelion_level_bars::*;
+use evangelion_logic_flow::*;
+use evangelion_seven_segment::*;
+use evangelion_system_map::*;
+use evangelion_waveform::*;
 
 mod dirty;
 pub use dirty::collect_widget_paint;

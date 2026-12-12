@@ -221,6 +221,8 @@ impl Checkbox {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RadioOption {
     pub label: String,
+    /// Optional secondary text rendered at the end of a styled option row.
+    pub trailing_label: Option<String>,
     pub enabled: bool,
 }
 
@@ -241,6 +243,7 @@ impl RadioGroup {
             .into_iter()
             .map(|label| RadioOption {
                 label: label.into(),
+                trailing_label: None,
                 enabled: true,
             })
             .collect();
@@ -455,7 +458,34 @@ pub use crate::progress::Progress;
 pub struct Tooltip {
     pub text: String,
     pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    pub reveal_millis: u16,
+    /// Quantized reveal progress in thousandths; settles at 1000.
+    pub reveal_progress: u16,
     pub visible: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooltipOptions {
+    pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    pub reveal_millis: u16,
+}
+
+impl Default for TooltipOptions {
+    fn default() -> Self {
+        Self {
+            delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            reveal_millis: 0,
+        }
+    }
 }
 
 impl Tooltip {
@@ -463,8 +493,22 @@ impl Tooltip {
         Self {
             text: text.into(),
             delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            reveal_millis: 0,
+            reveal_progress: 0,
             visible: false,
         }
+    }
+
+    pub fn with_options(mut self, options: TooltipOptions) -> Self {
+        self.delay_millis = options.delay_millis;
+        self.side_offset_px = options.side_offset_px;
+        self.padding_x_px = options.padding_x_px;
+        self.padding_y_px = options.padding_y_px;
+        self.reveal_millis = options.reveal_millis;
+        self
     }
 }
 
@@ -488,6 +532,7 @@ pub struct TextField {
 pub struct InputGroup {
     pub leading_icon: Option<String>,
     pub clearable: bool,
+    pub clear_label: Option<String>,
     pub shortcut_hint: Option<String>,
 }
 
@@ -496,12 +541,18 @@ impl InputGroup {
         Self {
             leading_icon: Some("search".into()),
             clearable: true,
+            clear_label: None,
             shortcut_hint: None,
         }
     }
 
     pub fn with_shortcut(mut self, hint: impl Into<String>) -> Self {
         self.shortcut_hint = Some(hint.into());
+        self
+    }
+
+    pub fn with_clear_label(mut self, label: impl Into<String>) -> Self {
+        self.clear_label = Some(label.into());
         self
     }
 }

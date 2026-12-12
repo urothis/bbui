@@ -51,12 +51,88 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
     if let Some(mut checkbox) = world.get::<Checkbox>(entity).cloned() {
         checkbox.enabled &= enabled;
         let switch_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(switch_role, Some("switch" | "switch-square")) {
-            let square = switch_role == Some("switch-square");
-            let track_width = rect.width.min(42.0);
-            let track_height = rect.height.min(22.0);
+        if matches!(
+            switch_role,
+            Some("switch" | "switch-square" | "switch-row" | "switch-row-square")
+        ) {
+            let row = matches!(switch_role, Some("switch-row" | "switch-row-square"));
+            let square = matches!(switch_role, Some("switch-square" | "switch-row-square"));
+            let has_subtitle = row
+                && world
+                    .get::<UiChildren>(entity)
+                    .is_some_and(|children| !children.0.is_empty());
+            let row_scale = if row {
+                (rect.height / if has_subtitle { 52.0 } else { 45.0 }).clamp(0.5, 2.0)
+            } else {
+                1.0
+            };
+            let switch_style = world.get::<UiComputedStyle>(entity);
+            if row {
+                let surface = switch_style
+                    .and_then(|style| style.color(UiStyleProperty::Background))
+                    .unwrap_or(theme.surface);
+                let border = switch_style
+                    .and_then(|style| style.color(UiStyleProperty::BorderColor))
+                    .unwrap_or(theme.border);
+                let border_width = switch_style
+                    .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                    .unwrap_or(1.0);
+                let foreground = switch_style
+                    .and_then(|style| style.color(UiStyleProperty::Foreground))
+                    .unwrap_or(theme.text);
+                let radius = switch_style
+                    .and_then(|style| style.scalar(UiStyleProperty::CornerRadius))
+                    .unwrap_or(theme.corner_radius);
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(rect),
+                        radius,
+                        color: surface,
+                    },
+                ));
+                push_rect_outline_with_width(
+                    rect,
+                    border,
+                    clip,
+                    z.saturating_add(1),
+                    border_width,
+                    camera_items,
+                );
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + 12.0 * row_scale,
+                                if has_subtitle {
+                                    rect.y + 8.0 * row_scale
+                                } else {
+                                    rect.y
+                                        + (rect.height - theme.font_size * theme.line_height) * 0.5
+                                },
+                            ],
+                            text: checkbox.label.clone(),
+                        },
+                        foreground,
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+            let track_width = rect.width.min(44.0 * row_scale);
+            let track_height = rect.height.min(22.0 * row_scale);
             let track = ClipRect {
-                x: rect.x + (rect.width - track_width) * 0.5,
+                x: if row {
+                    rect.x + rect.width - track_width - 12.0 * row_scale
+                } else {
+                    rect.x + (rect.width - track_width) * 0.5
+                },
                 y: rect.y + (rect.height - track_height) * 0.5,
                 width: track_width,
                 height: track_height,
@@ -64,7 +140,6 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             let progress = world
                 .get::<SwitchAnimation>(entity)
                 .map_or(f32::from(checkbox.is_checked()), |state| state.progress);
-            let switch_style = world.get::<UiComputedStyle>(entity);
             let opacity = switch_style
                 .and_then(|style| style.scalar(UiStyleProperty::Opacity))
                 .unwrap_or(1.0)
@@ -76,11 +151,18 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             };
             let off_color = switch_color(UiStyleProperty::SwitchOffTrackColor)
                 .unwrap_or_else(|| theme.text_muted.mix(theme.surface, 0.5));
-            let track_radius = if square { 4.0 } else { track_height * 0.5 };
-            let knob_size = track_height - 6.0;
+            let track_radius = if square {
+                4.0 * row_scale
+            } else {
+                track_height * 0.5
+            };
+            let knob_padding = 3.0 * row_scale;
+            let knob_size = (track_height - knob_padding * 2.0).max(0.0);
             let knob = ClipRect {
-                x: track.x + 3.0 + (track.width - knob_size - 6.0) * progress,
-                y: track.y + 3.0,
+                x: track.x
+                    + knob_padding
+                    + (track.width - knob_size - knob_padding * 2.0) * progress,
+                y: track.y + knob_padding,
                 width: knob_size,
                 height: knob_size,
             };
@@ -91,7 +173,11 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     track,
                     thumb: knob,
                     track_radius,
-                    thumb_radius: if square { 2.0 } else { knob_size * 0.5 },
+                    thumb_radius: if square {
+                        2.0 * row_scale
+                    } else {
+                        knob_size * 0.5
+                    },
                     progress,
                     opacity,
                     parent_clip: layout.clip,
@@ -157,7 +243,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     if square {
                         Primitive::RoundedRect {
                             rect: knob,
-                            radius: 2.0,
+                            radius: 2.0 * row_scale,
                             color: knob_color,
                         }
                     } else {
@@ -173,6 +259,100 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             {
                 paint_switch_outlines(effects, camera_items);
             }
+            return true;
+        }
+        if switch_role == Some("evangelion-checkbox-row") {
+            let style = world.get::<UiComputedStyle>(entity);
+            let scale = (rect.height / 41.0).clamp(0.5, 2.0);
+            let border_width = style
+                .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                .unwrap_or(1.5)
+                .clamp(0.0, 8.0);
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.surface,
+                },
+            ));
+            if border_width > 0.0 {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        width: border_width,
+                        color: theme.border,
+                    },
+                ));
+            }
+            let box_rect = ClipRect {
+                x: rect.x + 12.0 * scale,
+                y: rect.y + (rect.height - 18.0 * scale) * 0.5,
+                width: 18.0 * scale,
+                height: 18.0 * scale,
+            };
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::RoundedRect {
+                    rect: box_rect,
+                    radius: 0.0,
+                    color: theme.surface,
+                },
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(3),
+                Primitive::RoundedBorder {
+                    rect: box_rect,
+                    radius: 0.0,
+                    width: 1.5 * scale,
+                    color: theme.accent,
+                },
+            ));
+            if checkbox.is_checked() {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(4),
+                    Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: box_rect.x + 5.5 * scale,
+                            y: box_rect.y + 5.5 * scale,
+                            width: 7.0 * scale,
+                            height: 7.0 * scale,
+                        },
+                        radius: 0.0,
+                        color: theme.selection,
+                    },
+                ));
+            }
+            camera_items.push(item(
+                clip,
+                z.saturating_add(4),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [
+                            box_rect.x + box_rect.width + 10.0 * scale,
+                            rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                        ],
+                        text: checkbox.label,
+                    },
+                    if checkbox.enabled {
+                        theme.text
+                    } else {
+                        theme.disabled
+                    },
+                    theme,
+                    false,
+                ),
+            ));
             return true;
         }
         if world
@@ -322,6 +502,8 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
     if let Some(group) = world.get::<RadioGroup>(entity) {
         paint_radio_group(
             RadioGroupPaint {
+                world,
+                entity,
                 group,
                 label: world
                     .get::<Label>(entity)
@@ -331,6 +513,9 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 z,
                 enabled,
                 theme,
+                source_rows: world
+                    .get::<UiRole>(entity)
+                    .is_some_and(|role| role.0 == "evangelion-radio-group"),
             },
             camera_items,
         );
@@ -604,18 +789,26 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(header) = world.get::<DataTableHeaderControl>(entity).cloned() {
-        paint_data_table_header(&header, rect, clip, z, theme, camera_items);
+        paint_data_table_header(world, &header, rect, clip, z, theme, camera_items);
         return true;
     }
     if let Some(cell) = world.get::<DataTableCellControl>(entity).cloned() {
-        paint_data_table_cell(&cell, rect, clip, z, theme, camera_items);
+        paint_data_table_cell(world, &cell, rect, clip, z, theme, camera_items);
         return true;
     }
     if let Some(table) = world.get::<DataTable>(entity) {
         let label = world
             .get::<Label>(entity)
             .map_or("Table", |label| label.text.as_str());
-        paint_data_table_root(table, label, rect, clip, z, theme, camera_items);
+        paint_data_table_root(
+            world,
+            entity,
+            table,
+            label,
+            TablePaintGeometry { rect, clip, z },
+            theme,
+            camera_items,
+        );
         return true;
     }
     if let Some(collection_item) = world.get::<CollectionItemControl>(entity).cloned() {

@@ -1,6 +1,265 @@
 use super::*;
 
 #[test]
+fn cut_corner_slab_reuses_gpu_material_and_skips_settled_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let rect = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 136.0,
+    };
+    let slab = |corners| DrawItem {
+        clip: rect,
+        z: 0,
+        primitive: Primitive::CutCornerRect {
+            rect,
+            fill: Rgba(0.8, 0.4, 0.1, 1.0),
+            fill_end: Some(Rgba(0.9, 0.6, 0.2, 1.0)),
+            border: Rgba(1.0, 0.7, 0.2, 1.0),
+            border_width: 3.0,
+            cut_ratio: 0.42,
+            corners,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![slab(12)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, handle) = {
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![slab(1)]);
+    app.update();
+    let (updated, node) = query.single(app.world()).unwrap();
+    assert_eq!((updated, node.0.clone()), (entity, handle.clone()));
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.pointer.z, 1.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
+fn chamfered_card_gradient_reuses_one_material_and_skips_idle_render_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 220.0,
+        height: 196.0,
+    };
+    let card = |phase| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::ChamferedRect {
+            rect: clip,
+            fill: Rgba(0.3, 0.6, 0.9, 1.0),
+            border: Rgba(1.0, 0.5, 0.1, 1.0),
+            border_width: 2.5,
+            cut_x: 0.16,
+            cut_y: 0.2,
+            gradient: Some([
+                Rgba(1.0, 0.4, 0.1, 1.0),
+                Rgba(1.0, 0.0, 0.0, 1.0),
+                Rgba(0.2, 1.0, 0.5, 1.0),
+                Rgba(0.3, 0.5, 1.0, 1.0),
+            ]),
+            gradient_phase: phase,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![card(0.0)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, handle) = {
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![card(0.25)]);
+    app.update();
+    let (updated_entity, updated_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(updated_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.pointer.y, 0.25);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
+fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 173.20508,
+    };
+    let tile = |strike_progress| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::HexTile {
+            rect: clip,
+            fill: Rgba(1.0, 0.13, 0.08, 1.0),
+            fill_gradient: None,
+            gradient_phase: None,
+            outline: Rgba::TRANSPARENT,
+            mark_fill: Rgba(0.07, 0.0, 0.0, 1.0),
+            mark_outline: Rgba::TRANSPARENT,
+            strike: Rgba(1.0, 0.95, 0.93, 1.0),
+            border_width: 0.0,
+            grain: 0.26,
+            strike_progress,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![tile(0.0)]);
+    app.update();
+    let (entity, handle) = {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+        let (entity, node) = query.single(app.world()).unwrap();
+        (entity, node.0.clone())
+    };
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![tile(1.0)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (updated_entity, material_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(material_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.parameters.x, 1.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+
+    let mut gradient_tile = tile(1.0);
+    if let Primitive::HexTile {
+        fill_gradient,
+        gradient_phase,
+        ..
+    } = &mut gradient_tile.primitive
+    {
+        *fill_gradient = Some([Rgba(1.0, 0.13, 0.08, 1.0), Rgba(1.0, 0.6, 0.1, 1.0)]);
+        *gradient_phase = Some(0.25);
+    }
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![gradient_tile]);
+    app.update();
+    let (updated_entity, material_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(material_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!((material.pointer.x, material.pointer.y), (2.0, 0.25));
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
+fn countdown_updates_one_material_for_a_changed_digit_and_skips_idle_work() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<HexFieldMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 205.0,
+        height: 63.0,
+    };
+    let display = |last_mask| DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::SevenSegmentDisplay {
+            rect: clip,
+            masks: [0b0111111, 0b1011011, 0b1001111, 0b0111111, last_mask],
+            on: Rgba(1.0, 0.1, 0.0, 1.0),
+            off: Rgba(0.2, 0.02, 0.0, 1.0),
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![display(0b0111111)]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
+    let (entity, node) = query.single(app.world()).unwrap();
+    let handle = node.0.clone();
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![display(0b0000110)]);
+    app.update();
+    let (updated_entity, updated_node) = query.single(app.world()).unwrap();
+    assert_eq!(updated_entity, entity);
+    assert_eq!(updated_node.0, handle);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+}
+
+#[test]
 pub(super) fn z_order_updates_reuse_unchanged_item_entities() {
     let mut app = App::new();
     app.add_plugins(BbuiRenderPlugin);

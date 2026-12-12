@@ -230,6 +230,11 @@ pub struct UiHitBox {
     pub z_index: i32,
 }
 
+/// Painted node that allows pointer hits to reach a control behind it.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct UiHitTestExclude;
+
 impl UiHitBox {
     pub fn contains(self, position: [f32; 2]) -> bool {
         self.rect.contains(position[0], position[1])
@@ -645,7 +650,7 @@ impl Plugin for CorePlugin {
                 $(app.add_observer(mark_hit_test_component_removed::<$component>);)+
             };
         }
-        register_hit_test_removals!(UiNode, UiChildren);
+        register_hit_test_removals!(UiNode, UiChildren, UiHitTestExclude);
         app.add_observer(mark_hit_test_subtree_removed::<UiEnabled>);
         app.add_observer(mark_hit_test_subtree_removed::<UiVisible>);
         app.add_observer(mark_hit_test_subtree_removed::<UiParent>);

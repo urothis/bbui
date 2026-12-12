@@ -144,6 +144,7 @@ pub(super) fn remove_cached_item(
     commands: &mut Commands,
     cache: &mut RenderCache,
     hsv_wheel_materials: &mut Option<ResMut<Assets<HsvWheelMaterial>>>,
+    hex_field_materials: &mut Option<ResMut<Assets<HexFieldMaterial>>>,
     bezier_materials: &mut Option<ResMut<Assets<BezierMaterial>>>,
 ) -> bool {
     let Some(cached) = cache.items.remove(&key) else {
@@ -160,6 +161,11 @@ pub(super) fn remove_cached_item(
     }
     if let Some(material) = cached.hsv_material
         && let Some(materials) = hsv_wheel_materials.as_mut()
+    {
+        materials.remove(material.id());
+    }
+    if let Some(material) = cached.hex_material
+        && let Some(materials) = hex_field_materials.as_mut()
     {
         materials.remove(material.id());
     }
@@ -186,6 +192,7 @@ pub(super) fn spawn_incremental_item(
     cache: &mut RenderCache,
     images: &ImageRegistry,
     hsv_wheel_materials: &mut Option<ResMut<Assets<HsvWheelMaterial>>>,
+    hex_field_materials: &mut Option<ResMut<Assets<HexFieldMaterial>>>,
     bezier_materials: &mut Option<ResMut<Assets<BezierMaterial>>>,
     text_font_size: f32,
     text_line_height: f32,
@@ -232,10 +239,22 @@ pub(super) fn spawn_incremental_item(
             })
         })
     });
+    let hex_values = (clip_group_entity.is_some())
+        .then(|| hex_field_values(&item.primitive))
+        .flatten();
+    let hex_material = hex_values.and_then(|values| {
+        hex_field_materials
+            .as_mut()
+            .map(|materials| materials.add(values.material()))
+    });
     let bezier_values = match (&item.primitive, clip_group_entity) {
-        (Primitive::Bezier { .. } | Primitive::BezierGradient { .. }, Some(_)) => {
-            bezier_material_values(item)
-        }
+        (
+            Primitive::Bezier { .. }
+            | Primitive::BezierGradient { .. }
+            | Primitive::SlantedBar { .. }
+            | Primitive::BezierArea { .. },
+            Some(_),
+        ) => bezier_material_values(item),
         _ => None,
     };
     let bezier_material = bezier_values.and_then(|values| {
@@ -264,6 +283,7 @@ pub(super) fn spawn_incremental_item(
                     text_line_height,
                     default_text_font: default_text_font.clone(),
                     hsv_material: hsv_material.as_ref(),
+                    hex_material: hex_material.as_ref(),
                     bezier_material: bezier_material.as_ref(),
                     local_z,
                 },
@@ -285,6 +305,8 @@ pub(super) fn spawn_incremental_item(
             image_asset_id,
             hsv_wheel_values: wheel_values,
             hsv_material,
+            hex_values,
+            hex_material,
             bezier_values,
             bezier_material,
             generation: cache.generation,

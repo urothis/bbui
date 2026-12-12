@@ -9,8 +9,215 @@ use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
 
 #[test]
+fn evangelion_chart_hover_changes_only_on_sample_edges() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+    };
+    use bbui_style::ThemeKind;
+
+    let mut world = World::new();
+    let chart = EvangelionChart::new(
+        ChartKind::Line,
+        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        (0..8).map(|index| index.to_string()).collect(),
+        vec![ChartSeries::new(
+            "LINK",
+            vec![50.0; 8],
+            EvangelionTone::Live,
+        )],
+    )
+    .expect("valid chart");
+    let entity = world
+        .spawn((
+            chart,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 220.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 220.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    world.clear_trackers();
+    update_chart_hover(&mut world, entity, [43.0, 50.0]);
+    assert_eq!(
+        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
+        Some(0)
+    );
+    world.clear_trackers();
+    update_chart_hover(&mut world, entity, [45.0, 51.0]);
+    assert!(
+        !world
+            .entity(entity)
+            .get_ref::<EvangelionChart>()
+            .unwrap()
+            .is_changed()
+    );
+    update_chart_hover(&mut world, entity, [344.0, 51.0]);
+    assert_eq!(
+        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
+        Some(7)
+    );
+    clear_chart_hover(&mut world, entity);
+    assert_eq!(
+        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
+        None
+    );
+    world
+        .get_mut::<EvangelionChart>(entity)
+        .unwrap()
+        .range_options = vec![
+        ChartRangeOption::new("ALL", 8),
+        ChartRangeOption::new("4", 4),
+    ];
+    let mut emitted = Vec::new();
+    assert!(select_chart_range(
+        &mut world,
+        entity,
+        [320.0, 12.0],
+        &mut emitted
+    ));
+    assert_eq!(
+        world.get::<EvangelionChart>(entity).unwrap().range_points,
+        Some(4)
+    );
+    assert!(matches!(
+        emitted.as_slice(),
+        [WidgetEvent::ChartRangeChanged {
+            target,
+            before: None,
+            after: 4
+        }] if *target == entity
+    ));
+    assert!(select_chart_range(
+        &mut world,
+        entity,
+        [320.0, 12.0],
+        &mut emitted
+    ));
+    assert_eq!(emitted.len(), 1);
+    assert!(select_chart_range_key(
+        &mut world,
+        entity,
+        UiKeyCode::Home,
+        &mut emitted
+    ));
+    assert_eq!(
+        world.get::<EvangelionChart>(entity).unwrap().range_points,
+        Some(8)
+    );
+    assert_eq!(emitted.len(), 2);
+}
+
+#[test]
+fn evangelion_chart_range_controls_route_pointer_and_keyboard_events() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+    };
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut chart = EvangelionChart::new(
+        ChartKind::Line,
+        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        (0..8).map(|index| index.to_string()).collect(),
+        vec![ChartSeries::new(
+            "LINK",
+            vec![50.0; 8],
+            EvangelionTone::Live,
+        )],
+    )
+    .expect("valid chart");
+    chart.range_options = vec![
+        ChartRangeOption::new("ALL", 8),
+        ChartRangeOption::new("4", 4),
+    ];
+    let target = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            chart,
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(0.0, 0.0, 360.0, 220.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 220.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![
+        UiRoutedEvent::PointerMoved {
+            window,
+            target,
+            position: [43.0, 50.0],
+            delta: [0.0, 0.0],
+            dragging: false,
+        },
+        UiRoutedEvent::Click {
+            window,
+            target,
+            button: UiPointerButton::Primary,
+            click_count: 1,
+            position: [320.0, 12.0],
+        },
+    ];
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<EvangelionChart>(target)
+            .unwrap()
+            .range_points,
+        Some(4)
+    );
+    assert_eq!(
+        app.world()
+            .get::<EvangelionChart>(target)
+            .unwrap()
+            .hovered_sample,
+        None
+    );
+    assert!(matches!(
+        app.world_mut().resource_mut::<WidgetEventQueue>().take().as_slice(),
+        [WidgetEvent::ChartRangeChanged {
+            target: changed,
+            before: None,
+            after: 4
+        }] if *changed == target
+    ));
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Key {
+        window,
+        target,
+        key: UiKeyCode::Home,
+        pressed: true,
+        repeat: false,
+        modifiers: UiModifiers::default(),
+    }];
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<EvangelionChart>(target)
+            .unwrap()
+            .range_points,
+        Some(8)
+    );
+    assert!(
+        app.world()
+            .get::<bbui_core::UiAccessibleName>(target)
+            .is_some_and(|name| name.0.contains("last 8 points"))
+    );
+}
+
+#[test]
 fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
-    for role in ["switch", "switch-square"] {
+    for role in ["switch", "switch-square", "switch-row", "switch-row-square"] {
         let mut world = World::new();
         world.insert_resource(Theme::default());
         world.init_resource::<UiDirty>();

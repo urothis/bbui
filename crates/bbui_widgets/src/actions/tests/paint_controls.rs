@@ -1,6 +1,493 @@
 use super::*;
 
 #[test]
+fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
+    use crate::evangelion::{
+        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls,
+    };
+    use bbui_style::ThemeKind;
+    use bevy_text::FontSource;
+
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let owner = WidgetTree::new(controls::slider(
+        &theme,
+        "A.T. FIELD",
+        74.0,
+        0.0,
+        100.0,
+        1.0,
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 240.0, 64.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let slider = app.world().get::<Slider>(owner).unwrap().clone();
+    let mono = theme.typography.face(EvangelionFontRole::Mono);
+    assert_eq!(slider.value_face.as_ref(), Some(mono));
+    let (origin, font, text) = app.world().resource::<DisplayList>().widget_fragments()[&owner]
+        .items
+        .iter()
+        .find_map(|item| match &item.primitive {
+            Primitive::TextWrapped {
+                origin,
+                style: Some(style),
+                text,
+                ..
+            } if text != "A.T. FIELD" => Some((*origin, style.font.clone().unwrap(), text.clone())),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        font.font,
+        FontSource::list([
+            FontSource::Family(mono.family.clone().into()),
+            FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+            FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+        ])
+    );
+    let width = slider_value_text_width(
+        app.world_mut(),
+        owner,
+        &slider,
+        &text,
+        &Theme::new(ThemeKind::Dark),
+    );
+    assert!((origin[0] + width - (rect.x + rect.width - 4.0)).abs() < 0.01);
+}
+
+#[test]
+pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+        cards::{ChamberVote, EvangelionShowCard},
+    };
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let cards = [
+        EvangelionShowCard::episode(
+            &theme,
+            "EPISODE: 01",
+            "使\n徒、襲来",
+            "ANGEL ATTACK",
+            &visuals,
+        ),
+        EvangelionShowCard::monolith(&theme, "COUNCIL // 01", "01", "SOUND ONLY", &visuals),
+        EvangelionShowCard::chamber(
+            &theme,
+            "NODE-02",
+            "CORTEX·2",
+            ChamberVote::Approved,
+            &visuals,
+        ),
+    ];
+    let owners: Vec<_> = cards
+        .into_iter()
+        .enumerate()
+        .map(|(at, card)| {
+            let owner = WidgetTree::new(card.view())
+                .spawn(app.world_mut(), None)
+                .unwrap();
+            let rect = UiRect::new(10.0 + at as f32 * 230.0, 20.0, 220.0, 196.0);
+            app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            });
+            owner
+        })
+        .collect();
+    app.update();
+    assert!(app.world().get::<Button>(owners[0]).is_none());
+    assert!(app.world().get::<Button>(owners[1]).is_none());
+    assert!(app.world().get::<Button>(owners[2]).is_some());
+    let list = app.world().resource::<DisplayList>();
+    assert!(list.widget_fragments()[&owners[1]].items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { style: Some(style), text, .. }
+            if text == "01" && style.effect.as_ref().is_some_and(|effect| !effect.fill && effect.outline_width == 2.0)
+    )));
+    assert!(
+        list.widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { cut_x, cut_y, .. } if *cut_x == 0.16 && *cut_y == 0.2
+            ))
+    );
+
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: owners[2],
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [520.0, 80.0],
+    }];
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .take()
+            .iter()
+            .any(|event| {
+                matches!(event, WidgetEvent::Activated { target } if *target == owners[2])
+            })
+    );
+    assert!(matches!(
+        &app.world()
+            .get::<EvangelionShowCard>(owners[2])
+            .unwrap()
+            .content,
+        crate::evangelion::cards::ShowCardContent::Chamber {
+            vote: ChamberVote::Approved,
+            ..
+        }
+    ));
+
+    let gradient = EvangelionVisuals {
+        gradient: vec![
+            theme.palette.live,
+            theme.palette.danger,
+            theme.palette.nominal,
+        ],
+        ..Default::default()
+    };
+    let updated = EvangelionShowCard::chamber(
+        &theme,
+        "NODE-02",
+        "CORTEX·2",
+        ChamberVote::Rejected,
+        &gradient,
+    )
+    .with_gradient_phase(0.25)
+    .view();
+    assert_eq!(
+        WidgetTree::new(updated)
+            .reconcile(app.world_mut(), owners[2])
+            .unwrap(),
+        owners[2]
+    );
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { gradient: Some(_), gradient_phase, .. }
+                    if *gradient_phase == 0.25
+            ))
+    );
+}
+
+#[test]
+pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
+    for (preset, underline) in [
+        (crate::evangelion::EvangelionPreset::Original, false),
+        (crate::evangelion::EvangelionPreset::Modern, true),
+    ] {
+        let mut app = App::new();
+        app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+        let window = app.world_mut().spawn_empty().id();
+        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::evangelion::controls::input(
+            &theme,
+            "REPORT",
+            "READY",
+            &crate::evangelion::EvangelionVisuals::default(),
+        ))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+        let editor = app.world().get::<UiChildren>(owner).unwrap().0[1];
+        let rect = UiRect::new(10.0, 38.0, 220.0, 36.0);
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect: UiRect::new(10.0, 20.0, 220.0, 54.0),
+            clip: None,
+            z: 1,
+            content_size: [220.0, 54.0],
+            dpi_scale: 1.0,
+        });
+        app.world_mut().entity_mut(editor).insert(UiLayoutResult {
+            window,
+            rect,
+            clip: None,
+            z: 2,
+            content_size: [rect.width, rect.height],
+            dpi_scale: 1.0,
+        });
+        app.update();
+        assert_eq!(app.world().get::<TextField>(editor).unwrap().text, "READY");
+        assert_eq!(
+            app.world().get::<UiTextLayout>(editor).unwrap().inset,
+            [10.0, 8.0]
+        );
+        assert_eq!(
+            app.world()
+                .get::<bbui_core::UiAccessibleName>(editor)
+                .unwrap()
+                .0,
+            "REPORT"
+        );
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&editor].items;
+        assert_eq!(
+            items.iter().any(|item| matches!(
+                &item.primitive,
+                Primitive::RoundedBorder { rect: border, .. }
+                    if border.y == rect.y && border.height == rect.height
+            )),
+            !underline
+        );
+        assert_eq!(
+            items.iter().any(|item| matches!(
+                &item.primitive,
+                Primitive::RoundedRect { rect: line, radius: 0.0, .. }
+                    if line.y > rect.y + 30.0 && line.height <= 2.0
+            )),
+            underline
+        );
+    }
+}
+
+#[test]
+pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Modern,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+        &theme,
+        ["STANDBY", "SYNC", "CRITICAL"],
+        1,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 20.0, 300.0, 36.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { color, .. } if color.3 > 0.0 && color.3 < 0.2
+    )));
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::RoundedBorder { width: 1.0, .. }))
+    );
+}
+
+#[test]
+pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Original,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control_with_tones(
+        &theme,
+        [
+            ("STANDBY".into(), crate::evangelion::EvangelionTone::Live),
+            ("SYNC".into(), crate::evangelion::EvangelionTone::Nominal),
+            ("CRITICAL".into(), crate::evangelion::EvangelionTone::Danger),
+        ],
+        1,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 20.0, 300.0, 36.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, color, .. }
+            if rect.x == 110.0 && rect.y == 20.0 && rect.width == 100.0
+                && rect.height == 36.0 && *color == theme.palette.nominal
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect, width, .. }
+            if rect.x == 10.0 && rect.width == 300.0 && *width == 1.5
+    )));
+    for x in [110.0, 210.0] {
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::Line { from, to, .. }
+                if from[0] == x && to[0] == x && from[1] == 20.0 && to[1] == 56.0
+        )));
+    }
+}
+
+#[test]
+pub(super) fn evangelion_slider_uses_source_track_and_rectangular_thumb() {
+    for (preset, track_height, thumb_width) in [
+        (crate::evangelion::EvangelionPreset::Original, 5.0, 11.0),
+        (crate::evangelion::EvangelionPreset::Modern, 1.0, 6.0),
+    ] {
+        let mut app = App::new();
+        app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+        let window = app.world_mut().spawn_empty().id();
+        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::evangelion::controls::slider(
+            &theme,
+            "SYNC RATIO",
+            68.0,
+            0.0,
+            100.0,
+            1.0,
+            &crate::evangelion::EvangelionVisuals::default(),
+        ))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect: UiRect::new(10.0, 20.0, 300.0, 55.0),
+            clip: None,
+            z: 1,
+            content_size: [300.0, 55.0],
+            dpi_scale: 1.0,
+        });
+        app.update();
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, radius: 0.0, .. }
+                if rect.height == track_height && rect.width > 200.0
+        )));
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, radius: 0.0, .. }
+                if rect.height == 18.0 && rect.width == thumb_width
+        )));
+        assert!(
+            !items
+                .iter()
+                .any(|item| matches!(&item.primitive, Primitive::Ellipse { .. }))
+        );
+    }
+}
+
+#[test]
+pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let label = app
+        .world_mut()
+        .spawn((
+            Label::new("SYNC RATIO"),
+            TextBuffer::new("SYNC RATIO"),
+            UiTextLayout::default(),
+        ))
+        .id();
+    let field = app
+        .world_mut()
+        .spawn((
+            Label::new("Name"),
+            TextField::new("Ada"),
+            TextBuffer::new("Ada"),
+            UiTextLayout::text_field("Name"),
+        ))
+        .id();
+    sync_text_controls(app.world_mut());
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(label)
+            .map(|layout| layout.prefix.as_str()),
+        Some("")
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(field)
+            .map(|layout| layout.prefix.as_str()),
+        Some("Name: ")
+    );
+}
+
+#[test]
+pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut style = UiComputedStyle::default();
+    style.properties.insert(
+        UiStyleProperty::FontSize,
+        bbui_style::UiStyleValue::Scalar(32.0),
+    );
+    let mut text_layout = UiTextLayout::default();
+    text_layout.line_break = Some(LineBreak::AnyCharacter);
+    app.world_mut().spawn((
+        UiNode,
+        Label::new("READOUT"),
+        text_layout,
+        style,
+        UiLayoutResult {
+            window,
+            rect: UiRect::new(0.0, 0.0, 240.0, 48.0),
+            clip: None,
+            z: 0,
+            content_size: [240.0, 48.0],
+            dpi_scale: 1.0,
+        },
+    ));
+    app.update();
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_items()
+            .iter()
+            .any(|item| {
+                matches!(
+                    &item.primitive,
+                    Primitive::TextWrapped { style: Some(style), .. }
+                        if style.font.as_ref().is_some_and(|font|
+                            matches!(font.font_size, FontSize::Px(32.0)))
+                            && style.line_break == LineBreak::AnyCharacter
+                )
+            })
+    );
+}
+
+#[test]
 pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
@@ -42,6 +529,128 @@ pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
         square[1].primitive,
         Primitive::RoundedRect { radius: 2.0, .. }
     ));
+}
+
+#[test]
+pub(super) fn switch_row_paints_one_surface_label_and_right_aligned_track() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("switch-row-square".into()),
+            Checkbox::new("POWER", true),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 45.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 45.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 45.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, radius: 4.0, .. }
+            if rect.x == 194.0 && rect.width == 44.0 && rect.height == 22.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "POWER"
+    )));
+}
+
+#[test]
+pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("evangelion-checkbox-row".into()),
+            Checkbox::new("ENGINE", true),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 41.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 41.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 41.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect, width: 1.5, .. }
+            if rect.x == 22.0 && rect.width == 18.0 && rect.height == 18.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, radius: 0.0, .. }
+            if rect.x == 27.5 && rect.y == 37.0 && rect.width == 7.0 && rect.height == 7.0
+    )));
+    assert!(!items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "✓"
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "ENGINE"
+    )));
+}
+
+#[test]
+pub(super) fn evangelion_radio_rows_paint_at_virtual_option_bounds() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("evangelion-radio-group".into()),
+            RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0)),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 110.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 110.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    for y in [40.0, 89.0] {
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, .. }
+                if rect.x == 10.0 && rect.y == y && rect.width == 240.0 && rect.height == 41.0
+        )));
+    }
 }
 
 #[test]

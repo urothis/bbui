@@ -25,6 +25,7 @@ pub(in crate::actions) fn styled_text_primitive(
                 LineBreak::NoWrap
             },
             effect: None,
+            horizontal_scale: 1.0,
         }),
     }
 }
@@ -48,9 +49,35 @@ pub(in crate::actions) fn styled_text_primitive_for_entity(
     if let Primitive::TextWrapped {
         style: Some(style), ..
     } = &mut primitive
-        && let Some(font) = style.font.take()
     {
+        let computed = world.get::<UiComputedStyle>(entity);
+        let text_layout = world.get::<UiTextLayout>(entity);
+        let font_size = computed
+            .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+            .unwrap_or(theme.font_size);
+        let font = text_layout
+            .and_then(|layout| layout.font.clone())
+            .unwrap_or_else(|| ui_default_text_font(font_size));
         style.font = Some(resolve_text_font(world, entity, font));
+        style.line_height = text_layout
+            .and_then(|layout| layout.line_height)
+            .or_else(|| {
+                computed
+                    .and_then(|style| style.scalar(UiStyleProperty::LineHeight))
+                    .map(LineHeight::RelativeToFont)
+            })
+            .or(Some(LineHeight::RelativeToFont(theme.line_height)));
+        if let Some(layout) = text_layout {
+            style.letter_spacing = layout.letter_spacing;
+            style.justify = layout.justify;
+            style.line_break = layout
+                .line_break
+                .unwrap_or(if layout.multiline && layout.wrap {
+                    LineBreak::WordBoundary
+                } else {
+                    LineBreak::NoWrap
+                });
+        }
     }
     primitive
 }
@@ -61,14 +88,50 @@ pub(in crate::actions) fn measured_text_width(
     text: &str,
     theme: &Theme,
 ) -> f32 {
-    let font = resolve_text_font(world, entity, ui_default_text_font(theme.font_size));
-    let signature = format!("{font:?};size={:08x};{text}", theme.font_size.to_bits());
-    if let Some((cached_signature, width)) = world
-        .get_resource::<WidgetPaintCache>()
-        .and_then(|cache| cache.text_measurements.get(&entity))
-        && *cached_signature == signature
+    let font_size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    let font = resolve_text_font(world, entity, ui_default_text_font(font_size));
+    let letter_spacing = world
+        .get::<UiTextLayout>(entity)
+        .map(|layout| layout.letter_spacing)
+        .unwrap_or_default();
+    measured_text_width_with_font(world, Some(entity), text, &font, letter_spacing, font_size)
+}
+
+pub(in crate::actions) fn measured_text_width_with_font(
+    world: &mut World,
+    entity: Option<Entity>,
+    text: &str,
+    font: &TextFont,
+    letter_spacing: LetterSpacing,
+    font_size: f32,
+) -> f32 {
+    let signature = format!(
+        "{font:?};size={:08x};spacing={letter_spacing:?};{text}",
+        font_size.to_bits()
+    );
+    if let Some((cached_signature, width)) = entity.and_then(|entity| {
+        world
+            .get_resource::<WidgetPaintCache>()?
+            .text_measurements
+            .get(&entity)
+    }) && *cached_signature == signature
     {
         return *width;
+    }
+    if let Some(width) = world
+        .get_resource::<WidgetPaintCache>()
+        .and_then(|cache| cache.shared_text_measurements.get(&signature))
+        .copied()
+    {
+        if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>()
+            && let Some(entity) = entity
+        {
+            cache.text_measurements.insert(entity, (signature, width));
+        }
+        return width;
     }
     let available = world.contains_resource::<TextPipeline>()
         && world.contains_resource::<Assets<Font>>()
@@ -79,10 +142,13 @@ pub(in crate::actions) fn measured_text_width(
             world.resource_scope(|world, fonts: Mut<Assets<Font>>| {
                 world.resource_scope(|world, mut font_cx: Mut<FontCx>| {
                     world.resource_scope(|_, mut layout_cx: Mut<LayoutCx>| {
-                        TextLayout::shape_with_bevy(
+                        TextLayout::shape_with_bevy_config(
                             text,
                             f32::INFINITY,
-                            &font,
+                            BevyTextLayoutConfig {
+                                letter_spacing,
+                                ..BevyTextLayoutConfig::default_for(font)
+                            },
                             &mut pipeline,
                             &fonts,
                             &mut font_cx,
@@ -97,9 +163,30 @@ pub(in crate::actions) fn measured_text_width(
     } else {
         None
     }
-    .unwrap_or_else(|| text.chars().count() as f32 * theme.font_size * 0.55);
+    .unwrap_or_else(|| {
+        let count = text.chars().count();
+        let tracking = match letter_spacing {
+            LetterSpacing::Px(px) => px,
+            LetterSpacing::Rem(rem) => rem * bevy_text::RemSize::default().0,
+        };
+        (count as f32 * font_size * 0.55 + count.saturating_sub(1) as f32 * tracking).max(0.0)
+    });
     if let Some(mut cache) = world.get_resource_mut::<WidgetPaintCache>() {
-        cache.text_measurements.insert(entity, (signature, width));
+        const MAX_SHARED_TEXT_MEASUREMENTS: usize = 512;
+        if cache.shared_text_measurement_order.len() >= MAX_SHARED_TEXT_MEASUREMENTS
+            && let Some(oldest) = cache.shared_text_measurement_order.pop_front()
+        {
+            cache.shared_text_measurements.remove(&oldest);
+        }
+        cache
+            .shared_text_measurements
+            .insert(signature.clone(), width);
+        cache
+            .shared_text_measurement_order
+            .push_back(signature.clone());
+        if let Some(entity) = entity {
+            cache.text_measurements.insert(entity, (signature, width));
+        }
     }
     width
 }

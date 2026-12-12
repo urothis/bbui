@@ -8,6 +8,15 @@ pub struct ClipRect {
     pub height: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlarmTapeMode {
+    ChevronUp,
+    ChevronDown,
+    Inward,
+    HatchWide,
+    HatchThin,
+}
+
 /// Optional per-control text metrics. Unset font and line height inherit the active theme.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextRenderStyle {
@@ -18,6 +27,8 @@ pub struct TextRenderStyle {
     pub line_break: LineBreak,
     /// Optional glyph-shaped gradient effect for display text.
     pub effect: Option<TextEffectRender>,
+    /// Paint-time horizontal glyph stretch; shaping and layout retain natural width.
+    pub horizontal_scale: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +65,27 @@ pub enum Primitive {
         radius: f32,
         width: f32,
         color: Rgba,
+    },
+    /// GPU-filled rectangle with the lower two corners cut diagonally.
+    ChamferedRect {
+        rect: ClipRect,
+        fill: Rgba,
+        border: Rgba,
+        border_width: f32,
+        cut_x: f32,
+        cut_y: f32,
+        gradient: Option<[Rgba; 4]>,
+        gradient_phase: f32,
+    },
+    /// GPU slab with individually cut corners (top-left, top-right, bottom-right, bottom-left).
+    CutCornerRect {
+        rect: ClipRect,
+        fill: Rgba,
+        fill_end: Option<Rgba>,
+        border: Rgba,
+        border_width: f32,
+        cut_ratio: f32,
+        corners: u8,
     },
     /// A rounded border with colors distributed around its perimeter.
     GradientBorder {
@@ -127,12 +159,103 @@ pub enum Primitive {
         start_color: Rgba,
         end_color: Rgba,
     },
+    /// A sloped, square-ended bar. Its horizontal ends remain vertical as in
+    /// the source connector wall's skewed rectangular slabs.
+    SlantedBar {
+        start: [f32; 2],
+        end: [f32; 2],
+        height: f32,
+        start_color: Rgba,
+        end_color: Rgba,
+    },
+    /// GPU-filled area below a cubic curve with evenly spaced x controls,
+    /// clipped at `baseline_y`.
+    BezierArea {
+        points: [[f32; 2]; 4],
+        baseline_y: f32,
+        top_color: Rgba,
+        bottom_color: Rgba,
+    },
     /// GPU-shaded hue ring and saturation/value disk with hue and saturation selectors.
     HsvWheel {
         rect: ClipRect,
         hue_degrees: f32,
         saturation: f32,
         value: f32,
+    },
+    /// A single GPU-shaded hex grid. Progress and pointer positions are host-owned.
+    HexField {
+        rect: ClipRect,
+        cell_radius: f32,
+        line_width: f32,
+        progress: f32,
+        mode: f32,
+        pointer: [f32; 2],
+        background: Rgba,
+        grid: Rgba,
+        active: Rgba,
+        active_end: Rgba,
+        accent: Rgba,
+        ripple: [f32; 3],
+    },
+    /// A host-clocked multi-strand sinusoidal tube rendered by one GPU node.
+    WaveformTube {
+        rect: ClipRect,
+        cycles: f32,
+        scroll_cycles: f32,
+        phase_radians: f32,
+        amplitude: f32,
+        strands: u8,
+        ring_every: u8,
+        colors: [Rgba; 3],
+        width: f32,
+    },
+    /// One GPU-painted flat-top emergency tile with source-proportioned triangle marks.
+    /// `strike_progress` is host-clocked: 0 is the hot strike and 1 is settled.
+    HexTile {
+        rect: ClipRect,
+        fill: Rgba,
+        fill_gradient: Option<[Rgba; 2]>,
+        gradient_phase: Option<f32>,
+        outline: Rgba,
+        mark_fill: Rgba,
+        mark_outline: Rgba,
+        strike: Rgba,
+        border_width: f32,
+        grain: f32,
+        strike_progress: f32,
+    },
+    /// One GPU-shaded CRT scanline and elliptical vignette overlay.
+    CrtOverlay {
+        rect: ClipRect,
+        scanline_alpha: f32,
+        vignette_alpha: f32,
+        inner_radius: f32,
+        center: [f32; 2],
+        radii: [f32; 2],
+    },
+    /// One GPU-shaded elliptical color wash, fading from its center.
+    RadialOverlay {
+        rect: ClipRect,
+        color: Rgba,
+        center: [f32; 2],
+        radii: [f32; 2],
+        fade_at: f32,
+    },
+    /// Source-proportioned Evangelion countdown digits painted by one GPU node.
+    SevenSegmentDisplay {
+        rect: ClipRect,
+        masks: [u8; 5],
+        on: Rgba,
+        off: Rgba,
+    },
+    /// Source-proportioned repeated alarm tape painted in one GPU node.
+    AlarmTape {
+        rect: ClipRect,
+        mode: AlarmTapeMode,
+        color: Rgba,
+        field: Rgba,
+        phase: f32,
     },
 }
 
@@ -206,6 +329,42 @@ impl UiPaint {
                 radius: *radius,
                 width: *width,
                 color: *color,
+            },
+            Primitive::ChamferedRect {
+                fill,
+                border,
+                border_width,
+                cut_x,
+                cut_y,
+                gradient,
+                gradient_phase,
+                ..
+            } => Primitive::ChamferedRect {
+                rect,
+                fill: *fill,
+                border: *border,
+                border_width: *border_width,
+                cut_x: *cut_x,
+                cut_y: *cut_y,
+                gradient: *gradient,
+                gradient_phase: *gradient_phase,
+            },
+            Primitive::CutCornerRect {
+                fill,
+                fill_end,
+                border,
+                border_width,
+                cut_ratio,
+                corners,
+                ..
+            } => Primitive::CutCornerRect {
+                rect,
+                fill: *fill,
+                fill_end: *fill_end,
+                border: *border,
+                border_width: *border_width,
+                cut_ratio: *cut_ratio,
+                corners: *corners,
             },
             Primitive::GradientBorder {
                 radius,
@@ -305,6 +464,30 @@ impl UiPaint {
                 start_color: *start_color,
                 end_color: *end_color,
             },
+            Primitive::SlantedBar {
+                start,
+                end,
+                height,
+                start_color,
+                end_color,
+            } => Primitive::SlantedBar {
+                start: *start,
+                end: *end,
+                height: *height,
+                start_color: *start_color,
+                end_color: *end_color,
+            },
+            Primitive::BezierArea {
+                points,
+                baseline_y,
+                top_color,
+                bottom_color,
+            } => Primitive::BezierArea {
+                points: *points,
+                baseline_y: *baseline_y,
+                top_color: *top_color,
+                bottom_color: *bottom_color,
+            },
             Primitive::HsvWheel {
                 hue_degrees,
                 saturation,
@@ -315,6 +498,128 @@ impl UiPaint {
                 hue_degrees: *hue_degrees,
                 saturation: *saturation,
                 value: *value,
+            },
+            Primitive::HexField {
+                cell_radius,
+                line_width,
+                progress,
+                mode,
+                pointer,
+                background,
+                grid,
+                active,
+                active_end,
+                accent,
+                ripple,
+                ..
+            } => Primitive::HexField {
+                rect,
+                cell_radius: *cell_radius,
+                line_width: *line_width,
+                progress: *progress,
+                mode: *mode,
+                pointer: *pointer,
+                background: *background,
+                grid: *grid,
+                active: *active,
+                active_end: *active_end,
+                accent: *accent,
+                ripple: *ripple,
+            },
+            Primitive::WaveformTube {
+                cycles,
+                scroll_cycles,
+                phase_radians,
+                amplitude,
+                strands,
+                ring_every,
+                colors,
+                width,
+                ..
+            } => Primitive::WaveformTube {
+                rect,
+                cycles: *cycles,
+                scroll_cycles: *scroll_cycles,
+                phase_radians: *phase_radians,
+                amplitude: *amplitude,
+                strands: *strands,
+                ring_every: *ring_every,
+                colors: *colors,
+                width: *width,
+            },
+            Primitive::HexTile {
+                fill,
+                fill_gradient,
+                gradient_phase,
+                outline,
+                mark_fill,
+                mark_outline,
+                strike,
+                border_width,
+                grain,
+                strike_progress,
+                ..
+            } => Primitive::HexTile {
+                rect,
+                fill: *fill,
+                fill_gradient: *fill_gradient,
+                gradient_phase: *gradient_phase,
+                outline: *outline,
+                mark_fill: *mark_fill,
+                mark_outline: *mark_outline,
+                strike: *strike,
+                border_width: *border_width,
+                grain: *grain,
+                strike_progress: *strike_progress,
+            },
+            Primitive::CrtOverlay {
+                scanline_alpha,
+                vignette_alpha,
+                inner_radius,
+                center,
+                radii,
+                ..
+            } => Primitive::CrtOverlay {
+                rect,
+                scanline_alpha: *scanline_alpha,
+                vignette_alpha: *vignette_alpha,
+                inner_radius: *inner_radius,
+                center: *center,
+                radii: *radii,
+            },
+            Primitive::RadialOverlay {
+                color,
+                center,
+                radii,
+                fade_at,
+                ..
+            } => Primitive::RadialOverlay {
+                rect,
+                color: *color,
+                center: *center,
+                radii: *radii,
+                fade_at: *fade_at,
+            },
+            Primitive::SevenSegmentDisplay { masks, on, off, .. } => {
+                Primitive::SevenSegmentDisplay {
+                    rect,
+                    masks: *masks,
+                    on: *on,
+                    off: *off,
+                }
+            }
+            Primitive::AlarmTape {
+                mode,
+                color,
+                field,
+                phase,
+                ..
+            } => Primitive::AlarmTape {
+                rect,
+                mode: *mode,
+                color: *color,
+                field: *field,
+                phase: *phase,
             },
         };
         DrawItem {

@@ -11,6 +11,7 @@ pub(super) fn sync_widget_fragments(
         display_list,
         images,
         mut hsv_wheel_materials,
+        mut hex_field_materials,
         mut bezier_materials,
         mut bezier_batch_materials,
         mut shader_buffers,
@@ -67,6 +68,7 @@ pub(super) fn sync_widget_fragments(
             &mut commands,
             &mut cache,
             &mut hsv_wheel_materials,
+            &mut hex_field_materials,
             &mut bezier_materials,
         ) {
             stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
@@ -229,6 +231,7 @@ pub(super) fn sync_widget_fragments(
                         &mut cache,
                         &images,
                         &mut hsv_wheel_materials,
+                        &mut hex_field_materials,
                         &mut bezier_materials,
                         text_font_size,
                         text_line_height,
@@ -277,6 +280,7 @@ pub(super) fn sync_widget_fragments(
                 &mut bezier_batch_materials,
                 &mut shader_buffers,
                 &mut hsv_wheel_materials,
+                &mut hex_field_materials,
                 &mut bezier_materials,
                 text_font_size,
                 text_line_height,
@@ -533,6 +537,7 @@ pub(super) fn sync_widget_fragments(
                         &mut cache,
                         &images,
                         &mut hsv_wheel_materials,
+                        &mut hex_field_materials,
                         &mut bezier_materials,
                         text_font_size,
                         text_line_height,
@@ -661,10 +666,15 @@ pub(super) fn sync_widget_fragments(
                 }
                 _ => None,
             };
+            let hex_values = clip_group.and_then(|_| hex_field_values(&item.primitive));
             let bezier_values = match (&item.primitive, clip_group) {
-                (Primitive::Bezier { .. } | Primitive::BezierGradient { .. }, Some(_)) => {
-                    bezier_material_values(&item)
-                }
+                (
+                    Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::SlantedBar { .. }
+                    | Primitive::BezierArea { .. },
+                    Some(_),
+                ) => bezier_material_values(&item),
                 _ => None,
             };
             let unchanged = cache.items.get(&key).is_some_and(|cached| {
@@ -676,6 +686,7 @@ pub(super) fn sync_widget_fragments(
                     && cached.image == resolved_image
                     && cached.image_asset_id == resolved_image_asset_id
                     && cached.hsv_wheel_values == wheel_values
+                    && cached.hex_values == hex_values
                     && cached.bezier_values == bezier_values
             });
             if unchanged {
@@ -698,6 +709,7 @@ pub(super) fn sync_widget_fragments(
                 &mut commands,
                 &mut cache,
                 &mut hsv_wheel_materials,
+                &mut hex_field_materials,
                 &mut bezier_materials,
             ) {
                 stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
@@ -710,6 +722,7 @@ pub(super) fn sync_widget_fragments(
                 &mut cache,
                 &images,
                 &mut hsv_wheel_materials,
+                &mut hex_field_materials,
                 &mut bezier_materials,
                 text_font_size,
                 text_line_height,
@@ -729,6 +742,7 @@ pub(super) fn sync_widget_fragments(
                 &mut commands,
                 &mut cache,
                 &mut hsv_wheel_materials,
+                &mut hex_field_materials,
                 &mut bezier_materials,
             ) {
                 stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);

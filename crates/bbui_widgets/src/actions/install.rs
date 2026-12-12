@@ -7,6 +7,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<ClipboardRequestQueue>()
         .init_resource::<CursorCaptureRequestQueue>()
         .init_resource::<WidgetInteractionState>()
+        .init_resource::<FlowGestures>()
         .init_resource::<WidgetPaintCache>()
         .init_resource::<UiDirty>()
         .init_resource::<WidgetFileBrowserItems>()
@@ -18,6 +19,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetNodeGraphBodies>()
         .init_resource::<WidgetNodeGraphDeltas>()
         .init_resource::<WidgetMenuPopupStamps>()
+        .init_resource::<crate::popover_panel::PopoverPlacementPending>()
         .init_resource::<WidgetMenuPopupGate>()
         .init_resource::<WidgetPanelSyncCache>()
         .init_resource::<WidgetPanelSyncInvalidations>()
@@ -52,7 +54,11 @@ pub fn install_widget_systems(app: &mut App) {
                 crate::progress::advance_indeterminate_progress,
                 collect_panel_descendant_invalidations,
                 sync_panel_children,
-                sync_menu_popups,
+                (
+                    sync_menu_popups,
+                    crate::popover_panel::sync_anchored_popovers,
+                )
+                    .chain(),
                 sync_menu_animations,
                 sync_control_option_views,
                 sync_file_browser_items,
@@ -113,6 +119,16 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
+        EvangelionChart,
+        EvangelionSyncView,
+        EvangelionWaveform,
+        EvangelionHexField,
+        EvangelionConnectors,
+        EvangelionLogicFlow,
+        EvangelionSystemMap,
+        SevenSegmentReadout,
+        LevelBarsPaint,
+        MeterValue,
         RadioGroup,
         ChoiceTabs,
         NumericField,

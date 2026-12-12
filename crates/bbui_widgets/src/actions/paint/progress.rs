@@ -1,5 +1,12 @@
 use super::*;
 use crate::ProgressFill;
+use bbui_style::UiReducedMotion;
+
+static EVANGELION_SWEEP: std::sync::LazyLock<bbui_motion::MotionCurve> =
+    std::sync::LazyLock::new(|| {
+        bbui_motion::MotionCurve::cubic_bezier(0.65, 0.0, 0.35, 1.0)
+            .unwrap_or(bbui_motion::MotionCurve::EaseInOut)
+    });
 
 pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     let Some(progress) = paint.world.get::<Progress>(paint.entity).cloned() else {
@@ -8,7 +15,16 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     if !progress.value.is_finite() || !progress.phase.is_finite() {
         return;
     }
-    let rect = ClipRect::from(paint.rect);
+    let full_rect = ClipRect::from(paint.rect);
+    let tick_space = if progress.style.ticks.is_some() {
+        6.0
+    } else {
+        0.0
+    };
+    let rect = ClipRect {
+        height: (full_rect.height - tick_space).max(0.0),
+        ..full_rect
+    };
     if !rect.width.is_finite()
         || !rect.height.is_finite()
         || rect.width <= 0.0
@@ -36,17 +52,163 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
         .style
         .track
         .map_or(default_track, |color| color.resolve(paint.theme));
-    paint.output.push(item(
-        paint.clip,
-        paint.z,
-        Primitive::RoundedRect {
+    if let Some((count, gap, width)) = progress
+        .style
+        .segments
+        .filter(|_| progress.style.segment_track)
+        .and_then(|count| segment_layout(rect.width, rect.height, count))
+    {
+        for index in 0..count {
+            let cell = ClipRect {
+                x: rect.x + index as f32 * (width + gap),
+                width,
+                ..rect
+            };
+            paint.output.push(item(
+                paint.clip,
+                paint.z,
+                Primitive::RoundedRect {
+                    rect: cell,
+                    radius: progress.style.corners.radius(
+                        width,
+                        rect.height,
+                        paint.theme.corner_radius,
+                    ),
+                    color: track,
+                },
+            ));
+            if let Some(border) = &progress.style.segment_track_border {
+                push_effect_border(
+                    paint.output,
+                    paint.clip,
+                    paint.z.saturating_add(1),
+                    cell,
+                    border,
+                    paint.theme,
+                );
+            }
+        }
+    } else {
+        paint.output.push(item(
+            paint.clip,
+            paint.z,
+            Primitive::RoundedRect {
+                rect,
+                radius,
+                color: track,
+            },
+        ));
+    }
+    if let Some(color) = progress.style.track_pattern {
+        let color = color.resolve(paint.theme);
+        let count = (rect.width / 10.0).ceil().clamp(0.0, 128.0) as usize;
+        for index in 0..=count {
+            let x = rect.x + (index as f32 * 10.0).min(rect.width);
+            paint.output.push(item(
+                paint.clip,
+                paint.z.saturating_add(1),
+                Primitive::Line {
+                    from: [x, rect.y + rect.height - 2.0],
+                    to: [x, rect.y + rect.height],
+                    width: 1.0,
+                    color,
+                },
+            ));
+        }
+    }
+    if let Some(border) = &progress.style.track_border {
+        let mut border = border.clone();
+        border.radius = radius;
+        push_effect_border(
+            paint.output,
+            paint.clip,
+            paint.z.saturating_add(3),
             rect,
-            radius,
-            color: track,
-        },
-    ));
+            &border,
+            paint.theme,
+        );
+    }
 
-    let (start, end) = if progress.indeterminate {
+    let marker_color = progress.style.marker_color.map_or_else(
+        || track.mix(paint.base_theme.text, 0.5),
+        |color| color.resolve(paint.theme),
+    );
+    if let Some(intervals) = progress.style.ticks {
+        let intervals = intervals.clamp(1, 64);
+        for index in 0..=intervals {
+            let x = rect.x + rect.width * index as f32 / intervals as f32;
+            let major = index == 0 || index == intervals || index * 2 == intervals;
+            paint.output.push(item(
+                paint.clip,
+                paint.z.saturating_add(2),
+                Primitive::Line {
+                    from: [x, rect.y + rect.height - 2.0],
+                    to: [
+                        x,
+                        full_rect.y + full_rect.height + if major { 1.0 } else { 0.0 },
+                    ],
+                    width: 1.0,
+                    color: marker_color,
+                },
+            ));
+        }
+    }
+    for position in progress.style.marks.into_iter().flatten() {
+        if !position.is_finite() {
+            continue;
+        }
+        let x = rect.x + rect.width * position.clamp(0.0, 1.0);
+        paint.output.push(item(
+            paint.clip,
+            paint.z.saturating_add(4),
+            Primitive::Line {
+                from: [x, rect.y - 3.0],
+                to: [x, rect.y + rect.height + 3.0],
+                width: 2.0,
+                color: marker_color,
+            },
+        ));
+    }
+
+    if progress.indeterminate
+        && progress.style.sweep_through
+        && (paint
+            .world
+            .get_resource::<UiReducedMotion>()
+            .is_some_and(|setting| setting.0)
+            || paint.base_theme.motion_scale <= 0.0)
+    {
+        let color = match &progress.style.fill {
+            ProgressFill::ThemeAccent => paint.theme.accent,
+            ProgressFill::Solid(color) => color.resolve(paint.theme),
+            ProgressFill::Gradient(colors) => colors
+                .first()
+                .map_or(paint.theme.accent, |color| color.resolve(paint.theme)),
+        };
+        paint.output.push(item(
+            paint.clip,
+            paint.z.saturating_add(1),
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    height: progress
+                        .style
+                        .fill_height
+                        .filter(|height| height.is_finite())
+                        .map_or(rect.height, |height| height.clamp(0.0, rect.height)),
+                    ..rect
+                },
+                radius,
+                color: color.with_alpha(0.35),
+            },
+        ));
+        return;
+    }
+    let (start, end) = if progress.indeterminate && progress.style.sweep_through {
+        let width = rect.width * 0.32;
+        let eased = EVANGELION_SWEEP.sample(progress.phase.rem_euclid(1.0));
+        let x = rect.x + rect.width * (-0.32 + 1.344 * eased);
+        (x.max(rect.x), (x + width).min(rect.x + rect.width))
+    } else if progress.indeterminate {
         let width = rect.width * 0.3;
         let phase = progress.phase.rem_euclid(1.0);
         let travel = 1.0 - (2.0 * phase - 1.0).abs();
@@ -61,6 +223,11 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     let fill_rect = ClipRect {
         x: start,
         width: end - start,
+        height: progress
+            .style
+            .fill_height
+            .filter(|height| height.is_finite())
+            .map_or(rect.height, |height| height.clamp(0.0, rect.height)),
         ..rect
     };
     let gradient_colors = match &progress.style.fill {
@@ -75,12 +242,25 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
 
     let mut pieces = Vec::new();
     match progress.style.segments {
+        Some(1) if progress.style.segment_snap && !progress.indeterminate => {
+            if progress.value >= 0.5 {
+                pieces.push(rect);
+            }
+        }
         Some(requested) if requested >= 2 => {
             if let Some((count, gap, width)) = segment_layout(rect.width, rect.height, requested) {
-                for index in 0..count {
+                let lit = if progress.style.segment_snap && !progress.indeterminate {
+                    (progress.value.clamp(0.0, 1.0) * count as f32).round() as usize
+                } else {
+                    count
+                };
+                for index in 0..lit {
                     let segment_start = rect.x + index as f32 * (width + gap);
-                    let left = segment_start.max(start);
-                    let right = (segment_start + width).min(end);
+                    let (left, right) = if progress.style.segment_snap && !progress.indeterminate {
+                        (segment_start, segment_start + width)
+                    } else {
+                        (segment_start.max(start), (segment_start + width).min(end))
+                    };
                     if right > left {
                         pieces.push(ClipRect {
                             x: left,

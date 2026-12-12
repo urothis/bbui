@@ -174,6 +174,7 @@ fn styled_output_paints_background_underline_and_bold_text() -> Result<(), Termi
         justify: bevy::text::Justify::Left,
         line_break: bevy::text::LineBreak::NoWrap,
         effect: None,
+        horizontal_scale: 1.0,
     };
     let (items, _) = terminal.paint_with_text_style(
         ClipRect {

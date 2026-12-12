@@ -92,6 +92,7 @@ pub enum WidgetSpec {
         max: f64,
         step: f64,
         kind: NumericFieldKind,
+        value_face: Option<UiFontFace>,
     },
     Panel {
         title: String,
@@ -126,9 +127,37 @@ pub enum WidgetSpec {
     },
     Tooltip {
         text: String,
+        options: TooltipOptions,
+    },
+    PopoverPanel {
+        options: PopoverPanelOptions,
     },
     Progress {
         progress: Progress,
+    },
+    EvangelionChart {
+        chart: Box<EvangelionChart>,
+    },
+    EvangelionShowCard {
+        card: Box<EvangelionShowCard>,
+    },
+    EvangelionSyncView {
+        view: Box<crate::evangelion::signals::EvangelionSyncView>,
+    },
+    EvangelionWaveform {
+        waveform: Box<crate::evangelion::waveform::EvangelionWaveform>,
+    },
+    EvangelionHexField {
+        field: Box<crate::evangelion::hex_field::EvangelionHexField>,
+    },
+    EvangelionConnectors {
+        wall: Box<crate::evangelion::connectors::EvangelionConnectors>,
+    },
+    EvangelionLogicFlow {
+        flow: Box<crate::evangelion::flow::EvangelionLogicFlow>,
+    },
+    EvangelionSystemMap {
+        map: Box<crate::evangelion::system_map::EvangelionSystemMap>,
     },
     FileBrowser {
         directory: PathBuf,
@@ -180,6 +209,10 @@ pub struct WidgetImage {
     pub asset_id: u64,
 }
 
+/// Pressed state for a host-controlled toggle button, exposed to AccessKit.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToggleButtonPressed(pub bool);
+
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WidgetElement {
     pub key: Option<String>,
@@ -194,17 +227,32 @@ pub struct WidgetNode {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    /// Font asset path relative to Bevy's asset root, inherited by descendants.
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
+    /// Optional independent face for virtualized table headers.
+    pub table_header_face: Option<UiFontFace>,
+    /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
+    pub letter_spacing: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub paint: Option<UiPaint>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
+    pub seven_segment: Option<SevenSegmentReadout>,
+    pub level_bars_paint: Option<LevelBarsPaint>,
+    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
+    pub evangelion_disclosure: Option<EvangelionDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -212,18 +260,34 @@ pub(crate) struct WidgetProps {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
+    pub table_header_face: Option<UiFontFace>,
+    pub letter_spacing: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
+    pub paint: Option<UiPaint>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
+    pub seven_segment: Option<SevenSegmentReadout>,
+    pub level_bars_paint: Option<LevelBarsPaint>,
+    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
+    pub evangelion_disclosure: Option<EvangelionDisclosure>,
 }
+
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub(crate) struct TableHeaderFace(pub UiFontFace);
 
 impl From<&WidgetNode> for WidgetProps {
     fn from(node: &WidgetNode) -> Self {
@@ -231,17 +295,29 @@ impl From<&WidgetNode> for WidgetProps {
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
+            hit_test_exclude: node.hit_test_exclude,
             enabled: node.enabled,
             style: node.style.clone(),
+            font_asset: node.font_asset.clone(),
+            font_face: node.font_face.clone(),
+            table_header_face: node.table_header_face.clone(),
+            letter_spacing: node.letter_spacing,
+            text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
+            paint: node.paint.clone(),
             switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
             submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
+            toggle_pressed: node.toggle_pressed,
+            seven_segment: node.seven_segment,
+            level_bars_paint: node.level_bars_paint,
+            meter_value: node.meter_value,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
+            evangelion_disclosure: node.evangelion_disclosure.clone(),
         }
     }
 }
@@ -255,17 +331,29 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
+            seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
@@ -500,24 +588,74 @@ impl WidgetNode {
             .with_width(UiLength::Fill(1.0))
     }
     pub fn tooltip(text: impl Into<String>, child: Self) -> Self {
+        Self::tooltip_with_options(text, child, TooltipOptions::default())
+    }
+    /// An anchored, host-controlled panel containing an arbitrary BBUI subtree.
+    pub fn popover_panel(trigger: Self, content: Self, options: PopoverPanelOptions) -> Self {
+        fn raise_subtree(node: &mut WidgetNode) {
+            let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
+            layout.z_index = layout.z_index.max(200);
+            node.layout = Some(layout);
+            for child in &mut node.children {
+                raise_subtree(child);
+            }
+        }
+        let trigger = trigger
+            .with_width(UiLength::Px(f32::from(options.trigger_size[0])))
+            .with_height(UiLength::Px(f32::from(options.trigger_size[1])));
+        let mut content_layout = content.layout.unwrap_or_else(|| layout_for(&content.spec));
+        content_layout.size.width = UiLength::Px(f32::from(options.content_size[0]));
+        content_layout.size.height = UiLength::Px(f32::from(options.content_size[1]));
+        content_layout.translation = [
+            0.0,
+            f32::from(options.trigger_size[1]) + f32::from(options.side_offset),
+        ];
+        content_layout.z_index = content_layout.z_index.max(200);
+        let mut content = content.with_layout(content_layout);
+        raise_subtree(&mut content);
+        let mut node = Self::new(WidgetSpec::PopoverPanel { options });
+        node.children = vec![trigger, content];
+        node.role = Some("popover-host".into());
+        node
+    }
+    pub fn tooltip_with_options(
+        text: impl Into<String>,
+        child: Self,
+        options: TooltipOptions,
+    ) -> Self {
         Self {
             key: None,
-            spec: WidgetSpec::Tooltip { text: text.into() },
+            spec: WidgetSpec::Tooltip {
+                text: text.into(),
+                options,
+            },
             children: vec![child],
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
+            seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn container(kind: WidgetContainer, children: impl IntoIterator<Item = Self>) -> Self {
@@ -542,17 +680,29 @@ impl WidgetNode {
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
+            seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
@@ -680,6 +830,7 @@ impl WidgetNode {
             max,
             step,
             kind,
+            value_face: None,
         })
     }
     pub fn panel(
@@ -697,17 +848,29 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
+            paint: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
+            seven_segment: None,
+            level_bars_paint: None,
+            meter_value: None,
             tab_list: false,
             palette_action_text: None,
+            evangelion_disclosure: None,
         }
     }
     pub fn text_field(label: impl Into<String>, value: impl Into<String>) -> Self {
@@ -737,6 +900,7 @@ impl WidgetNode {
         group: InputGroup,
     ) -> Self {
         let clearable = group.clearable;
+        let clear_label = group.clear_label.clone();
         let mut node = Self::new(WidgetSpec::InputGroup {
             value: value.into(),
             placeholder: placeholder.into(),
@@ -744,13 +908,16 @@ impl WidgetNode {
         });
         if clearable {
             node.children.push(
-                Self::button("Clear text")
+                Self::button(clear_label.as_deref().unwrap_or("Clear text"))
                     .with_key("clear")
                     .with_role("input-group-clear")
                     .with_accessible_name("Clear text")
                     .with_layout(UiLayoutNode {
                         z_index: 5,
-                        ..UiLayoutNode::leaf(UiLength::Px(20.0), UiLength::Px(28.0))
+                        ..UiLayoutNode::leaf(
+                            UiLength::Px(if clear_label.is_some() { 40.0 } else { 20.0 }),
+                            UiLength::Px(28.0),
+                        )
                     }),
             );
         }
@@ -829,6 +996,25 @@ impl WidgetNode {
         }
         self
     }
+    /// Caller-owned gradient palette phase, measured in turns.
+    pub fn with_progress_palette_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Progress { progress } = &mut self.spec
+            && phase.is_finite()
+        {
+            progress.palette_phase = phase.rem_euclid(1.0);
+        }
+        self
+    }
+    /// Caller-owned indeterminate sweep phase, measured in turns.
+    pub fn with_progress_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Progress { progress } = &mut self.spec
+            && phase.is_finite()
+        {
+            progress.phase = phase.rem_euclid(1.0);
+            progress.manual_phase = true;
+        }
+        self
+    }
     pub fn file_browser(directory: impl Into<PathBuf>) -> Self {
         Self::new(WidgetSpec::FileBrowser {
             directory: directory.into(),
@@ -903,6 +1089,15 @@ impl WidgetNode {
             },
         )
     }
+    pub fn evangelion_show_card(card: EvangelionShowCard) -> Self {
+        let interactive = card.interactive();
+        let name = card.accessible_label();
+        Self::new(WidgetSpec::EvangelionShowCard {
+            card: Box::new(card),
+        })
+        .with_role(if interactive { "button" } else { "group" })
+        .with_accessible_name(name)
+    }
     pub fn node_graph(label: impl Into<String>, model: NodeGraph) -> Self {
         Self::new(WidgetSpec::NodeGraph {
             label: label.into(),
@@ -970,12 +1165,55 @@ impl WidgetNode {
         self.style = Some(style);
         self
     }
+    /// Use a font asset for this node and its descendants while it is visible.
+    pub fn with_font_asset(mut self, path: impl Into<String>) -> Self {
+        self.font_asset = Some(path.into());
+        self
+    }
+    /// Use a registered family and weight for this node and its descendants.
+    pub fn with_font_face(mut self, face: UiFontFace) -> Self {
+        self.font_face = Some(face);
+        self
+    }
+    /// Use an independent font face for virtualized data-table headers.
+    pub fn with_table_header_face(mut self, face: UiFontFace) -> Self {
+        self.table_header_face = Some(face);
+        self
+    }
+    /// Use an independent font face for a slider's numeric readout.
+    pub fn with_slider_value_face(mut self, face: UiFontFace) -> Self {
+        match &mut self.spec {
+            WidgetSpec::Slider { slider, .. } => slider.value_face = Some(face),
+            WidgetSpec::SliderRange { value_face, .. } => *value_face = Some(face),
+            _ => {}
+        }
+        self
+    }
+    /// Set text tracking without changing the accessible label text.
+    pub fn with_letter_spacing(mut self, pixels: f32) -> Self {
+        if pixels.is_finite() {
+            self.letter_spacing = Some(pixels);
+        }
+        self
+    }
+    /// Set the native editor's text inset without changing its outer layout.
+    pub fn with_text_inset(mut self, horizontal: f32, vertical: f32) -> Self {
+        if horizontal.is_finite() && vertical.is_finite() {
+            self.text_inset = Some([horizontal.max(0.0), vertical.max(0.0)]);
+        }
+        self
+    }
     pub fn with_auto_animations(mut self, animations: UiAutoAnimations) -> Self {
         self.auto_animations = Some(animations);
         self
     }
     pub fn with_visual_effects(mut self, effects: UiVisualEffects) -> Self {
         self.visual_effects = Some(effects);
+        self
+    }
+    /// Paint a native primitive behind this node's children.
+    pub fn with_paint(mut self, paint: Primitive) -> Self {
+        self.paint = Some(UiPaint(paint));
         self
     }
     pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {
@@ -994,8 +1232,17 @@ impl WidgetNode {
         self.palette_action_text = Some(text);
         self
     }
+    pub fn with_evangelion_disclosure(mut self, disclosure: EvangelionDisclosure) -> Self {
+        self.evangelion_disclosure = Some(disclosure);
+        self
+    }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.role = Some(role.into());
+        self
+    }
+    /// Keep this painted node out of pointer hit testing so its parent can receive the hit.
+    pub fn with_hit_test_excluded(mut self) -> Self {
+        self.hit_test_exclude = true;
         self
     }
     pub fn with_enabled(mut self, enabled: bool) -> Self {
@@ -1005,6 +1252,11 @@ impl WidgetNode {
     /// Set the name announced by assistive technology without changing the painted text.
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
+        self
+    }
+    /// Attach a numeric meter reading to this node's visible presentation.
+    pub fn with_meter_value(mut self, value: MeterValue) -> Self {
+        self.meter_value = Some(value);
         self
     }
     /// Announce changes to this node using the host accessibility bridge.
@@ -1019,6 +1271,11 @@ impl WidgetNode {
     /// Mark this control as a selectable tab.
     pub fn with_tab_selected(mut self, selected: bool) -> Self {
         self.tab_selected = Some(selected);
+        self
+    }
+    /// Expose a host-controlled toggle button's pressed state to assistive technology.
+    pub fn with_toggle_pressed(mut self, pressed: bool) -> Self {
+        self.toggle_pressed = Some(pressed);
         self
     }
     /// Mark a container as a tab list.

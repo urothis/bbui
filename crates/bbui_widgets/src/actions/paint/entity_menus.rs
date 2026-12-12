@@ -25,9 +25,41 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     let enabled = paint.enabled;
     let camera_items = &mut *paint.output;
 
+    if let Some(card) = world.get::<EvangelionShowCard>(entity).cloned() {
+        paint_evangelion_show_card(world, &card, rect, clip, z, theme, camera_items);
+        return true;
+    }
+
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if role.as_deref() == Some("input-group-clear") {
+            let clear_label = world
+                .get::<UiParent>(entity)
+                .and_then(|parent| world.get::<InputGroup>(parent.0))
+                .and_then(|group| group.clear_label.clone());
+            if let Some(clear_label) = clear_label {
+                let width = measured_text_width(world, entity, &clear_label, theme);
+                camera_items.push(item(
+                    clip,
+                    z,
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + (rect.width - width) * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: clear_label,
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+                return true;
+            }
             let center = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
             for slope in [-1.0, 1.0] {
                 camera_items.push(item(
@@ -981,15 +1013,57 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     ),
                 ));
             } else {
-                push_popup_surface(
-                    popup,
-                    popup_clip,
-                    shadow_clip,
-                    popup_z,
-                    theme,
-                    base_theme,
-                    camera_items,
-                );
+                if menu.display == MenuDisplay::Popover {
+                    let style = world.get::<UiComputedStyle>(entity);
+                    let surface = style
+                        .and_then(|style| style.color(UiStyleProperty::Background))
+                        .unwrap_or(theme.surface);
+                    let border = style
+                        .and_then(|style| style.color(UiStyleProperty::BorderColor))
+                        .unwrap_or(base_theme.color(ThemeColorToken::MenuBorder));
+                    let radius = style
+                        .and_then(|style| style.scalar(UiStyleProperty::CornerRadius))
+                        .unwrap_or(theme.corner_radius);
+                    let width = style
+                        .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                        .unwrap_or(1.0);
+                    push_popup_shadow(
+                        popup,
+                        radius,
+                        surface,
+                        shadow_clip,
+                        popup_z.saturating_sub(1),
+                        theme,
+                        camera_items,
+                    );
+                    camera_items.push(item(
+                        popup_clip,
+                        popup_z,
+                        Primitive::RoundedRect {
+                            rect: ClipRect::from(popup),
+                            radius,
+                            color: surface,
+                        },
+                    ));
+                    push_rect_outline_with_width(
+                        popup,
+                        border,
+                        popup_clip,
+                        popup_z.saturating_add(12),
+                        width,
+                        camera_items,
+                    );
+                } else {
+                    push_popup_surface(
+                        popup,
+                        popup_clip,
+                        shadow_clip,
+                        popup_z,
+                        theme,
+                        base_theme,
+                        camera_items,
+                    );
+                }
             }
         }
         camera_items.push(item(
@@ -1137,12 +1211,21 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         let mut selected_path = menu_item.parent_path.clone();
         selected_path.push(menu_item.index);
         let selected = menu.session.path == selected_path;
+        let owner_style = (menu.display == MenuDisplay::Popover)
+            .then(|| world.get::<UiComputedStyle>(menu_item.owner))
+            .flatten();
+        let popup_surface = owner_style
+            .and_then(|style| style.color(UiStyleProperty::Background))
+            .unwrap_or(theme.surface);
+        let popup_foreground = owner_style
+            .and_then(|style| style.color(UiStyleProperty::Foreground))
+            .unwrap_or(theme.text);
         let color = if !enabled || !menu_item.enabled {
             theme.color(ThemeColorToken::MenuDisabledSurface)
         } else if selected {
             theme.color(ThemeColorToken::MenuSelectedSurface)
         } else {
-            theme.surface
+            popup_surface
         };
         if !menu_item.separator {
             camera_items.push(item(
@@ -1191,7 +1274,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                         if !enabled || !menu_item.enabled {
                             theme.color(ThemeColorToken::MenuDisabledText)
                         } else {
-                            theme.text
+                            popup_foreground
                         },
                         opacity,
                     ),

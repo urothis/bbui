@@ -301,6 +301,16 @@ pub(super) fn spawn_primitive(
                 } else {
                     spawn_item_node(parent, bundle, item.z, context.local_z, true)
                 };
+            if let Some(scale) = style
+                .as_ref()
+                .map(|style| style.horizontal_scale)
+                .filter(|scale| scale.is_finite() && *scale > 0.0 && *scale != 1.0)
+            {
+                parent
+                    .commands()
+                    .entity(entity)
+                    .insert(UiTransform::from_scale(Vec2::new(scale, 1.0)));
+            }
             output.push(entity);
         }
         Primitive::Image { rect, asset_id } if valid_clip(*rect) => {
@@ -382,7 +392,10 @@ pub(super) fn spawn_primitive(
                 ));
             }
         }
-        Primitive::Bezier { .. } | Primitive::BezierGradient { .. } => {
+        Primitive::Bezier { .. }
+        | Primitive::BezierGradient { .. }
+        | Primitive::SlantedBar { .. }
+        | Primitive::BezierArea { .. } => {
             if let (Some(values), Some(material)) =
                 (bezier_material_values(item), context.bezier_material)
             {
@@ -400,6 +413,30 @@ pub(super) fn spawn_primitive(
         }
         Primitive::HsvWheel { rect, .. } if valid_clip(*rect) => {
             if let Some(material) = context.hsv_material {
+                output.push(spawn_item_node(
+                    parent,
+                    (
+                        positioned_node(*rect, item.clip),
+                        MaterialNode(material.clone()),
+                    ),
+                    item.z,
+                    context.local_z,
+                    true,
+                ));
+            }
+        }
+        Primitive::HexField { rect, .. }
+        | Primitive::WaveformTube { rect, .. }
+        | Primitive::HexTile { rect, .. }
+        | Primitive::ChamferedRect { rect, .. }
+        | Primitive::CutCornerRect { rect, .. }
+        | Primitive::CrtOverlay { rect, .. }
+        | Primitive::RadialOverlay { rect, .. }
+        | Primitive::SevenSegmentDisplay { rect, .. }
+        | Primitive::AlarmTape { rect, .. }
+            if valid_clip(*rect) =>
+        {
+            if let Some(material) = context.hex_material {
                 output.push(spawn_item_node(
                     parent,
                     (

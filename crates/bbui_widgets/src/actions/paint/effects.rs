@@ -19,6 +19,10 @@ fn fade_fixed_colors(colors: &mut [UiEffectColor], opacity: f32) {
 }
 
 pub(super) fn paint_edge_glow(paint: &mut PaintEntityContext<'_>) {
+    // A tooltip's effect belongs to its floating surface, not its trigger's layout box.
+    if paint.world.get::<Tooltip>(paint.entity).is_some() {
+        return;
+    }
     let Some(effects) = paint.world.get::<UiVisualEffects>(paint.entity) else {
         return;
     };

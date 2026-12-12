@@ -27,6 +27,12 @@ pub fn process_routed_widget_events(world: &mut World) {
     let mut emitted = Vec::new();
 
     for event in events {
+        if process_system_map_event(world, &event, &mut emitted) {
+            continue;
+        }
+        if process_logic_flow_event(world, &event, &mut emitted) {
+            continue;
+        }
         if process_node_graph_event(world, &event, &mut emitted) {
             continue;
         }
@@ -40,6 +46,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .unwrap_or([0.0, 0.0]);
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
+                update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
             }
             UiRoutedEvent::PointerMoved {
                 window,
@@ -51,6 +59,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                 set_tooltip_hover(world, window, Some(target));
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
+                update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
             }
             UiRoutedEvent::PointerDown {
                 window,
@@ -58,6 +68,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 button: UiPointerButton::Primary,
                 position,
             } => {
+                request_popover_close_outside(world, window, target, &mut emitted);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
                     .modifiers
@@ -133,6 +144,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                 dragging,
                 ..
             } if dragging => {
+                update_chart_hover(world, target, position);
+                update_hex_field_hover(world, target, position);
                 update_menu_pointer(world, target, window, position, true);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
@@ -314,11 +327,15 @@ pub fn process_routed_widget_events(world: &mut World) {
                     finish_curve_editor_drag(world, drag, cancelled, &mut emitted);
                 }
             }
-            UiRoutedEvent::PointerCancel { window, .. } => {
+            UiRoutedEvent::PointerCancel { window, target } => {
+                clear_chart_hover(world, target);
+                clear_hex_field_hover(world, target);
                 cancel_gestures(world, window, &mut emitted)
             }
             UiRoutedEvent::PointerLeave { window, target } => {
                 clear_tooltip_hover(world, window, target);
+                clear_chart_hover(world, target);
+                clear_hex_field_hover(world, target);
             }
             UiRoutedEvent::Click {
                 window,
@@ -327,6 +344,21 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                if let Some(owner) = popover_trigger_owner(world, target)
+                    && let Some(panel) = world.get::<PopoverPanel>(owner)
+                {
+                    emitted.push(WidgetEvent::PopoverOpenRequested {
+                        target: owner,
+                        open: !panel.options.open,
+                    });
+                }
+                if click_connector(world, target, position, &mut emitted) {
+                    continue;
+                }
+                click_hex_field(world, target, position, &mut emitted);
+                if select_chart_range(world, target, position, &mut emitted) {
+                    continue;
+                }
                 if workspace_chrome(world, target) {
                     continue;
                 }
@@ -436,7 +468,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 target,
                 key,
                 pressed,
-                repeat: _,
+                repeat,
                 modifiers,
             } => {
                 if workspace_chrome(world, target) {
@@ -446,12 +478,39 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
                     .insert(window, modifiers);
+                if pressed && !repeat {
+                    if key == UiKeyCode::Escape
+                        && let Some(owner) = popover_owner(world, target)
+                        && world
+                            .get::<PopoverPanel>(owner)
+                            .is_some_and(|panel| panel.options.open)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: false,
+                        });
+                    } else if matches!(key, UiKeyCode::Enter | UiKeyCode::Space)
+                        && let Some(owner) = popover_trigger_owner(world, target)
+                        && let Some(panel) = world.get::<PopoverPanel>(owner)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: !panel.options.open,
+                        });
+                    }
+                }
                 if pressed
                     && key == UiKeyCode::Escape
                     && (cancel_panel_reorder(world, window, &mut emitted)
                         || cancel_numeric_scrub(world, window, &mut emitted)
                         || cancel_slider_drag(world, window, &mut emitted))
                 {
+                    continue;
+                }
+                if pressed && select_chart_range_key(world, target, key, &mut emitted) {
+                    continue;
+                }
+                if pressed && key_connector(world, target, key, &mut emitted) {
                     continue;
                 }
                 if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {
@@ -603,11 +662,17 @@ pub fn process_routed_widget_events(world: &mut World) {
             UiRoutedEvent::FocusChanged {
                 window,
                 previous,
-                current: _,
+                current,
             } => {
                 if let Some(previous) = previous {
                     handle_widget_focus_departure(world, previous, &mut emitted);
                 }
+                let hovered = world
+                    .get_resource::<UiFocus>()
+                    .and_then(|focus| focus.state(window))
+                    .and_then(|state| state.hovered)
+                    .filter(|target| tooltip_host(world, *target).is_some());
+                set_tooltip_hover(world, window, hovered.or(current));
                 world
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
@@ -632,6 +697,65 @@ pub fn process_routed_widget_events(world: &mut World) {
         }
     }
     world.resource_mut::<WidgetEventQueue>().0.extend(emitted);
+}
+
+fn is_within(world: &World, target: Entity, ancestor: Entity) -> bool {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if entity == ancestor {
+            return true;
+        }
+        if !visited.insert(entity) {
+            break;
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    false
+}
+
+fn popover_owner(world: &World, target: Entity) -> Option<Entity> {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if !visited.insert(entity) {
+            return None;
+        }
+        if world.get::<PopoverPanel>(entity).is_some() {
+            return Some(entity);
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    None
+}
+
+fn popover_trigger_owner(world: &World, target: Entity) -> Option<Entity> {
+    let owner = popover_owner(world, target)?;
+    let trigger = *world.get::<UiChildren>(owner)?.0.first()?;
+    is_within(world, target, trigger).then_some(owner)
+}
+
+fn request_popover_close_outside(
+    world: &mut World,
+    window: Entity,
+    target: Entity,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let mut query = world.query::<(Entity, &PopoverPanel, &UiLayoutResult)>();
+    let open_owners: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, panel, layout)| {
+            (layout.window == window && panel.options.open).then_some(owner)
+        })
+        .collect();
+    for owner in open_owners {
+        if !is_within(world, target, owner) {
+            emitted.push(WidgetEvent::PopoverOpenRequested {
+                target: owner,
+                open: false,
+            });
+        }
+    }
 }
 
 pub(super) fn tooltip_host(world: &World, target: Entity) -> Option<Entity> {
@@ -669,10 +793,12 @@ pub(super) fn set_tooltip_hover(world: &mut World, window: Entity, target: Optio
         && let Some(mut tooltip) = world.get_mut::<Tooltip>(previous.owner)
     {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
     if let Some(next) = next {
         if let Some(mut tooltip) = world.get_mut::<Tooltip>(next.owner) {
             tooltip.visible = false;
+            tooltip.reveal_progress = 0;
         }
         world
             .resource_mut::<WidgetTooltips>()
@@ -693,9 +819,19 @@ pub(super) fn clear_tooltip_hover(world: &mut World, window: Entity, target: Ent
     if hover.trigger != target && hover.owner != target {
         return;
     }
+    let focused = world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(window))
+        .and_then(|state| state.focused)
+        .filter(|focused| tooltip_host(world, *focused).is_some());
+    if let Some(focused) = focused {
+        set_tooltip_hover(world, window, Some(focused));
+        return;
+    }
     world.resource_mut::<WidgetTooltips>().0.remove(&window);
     if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
 }
 
@@ -718,7 +854,7 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
         .filter_map(|(window, hover)| {
             world
                 .get::<Tooltip>(hover.owner)
-                .is_some_and(|tooltip| !tooltip.visible)
+                .is_some_and(|tooltip| !tooltip.visible || tooltip.reveal_progress < 1000)
                 .then_some(*window)
         })
         .collect();
@@ -737,11 +873,21 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
             .collect::<Vec<_>>()
     };
     for hover in hovers {
-        let should_show = world
-            .get::<Tooltip>(hover.owner)
-            .is_some_and(|tooltip| hover.elapsed_seconds * 1000.0 >= tooltip.delay_millis as f32);
-        if should_show && let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
-            tooltip.visible = true;
+        if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
+            let reveal_elapsed = hover.elapsed_seconds * 1000.0 - tooltip.delay_millis as f32;
+            if reveal_elapsed < 0.0 {
+                continue;
+            }
+            let progress = if tooltip.reveal_millis == 0 {
+                1000
+            } else {
+                ((reveal_elapsed / tooltip.reveal_millis as f32).clamp(0.0, 1.0) * 1000.0).round()
+                    as u16
+            };
+            if !tooltip.visible || tooltip.reveal_progress != progress {
+                tooltip.visible = true;
+                tooltip.reveal_progress = progress;
+            }
         }
     }
 }

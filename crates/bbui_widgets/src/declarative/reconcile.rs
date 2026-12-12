@@ -94,6 +94,9 @@ pub(super) fn reconcile_node(
     let props = WidgetProps::from(node);
     let old_props = world.get::<WidgetProps>(entity).cloned();
     let spec_changed = previous.spec != node.spec;
+    let inferred_layout_changed = spec_changed
+        && props.layout.is_none()
+        && layout_for(&previous.spec) != layout_for(&node.spec);
     if previous.key != node.key || spec_changed {
         if spec_changed {
             // A changed declaration is an explicit replacement of the control's value and
@@ -115,6 +118,26 @@ pub(super) fn reconcile_node(
                 }
             }
             insert_control(world, entity, &node.spec)?;
+            if let WidgetSpec::EvangelionShowCard { card } = &node.spec {
+                if card.interactive() {
+                    world
+                        .entity_mut(entity)
+                        .insert((UiFocusable, UiTabIndex(0)));
+                } else {
+                    world.entity_mut(entity).remove::<UiFocusable>();
+                    world.entity_mut(entity).remove::<UiTabIndex>();
+                }
+            }
+            if let WidgetSpec::EvangelionConnectors { wall } = &node.spec {
+                if wall.interactive {
+                    world
+                        .entity_mut(entity)
+                        .insert((UiFocusable, UiTabIndex(0)));
+                } else {
+                    world.entity_mut(entity).remove::<UiFocusable>();
+                    world.entity_mut(entity).remove::<UiTabIndex>();
+                }
+            }
             if matches!(
                 node.spec,
                 WidgetSpec::Container {
@@ -144,16 +167,18 @@ pub(super) fn reconcile_node(
             key: node.key.clone(),
             spec: node.spec.clone(),
         });
-        match &node.key {
-            Some(key) => {
-                world.entity_mut(entity).insert(UiKey(key.clone()));
-            }
-            None => {
-                world.entity_mut(entity).remove::<UiKey>();
+        if previous.key != node.key {
+            match &node.key {
+                Some(key) => {
+                    world.entity_mut(entity).insert(UiKey(key.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiKey>();
+                }
             }
         }
     }
-    if old_props.as_ref() != Some(&props) || (spec_changed && props.layout.is_none()) {
+    if old_props.as_ref() != Some(&props) || inferred_layout_changed {
         if old_props
             .as_ref()
             .is_none_or(|old| old.enabled != props.enabled)
@@ -167,7 +192,7 @@ pub(super) fn reconcile_node(
         if old_props
             .as_ref()
             .is_none_or(|old| old.layout != props.layout || old.scrollable != props.scrollable)
-            || (spec_changed && props.layout.is_none())
+            || inferred_layout_changed
         {
             if world.get::<UiBaseLayoutNode>(entity).is_some() {
                 world.entity_mut(entity).insert(UiBaseLayoutNode(layout));
@@ -184,6 +209,51 @@ pub(super) fn reconcile_node(
                 }
                 None => {
                     world.entity_mut(entity).remove::<UiInlineStyle>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.font_asset != props.font_asset)
+        {
+            match &props.font_asset {
+                Some(path) => {
+                    world
+                        .entity_mut(entity)
+                        .insert(UiFontAsset::new(path.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiFontAsset>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.font_face != props.font_face)
+        {
+            match &props.font_face {
+                Some(face) => {
+                    crate::evangelion::fonts::register_if_used(world, face);
+                    world.entity_mut(entity).insert(face.clone());
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiFontFace>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.table_header_face != props.table_header_face)
+        {
+            match &props.table_header_face {
+                Some(face) => {
+                    crate::evangelion::fonts::register_if_used(world, face);
+                    world
+                        .entity_mut(entity)
+                        .insert(TableHeaderFace(face.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<TableHeaderFace>();
                 }
             }
         }
@@ -210,6 +280,19 @@ pub(super) fn reconcile_node(
                 }
                 None => {
                     world.entity_mut(entity).remove::<UiVisualEffects>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.paint != props.paint)
+        {
+            match &props.paint {
+                Some(paint) => {
+                    world.entity_mut(entity).insert(paint.clone());
+                }
+                None => {
+                    world.entity_mut(entity).remove::<UiPaint>();
                 }
             }
         }
@@ -304,6 +387,60 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.toggle_pressed != props.toggle_pressed)
+        {
+            match props.toggle_pressed {
+                Some(pressed) => {
+                    world
+                        .entity_mut(entity)
+                        .insert(ToggleButtonPressed(pressed));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<ToggleButtonPressed>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.seven_segment != props.seven_segment)
+        {
+            match props.seven_segment {
+                Some(readout) => {
+                    world.entity_mut(entity).insert(readout);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<SevenSegmentReadout>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.level_bars_paint != props.level_bars_paint)
+        {
+            match props.level_bars_paint {
+                Some(bars) => {
+                    world.entity_mut(entity).insert(bars);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<LevelBarsPaint>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.meter_value != props.meter_value)
+        {
+            match props.meter_value {
+                Some(meter) => {
+                    world.entity_mut(entity).insert(meter);
+                }
+                None => {
+                    world.entity_mut(entity).remove::<MeterValue>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.tab_list != props.tab_list)
         {
             if props.tab_list {
@@ -322,7 +459,61 @@ pub(super) fn reconcile_node(
                 world.entity_mut(entity).remove::<UiScroll>();
             }
         }
-        world.entity_mut(entity).insert(props);
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.hit_test_exclude != props.hit_test_exclude)
+        {
+            if props.hit_test_exclude {
+                world.entity_mut(entity).insert(UiHitTestExclude);
+            } else {
+                world.entity_mut(entity).remove::<UiHitTestExclude>();
+            }
+        }
+        world.entity_mut(entity).insert(props.clone());
+    }
+
+    if spec_changed
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.letter_spacing != props.letter_spacing)
+    {
+        if let Some(mut layout) = world.get_mut::<UiTextLayout>(entity) {
+            layout.letter_spacing = props
+                .letter_spacing
+                .map(LetterSpacing::Px)
+                .unwrap_or_default();
+        } else if let Some(pixels) = props.letter_spacing {
+            let mut layout = UiTextLayout::default();
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+            world.entity_mut(entity).insert(layout);
+        }
+    }
+    if (spec_changed
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.text_inset != props.text_inset))
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
+    {
+        layout.inset = props.text_inset.unwrap_or_else(|| match &node.spec {
+            WidgetSpec::InputGroup { group, .. } => [
+                if group.leading_icon.is_some() {
+                    34.0
+                } else {
+                    12.0
+                },
+                7.0,
+            ],
+            _ => UiTextLayout::default().inset,
+        });
+    }
+
+    if spec_changed
+        || previous.key != node.key
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.evangelion_disclosure != props.evangelion_disclosure)
+    {
+        sync_evangelion_disclosure(world, entity, node);
     }
 
     let old_children = world

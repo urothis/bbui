@@ -1,0 +1,475 @@
+use super::*;
+use crate::evangelion::EvangelionPreset;
+use crate::evangelion::hex_field::EvangelionHexField;
+use bbui_render::AlarmTapeMode;
+
+fn label(
+    output: &mut Vec<DrawItem>,
+    clip: ClipRect,
+    z: i32,
+    x: f32,
+    y: f32,
+    value: &str,
+    color: Rgba,
+) {
+    output.push(item(
+        clip,
+        z,
+        Primitive::Text {
+            origin: [x, y],
+            text: value.to_owned(),
+            color,
+        },
+    ));
+}
+
+fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool) {
+    let mut lines = [None; 3];
+    let mut rest = value.trim();
+    let max_chars = max_chars.max(2);
+    for (index, line) in lines.iter_mut().enumerate() {
+        if rest.is_empty() {
+            break;
+        }
+        let limit = if index == 2 {
+            max_chars.saturating_sub(1)
+        } else {
+            max_chars
+        };
+        if rest.chars().count() <= limit {
+            *line = Some(rest);
+            rest = "";
+            break;
+        }
+        let cut = rest
+            .char_indices()
+            .nth(limit)
+            .map_or(rest.len(), |(offset, _)| offset);
+        let split = rest[..cut]
+            .rfind(char::is_whitespace)
+            .filter(|offset| *offset > 0)
+            .unwrap_or(cut);
+        *line = Some(rest[..split].trim_end());
+        rest = rest[split..].trim_start();
+    }
+    (lines, !rest.is_empty())
+}
+
+pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
+    let Some(field) = paint.world.get::<EvangelionHexField>(paint.entity) else {
+        return;
+    };
+    if field.validate().is_err() {
+        return;
+    }
+    let rect = ClipRect::from(paint.rect);
+    if rect.width < 160.0 || rect.height < 100.0 {
+        return;
+    }
+    let clip = paint.clip;
+    let z = paint.z;
+    let output = &mut *paint.output;
+    let colors = field.colors;
+    let (top_height, bottom_height) = field.band_heights(rect.height);
+    let top_band = top_height > 0.0;
+    let bottom_band = bottom_height > 0.0;
+    let original = field.theme.preset == EvangelionPreset::Original;
+    output.push(item(
+        clip,
+        z,
+        Primitive::RoundedRect {
+            rect,
+            radius: field.theme.corner_radius,
+            color: colors.background,
+        },
+    ));
+    let grid = ClipRect {
+        x: rect.x + 2.0,
+        y: rect.y + top_height + 2.0,
+        width: rect.width - 4.0,
+        height: rect.height - top_height - bottom_height - 4.0,
+    };
+    output.push(item(
+        clip,
+        z + 1,
+        Primitive::HexField {
+            rect: grid,
+            cell_radius: field.cell_radius,
+            line_width: field.line_width,
+            progress: field.progress,
+            mode: field.mode.shader_code(),
+            pointer: if field.interactive {
+                field.pointer
+            } else {
+                None
+            }
+            .unwrap_or([-1.0, -1.0]),
+            background: colors.background,
+            grid: colors.grid,
+            active: field
+                .active_gradient
+                .map_or(colors.active, |gradient| gradient[0]),
+            active_end: field
+                .active_gradient
+                .map_or(colors.active, |gradient| gradient[1]),
+            accent: colors.accent,
+            ripple: field
+                .ripple
+                .filter(|_| field.interactive)
+                .map_or([-1.0, -1.0, -1.0], |ripple| {
+                    [ripple.origin[0], ripple.origin[1], ripple.progress]
+                }),
+        },
+    ));
+    if field.frame && original {
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect,
+                radius: field.theme.corner_radius,
+                width: field.theme.border_width.max(1.0),
+                color: colors.frame,
+            },
+        ));
+    }
+    for band in [
+        top_band.then_some(ClipRect {
+            height: top_height,
+            ..rect
+        }),
+        bottom_band.then_some(ClipRect {
+            y: rect.y + rect.height - bottom_height,
+            height: bottom_height,
+            ..rect
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        output.push(item(
+            clip,
+            z + 2,
+            Primitive::AlarmTape {
+                rect: band,
+                mode: if original {
+                    AlarmTapeMode::HatchWide
+                } else {
+                    AlarmTapeMode::HatchThin
+                },
+                color: colors.accent,
+                field: if original {
+                    field.theme.palette.danger
+                } else {
+                    colors.background
+                },
+                phase: 0.0,
+            },
+        ));
+        for edge in [band.y, band.y + band.height] {
+            output.push(item(
+                clip,
+                z + 3,
+                Primitive::Line {
+                    from: [band.x, edge],
+                    to: [band.x + band.width, edge],
+                    width: if original { 2.0 } else { 1.0 },
+                    color: colors.accent,
+                },
+            ));
+        }
+    }
+    if top_band && let Some(nameplate) = &field.nameplate {
+        let width = (nameplate.chars().count() as f32 * 9.0 + 32.0).min(rect.width - 24.0);
+        let plate = ClipRect {
+            x: rect.x + (rect.width - width) * 0.5,
+            y: rect.y,
+            width,
+            height: top_height,
+        };
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedRect {
+                rect: plate,
+                radius: 0.0,
+                color: if original {
+                    field.theme.palette.danger
+                } else {
+                    field.theme.palette.surface
+                },
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 5,
+            Primitive::RoundedBorder {
+                rect: plate,
+                radius: 0.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        label(
+            output,
+            clip,
+            z + 6,
+            plate.x + 16.0,
+            plate.y + 8.0,
+            nameplate,
+            colors.accent,
+        );
+    }
+    if !field.label {
+        return;
+    }
+    let overlay_x = grid.x + grid.width * 0.05;
+    let overlay_y = grid.y + grid.height * 0.045;
+    let tag_width = |code: &str, label: &str| {
+        (code.chars().count().max(label.chars().count()) as f32 * 8.5 + 20.0).min(grid.width * 0.43)
+    };
+    for (index, tag) in field.tags.iter().enumerate() {
+        let tag_rect = ClipRect {
+            x: overlay_x,
+            y: overlay_y + index as f32 * 42.0,
+            width: tag_width(&tag.code, &tag.label),
+            height: 37.0,
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: tag_rect,
+                radius: 0.0,
+                color: colors.background,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: tag_rect,
+                radius: 0.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        label(
+            output,
+            clip,
+            z + 5,
+            tag_rect.x + 8.0,
+            tag_rect.y + 3.0,
+            &tag.code,
+            colors.accent,
+        );
+        label(
+            output,
+            clip,
+            z + 5,
+            tag_rect.x + 8.0,
+            tag_rect.y + 18.0,
+            &tag.label,
+            colors.text,
+        );
+    }
+    if let Some(word) = &field.alarm_word {
+        let tag_right = field
+            .tags
+            .iter()
+            .map(|tag| overlay_x + tag_width(&tag.code, &tag.label))
+            .fold(overlay_x, f32::max);
+        let right_edge = grid.x + grid.width * 0.95;
+        let available_width = (right_edge - tag_right - 8.0).max(40.0);
+        let desired_width = field
+            .alarm_line
+            .as_ref()
+            .map_or(0.0, |line| line.chars().count() as f32 * 8.1 + 20.0)
+            .max(word.chars().count() as f32 * 9.0 + 20.0);
+        let width = desired_width.min(available_width).max(40.0);
+        let (visible_lines, overflow) =
+            field
+                .alarm_line
+                .as_ref()
+                .map_or(([None; 3], false), |line| {
+                    let max_chars = ((width - 18.0) / 8.1).floor().max(1.0) as usize;
+                    alarm_line_slices(line, max_chars)
+                });
+        let line_count = visible_lines.iter().flatten().count();
+        let extra_line_height = line_count.saturating_sub(1) as f32 * 14.0;
+        let alarm = ClipRect {
+            x: right_edge - width,
+            y: overlay_y,
+            width,
+            height: if field.alarm_line.is_some() {
+                47.0 + extra_line_height
+            } else {
+                30.0
+            },
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: alarm,
+                radius: 0.0,
+                color: colors.background,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: alarm,
+                radius: 0.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        if line_count != 0 {
+            for (index, line) in visible_lines.iter().flatten().enumerate() {
+                label(
+                    output,
+                    clip,
+                    z + 5,
+                    alarm.x + 9.0,
+                    alarm.y + 3.0 + index as f32 * 14.0,
+                    line,
+                    colors.accent,
+                );
+                if overflow && index == 2 {
+                    label(
+                        output,
+                        clip,
+                        z + 5,
+                        alarm.x + 9.0 + line.chars().count() as f32 * 8.1,
+                        alarm.y + 3.0 + index as f32 * 14.0,
+                        "…",
+                        colors.accent,
+                    );
+                }
+            }
+            output.push(item(
+                clip,
+                z + 5,
+                Primitive::Line {
+                    from: [alarm.x + 7.0, alarm.y + 18.0 + extra_line_height],
+                    to: [
+                        alarm.x + alarm.width - 7.0,
+                        alarm.y + 18.0 + extra_line_height,
+                    ],
+                    width: 2.0,
+                    color: colors.accent,
+                },
+            ));
+        }
+        label(
+            output,
+            clip,
+            z + 5,
+            alarm.x + 9.0,
+            alarm.y
+                + if field.alarm_line.is_some() {
+                    23.0 + extra_line_height
+                } else {
+                    7.0
+                },
+            word,
+            colors.text,
+        );
+    }
+    if grid.height >= 90.0
+        && (field.eyebrow.is_some() || field.title.is_some() || field.subtitle.is_some())
+    {
+        let lines = usize::from(field.eyebrow.is_some())
+            + usize::from(field.title.is_some())
+            + usize::from(field.subtitle.is_some());
+        let height = 20.0
+            + lines as f32 * 18.0
+            + if field.title.is_some() && field.subtitle.is_some() {
+                5.0
+            } else {
+                0.0
+            };
+        let width = (grid.width * 0.76).min(320.0).min(grid.width - 16.0);
+        let plate = ClipRect {
+            x: grid.x + (grid.width - width) * 0.5,
+            y: grid.y + grid.height * 0.91 - height,
+            width,
+            height,
+        };
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: plate,
+                radius: 8.0,
+                color: colors.background,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: plate,
+                radius: 8.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        let inner = ClipRect {
+            x: plate.x + 4.0,
+            y: plate.y + 4.0,
+            width: plate.width - 8.0,
+            height: plate.height - 8.0,
+        };
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedBorder {
+                rect: inner,
+                radius: 5.0,
+                width: 2.0,
+                color: colors.accent,
+            },
+        ));
+        let mut y = inner.y + 7.0;
+        for (index, text) in [&field.eyebrow, &field.title, &field.subtitle]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, text)| text.as_ref().map(|text| (index, text)))
+        {
+            label(output, clip, z + 5, inner.x + 12.0, y, text, colors.text);
+            y += 18.0;
+            if index == 1 && field.subtitle.is_some() {
+                output.push(item(
+                    clip,
+                    z + 5,
+                    Primitive::Line {
+                        from: [inner.x + 12.0, y],
+                        to: [inner.x + inner.width - 12.0, y],
+                        width: 2.0,
+                        color: colors.accent,
+                    },
+                ));
+                y += 5.0;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod alarm_tests {
+    use super::alarm_line_slices;
+
+    #[test]
+    fn published_alarm_line_wraps_without_losing_its_state() {
+        assert_eq!(
+            alarm_line_slices("BARRIER INTEGRITY  /  COMPROMISED", 29),
+            (
+                [Some("BARRIER INTEGRITY  /"), Some("COMPROMISED"), None],
+                false
+            )
+        );
+    }
+}

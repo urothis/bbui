@@ -33,6 +33,18 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 | Attachments | [Dark](examples/attachments-dark.png) · [Light](examples/attachments-light.png) |
 | Assistant conversation | [Full mock conversation at 60 Hz](animations/assistant-conversation.webp) · [Empty state](examples/assistant-empty.png) · [Active thread](examples/assistant-showcase.png) · [focused stream](animations/assistant-stream.webp) |
+| Evangelion System Map | [120-frame cascade at 60 fps](animations/evangelion-system-map-gallery.webp) · [Dark](examples/evangelion-system-map-gallery-dark.png) · [Light](examples/evangelion-system-map-gallery-light.png) |
+| Evangelion core controls | [120-frame circuit and gradient cycle at 60 fps](animations/evangelion-core-controls-gallery.webp) · [Dark](examples/evangelion-core-controls-gallery-dark.png) · [Light](examples/evangelion-core-controls-gallery-light.png) |
+| Evangelion Stat Tile and Status Plate | [120-frame host-owned update cycle at 60 fps](animations/evangelion-readouts-gallery.webp) · [Dark](examples/evangelion-readouts-gallery-dark.png) · [Light](examples/evangelion-readouts-gallery-light.png) |
+| Evangelion source Badges | [Six source treatments and an optional 120-frame border cycle](animations/evangelion-badges-gallery.webp) · [Dark](examples/evangelion-badges-gallery-dark.png) · [Light](examples/evangelion-badges-gallery-light.png) |
+| Evangelion display and data | [Accordion, Alert, Collapsible, Tabs, and Table at 60 fps](animations/evangelion-catalog-gallery.webp) · [Dark](examples/evangelion-catalog-gallery-dark.png) · [Light](examples/evangelion-catalog-gallery-light.png) |
+| Evangelion modal and emergency | [Dialog and Alert Dialog over an Emergency wall at 60 fps](animations/evangelion-modal-gallery.webp) · [Dark](examples/evangelion-modal-gallery-dark.png) · [Light](examples/evangelion-modal-gallery-light.png) |
+| Evangelion countdown and telemetry | [120-frame countdown and Level Bars cycle at 60 fps](animations/evangelion-telemetry-gallery.webp) · [Dark and Level Bars variants](examples/evangelion-telemetry-gallery-dark.png) · [Light](examples/evangelion-telemetry-gallery-light.png) |
+| Evangelion Progress and Meter | [120-frame sweep and gradient cycle at 60 fps](animations/evangelion-gauges-gallery.webp) · [Dark](examples/evangelion-gauges-gallery-dark.png) · [Light](examples/evangelion-gauges-gallery-light.png) |
+| Evangelion Cards | [Episode, Monolith, and Chamber at 60 fps](animations/evangelion-cards-gallery.webp) · [Dark](examples/evangelion-cards-gallery-dark.png) · [Light](examples/evangelion-cards-gallery-light.png) |
+| Evangelion disclosures | [Accordion and Collapsible at 60 fps](animations/evangelion-disclosures-gallery.webp) · [Dark](examples/evangelion-disclosures-gallery-dark.png) · [Light](examples/evangelion-disclosures-gallery-light.png) |
+| Evangelion Alert Flash | [Contained variants](animations/evangelion-alert-flash-gallery.webp) · [Full-window takeover](animations/evangelion-alert-flash-takeover-gallery.webp) · [Dark](examples/evangelion-alert-flash-gallery-dark.png) · [Light](examples/evangelion-alert-flash-gallery-light.png) |
+| Evangelion Emergency takeover | [240-frame ignition and pulse at 60 fps](animations/evangelion-emergency-takeover-gallery.webp) · [Dark](examples/evangelion-emergency-takeover-gallery-dark.png) · [Light](examples/evangelion-emergency-takeover-gallery-light.png) · [Settled](examples/evangelion-emergency-takeover-gallery-settled.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -68,6 +80,17 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Assistant stream](animations/assistant-stream.webp) | Thinking dots yielding to a deterministic reply, sampled from the offscreen renderer at 60 fps |
 | [Mock conversation](animations/assistant-conversation.webp) | Compose, send, show thinking dots, stream, approve, and render a diagram across four seconds at 60 Hz |
 | [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse fill, hollow outline, glow, and wrapped labels over 120 GPU samples |
+| [Evangelion presets](animations/evangelion-gallery.webp) | Original, Modern, and Mono with a complete two-second gradient cycle at 60 fps; [dark](examples/evangelion-gallery-dark.png) and [light](examples/evangelion-gallery-light.png) captures |
+| [Evangelion overlays](animations/evangelion-overlay-gallery.webp) | Alert, Emergency Hex, toast, an opened content Popover, and a Tooltip after pointer dwell over a complete two-second cycle at 60 fps; [dark](examples/evangelion-overlay-gallery-dark.png), [light](examples/evangelion-overlay-gallery-light.png), and [alert dialog](examples/evangelion-alert-dialog-dark.png) |
+| [Evangelion System Map](animations/evangelion-system-map-gallery.webp) | Triad, Kubernetes, and fleet status with a host-clocked failure cascade over 120 changing samples at 60 fps; [dark](examples/evangelion-system-map-gallery-dark.png) and [light](examples/evangelion-system-map-gallery-light.png) captures |
+| [Evangelion core controls](animations/evangelion-core-controls-gallery.webp) | Five button treatments, controlled circuit toggles, and a complete host-clocked gradient cycle over 120 samples at 60 fps; [dark](examples/evangelion-core-controls-gallery-dark.png) and [light](examples/evangelion-core-controls-gallery-light.png) captures |
+| [Evangelion source Badges](animations/evangelion-badges-gallery.webp) | Boxed Original and bare Modern/Mono variants with a host-clocked optional border cycle; [dark](examples/evangelion-badges-gallery-dark.png) and [light](examples/evangelion-badges-gallery-light.png) captures |
+| [Evangelion display and data](animations/evangelion-catalog-gallery.webp) | Accordion, Collapsible, Alert, Tabs, and Table with host-owned state changes; [dark](examples/evangelion-catalog-gallery-dark.png) and [light](examples/evangelion-catalog-gallery-light.png) captures |
+| [Evangelion modal and emergency](animations/evangelion-modal-gallery.webp) | Native Dialog and Alert Dialog transitions over a changing Emergency wall; [dark](examples/evangelion-modal-gallery-dark.png) and [light](examples/evangelion-modal-gallery-light.png) captures |
+| [Evangelion Cards](animations/evangelion-cards-gallery.webp) | Episode, Monolith, and Chamber archetypes with a host-clocked gradient border; [dark](examples/evangelion-cards-gallery-dark.png) and [light](examples/evangelion-cards-gallery-light.png) captures |
+| [Evangelion disclosures](animations/evangelion-disclosures-gallery.webp) | Accordion and Collapsible reveal and close; [dark](examples/evangelion-disclosures-gallery-dark.png) and [light](examples/evangelion-disclosures-gallery-light.png) captures |
+| [Evangelion Alert Flash](animations/evangelion-alert-flash-gallery.webp) | Contained source variants, plus the [full-window takeover](animations/evangelion-alert-flash-takeover-gallery.webp); [dark](examples/evangelion-alert-flash-gallery-dark.png) and [light](examples/evangelion-alert-flash-gallery-light.png) captures |
+| [Evangelion Emergency takeover](animations/evangelion-emergency-takeover-gallery.webp) | Seeded wall ignition and pulse over 240 frames at 60 fps; [dark](examples/evangelion-emergency-takeover-gallery-dark.png), [light](examples/evangelion-emergency-takeover-gallery-light.png), and [settled](examples/evangelion-emergency-takeover-gallery-settled.png) captures |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
@@ -122,6 +145,14 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 `capture_toast_gradient_borders.py` captures the toast gradient example through offscreen GPU readback and writes a full-size still plus a 120-frame, 60 fps WebP clip. Pass `--frames-dir` to encode an existing set of capture frames.
 
 `capture_visual_effect_variants.py` writes the eight-case overview and one WebP per variant. Animated variants sample 120 frames over two seconds; static variants are single-frame WebPs. Set `BBUI_VISUAL_VARIANTS=1` when running the `visual_effects` example to inspect the gallery live.
+
+`python3 scripts/capture_evangelion_animations.py --system-map` runs the native System Map gallery in three 40-frame batches, refreshes the dark and light screenshots, and verifies the 120-frame WebP duration and changing transitions.
+
+`python3 scripts/capture_evangelion_animations.py --core-controls` does the same for the Original, Modern, and Mono native control gallery, including the controlled circuit selection and full gradient cycle.
+
+`python3 scripts/capture_evangelion_animations.py --telemetry` recaptures the seven-segment countdown power and final-seconds states, meter, and Level Bars source variants, plus the 120-frame 60 fps WebP.
+
+`python3 scripts/capture_evangelion_animations.py --gauges` recaptures the Progress and Meter source variants in dark and light contexts, plus a full indeterminate sweep and gradient cycle in a 120-frame 60 fps WebP.
 
 The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
 

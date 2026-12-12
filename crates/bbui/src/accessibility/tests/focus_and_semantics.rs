@@ -1,6 +1,159 @@
 use super::*;
 
 #[test]
+fn virtual_choice_tab_and_panel_expose_tab_roles() {
+    let mut world = World::new();
+    let list = world.spawn((UiNode, UiTabList)).id();
+    let tab = world
+        .spawn((
+            UiNode,
+            UiTab { selected: true },
+            RadioOptionControl {
+                owner: list,
+                index: 0,
+                label: "SYSTEM".into(),
+                enabled: true,
+                selected: true,
+            },
+        ))
+        .id();
+    let panel = world
+        .spawn((
+            UiNode,
+            bbui_style::UiRole::new("tabpanel"),
+            UiAccessibleName("SYSTEM panel".into()),
+        ))
+        .id();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(list).unwrap().0.role(),
+        Role::TabList
+    );
+    let tab_node = &world.get::<AccessibilityNode>(tab).unwrap().0;
+    assert_eq!(tab_node.role(), Role::Tab);
+    assert_eq!(tab_node.is_selected(), Some(true));
+    assert_eq!(
+        world.get::<AccessibilityNode>(panel).unwrap().0.role(),
+        Role::TabPanel
+    );
+}
+
+#[test]
+fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
+    use crate::evangelion::overlays::{EmergencyHexOptions, emergency_hex_with};
+    use bbui_widgets::{
+        WidgetTree,
+        evangelion::{EvangelionTheme, EvangelionVisuals},
+    };
+
+    let theme = EvangelionTheme::default();
+    let visuals = EvangelionVisuals::default();
+    let mut world = World::new();
+    let tile = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions::default(),
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(tile).unwrap().0;
+    assert_eq!(node.role(), Role::Image);
+    assert_eq!(node.label(), Some("EMERGENCY"));
+    let child = world.get::<UiChildren>(tile).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+
+    let decorative = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions {
+            decorative: true,
+            ..Default::default()
+        },
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert!(world.get::<AccessibilityNode>(decorative).is_none());
+    let child = world.get::<UiChildren>(decorative).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+}
+
+#[test]
+fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
+    use bbui_widgets::{MeterValue, WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let value = WidgetNode::label("34")
+        .with_meter_value(MeterValue {
+            value: 34.0,
+            min: 0.0,
+            max: 80.0,
+        })
+        .with_accessible_name("Disk 1, below threshold");
+    let root = WidgetTree::new(value).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(root).unwrap().0;
+    assert_eq!(node.role(), Role::Meter);
+    assert_eq!(node.label(), Some("Disk 1, below threshold"));
+    assert_eq!(node.numeric_value(), Some(34.0));
+    assert_eq!(node.min_numeric_value(), Some(0.0));
+    assert_eq!(node.max_numeric_value(), Some(80.0));
+}
+
+#[test]
+fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
+    use bbui_widgets::{
+        WidgetTree,
+        evangelion::{
+            EvangelionTheme, EvangelionVisuals,
+            telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with},
+        },
+    };
+
+    let theme = EvangelionTheme::default();
+    let columns = [
+        LevelBarColumn {
+            id: "one".into(),
+            label: Some("One".into()),
+            value: 18.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+        LevelBarColumn {
+            id: "two".into(),
+            label: Some("Two".into()),
+            value: 62.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+    ];
+    let mut world = World::new();
+    let node = level_bars_with(
+        &theme,
+        &columns,
+        &LevelBarsOptions::default(),
+        &EvangelionVisuals::default(),
+    )
+    .unwrap();
+    WidgetTree::new(node).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let meters = world
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<AccessibilityNode>()
+                .filter(|node| node.0.role() == Role::Meter)
+        })
+        .count();
+    assert_eq!(meters, 2);
+}
+
+#[test]
 pub(super) fn switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 
@@ -23,6 +176,28 @@ pub(super) fn switch_uses_switch_semantics_and_row_label() {
         assert_eq!(node.label(), Some("Line numbers"));
         assert_eq!(node.toggled(), Some(Toggled::True));
     }
+}
+
+#[test]
+pub(super) fn toggle_group_buttons_expose_pressed_state() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let button = WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(true))
+        .spawn(&mut world, None)
+        .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(button).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(node.toggled(), Some(Toggled::True));
+    WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(false))
+        .reconcile(&mut world, button)
+        .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(button).unwrap().0.toggled(),
+        Some(Toggled::False)
+    );
 }
 
 #[test]

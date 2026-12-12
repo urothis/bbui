@@ -21,6 +21,7 @@ pub mod declarative;
 pub mod editor_chrome;
 pub mod editors;
 pub mod empty_state;
+pub mod evangelion;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;
@@ -30,6 +31,7 @@ pub mod indicators;
 pub mod menus;
 pub mod numeric;
 pub mod panels;
+pub mod popover_panel;
 pub mod progress;
 pub mod skeleton;
 pub mod sliders;
@@ -59,14 +61,14 @@ pub use commands::{
 pub use controls::{
     Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
     IconButtonAssetStatus, InputGroup, Label, RadioGroup, TextArea, TextField, Tooltip,
-    WidgetStatus,
+    TooltipOptions, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
     DataTableCellControl, DataTableHeaderControl, DropdownOptionControl, DropdownPopupState,
     FileBrowserItem, NodeGraphEditorState, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, RadioOptionControl, WidgetContainer, WidgetElement, WidgetNode,
-    WidgetSpec, WidgetTree, WidgetTreeError,
+    NodeGraphSocketControl, RadioOptionControl, ToggleButtonPressed, WidgetContainer,
+    WidgetElement, WidgetNode, WidgetSpec, WidgetTree, WidgetTreeError,
 };
 pub use editor_chrome::EditorChrome;
 pub use editors::{
@@ -92,10 +94,11 @@ pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,
 };
 pub use panels::{Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PanelState};
+pub use popover_panel::{PopoverPanel, PopoverPanelOptions};
 pub use progress::{
-    Progress, ProgressCorners, ProgressFill, ProgressStyle, progress_border_phase_binding,
-    progress_border_strength_binding, progress_glow_phase_binding, progress_glow_strength_binding,
-    progress_palette_phase_binding, progress_value_binding,
+    MeterValue, Progress, ProgressCorners, ProgressFill, ProgressStyle,
+    progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,
+    progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
 };
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::Slider;

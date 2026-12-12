@@ -1,6 +1,70 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
+    if paint.world.get::<LevelBarsPaint>(paint.entity).is_some() {
+        paint_evangelion_level_bars(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<SevenSegmentReadout>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_seven_segment(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionSystemMap>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_system_map(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionLogicFlow>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_logic_flow(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionConnectors>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_connectors(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionHexField>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_hex_field(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionWaveform>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_waveform(paint);
+        return true;
+    }
+    if paint
+        .world
+        .get::<EvangelionSyncView>(paint.entity)
+        .is_some()
+    {
+        paint_evangelion_sync_view(paint);
+        return true;
+    }
+    if paint.world.get::<EvangelionChart>(paint.entity).is_some() {
+        paint_evangelion_chart(paint);
+        return true;
+    }
     if let Some(image) = paint
         .world
         .get::<crate::declarative::WidgetImage>(paint.entity)
@@ -40,6 +104,233 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         } else {
             0.0
         };
+        let source_segmented = world
+            .get::<UiRole>(entity)
+            .and_then(|role| match role.0.as_str() {
+                "evangelion-segmented" => Some(false),
+                "evangelion-segmented-fui" => Some(true),
+                _ => None,
+            });
+        if let Some(fui) = source_segmented {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius,
+                    color: if fui { theme.surface } else { theme.background },
+                },
+            ));
+            let selected = ClipRect {
+                x: rect.x + cell * tabs.visual_index + if fui { 3.0 } else { 0.0 },
+                y: rect.y + if fui { 3.0 } else { 0.0 },
+                width: (cell - if fui { 6.0 } else { 0.0 }).max(0.0),
+                height: (rect.height - if fui { 6.0 } else { 0.0 }).max(0.0),
+            };
+            let tone_color = tabs
+                .selected_colors
+                .get(tabs.selected)
+                .and_then(|color| *color);
+            let selected_color = tone_color.unwrap_or(theme.text);
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: selected,
+                    radius: (radius - 2.0).max(0.0),
+                    color: if fui {
+                        selected_color.with_alpha(if tone_color.is_some() { 0.12 } else { 0.045 })
+                    } else {
+                        selected_color
+                    },
+                },
+            ));
+            if fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: selected,
+                        radius: (radius - 2.0).max(0.0),
+                        width: 1.0,
+                        color: theme.border,
+                    },
+                ));
+            } else {
+                for index in 1..tabs.options.len() {
+                    let x = rect.x + cell * index as f32;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(2),
+                        Primitive::Line {
+                            from: [x, rect.y],
+                            to: [x, rect.y + rect.height],
+                            width: 1.0,
+                            color: theme.border.with_alpha(0.45),
+                        },
+                    ));
+                }
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(rect),
+                        radius,
+                        width: 1.5,
+                        color: theme.accent,
+                    },
+                ));
+            }
+            for (index, label) in tabs.options.iter().enumerate() {
+                let width = measured_text_width(world, entity, label, theme);
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + cell * (index as f32 + 0.5) - width * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: label.clone(),
+                        },
+                        if !tabs.enabled {
+                            theme.disabled
+                        } else if index == tabs.selected {
+                            if fui {
+                                selected_color
+                            } else {
+                                theme.background
+                            }
+                        } else if fui {
+                            theme.text_muted
+                        } else {
+                            theme.accent
+                        },
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+            let focused = world
+                .get_resource::<UiFocus>()
+                .and_then(|focus| focus.state(layout.window))
+                .is_some_and(|state| state.focused == Some(entity));
+            if focused {
+                push_rounded_outline(
+                    rect,
+                    radius,
+                    theme.focus,
+                    clip,
+                    z.saturating_add(4),
+                    camera_items,
+                );
+            }
+            return true;
+        }
+        let source_tab_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(
+            source_tab_role,
+            Some("evangelion-tabs" | "evangelion-tabs-fui")
+        ) {
+            let fui = source_tab_role == Some("evangelion-tabs-fui");
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: 0.0,
+                    color: theme.surface,
+                },
+            ));
+            let selected = ClipRect {
+                x: rect.x + cell * tabs.visual_index,
+                y: rect.y,
+                width: cell,
+                height: rect.height,
+            };
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: selected,
+                    radius: 0.0,
+                    color: if fui {
+                        theme.text.with_alpha(0.045)
+                    } else {
+                        theme.accent
+                    },
+                },
+            ));
+            if fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: selected,
+                        radius: 0.0,
+                        width: 1.0,
+                        color: theme.border,
+                    },
+                ));
+            } else {
+                for index in 1..tabs.options.len() {
+                    let x = rect.x + cell * index as f32;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(2),
+                        Primitive::Line {
+                            from: [x, rect.y + 4.0],
+                            to: [x, rect.y + rect.height - 4.0],
+                            width: 1.0,
+                            color: theme.border.with_alpha(0.4),
+                        },
+                    ));
+                }
+            }
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::Line {
+                    from: [rect.x, rect.y + rect.height - 1.0],
+                    to: [rect.x + rect.width, rect.y + rect.height - 1.0],
+                    width: 1.0,
+                    color: theme.border,
+                },
+            ));
+            for (index, label) in tabs.options.iter().enumerate() {
+                let width = measured_text_width(world, entity, label, theme);
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + cell * (index as f32 + 0.5) - width * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: label.clone(),
+                        },
+                        if !tabs.enabled {
+                            theme.disabled
+                        } else if index == tabs.selected {
+                            if fui { theme.text } else { theme.background }
+                        } else {
+                            theme.text_muted
+                        },
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+            return true;
+        }
         if tabs.variant != ChoiceTabsVariant::Underline {
             camera_items.push(item(
                 clip,
@@ -72,6 +363,11 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
         }
         let x = rect.x + cell * tabs.visual_index;
+        let selected_color = tabs
+            .selected_colors
+            .get(tabs.selected)
+            .and_then(|color| *color)
+            .unwrap_or(theme.accent);
         match tabs.variant {
             ChoiceTabsVariant::Pill | ChoiceTabsVariant::Outline => {
                 let selected = ClipRect {
@@ -86,10 +382,12 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     Primitive::RoundedRect {
                         rect: selected,
                         radius: (radius - 2.0).max(0.0),
-                        color: if tabs.variant == ChoiceTabsVariant::Pill {
-                            theme.accent
+                        color: if tabs.variant == ChoiceTabsVariant::Pill
+                            || !tabs.selected_colors.is_empty()
+                        {
+                            selected_color
                         } else {
-                            theme.accent.mix(theme.surface, 0.72)
+                            selected_color.mix(theme.surface, 0.72)
                         },
                     },
                 ));
@@ -102,7 +400,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             height: selected.height,
                         },
                         (radius - 2.0).max(0.0),
-                        theme.accent,
+                        selected_color,
                         clip,
                         z.saturating_add(3),
                         camera_items,
@@ -121,7 +419,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             height: 3.0,
                         },
                         radius: 1.5,
-                        color: theme.accent,
+                        color: selected_color,
                     },
                 ));
             }
@@ -130,7 +428,9 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             let width = measured_text_width(world, entity, label, theme);
             let color = if !tabs.enabled {
                 theme.disabled
-            } else if index == tabs.selected && tabs.variant == ChoiceTabsVariant::Pill {
+            } else if index == tabs.selected
+                && (tabs.variant == ChoiceTabsVariant::Pill || !tabs.selected_colors.is_empty())
+            {
                 theme.background
             } else {
                 theme.text
@@ -264,6 +564,99 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
 
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
+        let select_role = world
+            .get::<UiRole>(option.owner)
+            .map(|role| role.0.as_str());
+        if matches!(
+            select_role,
+            Some("evangelion-select" | "evangelion-select-fui")
+        ) {
+            let fui = select_role == Some("evangelion-select-fui");
+            let owner_theme = styled_theme(world, option.owner, base_theme);
+            let color = if !option.enabled {
+                owner_theme.disabled_surface
+            } else if option.highlighted {
+                if fui {
+                    owner_theme.accent.with_alpha(0.10)
+                } else {
+                    owner_theme.accent
+                }
+            } else if option.selected {
+                if fui {
+                    owner_theme.surface.with_alpha(0.0)
+                } else {
+                    owner_theme.selection
+                }
+            } else {
+                if fui {
+                    owner_theme.surface.with_alpha(0.0)
+                } else {
+                    owner_theme.surface
+                }
+            };
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: owner_theme.corner_radius,
+                    color,
+                },
+            ));
+            let label_y =
+                rect.y + (rect.height - owner_theme.font_size * owner_theme.line_height) * 0.5;
+            if option.selected {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    styled_text_primitive_for_entity(
+                        world,
+                        option.owner,
+                        clip,
+                        TextPlacement {
+                            origin: [rect.x + 10.0, label_y],
+                            text: "✓".into(),
+                        },
+                        if option.highlighted && !fui {
+                            owner_theme.background
+                        } else {
+                            owner_theme.accent
+                        },
+                        &owner_theme,
+                        false,
+                    ),
+                ));
+            }
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                styled_text_primitive_for_entity(
+                    world,
+                    option.owner,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + 32.0, label_y],
+                        text: option.label.clone(),
+                    },
+                    if option.highlighted && !fui {
+                        owner_theme.background
+                    } else if option.highlighted && fui {
+                        owner_theme.accent
+                    } else if option.enabled {
+                        if option.selected {
+                            owner_theme.accent
+                        } else {
+                            owner_theme.text
+                        }
+                    } else {
+                        owner_theme.disabled
+                    },
+                    &owner_theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let empty_result = world
             .get::<Combobox>(option.owner)
             .is_some_and(|combo| combo.filtered_indices.is_empty());
@@ -454,6 +847,132 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
     if let Some(dropdown) = world.get::<Dropdown>(entity) {
         let dropdown_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+        if matches!(
+            dropdown_role,
+            Some("evangelion-select" | "evangelion-select-fui")
+        ) {
+            let fui = dropdown_role == Some("evangelion-select-fui");
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.surface,
+                },
+            ));
+            let border_width = world
+                .get::<UiComputedStyle>(entity)
+                .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                .unwrap_or(1.5)
+                .clamp(0.0, 8.0);
+            if border_width > 0.0 && !fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(rect),
+                        radius: theme.corner_radius,
+                        width: border_width,
+                        color: theme.border,
+                    },
+                ));
+            }
+            if border_width > 0.0 && fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(Rect {
+                            x: rect.x,
+                            y: rect.y + rect.height - border_width,
+                            width: rect.width,
+                            height: border_width,
+                        }),
+                        radius: 0.0,
+                        color: theme.border,
+                    },
+                ));
+            }
+            if dropdown.open
+                && let Some(popup_state) = world.get::<DropdownPopupState>(entity)
+                && !popup_state.popup.bounds.is_empty()
+            {
+                let popup = popup_state.popup.bounds;
+                let popup_clip = ClipRect::from(popup_state.viewport);
+                let popup_z = z.saturating_add(80);
+                camera_items.push(item(
+                    popup_clip,
+                    popup_z,
+                    Primitive::RoundedRect {
+                        rect: ClipRect::from(popup),
+                        radius: theme.corner_radius,
+                        color: if fui { theme.selection } else { theme.surface },
+                    },
+                ));
+                camera_items.push(item(
+                    popup_clip,
+                    popup_z.saturating_add(12),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(popup),
+                        radius: theme.corner_radius,
+                        width: if fui {
+                            border_width.max(1.0)
+                        } else {
+                            (2.0 * border_width).max(1.0)
+                        },
+                        color: if fui { theme.border } else { theme.accent },
+                    },
+                ));
+            }
+            let choice = dropdown
+                .selected
+                .and_then(|index| dropdown.options.get(index))
+                .map_or_else(
+                    || {
+                        world
+                            .get::<Label>(entity)
+                            .map_or(String::new(), |label| label.text.clone())
+                    },
+                    Clone::clone,
+                );
+            let y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+            let visible =
+                fit_text_to_width(world, entity, &choice, theme, (rect.width - 40.0).max(0.0));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + 12.0, y],
+                        text: visible,
+                    },
+                    theme.text,
+                    theme,
+                    false,
+                ),
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin: [rect.x + rect.width - 22.0, y],
+                        text: "▾".into(),
+                    },
+                    theme.accent,
+                    theme,
+                    false,
+                ),
+            ));
+            return true;
+        }
         let compact = dropdown_role == Some("compact-dropdown");
         let icon_only = dropdown_role == Some("icon-dropdown");
         camera_items.push(item(
@@ -577,6 +1096,18 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(panel) = world.get::<Panel>(entity) {
+        if let Some(disclosure) = world.get::<EvangelionDisclosure>(entity).cloned() {
+            let panel = panel.clone();
+            paint_evangelion_disclosure(
+                world,
+                &panel,
+                &disclosure,
+                DisclosureGeometry { rect, clip, z },
+                theme,
+                camera_items,
+            );
+            return true;
+        }
         let panel_hovered = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))
@@ -587,7 +1118,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let sub_panel = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == EditorRole::SUB_PANEL);
-        let header_height = rect.height.min(theme.spacing.panel.header_height);
+        let header_height = rect.height.min(panel_header_height(world, entity, theme));
         let panel_rect = Rect {
             height: header_height + (rect.height - header_height).max(0.0) * panel.state.progress,
             ..rect
