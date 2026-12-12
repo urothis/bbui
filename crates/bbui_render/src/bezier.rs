@@ -48,6 +48,39 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::AlarmTape {
+        rect,
+        mode,
+        color,
+        field,
+        phase,
+    } = primitive
+    {
+        if !valid_clip(*rect) || !phase.is_finite() || !color.is_finite() || !field.is_finite() {
+            return None;
+        }
+        let vec = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(
+                phase.rem_euclid(1.0),
+                0.0,
+                0.0,
+                match mode {
+                    AlarmTapeMode::ChevronUp => 6.0,
+                    AlarmTapeMode::ChevronDown => 7.0,
+                    AlarmTapeMode::Inward => 8.0,
+                },
+            ),
+            pointer: Vec4::ZERO,
+            background: vec(color),
+            grid: vec(field),
+            active: Vec4::ZERO,
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+        });
+    }
     if let Primitive::SevenSegmentDisplay {
         rect,
         masks,

@@ -427,6 +427,7 @@ pub(super) fn spawn_primitive(
         Primitive::HexField { rect, .. }
         | Primitive::HexTile { rect, .. }
         | Primitive::SevenSegmentDisplay { rect, .. }
+        | Primitive::AlarmTape { rect, .. }
             if valid_clip(*rect) =>
         {
             if let Some(material) = context.hex_material {

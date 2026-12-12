@@ -167,8 +167,52 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(rgb), alpha);
 }
 
+fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let pixel = input.uv * input.size;
+    let height = input.size.y;
+    var coverage = 0.0;
+    var color = background;
+    if parameters.w < 7.5 {
+        // The published emergency mask repeats a 160 x 80 chevron at 62% row height.
+        let tile_height = height * 0.62;
+        let tile_width = tile_height * 2.0;
+        let x = fract((pixel.x + parameters.x * tile_width) / tile_width) * 160.0;
+        var y = (pixel.y - (height - tile_height) * 0.5) / tile_height * 80.0;
+        if parameters.w >= 6.5 { y = 80.0 - y; }
+        let outer = min(min(y - 8.0, 80.0 - y), (y - 8.0) * 80.0 / 72.0 - abs(x - 80.0));
+        let inner = min(min(y - 36.0, 80.0 - y), (y - 36.0) * 48.0 / 44.0 - abs(x - 80.0));
+        coverage = smoothstep(-1.0, 1.0, outer) * (1.0 - smoothstep(-1.0, 1.0, inner));
+    } else {
+        // The alert tape mirrors a 60 x 60 arrow cell into the centre.
+        let tile_height = height * 0.84;
+        let tile_width = tile_height;
+        var x = fract((pixel.x + parameters.x * tile_width) / tile_width) * 60.0;
+        if pixel.x > input.size.x * 0.5 { x = 60.0 - x; }
+        let y = (pixel.y - height * 0.08) / tile_height * 60.0;
+        let point = min(min(y - 2.0, 58.0 - y),
+                        min(x - (32.0 - abs(y - 30.0)), 52.0 - abs(y - 30.0) - x));
+        coverage = smoothstep(-1.0, 1.0, point);
+        if pixel.y < height * 0.032 || pixel.y > height * 0.968 {
+            coverage = 1.0;
+        }
+        // A square rotated 45 degrees with the source's field and ink rings.
+        let diamond = (abs(pixel.x - input.size.x * 0.5)
+            + abs(pixel.y - height * 0.5)) * 0.7071068;
+        if diamond < height * 0.451 {
+            coverage = 1.0;
+            if diamond >= height * 0.335 && diamond < height * 0.409 {
+                color = grid_color;
+            }
+        }
+    }
+    return vec4<f32>(srgb_to_linear(color.rgb), color.a * coverage);
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 6.0 {
+        return alarm_tape_fragment(input);
+    }
     if parameters.w >= 5.0 {
         return seven_segment_fragment(input);
     }

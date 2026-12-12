@@ -1,6 +1,6 @@
 # Evangelion component visual coverage
 
-Every entry in the [42-component inventory](evangelion-widget-namespace.md) has a direct WebP link here. Each group clip is captured from a native BBUI example at 120 visual samples over two seconds. Visual coverage is separate from [published-source parity](evangelion-source-audit.md); several widgets shown here remain preliminary adapters. These clips do not measure hardware frame time.
+This table tracks animation evidence for the [42-component inventory](evangelion-widget-namespace.md). Existing group clips were captured from native BBUI examples at 120 visual samples over two seconds. Visual coverage is separate from [published-source parity](evangelion-source-audit.md); several widgets shown here remain preliminary adapters. These clips do not measure hardware frame time. Source adapter animations marked pending will be generated after the component audit and validation pass.
 
 | Component | Animation |
 | --- | --- |
@@ -21,7 +21,7 @@ Every entry in the [42-component inventory](evangelion-widget-namespace.md) has 
 | Stat Tile | [readouts](visuals/animations/evangelion-readouts-gallery.webp) |
 | Status Plate | [readouts](visuals/animations/evangelion-readouts-gallery.webp) |
 | Alert Dialog | [modals](visuals/animations/evangelion-modal-gallery.webp) |
-| Alert Flash | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
+| Alert Flash | Source adapter animation pending; the existing [overlay clip](visuals/animations/evangelion-overlay-gallery.webp) shows the earlier static alert plate |
 | Dialog | [modals](visuals/animations/evangelion-modal-gallery.webp) |
 | Emergency Hex | [overlays](visuals/animations/evangelion-overlay-gallery.webp) |
 | Emergency | [modals](visuals/animations/evangelion-modal-gallery.webp) |

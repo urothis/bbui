@@ -21,6 +21,9 @@ use crate::{
     toasts::{ToastAppearance, ToastCenter, ToastOverlayAppearance},
 };
 
+mod alert_flash_source;
+pub use alert_flash_source::*;
+
 fn colored_style(
     theme: &EvangelionTheme,
     foreground: Rgba,

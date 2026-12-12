@@ -1,6 +1,9 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    overlays::{self, AlarmLevel, EmergencyHexOptions, EmergencyHexTone},
+    overlays::{
+        self, AlarmLevel, AlertFlashHandle, AlertFlashOptions, AlertFlashVariant,
+        EmergencyHexOptions, EmergencyHexTone,
+    },
 };
 use bbui::modal::ModalAction;
 use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
@@ -10,9 +13,10 @@ use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::ecs::world::World;
-use bevy::{app::App, ecs::entity::Entity, time::Time};
+use bevy::{app::App, ecs::entity::Entity, prelude::Children, time::Time};
 use criterion::{BatchSize, Criterion};
 use std::hint::black_box;
+use std::time::Duration;
 
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
@@ -60,6 +64,63 @@ pub fn bench(c: &mut Criterion) {
                 AlarmLevel::Emergency,
                 &visuals,
             ))
+        })
+    });
+    c.bench_function("evangelion_overlays/alert_flash_three_build", |b| {
+        b.iter(|| black_box(flash_nodes(&theme, Duration::ZERO)))
+    });
+    c.bench_function("evangelion_overlays/alert_flash_three_first_paint", |b| {
+        b.iter_batched(
+            || flash_scene(false).0,
+            |mut app| {
+                app.update();
+                let _ = black_box(app);
+            },
+            BatchSize::SmallInput,
+        )
+    });
+    let (mut idle_flashes, _) = flash_scene(true);
+    c.bench_function("evangelion_overlays/alert_flash_three_idle", |b| {
+        b.iter(|| idle_flashes.update())
+    });
+    let (mut moving_flashes, target) = flash_scene(true);
+    let mut frame = 0u64;
+    c.bench_function("evangelion_overlays/alert_flash_three_frame_60hz", |b| {
+        b.iter(|| {
+            frame = frame.wrapping_add(1);
+            let next = flash_nodes(&theme, Duration::from_secs_f64(frame as f64 / 60.0));
+            assert!(
+                WidgetTree::new(next)
+                    .reconcile(moving_flashes.world_mut(), target)
+                    .is_ok()
+            );
+            moving_flashes.update();
+        })
+    });
+    let (mut retained_flashes, retained_root) = flash_scene(true);
+    let roots: Vec<_> = retained_flashes
+        .world()
+        .get::<Children>(retained_root)
+        .map(|children| children.iter().collect())
+        .unwrap_or_default();
+    let mut handles: Vec<_> = roots
+        .into_iter()
+        .map(|root| AlertFlashHandle::bind(retained_flashes.world(), *root))
+        .collect();
+    let mut retained_frame = 0u64;
+    c.bench_function("evangelion_overlays/alert_flash_three_retained_60hz", |b| {
+        b.iter(|| {
+            retained_frame = retained_frame.wrapping_add(1);
+            for (handle, variant) in handles.iter_mut().zip([
+                AlertFlashVariant::Emergency,
+                AlertFlashVariant::Danger,
+                AlertFlashVariant::Alert,
+            ]) {
+                let mut options = AlertFlashOptions::new(variant, [390.0, 240.0]);
+                options.elapsed = Duration::from_secs_f64(retained_frame as f64 / 60.0);
+                handle.advance(retained_flashes.world_mut(), &options);
+            }
+            retained_flashes.update();
         })
     });
     c.bench_function("evangelion_overlays/hex_three_tones_build", |b| {
@@ -136,6 +197,54 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion_overlays/toast_view_3", |b| {
         b.iter(|| black_box(overlays::toast_view(&center, window, &theme, &visuals)))
     });
+}
+
+fn flash_nodes(theme: &EvangelionTheme, elapsed: Duration) -> WidgetNode {
+    WidgetNode::row(
+        [
+            AlertFlashVariant::Emergency,
+            AlertFlashVariant::Danger,
+            AlertFlashVariant::Alert,
+        ]
+        .map(|variant| {
+            let mut options = AlertFlashOptions::new(variant, [390.0, 240.0]);
+            options.contained = true;
+            options.elapsed = elapsed;
+            overlays::alert_flash_source(theme, &options, &EvangelionVisuals::default())
+        }),
+    )
+    .with_gap(8.0)
+    .with_key("flash-root")
+}
+
+fn flash_scene(paint: bool) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1280.0, 240.0), 1.0),
+            UiLayoutNode::row(8.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let spawned =
+        WidgetTree::new(flash_nodes(&theme, Duration::ZERO)).spawn(app.world_mut(), Some(root));
+    assert!(spawned.is_ok(), "flash scene");
+    let target = spawned.unwrap_or(root);
+    if paint {
+        app.update();
+    }
+    (app, target)
 }
 
 fn hex_scene(count: usize, paint: bool) -> (App, Entity) {

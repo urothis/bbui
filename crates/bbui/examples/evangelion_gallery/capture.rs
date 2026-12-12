@@ -123,6 +123,7 @@ pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     (app, target)
 }
 
+#[allow(dead_code)]
 pub(super) fn keyed(world: &World, key: &str) -> Option<Entity> {
     world.iter_entities().find_map(|entry| {
         entry

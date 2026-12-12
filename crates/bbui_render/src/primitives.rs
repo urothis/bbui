@@ -8,6 +8,13 @@ pub struct ClipRect {
     pub height: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlarmTapeMode {
+    ChevronUp,
+    ChevronDown,
+    Inward,
+}
+
 /// Optional per-control text metrics. Unset font and line height inherit the active theme.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextRenderStyle {
@@ -178,6 +185,14 @@ pub enum Primitive {
         masks: [u8; 5],
         on: Rgba,
         off: Rgba,
+    },
+    /// Source-proportioned repeated alarm tape painted in one GPU node.
+    AlarmTape {
+        rect: ClipRect,
+        mode: AlarmTapeMode,
+        color: Rgba,
+        field: Rgba,
+        phase: f32,
     },
 }
 
@@ -428,6 +443,19 @@ impl UiPaint {
                     off: *off,
                 }
             }
+            Primitive::AlarmTape {
+                mode,
+                color,
+                field,
+                phase,
+                ..
+            } => Primitive::AlarmTape {
+                rect,
+                mode: *mode,
+                color: *color,
+                field: *field,
+                phase: *phase,
+            },
         };
         DrawItem {
             clip,
