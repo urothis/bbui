@@ -58,14 +58,27 @@ pub(super) fn sync_widget_fragment_bezier_group(
         let (first_desired, first_item) = &entries[start];
         let clip = valid_clip(first_item.clip)
             .then(|| ClipGroupKey::new(first_item.clip, first_desired.target_camera));
-        let can_batch = clip.is_some() && matches!(first_item.primitive, Primitive::Bezier { .. });
+        let can_batch = clip.is_some()
+            && matches!(
+                first_item.primitive,
+                Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::Line { .. }
+                    | Primitive::SlantedBar { .. }
+            );
         let mut end = start + 1;
         if can_batch {
             while end < entries.len() && end - start < MAX_BEZIER_BATCH_CURVES {
                 let (desired, item) = &entries[end];
                 if desired.target_camera != first_desired.target_camera
                     || item.z != first_item.z
-                    || !matches!(item.primitive, Primitive::Bezier { .. })
+                    || !matches!(
+                        item.primitive,
+                        Primitive::Bezier { .. }
+                            | Primitive::BezierGradient { .. }
+                            | Primitive::Line { .. }
+                            | Primitive::SlantedBar { .. }
+                    )
                     || !valid_clip(item.clip)
                     || Some(ClipGroupKey::new(item.clip, desired.target_camera)) != clip
                 {

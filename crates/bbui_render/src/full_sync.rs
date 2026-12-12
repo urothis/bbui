@@ -220,7 +220,13 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 start += 1;
                 continue;
             };
-            if !matches!(&item.primitive, Primitive::Bezier { .. }) {
+            if !matches!(
+                &item.primitive,
+                Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::Line { .. }
+                    | Primitive::SlantedBar { .. }
+            ) {
                 start += 1;
                 continue;
             }
@@ -247,7 +253,13 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 if desired[end].target_camera != desired[start].target_camera
                     || next_item.z != item.z
                     || !same_batch_scope
-                    || !matches!(&next_item.primitive, Primitive::Bezier { .. })
+                    || !matches!(
+                        &next_item.primitive,
+                        Primitive::Bezier { .. }
+                            | Primitive::BezierGradient { .. }
+                            | Primitive::Line { .. }
+                            | Primitive::SlantedBar { .. }
+                    )
                     || !valid_clip(next_item.clip)
                     || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
                     || end - start >= MAX_BEZIER_BATCH_CURVES
@@ -407,6 +419,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             (
                 Primitive::Bezier { .. }
                 | Primitive::BezierGradient { .. }
+                | Primitive::Line { .. }
                 | Primitive::SlantedBar { .. }
                 | Primitive::BezierArea { .. },
                 Some(_),

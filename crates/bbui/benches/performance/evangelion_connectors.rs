@@ -127,7 +127,7 @@ fn scene_with_plugins(
     );
     let changed = changed.unwrap_or(root);
     if full_plugin {
-        let child_lines = app
+        let child_traces = app
             .world()
             .get::<UiChildren>(changed)
             .into_iter()
@@ -139,11 +139,11 @@ fn scene_with_plugins(
                     .get(child)
             })
             .flat_map(|fragment| &fragment.items)
-            .filter(|item| matches!(item.primitive, Primitive::Line { .. }))
+            .filter(|item| matches!(item.primitive, Primitive::Bezier { .. }))
             .count();
         assert!(
-            child_lines > 40,
-            "retained wiring must publish its line fragment"
+            child_traces > 40,
+            "retained wiring must publish its trace fragment"
         );
     }
     (app, changed)

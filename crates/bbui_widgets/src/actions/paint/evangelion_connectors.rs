@@ -45,6 +45,26 @@ impl WallPaint<'_> {
         ));
     }
 
+    fn trace_line(&mut self, z: i32, from: [f32; 2], to: [f32; 2], width: f32, color: Rgba) {
+        let start = self.point(from);
+        let end = self.point(to);
+        let third = [(end[0] - start[0]) / 3.0, (end[1] - start[1]) / 3.0];
+        self.output.push(item(
+            self.clip,
+            z,
+            Primitive::Bezier {
+                points: [
+                    start,
+                    [start[0] + third[0], start[1] + third[1]],
+                    [end[0] - third[0], end[1] - third[1]],
+                    end,
+                ],
+                width: width * self.frame.scale,
+                color,
+            },
+        ));
+    }
+
     fn text(&mut self, z: i32, at: [f32; 2], text: &str, color: Rgba, size: f32) {
         self.output.push(item(
             self.clip,
@@ -146,7 +166,7 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
         );
         for path in &wiring.traces {
             for segment in path.windows(2) {
-                space.line(
+                space.trace_line(
                     z + 1,
                     segment[0],
                     segment[1],
@@ -187,7 +207,7 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
         let color = red_trace.with_alpha(red_trace.3 * if fui { 0.8 } else { 1.0 });
         for path in &wiring.absolute_traces {
             for segment in path.windows(2) {
-                space.line(
+                space.trace_line(
                     z + 2,
                     segment[0],
                     segment[1],

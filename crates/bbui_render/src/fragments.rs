@@ -139,7 +139,13 @@ pub(super) fn sync_widget_fragments(
                         start += 1;
                         continue;
                     };
-                    if !matches!(first_item.primitive, Primitive::Bezier { .. }) {
+                    if !matches!(
+                        first_item.primitive,
+                        Primitive::Bezier { .. }
+                            | Primitive::BezierGradient { .. }
+                            | Primitive::Line { .. }
+                            | Primitive::SlantedBar { .. }
+                    ) {
                         start += 1;
                         continue;
                     }
@@ -150,7 +156,13 @@ pub(super) fn sync_widget_fragments(
                         };
                         if desired[end].target_camera != desired[start].target_camera
                             || next_item.z != first_item.z
-                            || !matches!(next_item.primitive, Primitive::Bezier { .. })
+                            || !matches!(
+                                next_item.primitive,
+                                Primitive::Bezier { .. }
+                                    | Primitive::BezierGradient { .. }
+                                    | Primitive::Line { .. }
+                                    | Primitive::SlantedBar { .. }
+                            )
                             || !valid_clip(next_item.clip)
                             || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
                         {
@@ -401,8 +413,13 @@ pub(super) fn sync_widget_fragments(
         stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(entries.len());
         let entries_are_compatible = entries.iter().all(|entry| {
             entry.item.as_ref().is_some_and(|item| {
-                matches!(item.primitive, Primitive::Bezier { .. })
-                    && item.z == batch.first_z
+                matches!(
+                    item.primitive,
+                    Primitive::Bezier { .. }
+                        | Primitive::BezierGradient { .. }
+                        | Primitive::Line { .. }
+                        | Primitive::SlantedBar { .. }
+                ) && item.z == batch.first_z
                     && entry.desired.target_camera == old_batch_key.clip.target_camera
                     && ClipGroupKey::new(item.clip, entry.desired.target_camera)
                         == old_batch_key.clip
@@ -513,8 +530,13 @@ pub(super) fn sync_widget_fragments(
                 let Some(next_item) = entries[end].item.as_ref() else {
                     break;
                 };
-                if !matches!(next_item.primitive, Primitive::Bezier { .. })
-                    || next_item.z != first_z
+                if !matches!(
+                    next_item.primitive,
+                    Primitive::Bezier { .. }
+                        | Primitive::BezierGradient { .. }
+                        | Primitive::Line { .. }
+                        | Primitive::SlantedBar { .. }
+                ) || next_item.z != first_z
                     || entries[end].desired.target_camera != clip.target_camera
                     || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera) != clip
                 {
@@ -522,8 +544,13 @@ pub(super) fn sync_widget_fragments(
                 }
                 end += 1;
             }
-            if !matches!(item.primitive, Primitive::Bezier { .. })
-                || !valid_clip(item.clip)
+            if !matches!(
+                item.primitive,
+                Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::Line { .. }
+                    | Primitive::SlantedBar { .. }
+            ) || !valid_clip(item.clip)
                 || end - start < 2
             {
                 if let Some(item) = entries[start].item.as_ref()
@@ -671,6 +698,7 @@ pub(super) fn sync_widget_fragments(
                 (
                     Primitive::Bezier { .. }
                     | Primitive::BezierGradient { .. }
+                    | Primitive::Line { .. }
                     | Primitive::SlantedBar { .. }
                     | Primitive::BezierArea { .. },
                     Some(_),

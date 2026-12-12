@@ -51,7 +51,9 @@ def check() -> list[str]:
         if not clips:
             errors.append(f"{name}: no gallery clip")
 
-    for name in sorted({clip for clips in mapped.values() for clip in clips}):
+    gallery_clips = {clip for clips in mapped.values() for clip in clips}
+    gallery_clips.add("evangelion-gallery.webp")
+    for name in sorted(gallery_clips):
         path = ROOT / "docs/visuals/animations" / name
         if not path.is_file():
             errors.append(f"missing WebP: {name}")
@@ -103,7 +105,7 @@ def check() -> list[str]:
             except (OSError, ValueError) as error:
                 errors.append(f"invalid screenshot {screenshot.name}: {error}")
     print(f"{len(audited)} audited components; {len(mapped)} coverage rows; "
-          f"{len({clip for clips in mapped.values() for clip in clips})} gallery clips")
+          f"{len(gallery_clips)} gallery clips")
     return errors
 
 

@@ -6,9 +6,10 @@ use bevy::{
     camera::RenderTarget,
     image::Image,
     render::{
-        RenderPlugin,
+        RenderApp, RenderPlugin,
         gpu_readback::{Readback, ReadbackComplete},
         render_resource::{TextureFormat, TextureUsages},
+        renderer::RenderAdapterInfo,
         settings::{RenderCreation, WgpuSettings},
     },
     ui::IsDefaultUiCamera,
@@ -92,7 +93,7 @@ pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (Ap
             })
             .set(RenderPlugin {
                 render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
-                    force_fallback_adapter: true,
+                    force_fallback_adapter: false,
                     ..default()
                 })),
                 ..default()
@@ -127,7 +128,7 @@ pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (Ap
     let world = app.world_mut();
     let mut roots = world.query::<&mut UiLayoutRoot>();
     if let Some(mut root) = roots.iter_mut(world).next() {
-        root.viewport = Rect::new(0.0, 0.0, width as f32, height as f32);
+        root.viewport = bbui_layout::Rect::new(0.0, 0.0, width as f32, height as f32);
     }
     (app, target)
 }
@@ -323,4 +324,86 @@ fn capture_gallery() {
                 .remove(&(frame + 1));
         }
     }
+}
+
+/// Offscreen render throughput with one final readback. This includes BBUI,
+/// Bevy render submission, and GPU completion, but excludes PNG/WebP encoding
+/// and display presentation. Run on a hardware adapter only.
+#[test]
+#[ignore = "requires a hardware Vulkan adapter"]
+#[allow(clippy::expect_used)]
+fn measure_gallery_frame_throughput() {
+    let (mut app, target) = new_app(ThemeKind::Dark);
+    let adapter = app
+        .get_sub_app(RenderApp)
+        .and_then(|render| render.world().get_resource::<RenderAdapterInfo>())
+        .expect("renderer adapter information");
+    assert_ne!(
+        format!("{:?}", adapter.device_type),
+        "Cpu",
+        "hardware frame throughput cannot be measured on a software adapter"
+    );
+    println!(
+        "render adapter: {} ({:?})",
+        adapter.name, adapter.device_type
+    );
+    let clock_start = Instant::now();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(clock_start));
+    for _ in 0..10 {
+        app.update();
+    }
+    let display_items = app
+        .world()
+        .resource::<bbui_render::DisplayList>()
+        .item_count();
+    let mut primitive_counts = [0usize; 5];
+    for item in app.world().resource::<bbui_render::DisplayList>().items() {
+        let slot = match &item.primitive {
+            bbui_render::Primitive::Line { .. } => 0,
+            bbui_render::Primitive::SlantedBar { .. } => 1,
+            bbui_render::Primitive::BezierGradient { .. } => 2,
+            bbui_render::Primitive::TextWrapped { .. } => 3,
+            _ => 4,
+        };
+        primitive_counts[slot] += 1;
+    }
+    let render_nodes = {
+        let world = app.world_mut();
+        let mut query = world.query::<&bevy::ui::Node>();
+        query.iter(world).count()
+    };
+    let frames = std::env::var("BBUI_EVANGELION_BENCH_FRAMES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| (60..=600).contains(value))
+        .unwrap_or(240);
+    let started = Instant::now();
+    let mut update_total = Duration::ZERO;
+    for frame in 0..frames {
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(
+            clock_start + Duration::from_secs_f64(frame as f64 / 120.0),
+        ));
+        animate(app.world_mut(), frame);
+        let update_started = Instant::now();
+        app.update();
+        update_total += update_started.elapsed();
+    }
+    let readback_started = Instant::now();
+    read_frame(&mut app, &target, frames + 1);
+    let readback = readback_started.elapsed();
+    let millis = started.elapsed().as_secs_f64() * 1000.0 / frames as f64;
+    println!(
+        "{CAPTURE_PREFIX}: {display_items} display items, {render_nodes} UI nodes, {frames} offscreen frames, {millis:.3} ms/frame, {:.1} frames/s; app.update {:.3} ms/frame, final readback {:.3} ms",
+        1000.0 / millis,
+        update_total.as_secs_f64() * 1000.0 / frames as f64,
+        readback.as_secs_f64() * 1000.0,
+    );
+    println!(
+        "primitive counts: line {}, slanted bar {}, gradient curve {}, text {}, other {}",
+        primitive_counts[0],
+        primitive_counts[1],
+        primitive_counts[2],
+        primitive_counts[3],
+        primitive_counts[4],
+    );
 }

@@ -779,7 +779,7 @@ mod tests {
             before
                 .items
                 .iter()
-                .filter(|item| matches!(item.primitive, Primitive::Line { .. }))
+                .filter(|item| matches!(item.primitive, Primitive::Bezier { .. }))
                 .count()
                 > 40
         );

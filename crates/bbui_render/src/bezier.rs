@@ -433,18 +433,39 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
 }
 
 pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialValues> {
-    let (points, width, color, end_color, baseline_y, square) = match &item.primitive {
+    let (points, width, color, end_color, baseline_y, cap_style) = match &item.primitive {
+        Primitive::Line {
+            from,
+            to,
+            width,
+            color,
+        } => {
+            let third = [(to[0] - from[0]) / 3.0, (to[1] - from[1]) / 3.0];
+            (
+                [
+                    *from,
+                    [from[0] + third[0], from[1] + third[1]],
+                    [to[0] - third[0], to[1] - third[1]],
+                    *to,
+                ],
+                *width,
+                *color,
+                *color,
+                None,
+                2.0,
+            )
+        }
         Primitive::Bezier {
             points,
             width,
             color,
-        } => (*points, *width, *color, *color, None, false),
+        } => (*points, *width, *color, *color, None, 0.0),
         Primitive::BezierGradient {
             points,
             width,
             start_color,
             end_color,
-        } => (*points, *width, *start_color, *end_color, None, false),
+        } => (*points, *width, *start_color, *end_color, None, 0.0),
         Primitive::SlantedBar {
             start,
             end,
@@ -464,7 +485,7 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
                 *start_color,
                 *end_color,
                 None,
-                true,
+                1.0,
             )
         }
         Primitive::BezierArea {
@@ -478,13 +499,14 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
             *top_color,
             *bottom_color,
             Some(*baseline_y),
-            false,
+            0.0,
         ),
         _ => return None,
     };
     if !points.iter().flatten().all(|value| value.is_finite())
         || !width.is_finite()
         || (baseline_y.is_none() && width <= 0.0)
+        || (cap_style > 1.5 && points[0] == points[3])
         || baseline_y.is_some_and(|value| !value.is_finite())
         || ![color.0, color.1, color.2, color.3]
             .iter()
@@ -566,7 +588,7 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
             width,
             f32::from(baseline_y.is_some()),
             baseline_y.map_or(0.0, |value| value - rect.y),
-            f32::from(square),
+            cap_style,
         ),
     })
 }
@@ -646,15 +668,42 @@ pub(super) fn build_bezier_batch_values(
     }
     let mut tile_segments: Vec<Vec<u32>> = (0..tile_count).map(|_| Vec::new()).collect();
     let mut segments = Vec::with_capacity(bounded_curves.len().saturating_mul(32 * 4));
-    let mut curves = Vec::with_capacity(bounded_curves.len().saturating_mul(8));
+    let mut curves = Vec::with_capacity(bounded_curves.len().saturating_mul(16));
     for (curve_index, (item, values)) in bounded_curves.iter().enumerate() {
-        let Primitive::Bezier {
-            points,
-            width,
-            color: _,
-        } = &item.primitive
-        else {
-            return None;
+        let (points, width, cap_style) = match &item.primitive {
+            Primitive::Bezier { points, width, .. }
+            | Primitive::BezierGradient { points, width, .. } => (*points, *width, 0.0),
+            Primitive::Line {
+                from, to, width, ..
+            } => {
+                let third = [(to[0] - from[0]) / 3.0, (to[1] - from[1]) / 3.0];
+                (
+                    [
+                        *from,
+                        [from[0] + third[0], from[1] + third[1]],
+                        [to[0] - third[0], to[1] - third[1]],
+                        *to,
+                    ],
+                    *width,
+                    2.0,
+                )
+            }
+            Primitive::SlantedBar {
+                start, end, height, ..
+            } => {
+                let third = [(end[0] - start[0]) / 3.0, (end[1] - start[1]) / 3.0];
+                (
+                    [
+                        *start,
+                        [start[0] + third[0], start[1] + third[1]],
+                        [end[0] - third[0], end[1] - third[1]],
+                        *end,
+                    ],
+                    *height,
+                    1.0,
+                )
+            }
+            _ => return None,
         };
         let curve_index = u32::try_from(curve_index).ok()?;
         curves.extend([
@@ -662,14 +711,25 @@ pub(super) fn build_bezier_batch_values(
             values.color.y,
             values.color.z,
             values.color.w,
-            *width,
-            0.0,
+            values.end_color.x,
+            values.end_color.y,
+            values.end_color.z,
+            values.end_color.w,
+            width,
+            cap_style,
+            points[0][0] - rect.x,
+            points[3][0] - rect.x,
+            points[0][1] - rect.y,
+            points[3][1] - rect.y,
             0.0,
             0.0,
         ]);
-        let mut previous = cubic_bezier_point(*points, 0.0);
-        for segment in 0..32u32 {
-            let current = cubic_bezier_point(*points, (segment + 1) as f32 / 32.0);
+        let mut previous = cubic_bezier_point(points, 0.0);
+        // Straight lines and square-ended slabs shade analytically from their
+        // endpoints. One tile reference covers either shape.
+        let segment_count = if cap_style > 0.5 { 1 } else { 32 };
+        for segment in 0..segment_count {
+            let current = cubic_bezier_point(points, (segment + 1) as f32 / segment_count as f32);
             let segment_index = curve_index.checked_mul(32)?.checked_add(segment)?;
             segments.extend([
                 previous[0] - rect.x,
@@ -677,7 +737,7 @@ pub(super) fn build_bezier_batch_values(
                 current[0] - rect.x,
                 current[1] - rect.y,
             ]);
-            let padding = *width * 0.5 + 1.25;
+            let padding = width * 0.5 + 1.25;
             let segment_bounds = ClipRect {
                 x: previous[0].min(current[0]) - padding,
                 y: previous[1].min(current[1]) - padding,
@@ -917,6 +977,84 @@ mod overlay_tests {
         assert_eq!(values.style.w, 1.0);
         assert!(values.rect.x < 10.0 && values.rect.x + values.rect.width > 88.0);
         assert!(values.rect.y < 17.0 && values.rect.y + values.rect.height > 68.0);
+    }
+
+    #[test]
+    fn gradient_and_square_bar_share_a_batch_without_extra_bar_segments() {
+        let clip = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 80.0,
+        };
+        let gradient = DrawItem {
+            clip,
+            z: 1,
+            primitive: Primitive::BezierGradient {
+                points: [[5.0, 10.0], [25.0, 10.0], [45.0, 20.0], [65.0, 20.0]],
+                width: 2.0,
+                start_color: Rgba(1.0, 0.0, 0.0, 1.0),
+                end_color: Rgba(0.0, 1.0, 0.0, 1.0),
+            },
+        };
+        let square = DrawItem {
+            clip,
+            z: 2,
+            primitive: Primitive::SlantedBar {
+                start: [10.0, 30.0],
+                end: [88.0, 55.0],
+                height: 26.0,
+                start_color: Rgba(1.0, 0.3, 0.0, 1.0),
+                end_color: Rgba(1.0, 0.5, 0.0, 1.0),
+            },
+        };
+        let batch = build_bezier_batch_values(&[gradient, square], clip).expect("valid batch");
+        assert_eq!(batch.curves.len(), 32);
+        assert_eq!(&batch.curves[0..4], &[1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(&batch.curves[4..8], &[0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(batch.curves[9], 0.0);
+        assert_eq!(batch.curves[16 + 9], 1.0);
+        assert_eq!(batch.segments.len(), 33 * 4);
+        let metadata_count = (batch.parameters.y * batch.parameters.z) as usize * 2;
+        let references = &batch.tile_indices[metadata_count..];
+        assert!(references.contains(&32));
+        assert!(references.iter().all(|index| *index <= 32));
+    }
+
+    #[test]
+    fn straight_lines_keep_flat_caps_and_one_segment_each_in_a_batch() {
+        let clip = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        };
+        let line = |from, to| DrawItem {
+            clip,
+            z: 1,
+            primitive: Primitive::Line {
+                from,
+                to,
+                width: 5.0,
+                color: Rgba(1.0, 0.5, 0.0, 1.0),
+            },
+        };
+        let batch = build_bezier_batch_values(
+            &[
+                line([10.0, 20.0], [90.0, 20.0]),
+                line([50.0, 10.0], [50.0, 80.0]),
+            ],
+            clip,
+        )
+        .expect("flat-cap lines batch");
+        assert_eq!(batch.segments.len(), 8);
+        assert_eq!(batch.curves.len(), 32);
+        assert_eq!(batch.curves[9], 2.0);
+        assert_eq!(batch.curves[16 + 9], 2.0);
+        let metadata_count = (batch.parameters.y * batch.parameters.z) as usize * 2;
+        let references = &batch.tile_indices[metadata_count..];
+        assert!(references.iter().all(|index| *index == 0 || *index == 32));
+        assert!(bezier_material_values(&line([10.0, 10.0], [10.0, 10.0])).is_none());
     }
 
     #[test]

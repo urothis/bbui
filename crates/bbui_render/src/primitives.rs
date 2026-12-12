@@ -218,7 +218,7 @@ pub enum Primitive {
         progress: f32,
         mode: f32,
         pointer: [f32; 2],
-        /// Host-sampled source boil clock in 9 Hz units; only spread consumes it.
+        /// Host-sampled seconds for Operation pulse, Breach sway, and Spread boil.
         animation_seconds: f32,
         grille: [f32; 2],
         background: Rgba,
