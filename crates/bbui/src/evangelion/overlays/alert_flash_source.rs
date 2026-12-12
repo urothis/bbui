@@ -1,9 +1,9 @@
 use super::*;
-use bbui_core::UiKey;
+use bbui_core::{UiKey, UiModalScopes};
 use bbui_layout::UiLayoutResult;
 use bbui_render::{AlarmTapeMode, UiPaint};
 use bevy::ecs::world::World;
-use bevy::prelude::Children;
+use bevy::prelude::{Children, Window};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -756,6 +756,37 @@ pub fn alert_flash_source(
         .with_live_region(UiLiveRegion::assertive().atomic())
 }
 
+/// Mount a full-window flash in BBUI's native window modal scope. The host
+/// advances its clock and calls `dismiss_dialog` when `completion_due` becomes
+/// true. Escape emits `ModalEvent::Escape`, which the host handles as `onDone`.
+pub fn show_alert_flash(
+    world: &mut World,
+    window: Entity,
+    theme: &EvangelionTheme,
+    options: &AlertFlashOptions,
+    visuals: &EvangelionVisuals,
+) -> Result<(), crate::modal::ModalError> {
+    let Some(window_state) = world.get::<Window>(window) else {
+        return Err(crate::modal::ModalError::MissingWindow);
+    };
+    let mut options = options.clone();
+    options.open = true;
+    options.contained = false;
+    options.viewport = [
+        window_state.resolution.width(),
+        window_state.resolution.height(),
+    ];
+    let word = options
+        .word
+        .as_deref()
+        .unwrap_or(options.variant.defaults().word);
+    ModalDialog::new(word, "", Vec::new())
+        .with_content(alert_flash_source(theme, &options, visuals))
+        .with_escape_dismissal(true)
+        .full_screen()
+        .show(world, window)
+}
+
 /// Bound motion targets for an already mounted card. Bind once after layout,
 /// then update only retained components on each host clock tick. Rebuild the
 /// card when its variant, wording, theme, or viewport changes.
@@ -773,6 +804,12 @@ pub struct AlertFlashHandle {
 }
 
 impl AlertFlashHandle {
+    /// Bind a flash mounted by `show_alert_flash` in the window modal scope.
+    pub fn bind_window(world: &World, window: Entity) -> Option<Self> {
+        let root = *world.get_resource::<UiModalScopes>()?.0.get(&window)?;
+        Some(Self::bind(world, root))
+    }
+
     pub fn bind(world: &World, root: Entity) -> Self {
         let mut handle = Self::default();
         let mut stack = vec![root];

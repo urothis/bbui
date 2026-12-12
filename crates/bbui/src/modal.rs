@@ -664,6 +664,71 @@ mod tests {
     }
 
     #[test]
+    fn alert_flash_uses_full_window_focus_scope_and_escape_completion() {
+        use crate::evangelion::{
+            EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+            overlays::{AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, show_alert_flash},
+        };
+        use bbui_style::ThemeKind;
+        let (mut app, window, base) = app();
+        app.world_mut()
+            .resource_mut::<UiFocus>()
+            .state_mut(window)
+            .focused = Some(base);
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let options = AlertFlashOptions::new(AlertFlashVariant::Emergency, [1280.0, 720.0]);
+        assert!(
+            show_alert_flash(
+                app.world_mut(),
+                window,
+                &theme,
+                &options,
+                &EvangelionVisuals::default()
+            )
+            .is_ok()
+        );
+        assert!(AlertFlashHandle::bind_window(app.world(), window).is_some());
+        app.update();
+        let active = &app.world().resource::<ModalDialogs>().active[&window];
+        assert_eq!(
+            app.world()
+                .resource::<UiFocus>()
+                .state(window)
+                .and_then(|state| state.focused),
+            Some(active.dialog)
+        );
+        assert!(!bbui_core::is_interactable_in_window(
+            app.world(),
+            base,
+            window
+        ));
+        app.world_mut()
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::Key {
+                window,
+                key: UiKeyCode::Escape,
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            });
+        app.update();
+        assert!(!app.world().resource::<ModalDialogs>().is_open(window));
+        assert_eq!(
+            app.world()
+                .resource::<UiFocus>()
+                .state(window)
+                .and_then(|state| state.focused),
+            Some(base)
+        );
+        assert!(
+            app.world()
+                .resource::<Messages<ModalEvent>>()
+                .iter_current_update_messages()
+                .any(|event| event.dismissal == ModalDismissal::Escape)
+        );
+    }
+
+    #[test]
     fn dialog_traps_focus_blocks_background_and_restores_focus() {
         let (mut app, window, base) = app();
         app.world_mut()
