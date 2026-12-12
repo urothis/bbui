@@ -17,6 +17,7 @@ pub(super) fn paint_evangelion_seven_segment(paint: &mut PaintEntityContext<'_>)
             masks: readout.masks,
             on: readout.on,
             off: readout.off,
+            glow_strength: readout.glow_strength,
         },
     ));
 }

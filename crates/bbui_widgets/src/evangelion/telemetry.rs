@@ -99,6 +99,8 @@ pub struct SevenSegmentReadout {
     pub masks: [u8; 5],
     pub on: Rgba,
     pub off: Rgba,
+    /// Opt-in shape-following GPU glow around lit segments, in [0, 1].
+    pub glow_strength: f32,
 }
 
 /// Published five-digit masks for a host-owned countdown snapshot. A host can
@@ -122,11 +124,21 @@ pub fn seven_segment_masks(reading: CountdownReading) -> [u8; 5] {
     digits.map(seven_segment_mask)
 }
 
-fn countdown_digits(reading: CountdownReading, on: Rgba, off: Rgba) -> SevenSegmentReadout {
+fn countdown_digits(
+    reading: CountdownReading,
+    on: Rgba,
+    off: Rgba,
+    glow_strength: f32,
+) -> SevenSegmentReadout {
     SevenSegmentReadout {
         masks: seven_segment_masks(reading),
         on,
         off,
+        glow_strength: if glow_strength.is_finite() {
+            glow_strength.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
     }
 }
 
@@ -161,7 +173,12 @@ pub fn countdown_reading(
         .with_key("seven-segment-digits")
         .with_width(UiLength::Px(205.0 * theme.density))
         .with_height(UiLength::Px(205.0 * 104.0 / 338.0 * theme.density));
-    row.seven_segment = Some(countdown_digits(reading, on, off));
+    row.seven_segment = Some(countdown_digits(
+        reading,
+        on,
+        off,
+        visuals.glow_strength.unwrap_or(theme.glow_strength),
+    ));
     let mut heading_style = text(heading_ink, 13.0 * theme.font_scale);
     heading_style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     let mut power_style = text(heading_ink, 13.0 * theme.font_scale);
@@ -615,6 +632,22 @@ pub fn level_bars(
 #[cfg(test)]
 mod countdown_tests {
     use super::*;
+
+    #[test]
+    fn digit_glow_is_opt_in_and_rejects_nonfinite_strength() {
+        let reading = CountdownReading {
+            remaining_centiseconds: 1_000,
+            power: CountdownPower::Internal,
+        };
+        let on = Rgba(1.0, 0.1, 0.0, 1.0);
+        let off = Rgba(0.1, 0.01, 0.0, 1.0);
+        assert_eq!(countdown_digits(reading, on, off, 0.0).glow_strength, 0.0);
+        assert_eq!(countdown_digits(reading, on, off, 2.0).glow_strength, 1.0);
+        assert_eq!(
+            countdown_digits(reading, on, off, f32::NAN).glow_strength,
+            0.0
+        );
+    }
 
     #[test]
     fn host_clock_tempo_and_power_are_bounded() {

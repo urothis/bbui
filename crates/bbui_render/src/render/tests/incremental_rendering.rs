@@ -231,6 +231,7 @@ fn countdown_updates_one_material_for_a_changed_digit_and_skips_idle_work() {
             masks: [0b0111111, 0b1011011, 0b1001111, 0b0111111, last_mask],
             on: Rgba(1.0, 0.1, 0.0, 1.0),
             off: Rgba(0.2, 0.02, 0.0, 1.0),
+            glow_strength: 0.8,
         },
     };
     app.world_mut()
@@ -242,6 +243,15 @@ fn countdown_updates_one_material_for_a_changed_digit_and_skips_idle_work() {
         .query_filtered::<(Entity, &MaterialNode<HexFieldMaterial>), With<RenderedItem>>();
     let (entity, node) = query.single(app.world()).unwrap();
     let handle = node.0.clone();
+    assert_eq!(
+        app.world()
+            .resource::<Assets<HexFieldMaterial>>()
+            .get(&handle)
+            .unwrap()
+            .parameters
+            .z,
+        0.8
+    );
     app.update();
     assert_eq!(
         app.world()

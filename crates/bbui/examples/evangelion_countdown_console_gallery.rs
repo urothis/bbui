@@ -281,6 +281,45 @@ fn capture_external_power() {
 
 #[cfg(test)]
 #[test]
+#[ignore = "writes temporary opt-in digit glow GPU stills when requested"]
+fn capture_glowing_digits() {
+    let output = std::env::var_os("BBUI_EVANGELION_CAPTURE_OUTPUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("evangelion-countdown-console-qa"));
+    assert!(std::fs::create_dir_all(&output).is_ok());
+    for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let (mut app, target) = capture::new_app(kind);
+        for _ in 0..4 {
+            app.update();
+        }
+        let console = capture::keyed(app.world(), "countdown-console").unwrap();
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, kind);
+        let glowing = telemetry::countdown_console(
+            &theme,
+            &initial_options(),
+            &EvangelionVisuals {
+                glow_strength: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .with_key("countdown-console")
+        .with_width(UiLength::Px(680.0));
+        WidgetTree::new(glowing)
+            .reconcile(app.world_mut(), console)
+            .unwrap();
+        for _ in 0..4 {
+            app.update();
+        }
+        let bytes = capture::read_frame(&mut app, &target, 0);
+        capture::save_png(
+            &output.join(format!("{CAPTURE_PREFIX}-glow-{name}.png")),
+            &bytes,
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
 #[ignore = "writes temporary narrow console GPU stills when requested"]
 fn capture_narrow_console() {
     let output = std::env::var_os("BBUI_EVANGELION_CAPTURE_OUTPUT")

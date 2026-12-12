@@ -267,7 +267,12 @@ pub fn countdown_console(
         .with_accessible_name(options.reading.display_value())
         .with_width(UiLength::Fill(1.0))
         .with_height(UiLength::Px(108.0 * theme.density));
-    digits.seven_segment = Some(countdown_digits(options.reading, accent, off));
+    digits.seven_segment = Some(countdown_digits(
+        options.reading,
+        accent,
+        off,
+        visuals.glow_strength.unwrap_or(theme.glow_strength),
+    ));
     let lamp_background = if original_dark {
         super::super::rgb(0x060203)
     } else {

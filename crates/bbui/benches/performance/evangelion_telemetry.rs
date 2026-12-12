@@ -230,6 +230,38 @@ pub fn bench(c: &mut Criterion) {
             })
         },
     );
+    let glowing_visuals = EvangelionVisuals {
+        glow_strength: Some(0.8),
+        ..Default::default()
+    };
+    let (mut glowing_direct, _, glowing_digits) =
+        countdown_console_scene_with_visuals(&glowing_visuals);
+    let mut glowing_tick = 0u64;
+    c.bench_function(
+        "evangelion/countdown_console_glowing_digit_change_one_of_6",
+        |b| {
+            b.iter(|| {
+                glowing_tick = glowing_tick.wrapping_add(1);
+                let next = CountdownReading {
+                    remaining_centiseconds: 9_500 - glowing_tick % 6_000,
+                    ..countdown
+                };
+                if let Some(mut readout) = glowing_direct
+                    .world_mut()
+                    .get_mut::<telemetry::SevenSegmentReadout>(glowing_digits)
+                {
+                    readout.masks = telemetry::seven_segment_masks(next);
+                }
+                if let Some(mut name) = glowing_direct
+                    .world_mut()
+                    .get_mut::<UiAccessibleName>(glowing_digits)
+                {
+                    name.0 = next.display_value();
+                }
+                glowing_direct.update();
+            })
+        },
+    );
 
     let (mut idle_app, _) = scene();
     c.bench_function("evangelion/telemetry_idle_48_meters", |b| {
@@ -356,6 +388,10 @@ fn countdown_scene(paint: bool) -> (App, Entity) {
 }
 
 fn countdown_console_scene() -> (App, Entity, Entity) {
+    countdown_console_scene_with_visuals(&EvangelionVisuals::default())
+}
+
+fn countdown_console_scene_with_visuals(visuals: &EvangelionVisuals) -> (App, Entity, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -375,7 +411,6 @@ fn countdown_console_scene() -> (App, Entity, Entity) {
         ))
         .id();
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
-    let visuals = EvangelionVisuals::default();
     let options = CountdownConsoleOptions::new(
         CountdownReading {
             remaining_centiseconds: 9_500,
@@ -384,8 +419,7 @@ fn countdown_console_scene() -> (App, Entity, Entity) {
         CountdownTempo::Normal,
     );
     let nodes = (0..6).map(|index| {
-        telemetry::countdown_console(&theme, &options, &visuals)
-            .with_key(format!("console:{index}"))
+        telemetry::countdown_console(&theme, &options, visuals).with_key(format!("console:{index}"))
     });
     assert!(
         WidgetTree::new(WidgetNode::column(nodes))

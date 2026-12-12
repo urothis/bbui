@@ -348,6 +348,7 @@ fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
         masks: [1, 3, 5, 0, 0].map(seven_segment_mask),
         on: Rgba(0.9, 0.2, 0.1, 1.0),
         off: Rgba(0.12, 0.08, 0.06, 1.0),
+        glow_strength: 0.8,
     };
     let digits = (0..12)
         .map(|index| {

@@ -118,7 +118,7 @@ fn segment_point(segment: i32, index: i32) -> vec2<f32> {
     }
 }
 
-fn segment_coverage(point: vec2<f32>, segment: i32) -> f32 {
+fn segment_signed_distance(point: vec2<f32>, segment: i32) -> f32 {
     let count = select(6, 4, segment == 0 || segment == 3);
     var distance = 1e6;
     for (var edge_index = 0; edge_index < count; edge_index += 1) {
@@ -127,7 +127,7 @@ fn segment_coverage(point: vec2<f32>, segment: i32) -> f32 {
         let edge = b - a;
         distance = min(distance, (edge.x * (point.y - a.y) - edge.y * (point.x - a.x)) / length(edge));
     }
-    return smoothstep(-0.7, 0.7, distance);
+    return distance;
 }
 
 fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
@@ -145,16 +145,25 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
     );
     let masks = array<u32, 5>(u32(pointer_state.x), u32(pointer_state.y),
         u32(pointer_state.z), u32(pointer_state.w), u32(ripple.x));
+    let glow_strength = clamp(parameters.z, 0.0, 1.0);
+    let glow_radius = select(0.0, max(parameters.y, 0.0), glow_strength > 0.0);
     var on_coverage = 0.0;
     var off_coverage = 0.0;
+    var glow_coverage = 0.0;
     for (var digit = 0; digit < 5; digit += 1) {
         let spec = positions[digit];
         let local = (point - spec.xy) / spec.z;
-        if local.x < 0.0 || local.x > 56.0 || local.y < 0.0 || local.y > 100.0 { continue; }
+        if local.x < -glow_radius || local.x > 56.0 + glow_radius ||
+           local.y < -glow_radius || local.y > 100.0 + glow_radius { continue; }
         for (var segment = 0; segment < 7; segment += 1) {
-            let coverage = segment_coverage(local, segment);
+            let distance = segment_signed_distance(local, segment);
+            let coverage = smoothstep(-0.7, 0.7, distance);
             if (masks[digit] & (1u << u32(segment))) != 0u {
                 on_coverage = max(on_coverage, coverage);
+                if glow_strength > 0.0 {
+                    glow_coverage = max(glow_coverage,
+                        smoothstep(-glow_radius, 0.0, distance) * (1.0 - coverage));
+                }
             } else {
                 off_coverage = max(off_coverage, coverage);
             }
@@ -167,11 +176,18 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
                       5.2 - length(point - colon_one - vec2<f32>(9.0, 69.0)));
     let dot_two = max(5.2 - length((point - colon_two) / 0.78 - vec2<f32>(9.0, 31.0)),
                       5.2 - length((point - colon_two) / 0.78 - vec2<f32>(9.0, 69.0)));
-    on_coverage = max(on_coverage, smoothstep(-0.7, 0.7, max(dot_one, dot_two)));
+    let dot_distance = max(dot_one, dot_two);
+    let dot_coverage = smoothstep(-0.7, 0.7, dot_distance);
+    on_coverage = max(on_coverage, dot_coverage);
+    if glow_strength > 0.0 {
+        glow_coverage = max(glow_coverage,
+            smoothstep(-glow_radius, 0.0, dot_distance) * (1.0 - dot_coverage));
+    }
     let on_alpha = background.a * on_coverage;
     let off_alpha = grid_color.a * off_coverage;
-    let alpha = clamp(on_alpha + off_alpha, 0.0, 1.0);
-    let premul = background.rgb * on_alpha + grid_color.rgb * off_alpha;
+    let glow_alpha = background.a * glow_coverage * glow_strength * 0.4;
+    let alpha = clamp(on_alpha + off_alpha + glow_alpha, 0.0, 1.0);
+    let premul = background.rgb * (on_alpha + glow_alpha) + grid_color.rgb * off_alpha;
     let rgb = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(srgb_to_linear(rgb), alpha);
 }

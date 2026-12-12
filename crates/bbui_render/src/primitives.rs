@@ -248,6 +248,7 @@ pub enum Primitive {
         masks: [u8; 5],
         on: Rgba,
         off: Rgba,
+        glow_strength: f32,
     },
     /// Source-proportioned repeated alarm tape painted in one GPU node.
     AlarmTape {
@@ -600,14 +601,19 @@ impl UiPaint {
                 radii: *radii,
                 fade_at: *fade_at,
             },
-            Primitive::SevenSegmentDisplay { masks, on, off, .. } => {
-                Primitive::SevenSegmentDisplay {
-                    rect,
-                    masks: *masks,
-                    on: *on,
-                    off: *off,
-                }
-            }
+            Primitive::SevenSegmentDisplay {
+                masks,
+                on,
+                off,
+                glow_strength,
+                ..
+            } => Primitive::SevenSegmentDisplay {
+                rect,
+                masks: *masks,
+                on: *on,
+                off: *off,
+                glow_strength: *glow_strength,
+            },
             Primitive::AlarmTape {
                 mode,
                 color,

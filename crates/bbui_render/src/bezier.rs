@@ -201,15 +201,16 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         masks,
         on,
         off,
+        glow_strength,
     } = primitive
     {
-        if !valid_clip(*rect) || !on.is_finite() || !off.is_finite() {
+        if !valid_clip(*rect) || !on.is_finite() || !off.is_finite() || !glow_strength.is_finite() {
             return None;
         }
         let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
         return Some(HexFieldValues {
             rect: *rect,
-            parameters: Vec4::new(0.0, 0.0, 0.0, 5.0),
+            parameters: Vec4::new(0.0, 5.0, glow_strength.clamp(0.0, 1.0), 5.0),
             pointer: Vec4::new(
                 masks[0] as f32,
                 masks[1] as f32,
