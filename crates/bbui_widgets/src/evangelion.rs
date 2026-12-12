@@ -87,7 +87,7 @@ impl EvangelionTypography {
                 Self {
                     body: geist.clone(),
                     action: geist_heading.clone(),
-                    mincho: geist_heading.clone(),
+                    mincho: UiFontFace::new(fonts::MINCHO, 800),
                     display: geist_heading.clone(),
                     serif: geist_heading,
                     mono: geist_mono.clone(),
@@ -827,6 +827,8 @@ mod tests {
             EvangelionPreset::Mono,
         ] {
             let typography = EvangelionTypography::preset(preset);
+            assert_eq!(typography.mincho.family, fonts::MINCHO);
+            assert_eq!(typography.mincho.weight, 800);
             for role in [
                 EvangelionFontRole::Body,
                 EvangelionFontRole::Action,
