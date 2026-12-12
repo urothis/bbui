@@ -8,7 +8,7 @@ use bbui_motion::MotionCurve;
 use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
-    UiBorderEffect, UiVisualEffects, WidgetNode,
+    UiBorderEffect, UiTextEffects, UiVisualEffects, WidgetNode,
     evangelion::{
         EvangelionFontRole, EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone,
         EvangelionVisuals, plate,

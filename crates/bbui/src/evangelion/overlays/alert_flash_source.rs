@@ -38,6 +38,8 @@ pub struct AlertFlashOptions {
     pub viewport: [f32; 2],
     pub elapsed: Duration,
     pub reduced_motion: bool,
+    /// Opt-in glyph gradient cycle. A `visuals.gradient` override is static by default.
+    pub gradient_cycle_seconds: Option<f32>,
 }
 
 impl AlertFlashOptions {
@@ -56,6 +58,7 @@ impl AlertFlashOptions {
             viewport,
             elapsed: Duration::ZERO,
             reduced_motion: false,
+            gradient_cycle_seconds: None,
         }
     }
 
@@ -320,6 +323,34 @@ struct WordTrackSpec {
     frame: AlertFlashFrame,
     align: AlertFlashAlign,
     opacity: f32,
+    effect: Option<UiTextEffects>,
+}
+
+fn word_effect(visuals: &EvangelionVisuals, options: &AlertFlashOptions) -> Option<UiTextEffects> {
+    if visuals.gradient.len() < 2 || !visuals.gradient.iter().all(|color| color.is_finite()) {
+        return None;
+    }
+    let last = *visuals.gradient.last()?;
+    let colors = [
+        visuals.gradient[0],
+        *visuals.gradient.get(1).unwrap_or(&last),
+        *visuals.gradient.get(2).unwrap_or(&last),
+        *visuals.gradient.get(3).unwrap_or(&last),
+    ];
+    let cycle = if options.reduced_motion {
+        0.0
+    } else {
+        options
+            .gradient_cycle_seconds
+            .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+            .unwrap_or(0.0)
+    };
+    let glow = visuals.glow_strength.unwrap_or(0.0).clamp(0.0, 1.0);
+    Some(
+        UiTextEffects::gradient(colors)
+            .with_cycle(cycle)
+            .with_glow(4.0, glow),
+    )
 }
 
 fn word_track(theme: &EvangelionTheme, word: &str, spec: WordTrackSpec) -> WidgetNode {
@@ -332,6 +363,7 @@ fn word_track(theme: &EvangelionTheme, word: &str, spec: WordTrackSpec) -> Widge
         frame,
         align,
         opacity,
+        effect,
     } = spec;
     let face = if theme.preset == EvangelionPreset::Original {
         theme.typography.display.clone()
@@ -339,13 +371,18 @@ fn word_track(theme: &EvangelionTheme, word: &str, spec: WordTrackSpec) -> Widge
         theme.typography.wide.clone()
     };
     if align == AlertFlashAlign::Center {
+        let label = WidgetNode::label(word)
+            .with_key("flash:word:0")
+            .with_style(label_style(theme, color, size, opacity))
+            .with_font_face(face)
+            .with_height(UiLength::Px(size * 1.1))
+            .with_role("presentation");
         return centered(
-            [WidgetNode::label(word)
-                .with_key("flash:word:0")
-                .with_style(label_style(theme, color, size, opacity))
-                .with_font_face(face)
-                .with_height(UiLength::Px(size * 1.1))
-                .with_role("presentation")],
+            [if let Some(effect) = effect {
+                label.with_text_effects(effect)
+            } else {
+                label
+            }],
             width,
             height,
         );
@@ -355,12 +392,17 @@ fn word_track(theme: &EvangelionTheme, word: &str, spec: WordTrackSpec) -> Widge
     layout.align_items = UiAlign::Center;
     layout.translation[0] = -frame.scroll * advance;
     let words = (0..6).map(|index| {
-        WidgetNode::label(word)
+        let label = WidgetNode::label(word)
             .with_key(format!("flash:word:{index}"))
             .with_style(label_style(theme, color, size, opacity))
             .with_font_face(face.clone())
             .with_height(UiLength::Px(size * 1.1))
-            .with_role("presentation")
+            .with_role("presentation");
+        if let Some(effect) = &effect {
+            label.with_text_effects(effect.clone())
+        } else {
+            label
+        }
     });
     centered(
         [WidgetNode::row(words)
@@ -379,8 +421,9 @@ fn emergency(
     colors: FlashColors,
     word: &str,
     jp: &str,
-    frame: AlertFlashFrame,
+    effect: Option<UiTextEffects>,
 ) -> WidgetNode {
+    let frame = options.frame();
     let [width, height] = options.viewport;
     let row_height = height / 3.1;
     let band_height = row_height * 1.1;
@@ -467,6 +510,7 @@ fn emergency(
                     frame,
                     align: options.align,
                     opacity: 1.0,
+                    effect,
                 },
             ),
         ])
@@ -490,8 +534,9 @@ fn danger(
     word: &str,
     jp: &str,
     tag: &str,
-    frame: AlertFlashFrame,
+    effect: Option<UiTextEffects>,
 ) -> WidgetNode {
+    let frame = options.frame();
     let [width, height] = options.viewport;
     let band_height = height * 0.30;
     let side_height = (height - band_height) * 0.5;
@@ -600,6 +645,7 @@ fn danger(
                 frame,
                 align: options.align,
                 opacity: frame.blink,
+                effect,
             },
         ),
     ])
@@ -614,8 +660,9 @@ fn alert(
     colors: FlashColors,
     word: &str,
     tag: &str,
-    frame: AlertFlashFrame,
+    effect: Option<UiTextEffects>,
 ) -> WidgetNode {
+    let frame = options.frame();
     let [width, height] = options.viewport;
     let tape_height = height * 0.19;
     let center_height = height * 0.52;
@@ -662,6 +709,7 @@ fn alert(
                 frame,
                 align: options.align,
                 opacity: frame.fade,
+                effect,
             },
         ),
         centered([caution], width, center_height),
@@ -716,16 +764,16 @@ pub fn alert_flash_source(
     let jp = options.jp.as_deref().unwrap_or(defaults.jp);
     let tag = options.tag.as_deref().unwrap_or(defaults.tag);
     let colors = flash_colors(theme, visuals);
-    let frame = options.frame();
+    let effect = word_effect(visuals, options);
     let background = match options.variant {
         AlertFlashVariant::Emergency => colors.ground,
         AlertFlashVariant::Danger => colors.field,
         AlertFlashVariant::Alert => colors.field_alert,
     };
     let content = match options.variant {
-        AlertFlashVariant::Emergency => emergency(theme, options, colors, word, jp, frame),
-        AlertFlashVariant::Danger => danger(theme, options, colors, word, jp, tag, frame),
-        AlertFlashVariant::Alert => alert(theme, options, colors, word, tag, frame),
+        AlertFlashVariant::Emergency => emergency(theme, options, colors, word, jp, effect),
+        AlertFlashVariant::Danger => danger(theme, options, colors, word, jp, tag, effect),
+        AlertFlashVariant::Alert => alert(theme, options, colors, word, tag, effect),
     };
     let [width, height] = options.viewport;
     let layout = UiLayoutNode {
@@ -847,7 +895,8 @@ impl AlertFlashHandle {
             return;
         }
         let frame = options.frame();
-        if self.last_frame == Some(frame) {
+        let previous = self.last_frame;
+        if previous == Some(frame) {
             return;
         }
         self.last_frame = Some(frame);
@@ -863,21 +912,29 @@ impl AlertFlashHandle {
                 self.advance_px = Some(advance);
             }
         }
-        if let (Some(track), Some(advance)) = (self.track, self.advance_px) {
+        let scroll_changed = previous.is_none_or(|last| last.scroll != frame.scroll);
+        let drift_changed = previous.is_none_or(|last| last.drift != frame.drift);
+        let blink_changed = previous.is_none_or(|last| last.blink != frame.blink);
+        let fade_changed = previous.is_none_or(|last| last.fade != frame.fade);
+        if scroll_changed && let (Some(track), Some(advance)) = (self.track, self.advance_px) {
             move_x(world, track, -frame.scroll * advance);
         }
-        if options.variant == AlertFlashVariant::Emergency {
+        if drift_changed && options.variant == AlertFlashVariant::Emergency {
             for entity in self.plates.into_iter().flatten() {
                 move_x(world, entity, -options.viewport[0] * 0.25 * frame.drift);
             }
         }
-        for entity in self.tapes.into_iter().flatten() {
-            if let Some(mut paint) = world.get_mut::<UiPaint>(entity)
-                && let Primitive::AlarmTape { phase, color, .. } = &mut paint.0
-            {
-                *phase = frame.scroll;
-                if options.variant == AlertFlashVariant::Emergency {
-                    color.3 = frame.blink;
+        if scroll_changed || (options.variant == AlertFlashVariant::Emergency && blink_changed) {
+            for entity in self.tapes.into_iter().flatten() {
+                if let Some(mut paint) = world.get_mut::<UiPaint>(entity)
+                    && let Primitive::AlarmTape { phase, color, .. } = &mut paint.0
+                {
+                    if scroll_changed {
+                        *phase = frame.scroll;
+                    }
+                    if options.variant == AlertFlashVariant::Emergency && blink_changed {
+                        color.3 = frame.blink;
+                    }
                 }
             }
         }
@@ -886,10 +943,16 @@ impl AlertFlashHandle {
             AlertFlashVariant::Danger => frame.blink,
             AlertFlashVariant::Alert => frame.fade,
         };
-        for entity in self.words.into_iter().flatten() {
-            set_opacity(world, entity, word_opacity);
+        if match options.variant {
+            AlertFlashVariant::Emergency => previous.is_none(),
+            AlertFlashVariant::Danger => blink_changed,
+            AlertFlashVariant::Alert => fade_changed,
+        } {
+            for entity in self.words.into_iter().flatten() {
+                set_opacity(world, entity, word_opacity);
+            }
         }
-        if options.variant == AlertFlashVariant::Danger {
+        if blink_changed && options.variant == AlertFlashVariant::Danger {
             for entity in self.tags.into_iter().flatten() {
                 set_opacity(world, entity, frame.blink);
                 if let Some(mut paint) = world.get_mut::<UiPaint>(entity)
@@ -899,7 +962,7 @@ impl AlertFlashHandle {
                 }
             }
         }
-        if options.variant == AlertFlashVariant::Alert {
+        if fade_changed && options.variant == AlertFlashVariant::Alert {
             if let Some(entity) = self.caution_tag {
                 set_opacity(world, entity, 1.0 - frame.fade);
             }
@@ -976,6 +1039,26 @@ mod tests {
         assert_eq!(options.frame().blink, 0.06);
         options.rate = Some(3.0);
         assert_eq!(options.frame().blink, 0.06);
+    }
+
+    #[test]
+    fn word_gradient_is_static_until_host_opts_into_gpu_cycle() {
+        let options = AlertFlashOptions::new(AlertFlashVariant::Emergency, [800.0, 450.0]);
+        let colors = [Rgba(1.0, 0.4, 0.0, 1.0), Rgba(1.0, 0.0, 0.0, 1.0)];
+        let visuals = EvangelionVisuals {
+            gradient: colors.to_vec(),
+            ..Default::default()
+        };
+        let effect = word_effect(&visuals, &options).unwrap_or_else(|| panic!("gradient effect"));
+        assert_eq!(effect.cycle_seconds, 0.0);
+        let mut animated = options;
+        animated.gradient_cycle_seconds = Some(1.6);
+        let effect = word_effect(&visuals, &animated).unwrap_or_else(|| panic!("gradient effect"));
+        assert_eq!(effect.cycle_seconds, 1.6);
+        animated.reduced_motion = true;
+        let effect = word_effect(&visuals, &animated).unwrap_or_else(|| panic!("gradient effect"));
+        assert_eq!(effect.cycle_seconds, 0.0);
+        assert!(word_effect(&EvangelionVisuals::default(), &animated).is_none());
     }
 
     #[test]
