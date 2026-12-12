@@ -97,6 +97,77 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         if tabs.options.is_empty() {
             return true;
         }
+        if world
+            .get::<UiRole>(entity)
+            .is_some_and(|role| role.0 == "evangelion-countdown-tempo")
+        {
+            let scale = (rect.height / 43.0).max(0.0);
+            let inset = 5.0 * scale;
+            let gap = 4.0 * scale;
+            let count = tabs.options.len();
+            let cell_width =
+                ((rect.width - 2.0 * inset - gap * (count - 1) as f32) / count as f32).max(0.0);
+            for (index, label) in tabs.options.iter().enumerate() {
+                let x = rect.x + inset + index as f32 * (cell_width + gap);
+                let cell = ClipRect {
+                    x,
+                    y: rect.y + inset,
+                    width: cell_width,
+                    height: (rect.height - 2.0 * inset).max(0.0),
+                };
+                camera_items.push(item(
+                    clip,
+                    z,
+                    Primitive::RoundedRect {
+                        rect: cell,
+                        radius: 0.0,
+                        color: theme.surface,
+                    },
+                ));
+                let selected = index == tabs.selected;
+                let ink = if selected {
+                    theme.accent
+                } else {
+                    theme.accent.mix(theme.surface, 0.55)
+                };
+                let label_width = measured_text_width(world, entity, label, theme);
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [x + (cell_width - label_width) * 0.5, rect.y + 8.0 * scale],
+                            text: label.clone(),
+                        },
+                        ink,
+                        theme,
+                        false,
+                    ),
+                ));
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(1),
+                    Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: x + 2.0 * scale,
+                            y: rect.y + rect.height - 13.0 * scale,
+                            width: (cell_width - 4.0 * scale).max(0.0),
+                            height: 6.0 * scale,
+                        },
+                        radius: 0.0,
+                        color: if selected {
+                            theme.accent
+                        } else {
+                            theme.surface.mix(theme.accent, 0.1)
+                        },
+                    },
+                ));
+            }
+            return true;
+        }
         let count = tabs.options.len() as f32;
         let cell = rect.width / count;
         let radius = if tabs.corners == ChoiceTabsCorners::Rounded {

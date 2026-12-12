@@ -7,7 +7,11 @@ use bbui_layout::{UiEdges, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::Component;
 
+mod countdown_console;
 mod gauges;
+pub use countdown_console::{
+    CountdownConsoleLayout, CountdownConsoleOptions, CountdownTempo, countdown_console,
+};
 pub use gauges::{
     GaugeError, GaugeSize, MeterGaugeLevel, MeterGaugeOptions, ProgressGaugeOptions, meter_level,
     meter_tone, meter_with, progress_with,
@@ -38,6 +42,20 @@ pub struct CountdownReading {
 }
 
 impl CountdownReading {
+    /// Text exposed by the digit display to assistive technology.
+    pub fn display_value(self) -> String {
+        if self.power == CountdownPower::Off {
+            return "powered off".into();
+        }
+        let centiseconds = self.remaining_centiseconds.min(59_999);
+        format!(
+            "{}:{:02}.{:02}",
+            centiseconds / 6_000,
+            centiseconds / 100 % 60,
+            centiseconds % 100
+        )
+    }
+
     /// Advance a host snapshot by elapsed milliseconds at the chosen tempo.
     /// Call this only when the host clock advances; off pauses the reading.
     pub fn advanced(self, elapsed_millis: u64, tempo: f32) -> Self {
@@ -83,6 +101,35 @@ pub struct SevenSegmentReadout {
     pub off: Rgba,
 }
 
+/// Published five-digit masks for a host-owned countdown snapshot. A host can
+/// update the mounted `SevenSegmentReadout` directly on each clock tick.
+pub fn seven_segment_masks(reading: CountdownReading) -> [u8; 5] {
+    let visible_centiseconds = reading.remaining_centiseconds.min(59_999);
+    let centis = visible_centiseconds % 100;
+    let secs = visible_centiseconds / 100 % 60;
+    let mins = visible_centiseconds / 6_000;
+    let digits = if reading.power == CountdownPower::Off {
+        [10; 5]
+    } else {
+        [
+            mins as u8,
+            (secs / 10) as u8,
+            (secs % 10) as u8,
+            (centis / 10) as u8,
+            (centis % 10) as u8,
+        ]
+    };
+    digits.map(seven_segment_mask)
+}
+
+fn countdown_digits(reading: CountdownReading, on: Rgba, off: Rgba) -> SevenSegmentReadout {
+    SevenSegmentReadout {
+        masks: seven_segment_masks(reading),
+        on,
+        off,
+    }
+}
+
 /// Native seven-segment countdown with host-owned centiseconds and power.
 pub fn countdown_reading(
     theme: &EvangelionTheme,
@@ -91,11 +138,7 @@ pub fn countdown_reading(
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
     let label = label.into();
-    let visible_centiseconds = reading.remaining_centiseconds.min(59_999);
-    let centis = visible_centiseconds % 100;
-    let secs = visible_centiseconds / 100 % 60;
-    let mins = visible_centiseconds / 6_000;
-    let value = format!("{mins}:{secs:02}.{centis:02}");
+    let value = reading.display_value();
     let tone = match reading.power {
         CountdownPower::Internal => EvangelionTone::Danger,
         CountdownPower::External => EvangelionTone::Nominal,
@@ -114,26 +157,11 @@ pub fn countdown_reading(
         .background
         .unwrap_or(theme.palette.surface)
         .mix(on, 0.09);
-    let digits = if reading.power == CountdownPower::Off {
-        [10; 5]
-    } else {
-        [
-            mins as u8,
-            (secs / 10) as u8,
-            (secs % 10) as u8,
-            (centis / 10) as u8,
-            (centis % 10) as u8,
-        ]
-    };
     let mut row = WidgetNode::row([])
         .with_key("seven-segment-digits")
         .with_width(UiLength::Px(205.0 * theme.density))
         .with_height(UiLength::Px(205.0 * 104.0 / 338.0 * theme.density));
-    row.seven_segment = Some(SevenSegmentReadout {
-        masks: digits.map(seven_segment_mask),
-        on,
-        off,
-    });
+    row.seven_segment = Some(countdown_digits(reading, on, off));
     let mut heading_style = text(heading_ink, 13.0 * theme.font_scale);
     heading_style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     let mut power_style = text(heading_ink, 13.0 * theme.font_scale);
@@ -169,14 +197,7 @@ pub fn countdown_reading(
         ],
         visuals,
     )
-    .with_accessible_name(format!(
-        "{label}: {}",
-        if reading.power == CountdownPower::Off {
-            "powered off".to_owned()
-        } else {
-            value
-        }
-    ))
+    .with_accessible_name(format!("{label}: {value}"))
 }
 
 /// A host-clock countdown. `remaining_seconds` is a snapshot; BBUI does not run a timer.

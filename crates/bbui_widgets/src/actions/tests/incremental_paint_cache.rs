@@ -394,6 +394,92 @@ fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
 }
 
 #[test]
+fn evangelion_countdown_console_direct_tick_repaints_only_digits() {
+    use crate::evangelion::{
+        EvangelionTheme, EvangelionVisuals,
+        telemetry::{
+            self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
+            SevenSegmentReadout,
+        },
+    };
+    use bbui_core::{CorePlugin, UiAccessibleName, UiKey};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 800.0, 300.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let reading = CountdownReading {
+        remaining_centiseconds: 9_500,
+        power: CountdownPower::Internal,
+    };
+    let node = telemetry::countdown_console(
+        &EvangelionTheme::default(),
+        &CountdownConsoleOptions::new(reading, CountdownTempo::Normal),
+        &EvangelionVisuals::default(),
+    );
+    WidgetTree::new(node)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    app.update();
+    app.update();
+    let digits = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            entity
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "countdown-console-digits")
+                .then_some(entity.id())
+        })
+        .unwrap();
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+
+    let next = CountdownReading {
+        remaining_centiseconds: 9_499,
+        ..reading
+    };
+    app.world_mut()
+        .get_mut::<SevenSegmentReadout>(digits)
+        .unwrap()
+        .masks = telemetry::seven_segment_masks(next);
+    app.world_mut()
+        .get_mut::<UiAccessibleName>(digits)
+        .unwrap()
+        .0 = next.display_value();
+    app.update();
+    let cache = app.world().resource::<WidgetPaintCache>();
+    assert_eq!(cache.repainted_entities, 1);
+    assert_eq!(cache.published_fragments, 1);
+    assert_eq!(
+        app.world().get::<UiAccessibleName>(digits).unwrap().0,
+        "1:34.99"
+    );
+}
+
+#[test]
 fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     use crate::evangelion::{
         EvangelionPreset, EvangelionTheme, EvangelionTone,

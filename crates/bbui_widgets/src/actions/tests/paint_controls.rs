@@ -395,6 +395,42 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
 }
 
 #[test]
+fn countdown_tempo_lamp_bars_scale_with_density() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let owner = WidgetTree::new(
+        WidgetNode::choice_tabs(ChoiceTabs::new(
+            ["STOP", "SLOW", "NORMAL", "RACING", "DANGER"],
+            2,
+        ))
+        .with_role("evangelion-countdown-tempo"),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 380.0, 86.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let bars = app.world().resource::<DisplayList>().widget_fragments()[&owner]
+        .items
+        .iter()
+        .filter_map(|item| match item.primitive {
+            Primitive::RoundedRect { rect, .. } if (rect.height - 12.0).abs() < 0.01 => Some(rect),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(bars.len(), 5);
+    assert!(bars.iter().all(|bar| bar.width > 40.0));
+}
+
+#[test]
 pub(super) fn evangelion_slider_uses_source_track_and_rectangular_thumb() {
     for (preset, track_height, thumb_width) in [
         (crate::evangelion::EvangelionPreset::Original, 5.0, 11.0),

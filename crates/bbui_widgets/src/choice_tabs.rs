@@ -34,6 +34,8 @@ pub struct ChoiceTabs {
     pub selected_foregrounds: Vec<Option<Rgba>>,
     /// Rendered selection position in option units; smoothly approaches `selected`.
     pub visual_index: f32,
+    /// Opt out of the moving selection when cells have independent state visuals.
+    pub animate_selection: bool,
 }
 
 impl ChoiceTabs {
@@ -49,6 +51,7 @@ impl ChoiceTabs {
             selected_colors: Vec::new(),
             selected_foregrounds: Vec::new(),
             visual_index: selected as f32,
+            animate_selection: true,
         }
     }
 
@@ -72,6 +75,11 @@ impl ChoiceTabs {
         colors: impl IntoIterator<Item = Option<Rgba>>,
     ) -> Self {
         self.selected_foregrounds = colors.into_iter().collect();
+        self
+    }
+
+    pub fn with_animated_selection(mut self, animate: bool) -> Self {
+        self.animate_selection = animate;
         self
     }
 
@@ -106,7 +114,7 @@ pub(crate) fn advance_choice_tabs(
     let delta = time.map_or(0.0, |time| time.delta_secs()).clamp(0.0, 0.05);
     for (entity, mut tab, animating) in &mut tabs {
         let difference = tab.selected as f32 - tab.visual_index;
-        let next = if still || difference.abs() < 0.002 {
+        let next = if still || !tab.animate_selection || difference.abs() < 0.002 {
             tab.selected as f32
         } else {
             tab.visual_index + difference * (delta * 20.0 / theme.motion_scale).clamp(0.0, 1.0)

@@ -58,6 +58,91 @@ pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_o
 }
 
 #[test]
+pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
+    use crate::evangelion::{
+        EvangelionTheme, EvangelionVisuals,
+        telemetry::{
+            self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
+        },
+    };
+
+    let mut world = World::new();
+    world.init_resource::<Theme>();
+    let theme = EvangelionTheme::default();
+    let reading = CountdownReading {
+        remaining_centiseconds: 9_500,
+        power: CountdownPower::Internal,
+    };
+    let options = CountdownConsoleOptions::new(reading, CountdownTempo::Normal);
+    let root = WidgetTree::new(telemetry::countdown_console(
+        &theme,
+        &options,
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    let keyed = |world: &World, key: &str| {
+        world
+            .iter_entities()
+            .find_map(|entity| {
+                entity
+                    .get::<UiKey>()
+                    .is_some_and(|value| value.0 == key)
+                    .then_some(entity.id())
+            })
+            .unwrap()
+    };
+    let tempo = keyed(&world, "countdown-tempo");
+    let external = keyed(&world, "countdown-power-external");
+    assert_eq!(world.get::<ChoiceTabs>(tempo).unwrap().selected, 2);
+    let mut events = Vec::new();
+    handle_key(
+        &mut world,
+        tempo,
+        UiKeyCode::ArrowLeft,
+        UiModifiers::default(),
+        &mut events,
+    );
+    handle_key(
+        &mut world,
+        external,
+        UiKeyCode::Enter,
+        UiModifiers::default(),
+        &mut events,
+    );
+    assert!(events.iter().any(|event| matches!(event, WidgetEvent::ValueChanged { target, after: WidgetValue::Option(Some(1)), .. } if *target == tempo)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, WidgetEvent::Activated { target } if *target == external))
+    );
+    assert_eq!(world.get::<ChoiceTabs>(tempo).unwrap().selected, 1);
+
+    let changed = CountdownConsoleOptions::new(
+        CountdownReading {
+            power: CountdownPower::External,
+            ..reading
+        },
+        CountdownTempo::Slow,
+    );
+    WidgetTree::new(telemetry::countdown_console(
+        &theme,
+        &changed,
+        &EvangelionVisuals::default(),
+    ))
+    .reconcile(&mut world, root)
+    .unwrap();
+    assert_eq!(keyed(&world, "countdown-tempo"), tempo);
+    assert_eq!(keyed(&world, "countdown-power-external"), external);
+    assert_eq!(world.get::<ChoiceTabs>(tempo).unwrap().selected, 1);
+    assert!(!world.get::<ChoiceTabs>(tempo).unwrap().animate_selection);
+    assert_eq!(
+        world.get::<crate::ToggleButtonPressed>(external),
+        Some(&crate::ToggleButtonPressed(true))
+    );
+}
+
+#[test]
 pub(super) fn evangelion_tabs_reuse_choice_navigation_with_tab_semantics() {
     let mut world = World::new();
     world.init_resource::<Theme>();

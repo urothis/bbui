@@ -54,8 +54,13 @@ pub(super) fn read_frame(app: &mut App, target: &Handle<Image>, index: usize) ->
 
 #[allow(clippy::expect_used)]
 pub(super) fn save_png(path: &std::path::Path, padded: &[u8]) {
-    let width = WIDTH as usize;
-    let height = HEIGHT as usize;
+    save_png_with_size(path, padded, WIDTH as u32, HEIGHT as u32);
+}
+
+#[allow(clippy::expect_used)]
+pub(super) fn save_png_with_size(path: &std::path::Path, padded: &[u8], width: u32, height: u32) {
+    let width = width as usize;
+    let height = height as usize;
     let row_stride = (width * 4).div_ceil(256) * 256;
     let mut pixels = Vec::with_capacity(width * height * 4);
     for y in 0..height {
@@ -64,8 +69,8 @@ pub(super) fn save_png(path: &std::path::Path, padded: &[u8]) {
     image::save_buffer_with_format(
         path,
         &pixels,
-        WIDTH as u32,
-        HEIGHT as u32,
+        width as u32,
+        height as u32,
         image::ColorType::Rgba8,
         image::ImageFormat::Png,
     )
@@ -73,6 +78,10 @@ pub(super) fn save_png(path: &std::path::Path, padded: &[u8]) {
 }
 
 pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
+    new_app_with_size(kind, WIDTH as u32, HEIGHT as u32)
+}
+
+pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (App, Handle<Image>) {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -98,12 +107,7 @@ pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     ));
     app.finish();
     app.cleanup();
-    let mut target = Image::new_target_texture(
-        WIDTH as u32,
-        HEIGHT as u32,
-        TextureFormat::Rgba8UnormSrgb,
-        None,
-    );
+    let mut target = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
     target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
     let window = app
@@ -113,13 +117,18 @@ pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
             RenderTarget::Image(target.clone().into()),
             IsDefaultUiCamera,
             Window {
-                resolution: WindowResolution::new(WIDTH as u32, HEIGHT as u32),
+                resolution: WindowResolution::new(width, height),
                 ..default()
             },
             PrimaryWindow,
         ))
         .id();
     install_ui(app.world_mut(), window, kind);
+    let world = app.world_mut();
+    let mut roots = world.query::<&mut UiLayoutRoot>();
+    if let Some(mut root) = roots.iter_mut(world).next() {
+        root.viewport = Rect::new(0.0, 0.0, width as f32, height as f32);
+    }
     (app, target)
 }
 
