@@ -112,6 +112,33 @@ pub fn bench(c: &mut Criterion) {
             level_changed.update();
         })
     });
+    let (mut level_direct, level_direct_root) = level_scene(12);
+    let painted_cells = level_direct
+        .world()
+        .iter_entities()
+        .filter(|entry| entry.contains::<telemetry::LevelBarsPaint>())
+        .nth(6)
+        .map(|entry| entry.id());
+    assert!(
+        painted_cells.is_some(),
+        "bench scene must contain painted Level Bars cells"
+    );
+    let painted_cells = painted_cells.unwrap_or(level_direct_root);
+    let mut direct_tick = 0u64;
+    // Diagnostic lower bound for retained cell painting. The full changed-view
+    // target above also updates value labels and accessible meter values.
+    c.bench_function("evangelion/level_bars_direct_cells_one_of_12", |b| {
+        b.iter(|| {
+            direct_tick = direct_tick.wrapping_add(1);
+            if let Some(mut cells) = level_direct
+                .world_mut()
+                .get_mut::<telemetry::LevelBarsPaint>(painted_cells)
+            {
+                cells.active[3] = if direct_tick.is_multiple_of(2) { 5 } else { 10 };
+            }
+            level_direct.update();
+        })
+    });
 
     let countdown = CountdownReading {
         remaining_centiseconds: 9_500,
