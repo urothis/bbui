@@ -426,6 +426,7 @@ pub(super) fn spawn_primitive(
             }
         }
         Primitive::HexField { rect, .. }
+        | Primitive::WaveformTube { rect, .. }
         | Primitive::HexTile { rect, .. }
         | Primitive::ChamferedRect { rect, .. }
         | Primitive::CrtOverlay { rect, .. }

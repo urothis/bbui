@@ -48,6 +48,50 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::WaveformTube {
+        rect,
+        cycles,
+        scroll_cycles,
+        phase_radians,
+        amplitude,
+        strands,
+        ring_every,
+        colors,
+        width,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || ![cycles, scroll_cycles, phase_radians, amplitude, width]
+                .into_iter()
+                .all(|value| value.is_finite())
+            || !(0.25..=8.0).contains(cycles)
+            || !(0.0..=0.5).contains(amplitude)
+            || *strands == 0
+            || *strands > 16
+            || *ring_every > 96
+            || *width <= 0.0
+            || colors.iter().any(|color| !color.is_finite())
+        {
+            return None;
+        }
+        let color = |color: Rgba| Vec4::new(color.0, color.1, color.2, color.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(*cycles, *scroll_cycles, *amplitude, 11.0),
+            pointer: Vec4::new(
+                *phase_radians,
+                f32::from(*strands),
+                f32::from(*ring_every),
+                *width,
+            ),
+            background: color(colors[0]),
+            grid: color(colors[1]),
+            active: color(colors[2]),
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+        });
+    }
     if let Primitive::RadialOverlay {
         rect,
         color,
@@ -795,6 +839,35 @@ mod overlay_tests {
         assert_eq!(values.style.w, 1.0);
         assert!(values.rect.x < 10.0 && values.rect.x + values.rect.width > 88.0);
         assert!(values.rect.y < 17.0 && values.rect.y + values.rect.height > 68.0);
+    }
+
+    #[test]
+    fn waveform_tube_uses_one_validated_gpu_material() {
+        let primitive = Primitive::WaveformTube {
+            rect: ClipRect {
+                x: 4.0,
+                y: 8.0,
+                width: 360.0,
+                height: 180.0,
+            },
+            cycles: 1.25,
+            scroll_cycles: 0.25,
+            phase_radians: 0.35,
+            amplitude: 0.36,
+            strands: 11,
+            ring_every: 5,
+            colors: [Rgba(0.8, 0.3, 0.1, 1.0); 3],
+            width: 1.5,
+        };
+        let values = hex_field_values(&primitive).expect("valid one-draw tube");
+        assert_eq!(values.parameters.w, 11.0);
+        assert_eq!(values.pointer.y, 11.0);
+        assert_eq!(values.pointer.z, 5.0);
+        let mut invalid = primitive.clone();
+        if let Primitive::WaveformTube { strands, .. } = &mut invalid {
+            *strands = 0;
+        }
+        assert!(hex_field_values(&invalid).is_none());
     }
 
     #[test]

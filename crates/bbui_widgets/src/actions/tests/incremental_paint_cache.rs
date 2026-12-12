@@ -1,6 +1,95 @@
 use super::*;
 
 #[test]
+fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
+    use crate::evangelion::{EvangelionPreset, EvangelionTheme, waveform::EvangelionWaveform};
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let wave = EvangelionWaveform::new(EvangelionTheme::new(
+        EvangelionPreset::Original,
+        ThemeKind::Dark,
+    ));
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            wave,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 240.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 240.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let tubes = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::WaveformTube { .. }))
+            .count()
+    };
+    assert_eq!(tubes(&app), 3);
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .advance(1.0 / 60.0)
+        .unwrap();
+    app.update();
+    assert_eq!(tubes(&app), 3);
+    assert_eq!(
+        app.world()
+            .resource::<WidgetPaintCache>()
+            .published_fragments,
+        1
+    );
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .reference = true;
+    app.update();
+    assert_eq!(tubes(&app), 2);
+    app.world_mut()
+        .get_mut::<EvangelionWaveform>(entity)
+        .unwrap()
+        .readout = true;
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "PHASE"))
+    );
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::Text { text, .. } if text == "+12°"))
+    );
+}
+
+#[test]
 fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
     use crate::evangelion::{
         EvangelionPreset, EvangelionTheme,

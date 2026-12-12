@@ -48,6 +48,8 @@ struct WaveTubeSpec {
     amplitude: f32,
     colors: [Rgba; 3],
     width: f32,
+    strands: u8,
+    ring_every: u8,
 }
 
 fn wave_tube(
@@ -57,49 +59,21 @@ fn wave_tube(
     plot: ClipRect,
     spec: WaveTubeSpec,
 ) {
-    let steps = (plot.width / 12.0).ceil().clamp(16.0, 64.0) as usize;
-    let height = plot.height * spec.amplitude;
-    let center = plot.y + plot.height * 0.5;
-    let value = |x: f32| {
-        let angle = std::f32::consts::TAU * (x * spec.cycles - spec.scroll + spec.phase);
-        let (sine, cosine) = angle.sin_cos();
-        (
-            center - sine * height,
-            -std::f32::consts::TAU * spec.cycles * cosine * height,
-        )
-    };
-    for step in 0..steps {
-        let x0 = step as f32 / steps as f32;
-        let x1 = (step + 1) as f32 / steps as f32;
-        let px0 = plot.x + x0 * plot.width;
-        let px1 = plot.x + x1 * plot.width;
-        let (y0, slope0) = value(x0);
-        let (y1, slope1) = value(x1);
-        let dx = (px1 - px0) / 3.0;
-        let dt = (x1 - x0) / 3.0;
-        let color_at = |t: f32| {
-            if t <= 0.5 {
-                spec.colors[0].mix(spec.colors[1], t * 2.0)
-            } else {
-                spec.colors[1].mix(spec.colors[2], (t - 0.5) * 2.0)
-            }
-        };
-        output.push(item(
-            clip,
-            z,
-            Primitive::BezierGradient {
-                points: [
-                    [px0, y0],
-                    [px0 + dx, y0 + slope0 * dt],
-                    [px1 - dx, y1 - slope1 * dt],
-                    [px1, y1],
-                ],
-                width: spec.width,
-                start_color: color_at(x0),
-                end_color: color_at(x1),
-            },
-        ));
-    }
+    output.push(item(
+        clip,
+        z,
+        Primitive::WaveformTube {
+            rect: plot,
+            cycles: spec.cycles,
+            scroll_cycles: spec.scroll,
+            phase_radians: spec.phase,
+            amplitude: spec.amplitude,
+            strands: spec.strands,
+            ring_every: spec.ring_every,
+            colors: spec.colors,
+            width: spec.width,
+        },
+    ));
 }
 
 pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
@@ -144,6 +118,7 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
     let has_header = wave.header
         && (wave.title.is_some()
             || wave.subtitle.is_some()
+            || wave.readout
             || wave.readout_label.is_some()
             || wave.readout_value.is_some());
     if has_header {
@@ -167,7 +142,7 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
                 palette.muted,
             );
         }
-        if wave.readout_label.is_some() || wave.readout_value.is_some() {
+        if wave.readout || wave.readout_label.is_some() || wave.readout_value.is_some() {
             let x = rect.x + rect.width - 112.0;
             wave_text(
                 output,
@@ -206,27 +181,33 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
         height: (rect.y + rect.height - bottom - top).max(1.0),
     };
     if wave.grid {
-        for division in 1..4 {
-            let x = plot.x + plot.width * division as f32 / 4.0;
-            wave_line(
-                output,
-                clip,
-                z + 2,
-                [x, plot.y],
-                [x, plot.y + plot.height],
-                colors.grid,
-                1.0,
-            );
+        for column in 1..=4 {
+            let x = plot.x + plot.width * column as f32 / 5.0;
+            for y in [
+                plot.y + 20.0,
+                plot.y + plot.height * 0.5,
+                plot.y + plot.height - 20.0,
+            ] {
+                wave_line(
+                    output,
+                    clip,
+                    z + 2,
+                    [x - 6.0, y],
+                    [x + 6.0, y],
+                    colors.grid,
+                    1.0,
+                );
+                wave_line(
+                    output,
+                    clip,
+                    z + 2,
+                    [x, y - 6.0],
+                    [x, y + 6.0],
+                    colors.grid,
+                    1.0,
+                );
+            }
         }
-        wave_line(
-            output,
-            clip,
-            z + 2,
-            [plot.x, plot.y + plot.height * 0.5],
-            [plot.x + plot.width, plot.y + plot.height * 0.5],
-            colors.grid,
-            1.0,
-        );
     }
     if wave.rails {
         for y in [plot.y, plot.y + plot.height] {
@@ -241,26 +222,28 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
             );
         }
     }
-    if wave.reference {
-        wave_tube(
-            output,
-            clip,
-            z + 4,
-            plot,
-            WaveTubeSpec {
-                cycles: wave.cycles,
-                scroll: 0.0,
-                phase: 0.0,
-                amplitude: wave.amplitude,
-                colors: [
-                    colors.reference[0],
-                    colors.reference[1],
-                    colors.reference[0],
-                ],
-                width: 2.0,
-            },
-        );
+    let drift = if wave.reference {
+        0.0
     } else {
+        wave.phase / 50.0 * 1.15
+    };
+    wave_tube(
+        output,
+        clip,
+        z + 4,
+        plot,
+        WaveTubeSpec {
+            cycles: wave.cycles,
+            scroll: wave.scroll_cycles,
+            phase: 1.9 + drift * 0.7,
+            amplitude: wave.amplitude,
+            colors: [colors.carrier; 3],
+            width: 1.6,
+            strands: 5,
+            ring_every: 0,
+        },
+    );
+    if wave.reference {
         wave_tube(
             output,
             clip,
@@ -270,11 +253,18 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
                 cycles: wave.cycles,
                 scroll: wave.scroll_cycles,
                 phase: 0.0,
-                amplitude: wave.amplitude * 0.91,
-                colors: [colors.carrier; 3],
-                width: 1.0,
+                amplitude: wave.amplitude,
+                colors: [
+                    colors.reference[0],
+                    colors.reference[1],
+                    colors.reference[1],
+                ],
+                width: 1.5,
+                strands: 10,
+                ring_every: 6,
             },
         );
+    } else {
         wave_tube(
             output,
             clip,
@@ -286,7 +276,9 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
                 phase: 0.0,
                 amplitude: wave.amplitude,
                 colors: colors.signal,
-                width: 2.0,
+                width: 1.5,
+                strands: 11,
+                ring_every: 5,
             },
         );
         let offset = if wave.phase.abs() > wave.tolerance {
@@ -302,10 +294,12 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
             WaveTubeSpec {
                 cycles: wave.cycles,
                 scroll: wave.scroll_cycles,
-                phase: wave.phase / 100.0,
+                phase: drift + 0.35,
                 amplitude: wave.amplitude,
                 colors: [offset; 3],
-                width: 1.5,
+                width: 1.3,
+                strands: 6,
+                ring_every: 0,
             },
         );
     }
@@ -313,8 +307,10 @@ pub(super) fn paint_evangelion_waveform(paint: &mut PaintEntityContext<'_>) {
         for index in 0..wave.ticks.count() {
             let tick = wave.ticks.min + (index * wave.ticks.step) as i32;
             let x = plot.x
-                + plot.width * (tick - wave.ticks.min) as f32
-                    / (wave.ticks.max - wave.ticks.min) as f32;
+                + plot.width
+                    * (0.06
+                        + 0.88 * (tick - wave.ticks.min) as f32
+                            / (wave.ticks.max - wave.ticks.min) as f32);
             wave_line(
                 output,
                 clip,

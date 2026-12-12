@@ -1,6 +1,6 @@
 use bbui::evangelion::{EvangelionPreset, EvangelionTheme, waveform::EvangelionWaveform};
 use bbui_core::{CorePlugin, UiKey, UiNode};
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
@@ -43,7 +43,8 @@ fn scene(count: usize, reference: bool) -> (App, Entity) {
         waveform(reference)
             .view()
             .with_key(format!("wave:{index}"))
-            .with_height(bbui_layout::UiLength::Px(240.0))
+            .with_width(UiLength::Px(360.0))
+            .with_height(UiLength::Px(240.0))
     });
     assert!(
         WidgetTree::new(WidgetNode::column(nodes))
@@ -61,6 +62,11 @@ fn scene(count: usize, reference: bool) -> (App, Entity) {
                 .then_some(entry.id())
         })
         .unwrap_or(root);
+    assert!(
+        app.world()
+            .get::<UiLayoutResult>(changed)
+            .is_some_and(|layout| layout.rect.width >= 360.0 && layout.rect.height >= 240.0)
+    );
     (app, changed)
 }
 
@@ -86,5 +92,19 @@ pub fn bench(c: &mut Criterion) {
     let (mut reference_app, _) = scene(48, true);
     c.bench_function("evangelion/waveform_reference_idle_48", |b| {
         b.iter(|| reference_app.update())
+    });
+    let (mut reference_change, entity) = scene(48, true);
+    let mut phase = 0.0_f32;
+    c.bench_function("evangelion/waveform_reference_change_one_of_48", |b| {
+        b.iter(|| {
+            phase = (phase + 0.01).rem_euclid(1.0);
+            if let Some(mut wave) = reference_change
+                .world_mut()
+                .get_mut::<EvangelionWaveform>(entity)
+            {
+                wave.scroll_cycles = phase;
+            }
+            reference_change.update();
+        })
     });
 }

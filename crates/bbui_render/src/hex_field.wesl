@@ -254,8 +254,48 @@ fn chamfered_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
+fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
+    let point = input.uv * input.size;
+    let u = input.uv.x;
+    let center = input.size.y * 0.5;
+    let amplitude = input.size.y * parameters.z;
+    let angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
+    let strands = i32(pointer_state.y);
+    var coverage = 0.0;
+    var ink = background;
+    for (var k = 0; k < 16; k += 1) {
+        if k >= strands { break; }
+        let fraction = f32(k) / max(1.0, f32(strands - 1));
+        let y = center + sin(angle + fraction * 1.25) * amplitude;
+        let distance = abs(point.y - y);
+        let aa = clamp(fwidth(distance), 0.65, 1.25);
+        let hit = 1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance);
+        if hit > coverage {
+            coverage = hit;
+            ink = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+        }
+    }
+    if pointer_state.z > 0.5 {
+        let step = pointer_state.z / 96.0;
+        let ring_u = clamp(round(u / step) * step, 0.0, 1.0);
+        let ring_angle = ring_u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
+        let y0 = center + sin(ring_angle) * amplitude;
+        let y1 = center + sin(ring_angle + 1.25) * amplitude;
+        let radii = vec2<f32>(6.0, max(3.0, abs(y1 - y0) * 0.5));
+        let ring_center = vec2<f32>(ring_u * input.size.x, (y0 + y1) * 0.5);
+        let ring_distance = abs(length((point - ring_center) / radii) - 1.0) * min(radii.x, radii.y);
+        let aa = clamp(fwidth(ring_distance), 0.65, 1.25);
+        let ring_hit = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, ring_distance);
+        if ring_hit > coverage { coverage = ring_hit; ink = grid_color; }
+    }
+    return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 11.0 {
+        return waveform_tube_fragment(input);
+    }
     if parameters.w >= 10.0 {
         let ellipse = length((input.uv - pointer_state.xy) / pointer_state.zw);
         let opacity = (1.0 - smoothstep(0.0, parameters.x, ellipse)) * background.a;

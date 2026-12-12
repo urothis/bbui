@@ -188,6 +188,18 @@ pub enum Primitive {
         accent: Rgba,
         ripple: [f32; 3],
     },
+    /// A host-clocked multi-strand sinusoidal tube rendered by one GPU node.
+    WaveformTube {
+        rect: ClipRect,
+        cycles: f32,
+        scroll_cycles: f32,
+        phase_radians: f32,
+        amplitude: f32,
+        strands: u8,
+        ring_every: u8,
+        colors: [Rgba; 3],
+        width: f32,
+    },
     /// One GPU-painted flat-top emergency tile with source-proportioned triangle marks.
     /// `strike_progress` is host-clocked: 0 is the hot strike and 1 is settled.
     HexTile {
@@ -484,6 +496,27 @@ impl UiPaint {
                 active_end: *active_end,
                 accent: *accent,
                 ripple: *ripple,
+            },
+            Primitive::WaveformTube {
+                cycles,
+                scroll_cycles,
+                phase_radians,
+                amplitude,
+                strands,
+                ring_every,
+                colors,
+                width,
+                ..
+            } => Primitive::WaveformTube {
+                rect,
+                cycles: *cycles,
+                scroll_cycles: *scroll_cycles,
+                phase_radians: *phase_radians,
+                amplitude: *amplitude,
+                strands: *strands,
+                ring_every: *ring_every,
+                colors: *colors,
+                width: *width,
             },
             Primitive::HexTile {
                 fill,

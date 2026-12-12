@@ -122,6 +122,8 @@ pub struct EvangelionWaveform {
     pub readout_label: Option<String>,
     pub readout_value: Option<String>,
     pub readout_unit: Option<String>,
+    /// Show the source's default signed-phase readout even without overrides.
+    pub readout: bool,
     pub legend: bool,
     pub legend_items: Vec<WaveformLegendItem>,
     pub colors: WaveformColors,
@@ -150,6 +152,7 @@ impl EvangelionWaveform {
             readout_label: None,
             readout_value: None,
             readout_unit: Some("°".into()),
+            readout: false,
             legend: false,
             legend_items: Vec::new(),
             colors,
@@ -241,7 +244,7 @@ impl EvangelionWaveform {
         if self.paused || self.speed == 0.0 || delta_seconds == 0.0 {
             return Ok(false);
         }
-        let step = delta_seconds * self.speed;
+        let step = delta_seconds * self.speed * (1.55 / std::f32::consts::TAU);
         if !step.is_finite() {
             return Err(WaveformError::InvalidMotion);
         }
@@ -278,14 +281,17 @@ mod tests {
         );
         let mut waveform = EvangelionWaveform::new(theme);
         assert!(waveform.advance(0.5).is_ok());
-        assert_eq!(waveform.scroll_cycles, 0.5);
+        let first = waveform.scroll_cycles;
+        assert!((first - 0.5 * 1.55 / std::f32::consts::TAU).abs() < 1e-6);
         waveform.paused = true;
         assert_eq!(waveform.advance(0.5), Ok(false));
-        assert_eq!(waveform.scroll_cycles, 0.5);
+        assert_eq!(waveform.scroll_cycles, first);
         waveform.paused = false;
         assert_eq!(waveform.advance(0.75), Ok(true));
-        assert_eq!(waveform.scroll_cycles, 0.25);
-        assert_eq!(waveform.advance(1.0), Ok(false));
+        assert!((waveform.scroll_cycles - 1.25 * 1.55 / std::f32::consts::TAU).abs() < 1e-6);
+        assert_eq!(waveform.advance(0.0), Ok(false));
+        assert_eq!(waveform.advance(5.0), Ok(true));
+        assert!(waveform.scroll_cycles < 1.0);
         assert_eq!(
             waveform.advance(f32::NAN),
             Err(WaveformError::InvalidMotion)
