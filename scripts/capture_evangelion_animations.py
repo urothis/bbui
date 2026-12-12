@@ -73,7 +73,7 @@ def main() -> None:
     elif args.modals:
         example, size, prefix = "evangelion_modal_gallery", (1280, 700), "evangelion-modal-gallery"
     elif args.catalog:
-        example, size, prefix = "evangelion_catalog_gallery", (1600, 860), "evangelion-catalog-gallery"
+        example, size, prefix = "evangelion_catalog_gallery", (1600, 960), "evangelion-catalog-gallery"
     elif args.badges:
         example, size, prefix = "evangelion_badges_gallery", (1280, 650), "evangelion-badges-gallery"
     elif args.readouts:

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1600.0;
-const HEIGHT: f32 = 860.0;
+const HEIGHT: f32 = 960.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-catalog-gallery";
 #[cfg(test)]
@@ -80,7 +80,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
         &visuals,
     )
     .with_key(format!("accordion:{name}"))
-    .with_height(UiLength::Px(120.0));
+    .with_height(UiLength::Px(144.0));
     let collapsible = display::collapsible(
         &theme,
         format!("collapse:{name}"),
@@ -89,12 +89,12 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, frame: usize) -
         [WidgetNode::label("Two channels within tolerance")],
         &visuals,
     )
-    .with_height(UiLength::Px(78.0));
+    .with_height(UiLength::Px(116.0));
     let alert = display::alert(
         &theme,
         alert_severity,
         if stage == 2 { "ALERT" } else { "SYSTEM NOTICE" },
-        format!("Host sample {:03} / checking active circuits", frame),
+        format!("Host sample {:03} / circuits checked", frame),
         &visuals,
     )
     .with_key(format!("alert:{name}"))
