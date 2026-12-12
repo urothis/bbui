@@ -147,7 +147,7 @@ def main() -> None:
         example, size, prefix = "evangelion_overlay_gallery", (1280, 900), "evangelion-overlay-gallery"
     else:
         example, size, prefix = "evangelion_gallery", (1280, 760), "evangelion-gallery"
-    frame_count = 240 if args.emergency_takeover else FRAME_COUNT
+    frame_count = 240 if args.emergency_takeover else 180 if args.connectors else FRAME_COUNT
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     frame_context = (
         nullcontext(args.frames_dir)

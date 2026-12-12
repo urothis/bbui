@@ -155,7 +155,11 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
                 );
             }
         }
-        let node_color = if fui { colors.plate } else { colors.traces };
+        let node_color = if fui {
+            colors.severed_core.with_alpha(0.7)
+        } else {
+            colors.traces
+        };
         for node in &wiring.nodes {
             let position = space.point(*node);
             space.output.push(item(
@@ -175,12 +179,12 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
         }
     }
     if layer.absolute_lines {
-        let color = Rgba(
-            colors.severed[0].0,
-            colors.severed[0].1,
-            colors.severed[0].2,
-            colors.severed[0].3 * if fui { 0.8 } else { 1.0 },
-        );
+        let red_trace = if fui {
+            colors.severed_edge
+        } else {
+            colors.severed[0]
+        };
+        let color = red_trace.with_alpha(red_trace.3 * if fui { 0.8 } else { 1.0 });
         for path in &wiring.absolute_traces {
             for segment in path.windows(2) {
                 space.line(
@@ -323,6 +327,10 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
     };
     let scale = frame.scale;
     let origin = frame.origin;
+    let reduced_motion = paint
+        .world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|state| state.0);
     let mut space = WallPaint {
         output: &mut *paint.output,
         clip,
@@ -339,40 +347,113 @@ pub(super) fn paint_evangelion_connectors(paint: &mut PaintEntityContext<'_>) {
         },
     ));
     for (index, bar) in connector_order().iter().enumerate() {
-        let seated = wall.seating.is_seated(index);
-        let gradient = if seated {
+        let sample = wall.link_sample(index, bar, reduced_motion);
+        let gradient = if sample.seated_color {
             colors.seated
         } else {
             colors.severed
         };
-        let height = if space.square_bars { 26.0 } else { 23.0 };
+        let height = if space.square_bars { 26.0 } else { 8.3 };
+        let edge = if sample.seated_color {
+            colors.seated_edge
+        } else {
+            colors.severed_edge
+        };
         if focused && index == wall.focused_index {
-            space.segment(z + 3, bar, 0.0, 1.0, [colors.text; 2], height + 4.0);
+            space.segment(z + 5, bar, 0.0, 1.0, [colors.text; 2], height + 4.0);
         }
         match wall.variant {
-            ConnectorVariant::Slab => space.segment(z + 3, bar, 0.0, 1.0, gradient, height),
+            ConnectorVariant::Slab => {
+                if edge.3 > 0.0 {
+                    space.segment(z + 2, bar, 0.0, 1.0, [edge; 2], height + 2.0);
+                }
+                space.segment(z + 3, bar, 0.0, 1.0, gradient, height);
+                if !sample.seated_color && colors.severed_core.3 > 0.0 {
+                    space.segment(
+                        z + 4,
+                        bar,
+                        0.24,
+                        0.76,
+                        [colors.severed_core; 2],
+                        height * 0.31,
+                    );
+                }
+            }
             ConnectorVariant::Coupling => {
-                let gap = if seated { 0.0 } else { 0.07 };
-                space.segment(z + 3, bar, 0.0, 0.51 - gap, gradient, height);
-                space.segment(z + 3, bar, 0.53 + gap, 1.0, gradient, height);
-                if !seated {
-                    space.segment(z + 4, bar, 0.51 - gap, 0.59 - gap, gradient, height * 0.32);
+                let gap = 0.07 * (1.0 - sample.join);
+                let plug_end = 0.51 - gap;
+                let socket_start = 0.53 + gap;
+                if edge.3 > 0.0 {
+                    space.segment(z + 2, bar, 0.0, plug_end, [edge; 2], height + 2.0);
+                    space.segment(z + 3, bar, socket_start, 1.0, [edge; 2], height + 2.0);
+                }
+                space.segment(z + 3, bar, 0.0, plug_end, gradient, height);
+                space.segment(
+                    z + 3,
+                    bar,
+                    plug_end,
+                    plug_end + 0.09,
+                    gradient,
+                    height * 0.32,
+                );
+                space.segment(z + 4, bar, socket_start, 1.0, gradient, height);
+                if !sample.seated_color && colors.severed_core.3 > 0.0 {
+                    space.segment(
+                        z + 5,
+                        bar,
+                        0.24,
+                        plug_end.min(0.5),
+                        [colors.severed_core; 2],
+                        height * 0.31,
+                    );
+                    space.segment(
+                        z + 5,
+                        bar,
+                        socket_start.max(0.53),
+                        0.76,
+                        [colors.severed_core; 2],
+                        height * 0.31,
+                    );
+                }
+                if sample.latch_opacity > 0.001 {
+                    let joint = wall_point(bar, 0.515);
+                    space.line(
+                        z + 6,
+                        [joint[0], joint[1] - height * 0.68],
+                        [joint[0], joint[1] + height * 0.68],
+                        2.8,
+                        Rgba(1.0, 1.0, 1.0, sample.latch_opacity),
+                    );
                 }
             }
         }
-        let pad = wall_point(bar, 0.0);
+        let pad = wall_point(bar, if space.square_bars { 0.0 } else { 0.5 });
+        let pad_size = if space.square_bars {
+            [14.5, 12.5]
+        } else {
+            [11.0, 11.0]
+        };
+        let pad_offset = if space.square_bars {
+            [-1.0, -20.2]
+        } else {
+            [-5.5, -5.5]
+        };
         space.output.push(item(
             clip,
             z + 4,
             Primitive::RoundedRect {
                 rect: ClipRect {
-                    x: origin[0] + (pad[0] - 3.0) * scale,
-                    y: origin[1] + (pad[1] - 6.0) * scale,
-                    width: 10.0 * scale,
-                    height: 12.0 * scale,
+                    x: origin[0] + (pad[0] + pad_offset[0]) * scale,
+                    y: origin[1] + (pad[1] + pad_offset[1]) * scale,
+                    width: pad_size[0] * scale,
+                    height: pad_size[1] * scale,
                 },
-                radius: 0.0,
-                color: colors.contact,
+                radius: if space.square_bars { 0.0 } else { 5.5 * scale },
+                color: if space.square_bars {
+                    colors.contact
+                } else {
+                    edge
+                },
             },
         ));
     }

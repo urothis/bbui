@@ -1,8 +1,44 @@
 use super::*;
 use crate::evangelion::connectors::{
-    ConnectorLinkAccessibility, ConnectorSeating, ConnectorWiringPaint, connector_at,
-    connector_frame, connector_link_bounds, connector_order,
+    ConnectorCouplingMotion, ConnectorLinkAccessibility, ConnectorSeating, ConnectorVariant,
+    ConnectorWiringPaint, connector_at, connector_frame, connector_link_bounds, connector_order,
 };
+
+#[derive(Component)]
+pub(super) struct ConnectorAnimating;
+
+/// Advance only clicked coupling links that still have active native motion.
+/// Host-provided samples remain under host control unless a click starts this marker.
+pub(super) fn advance_connector_motion(
+    mut commands: Commands,
+    time: Option<Res<bevy_time::Time>>,
+    reduced: Option<Res<bbui_style::UiReducedMotion>>,
+    mut walls: Query<(Entity, &mut EvangelionConnectors), With<ConnectorAnimating>>,
+) {
+    let delta_ms = time
+        .as_ref()
+        .map_or(16, |time| (time.delta_secs() * 1000.0).round() as u32);
+    let snap = reduced.as_ref().is_some_and(|state| state.0);
+    for (entity, mut wall) in &mut walls {
+        if snap || wall.reduced_motion || wall.variant != ConnectorVariant::Coupling {
+            wall.coupling_motion.clear();
+        } else {
+            let seating = wall.seating;
+            wall.coupling_motion.retain_mut(|motion| {
+                motion.elapsed_ms = motion.elapsed_ms.saturating_add(delta_ms);
+                let duration = if seating.is_seated(motion.index) {
+                    390
+                } else {
+                    160
+                };
+                motion.elapsed_ms < duration
+            });
+        }
+        if wall.coupling_motion.is_empty() {
+            commands.entity(entity).remove::<ConnectorAnimating>();
+        }
+    }
+}
 
 #[derive(Resource, Default)]
 pub(super) struct ConnectorWiringItems {
@@ -296,6 +332,9 @@ pub(super) fn toggle_connector_index(
     let Some(bar) = connector_order().get(index) else {
         return false;
     };
+    let reduced = world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|state| state.0);
     let Some(mut wall) = world.get_mut::<EvangelionConnectors>(target) else {
         return false;
     };
@@ -303,8 +342,25 @@ pub(super) fn toggle_connector_index(
         return false;
     }
     let seated = !wall.seating.is_seated(index);
+    let from_join = wall.link_sample(index, bar, reduced).join;
     wall.focused_index = index;
     wall.seating.set_index(index, seated);
+    if wall.sweep_front.is_some() {
+        wall.sweep_touched.set_index(index, true);
+    }
+    let animate = wall.variant == ConnectorVariant::Coupling && !reduced && !wall.reduced_motion;
+    if animate {
+        let _ = wall.set_coupling_motion(ConnectorCouplingMotion {
+            index,
+            elapsed_ms: 0,
+            from_join,
+        });
+    } else {
+        wall.clear_coupling_motion(index);
+    }
+    if animate {
+        world.entity_mut(target).insert(ConnectorAnimating);
+    }
     emitted.push(WidgetEvent::ConnectorChanged {
         target,
         id: bar.id.clone(),
@@ -381,6 +437,116 @@ mod tests {
     use bbui_layout::Rect;
     use bbui_style::ThemeKind;
     use bevy_time::Time;
+    use std::time::Duration;
+
+    #[test]
+    fn coupling_click_reverses_from_current_position_and_stops_scheduling() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, advance_connector_motion);
+        let mut wall = EvangelionConnectors::new(EvangelionTheme::default());
+        wall.variant = ConnectorVariant::Coupling;
+        wall.seating = ConnectorSeating::empty();
+        let owner = app.world_mut().spawn(wall).id();
+        let bar = &connector_order()[0];
+        let mut emitted = Vec::new();
+        assert!(toggle_connector_index(
+            app.world_mut(),
+            owner,
+            0,
+            &mut emitted
+        ));
+        assert!(app.world().get::<ConnectorAnimating>(owner).is_some());
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(120));
+        app.update();
+        let joining = app
+            .world()
+            .get::<EvangelionConnectors>(owner)
+            .unwrap()
+            .link_sample(0, bar, false);
+        assert!(joining.join > 0.0);
+        assert!(!joining.seated_color);
+        assert!(toggle_connector_index(
+            app.world_mut(),
+            owner,
+            0,
+            &mut emitted
+        ));
+        let reversed = app
+            .world()
+            .get::<EvangelionConnectors>(owner)
+            .unwrap()
+            .link_sample(0, bar, false);
+        assert_eq!(reversed.join, joining.join);
+        assert!(!reversed.seated_color);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(160));
+        app.update();
+        assert!(app.world().get::<ConnectorAnimating>(owner).is_none());
+        assert!(
+            app.world()
+                .get::<EvangelionConnectors>(owner)
+                .unwrap()
+                .coupling_motion
+                .is_empty()
+        );
+        assert_eq!(emitted.len(), 2);
+        app.world_mut()
+            .insert_resource(bbui_style::UiReducedMotion(true));
+        assert!(toggle_connector_index(
+            app.world_mut(),
+            owner,
+            0,
+            &mut emitted
+        ));
+        assert!(app.world().get::<ConnectorAnimating>(owner).is_none());
+        assert_eq!(
+            app.world()
+                .get::<EvangelionConnectors>(owner)
+                .unwrap()
+                .link_sample(0, bar, true)
+                .join,
+            1.0
+        );
+        let late = connector_order()
+            .iter()
+            .position(|bar| bar.step >= 3)
+            .unwrap();
+        {
+            let mut wall = app
+                .world_mut()
+                .get_mut::<EvangelionConnectors>(owner)
+                .unwrap();
+            wall.start_sweep(ConnectorSeating::empty());
+            wall.sweep_front = Some(0.1);
+        }
+        assert!(toggle_connector_index(
+            app.world_mut(),
+            owner,
+            late,
+            &mut emitted
+        ));
+        let wall = app.world().get::<EvangelionConnectors>(owner).unwrap();
+        assert!(wall.sweep_touched.is_seated(late));
+        assert_eq!(
+            wall.link_sample(late, &connector_order()[late], true).join,
+            1.0
+        );
+        app.world_mut()
+            .get_mut::<EvangelionConnectors>(owner)
+            .unwrap()
+            .start_sweep(ConnectorSeating::empty());
+        assert!(
+            !app.world()
+                .get::<EvangelionConnectors>(owner)
+                .unwrap()
+                .sweep_touched
+                .is_seated(late)
+        );
+    }
 
     #[test]
     fn click_toggles_only_hit_connector() {

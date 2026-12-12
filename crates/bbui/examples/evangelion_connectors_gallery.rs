@@ -1,5 +1,7 @@
 //! Source-ordered connector wall, coupling variant, and horizontal scroll previews.
 
+#[cfg(test)]
+use bbui::evangelion::connectors::CONNECTORS_SWEEP_MS;
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     connectors::{
@@ -160,7 +162,7 @@ fn main() {
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
-    let progress = frame as f32 / 119.0;
+    let progress = (frame as f32 * (1000.0 / 60.0) / CONNECTORS_SWEEP_MS as f32).min(1.0);
     for (key, preset) in [
         ("connectors-original", ConnectorPreset::Critical),
         ("connectors-modern", ConnectorPreset::Contact),
@@ -170,7 +172,7 @@ fn animate(world: &mut World, frame: usize) {
             && let Some(mut wall) = world.get_mut::<EvangelionConnectors>(entity)
         {
             let target = ConnectorSeating::preset(preset);
-            wall.seating = ConnectorSeating::sweep(target, progress).unwrap_or(target);
+            wall.seating = target;
             wall.sweep_front = Some(progress);
         }
     }

@@ -2,9 +2,9 @@
 
 use std::sync::OnceLock;
 
-use super::{EvangelionPreset, EvangelionTheme};
+use super::{EvangelionPalette, EvangelionPreset, EvangelionTheme, rgb};
 use crate::{WidgetNode, WidgetSpec};
-use bbui_style::Rgba;
+use bbui_style::{Rgba, ThemeKind};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{Component, Resource};
 
@@ -129,6 +129,95 @@ pub enum ConnectorError {
     InvalidProgress,
     InvalidTiming,
     InvalidColors,
+    InvalidMotion,
+}
+
+/// Host-clocked motion for one coupling link. `from_join` is the previous
+/// visual join amount, so a quick reversal can start where the halves are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConnectorCouplingMotion {
+    pub index: usize,
+    pub elapsed_ms: u32,
+    pub from_join: f32,
+}
+
+/// Pure visual sample; 0 is fully separated and 1 is joined. The source
+/// overshoot curve may briefly put `join` slightly above 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConnectorCouplingSample {
+    pub join: f32,
+    pub seated_color: bool,
+    pub latch_opacity: f32,
+}
+
+impl ConnectorCouplingSample {
+    pub fn settled(seated: bool) -> Self {
+        Self {
+            join: if seated { 1.0 } else { 0.0 },
+            seated_color: seated,
+            latch_opacity: 0.0,
+        }
+    }
+
+    /// Samples the published 240 ms overshooting join, 160 ms separation,
+    /// 190 ms color latch, and 200 ms white latch flash.
+    pub fn transition(
+        to_seated: bool,
+        from_join: f32,
+        elapsed_ms: u32,
+        reduced_motion: bool,
+    ) -> Self {
+        if reduced_motion {
+            return Self::settled(to_seated);
+        }
+        let from_join = from_join.clamp(0.0, 1.25);
+        let curve = if to_seated {
+            bbui_motion::MotionCurve::cubic_bezier(0.34, 1.56, 0.64, 1.0)
+                .unwrap_or(bbui_motion::MotionCurve::EaseOut)
+        } else {
+            bbui_motion::MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0)
+                .unwrap_or(bbui_motion::MotionCurve::EaseOut)
+        };
+        let duration = if to_seated { 240.0 } else { 160.0 };
+        let eased = curve.sample(elapsed_ms as f32 / duration);
+        let join = if to_seated {
+            from_join + (1.0 - from_join) * eased
+        } else {
+            from_join * (1.0 - eased)
+        };
+        let latch_opacity = if to_seated && (190..390).contains(&elapsed_ms) {
+            let fade = bbui_motion::MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0)
+                .unwrap_or(bbui_motion::MotionCurve::EaseOut);
+            1.0 - fade.sample((elapsed_ms - 190) as f32 / 200.0)
+        } else {
+            0.0
+        };
+        Self {
+            join,
+            seated_color: to_seated && elapsed_ms >= 190,
+            latch_opacity,
+        }
+    }
+
+    /// Samples the source left-to-right sweep using the bar's column and row delay.
+    pub fn sweep(
+        bar: &ConnectorBar,
+        target_seated: bool,
+        elapsed_ms: u32,
+        reduced_motion: bool,
+    ) -> Self {
+        if reduced_motion {
+            return Self::settled(target_seated);
+        }
+        if !target_seated {
+            return Self::settled(false);
+        }
+        let delay = u32::from(bar.step) * 230 + u32::from(bar.row) * 16;
+        if elapsed_ms < delay {
+            return Self::settled(false);
+        }
+        Self::transition(true, 0.0, elapsed_ms - delay, reduced_motion)
+    }
 }
 
 /// Host-clocked source autoplay. `tick` advances once per `step_ms` while the
@@ -160,24 +249,96 @@ pub struct ConnectorColors {
     pub text: Rgba,
     pub muted: Rgba,
     pub plate: Rgba,
+    /// Capsule outline in the FUI presets. Transparent for Original.
+    pub seated_edge: Rgba,
+    pub severed_edge: Rgba,
+    /// Short center stripe on a severed FUI link.
+    pub severed_core: Rgba,
 }
 
 impl ConnectorColors {
     pub fn from_theme(theme: &EvangelionTheme) -> Self {
         let p = theme.palette;
+        let source_palette = p == EvangelionPalette::preset(theme.preset, theme.kind);
+        let (
+            seated,
+            severed,
+            contact,
+            traces,
+            text,
+            plate,
+            seated_edge,
+            severed_edge,
+            severed_core,
+        ) = match (theme.preset, theme.kind, source_palette) {
+            (EvangelionPreset::Original, ThemeKind::Dark, true) => (
+                rgb(0x55f0b1),
+                rgb(0xc8150c),
+                rgb(0xe8902f),
+                rgb(0xc96f22),
+                rgb(0xfb8d4a),
+                rgb(0xc8150c),
+                Rgba::TRANSPARENT,
+                Rgba::TRANSPARENT,
+                Rgba::TRANSPARENT,
+            ),
+            (EvangelionPreset::Modern, ThemeKind::Dark, true) => (
+                rgb(0x494950),
+                rgb(0x7e1f10),
+                rgb(0x9f9fa9),
+                rgb(0x8a733f),
+                rgb(0x8a733f),
+                rgb(0x09090b),
+                rgb(0x9f9fa9),
+                rgb(0xe0361c),
+                rgb(0xd5b465),
+            ),
+            (EvangelionPreset::Mono, ThemeKind::Dark, true) => (
+                rgb(0x3f3f3f),
+                rgb(0x8c8c8c),
+                rgb(0x9c9c9c),
+                rgb(0x8a8a8a),
+                rgb(0x8a8a8a),
+                rgb(0x0a0a0a),
+                rgb(0x9c9c9c),
+                rgb(0xffffff),
+                rgb(0xe9e9e9),
+            ),
+            (EvangelionPreset::Original, _, _) => (
+                p.nominal,
+                p.danger,
+                p.caution,
+                p.caution,
+                p.live,
+                p.danger,
+                Rgba::TRANSPARENT,
+                Rgba::TRANSPARENT,
+                Rgba::TRANSPARENT,
+            ),
+            (_, _, _) => (
+                p.raised,
+                p.danger.with_alpha(0.42),
+                p.nominal,
+                p.caution,
+                p.caution,
+                p.background,
+                p.muted,
+                p.danger,
+                p.live,
+            ),
+        };
         Self {
             background: p.background,
-            seated: [p.live, p.caution],
-            severed: [p.danger, p.danger],
-            contact: p.live,
-            traces: p.border,
-            text: if theme.preset == EvangelionPreset::Original {
-                p.live
-            } else {
-                p.caution
-            },
+            seated: [seated; 2],
+            severed: [severed; 2],
+            contact,
+            traces,
+            text,
             muted: p.muted,
-            plate: p.caution,
+            plate,
+            seated_edge,
+            severed_edge,
+            severed_core,
         }
     }
 
@@ -193,6 +354,9 @@ impl ConnectorColors {
             self.text,
             self.muted,
             self.plate,
+            self.seated_edge,
+            self.severed_edge,
+            self.severed_core,
         ]
         .into_iter()
         .all(Rgba::is_finite)
@@ -301,7 +465,7 @@ impl ConnectorSeating {
         let elapsed_ms = progress * CONNECTORS_SWEEP_MS as f32;
         let mut state = Self::empty();
         for (index, bar) in connector_order().iter().enumerate() {
-            let delay_ms = bar.step as f32 * 230.0 + bar.row as f32 * 16.0 + 160.0;
+            let delay_ms = bar.step as f32 * 230.0 + bar.row as f32 * 16.0;
             if target.is_seated(index) && elapsed_ms >= delay_ms {
                 state.set_index(index, true);
             }
@@ -866,8 +1030,14 @@ pub struct EvangelionConnectors {
     pub interactive: bool,
     /// Roving keyboard position in the published connector order.
     pub focused_index: usize,
-    /// Optional host-clocked sweep position, from 0 to 1.
+    /// Optional host-clocked sweep position, from 0 to 1. `seating` holds the
+    /// target state; the painter samples each bar's delayed visual state.
     pub sweep_front: Option<f32>,
+    /// Links manually changed during a sweep keep their clicked state.
+    pub sweep_touched: ConnectorSeating,
+    /// Host-owned per-link transition samples, sorted by connector index.
+    pub coupling_motion: Vec<ConnectorCouplingMotion>,
+    pub reduced_motion: bool,
     pub colors: ConnectorColors,
     pub accessible_name: String,
 }
@@ -886,6 +1056,9 @@ impl EvangelionConnectors {
             interactive: true,
             focused_index: 0,
             sweep_front: None,
+            sweep_touched: ConnectorSeating::empty(),
+            coupling_motion: Vec::new(),
+            reduced_motion: false,
             colors,
             accessible_name: "Neural connector wall".into(),
         }
@@ -904,7 +1077,97 @@ impl EvangelionConnectors {
         {
             return Err(ConnectorError::InvalidProgress);
         }
+        if self.coupling_motion.iter().any(|motion| {
+            motion.index >= CONNECTORS_TOTAL
+                || !motion.from_join.is_finite()
+                || !(0.0..=1.25).contains(&motion.from_join)
+        }) || self
+            .coupling_motion
+            .windows(2)
+            .any(|pair| pair[0].index >= pair[1].index)
+        {
+            return Err(ConnectorError::InvalidMotion);
+        }
         Ok(())
+    }
+
+    pub fn set_coupling_motion(
+        &mut self,
+        motion: ConnectorCouplingMotion,
+    ) -> Result<(), ConnectorError> {
+        if motion.index >= CONNECTORS_TOTAL
+            || !motion.from_join.is_finite()
+            || !(0.0..=1.25).contains(&motion.from_join)
+        {
+            return Err(ConnectorError::InvalidMotion);
+        }
+        match self
+            .coupling_motion
+            .binary_search_by_key(&motion.index, |item| item.index)
+        {
+            Ok(at) => self.coupling_motion[at] = motion,
+            Err(at) => self.coupling_motion.insert(at, motion),
+        }
+        Ok(())
+    }
+
+    pub fn clear_coupling_motion(&mut self, index: usize) {
+        if let Ok(at) = self
+            .coupling_motion
+            .binary_search_by_key(&index, |item| item.index)
+        {
+            self.coupling_motion.remove(at);
+        }
+    }
+
+    pub fn start_sweep(&mut self, target: ConnectorSeating) {
+        self.seating = target;
+        self.sweep_front = Some(0.0);
+        self.sweep_touched = ConnectorSeating::empty();
+        self.coupling_motion.clear();
+    }
+
+    /// The current painted state of one link. A host can use `join` as the
+    /// next transition's `from_join` when reversing a link mid-motion.
+    pub fn link_sample(
+        &self,
+        index: usize,
+        bar: &ConnectorBar,
+        reduced_motion: bool,
+    ) -> ConnectorCouplingSample {
+        let seated = self.seating.is_seated(index);
+        if let Ok(at) = self
+            .coupling_motion
+            .binary_search_by_key(&index, |item| item.index)
+        {
+            let motion = self.coupling_motion[at];
+            return ConnectorCouplingSample::transition(
+                seated,
+                motion.from_join,
+                motion.elapsed_ms,
+                reduced_motion || self.reduced_motion,
+            );
+        }
+        if self.sweep_touched.is_seated(index) {
+            return ConnectorCouplingSample::settled(seated);
+        }
+        if let Some(progress) = self.sweep_front {
+            if reduced_motion || self.reduced_motion {
+                return ConnectorCouplingSample::settled(seated);
+            }
+            let elapsed_ms = (progress * CONNECTORS_SWEEP_MS as f32).round() as u32;
+            if self.variant == ConnectorVariant::Slab {
+                let delay = u32::from(bar.step) * 230 + u32::from(bar.row) * 16;
+                return ConnectorCouplingSample::settled(seated && elapsed_ms >= delay);
+            }
+            return ConnectorCouplingSample::sweep(
+                bar,
+                seated,
+                elapsed_ms,
+                reduced_motion || self.reduced_motion,
+            );
+        }
+        ConnectorCouplingSample::settled(seated)
     }
 
     pub fn view(self) -> WidgetNode {
@@ -920,6 +1183,37 @@ impl EvangelionConnectors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connector_presets_match_source_paint_and_custom_palette() {
+        let original = ConnectorColors::from_theme(&EvangelionTheme::new(
+            EvangelionPreset::Original,
+            ThemeKind::Dark,
+        ));
+        assert_eq!(original.seated, [rgb(0x55f0b1); 2]);
+        assert_eq!(original.severed, [rgb(0xc8150c); 2]);
+        assert_eq!(original.contact, rgb(0xe8902f));
+        let modern = ConnectorColors::from_theme(&EvangelionTheme::new(
+            EvangelionPreset::Modern,
+            ThemeKind::Dark,
+        ));
+        assert_eq!(modern.seated, [rgb(0x494950); 2]);
+        assert_eq!(modern.severed_edge, rgb(0xe0361c));
+        assert_eq!(modern.severed_core, rgb(0xd5b465));
+        let mono = ConnectorColors::from_theme(&EvangelionTheme::new(
+            EvangelionPreset::Mono,
+            ThemeKind::Dark,
+        ));
+        assert_eq!(mono.seated, [rgb(0x3f3f3f); 2]);
+        assert_eq!(mono.severed_edge, rgb(0xffffff));
+
+        let mut custom = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        custom.palette.nominal = rgb(0x123456);
+        assert_eq!(
+            ConnectorColors::from_theme(&custom).seated,
+            [rgb(0x123456); 2]
+        );
+    }
 
     #[test]
     fn geometry_and_presets_are_bounded() {
@@ -943,7 +1237,7 @@ mod tests {
         let target = ConnectorSeating::preset(ConnectorPreset::Contact);
         assert_eq!(
             ConnectorSeating::sweep(target, 0.0),
-            Ok(ConnectorSeating::empty())
+            ConnectorSeating::from_ids(["a0"])
         );
         assert_eq!(ConnectorSeating::sweep(target, 1.0), Ok(target));
         assert_eq!(
@@ -979,6 +1273,90 @@ mod tests {
         assert_eq!(
             wiring.traces.last().and_then(|path| path.last()),
             Some(&[1018.0, 414.0])
+        );
+    }
+
+    #[test]
+    fn coupling_source_timing_joins_latches_and_reverses() {
+        let bar = &connector_order()[0];
+        let before = ConnectorCouplingSample::sweep(bar, true, 0, false);
+        assert_eq!(before.join, 0.0);
+        assert!(!before.seated_color);
+        let joining = ConnectorCouplingSample::sweep(bar, true, 120, false);
+        assert!(joining.join > 0.0);
+        assert!(!joining.seated_color);
+        let latch = ConnectorCouplingSample::sweep(bar, true, 190, false);
+        assert!(latch.seated_color);
+        assert_eq!(latch.latch_opacity, 1.0);
+        let done = ConnectorCouplingSample::sweep(bar, true, 390, false);
+        assert_eq!(done.join, 1.0);
+        assert_eq!(done.latch_opacity, 0.0);
+        let reversal = ConnectorCouplingSample::transition(false, joining.join, 0, false);
+        assert_eq!(reversal.join, joining.join);
+        assert!(!reversal.seated_color);
+        assert_eq!(
+            ConnectorCouplingSample::transition(false, joining.join, 160, false).join,
+            0.0
+        );
+        assert_eq!(
+            ConnectorCouplingSample::sweep(bar, true, 0, true),
+            ConnectorCouplingSample::settled(true)
+        );
+        let late_bar = connector_order().iter().find(|bar| bar.step >= 3).unwrap();
+        assert_eq!(
+            ConnectorCouplingSample::sweep(late_bar, true, 0, true),
+            ConnectorCouplingSample::settled(true)
+        );
+        assert_eq!(
+            ConnectorCouplingSample::sweep(bar, false, 190, false),
+            ConnectorCouplingSample::settled(false)
+        );
+    }
+
+    #[test]
+    fn wall_keeps_coupling_motion_indexed_and_validated() {
+        let mut wall = EvangelionConnectors::new(EvangelionTheme::default());
+        wall.variant = ConnectorVariant::Coupling;
+        wall.seating = ConnectorSeating::empty();
+        for index in [5, 1, 3] {
+            wall.set_coupling_motion(ConnectorCouplingMotion {
+                index,
+                elapsed_ms: 20,
+                from_join: 1.0,
+            })
+            .unwrap();
+        }
+        assert_eq!(
+            wall.coupling_motion
+                .iter()
+                .map(|motion| motion.index)
+                .collect::<Vec<_>>(),
+            vec![1, 3, 5]
+        );
+        assert!(wall.validate().is_ok());
+        assert_eq!(
+            wall.set_coupling_motion(ConnectorCouplingMotion {
+                index: 95,
+                elapsed_ms: 0,
+                from_join: 1.0
+            }),
+            Err(ConnectorError::InvalidMotion)
+        );
+        assert_eq!(
+            wall.set_coupling_motion(ConnectorCouplingMotion {
+                index: 0,
+                elapsed_ms: 0,
+                from_join: f32::NAN
+            }),
+            Err(ConnectorError::InvalidMotion)
+        );
+        wall.clear_coupling_motion(3);
+        assert_eq!(
+            wall.coupling_motion
+                .iter()
+                .map(|motion| motion.index)
+                .collect::<Vec<_>>(),
+            vec![1, 5]
         );
     }
 

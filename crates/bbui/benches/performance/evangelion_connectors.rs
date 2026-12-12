@@ -1,8 +1,9 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     connectors::{
-        ConnectorAutoplay, ConnectorLabels, ConnectorLinkAccessibility, ConnectorLinkControl,
-        ConnectorPreset, ConnectorSeating, EvangelionConnectors,
+        ConnectorAutoplay, ConnectorColors, ConnectorCouplingMotion, ConnectorCouplingSample,
+        ConnectorLabels, ConnectorLinkAccessibility, ConnectorLinkControl, ConnectorPreset,
+        ConnectorSeating, ConnectorVariant, EvangelionConnectors, connector_order,
     },
 };
 use bbui_core::{CorePlugin, UiChildren, UiKey, UiNode};
@@ -160,6 +161,15 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/connectors_sweep_model", |b| {
         b.iter(|| black_box(ConnectorSeating::sweep(target, 0.65)))
     });
+    c.bench_function("evangelion/connectors_coupling_sample_95", |b| {
+        b.iter(|| {
+            let mut joined = 0.0;
+            for bar in connector_order() {
+                joined += ConnectorCouplingSample::sweep(bar, true, black_box(760), false).join;
+            }
+            black_box(joined)
+        })
+    });
     let mut tick = 0_u64;
     c.bench_function("evangelion/connectors_autoplay_model", |b| {
         b.iter(|| {
@@ -181,9 +191,7 @@ pub fn bench(c: &mut Criterion) {
         b.iter(|| {
             progress = (progress + 0.011).rem_euclid(1.0);
             if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(entity) {
-                if let Ok(seating) = ConnectorSeating::sweep(target, progress) {
-                    wall.seating = seating;
-                }
+                wall.seating = target;
                 wall.sweep_front = Some(progress);
             }
             app.update();
@@ -210,9 +218,7 @@ pub fn bench(c: &mut Criterion) {
                 .world_mut()
                 .get_mut::<EvangelionConnectors>(accessible_target)
             {
-                if let Ok(seating) = ConnectorSeating::sweep(target, accessible_progress) {
-                    wall.seating = seating;
-                }
+                wall.seating = target;
                 wall.sweep_front = Some(accessible_progress);
             }
             accessible_changed.update();
@@ -231,9 +237,7 @@ pub fn bench(c: &mut Criterion) {
                 .world_mut()
                 .get_mut::<EvangelionConnectors>(full_target)
             {
-                if let Ok(seating) = ConnectorSeating::sweep(target, full_progress) {
-                    wall.seating = seating;
-                }
+                wall.seating = target;
                 wall.sweep_front = Some(full_progress);
             }
             full_changed.update();
@@ -255,12 +259,77 @@ pub fn bench(c: &mut Criterion) {
                     .world_mut()
                     .get_mut::<EvangelionConnectors>(baseline_target)
                 {
-                    if let Ok(seating) = ConnectorSeating::sweep(target, baseline_progress) {
-                        wall.seating = seating;
-                    }
+                    wall.seating = target;
                     wall.sweep_front = Some(baseline_progress);
                 }
                 full_baseline.update();
+            })
+        },
+    );
+    let configure_coupling = |app: &mut App, entity: Entity| {
+        if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(entity) {
+            let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+            wall.colors = ConnectorColors::from_theme(&theme);
+            wall.theme = theme;
+            wall.variant = ConnectorVariant::Coupling;
+            wall.seating = target;
+        }
+        app.update();
+    };
+    let (mut coupling_app, coupling_target) = scene(12, ConnectorLabels::All);
+    configure_coupling(&mut coupling_app, coupling_target);
+    let mut coupling_progress = 0.0_f32;
+    c.bench_function("evangelion/connectors_coupling_change_one_of_12", |b| {
+        b.iter(|| {
+            coupling_progress = (coupling_progress + 0.011).rem_euclid(1.0);
+            if let Some(mut wall) = coupling_app
+                .world_mut()
+                .get_mut::<EvangelionConnectors>(coupling_target)
+            {
+                wall.sweep_front = Some(coupling_progress);
+            }
+            coupling_app.update();
+        })
+    });
+    let (mut full_coupling_app, full_coupling_target) =
+        scene_with_plugins(12, ConnectorLabels::All, true, true);
+    configure_coupling(&mut full_coupling_app, full_coupling_target);
+    let mut full_coupling_progress = 0.0_f32;
+    c.bench_function(
+        "evangelion/connectors_full_plugin_coupling_change_one_of_12",
+        |b| {
+            b.iter(|| {
+                full_coupling_progress = (full_coupling_progress + 0.011).rem_euclid(1.0);
+                if let Some(mut wall) = full_coupling_app
+                    .world_mut()
+                    .get_mut::<EvangelionConnectors>(full_coupling_target)
+                {
+                    wall.sweep_front = Some(full_coupling_progress);
+                }
+                full_coupling_app.update();
+            })
+        },
+    );
+    let (mut full_click_app, full_click_target) =
+        scene_with_plugins(12, ConnectorLabels::All, true, true);
+    configure_coupling(&mut full_click_app, full_click_target);
+    let mut click_elapsed = 0_u32;
+    c.bench_function(
+        "evangelion/connectors_full_plugin_coupling_one_click_frame",
+        |b| {
+            b.iter(|| {
+                click_elapsed = (click_elapsed + 17) % 390;
+                if let Some(mut wall) = full_click_app
+                    .world_mut()
+                    .get_mut::<EvangelionConnectors>(full_click_target)
+                {
+                    let _ = wall.set_coupling_motion(ConnectorCouplingMotion {
+                        index: 0,
+                        elapsed_ms: click_elapsed,
+                        from_join: 0.0,
+                    });
+                }
+                full_click_app.update();
             })
         },
     );
