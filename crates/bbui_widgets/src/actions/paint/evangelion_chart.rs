@@ -165,8 +165,12 @@ fn bar_spike_sample(
             )
         }
         BarSpikePhase::Live { tick } => {
-            let jitter =
-                ((index as f32 * 12.9898 + tick as f32 * 78.233).sin() * 43758.547).rem_euclid(1.0);
+            let jitter = if tick == 0 {
+                0.5
+            } else {
+                let x = (index as f64 * 12.9898 + tick as f64 * 78.233).sin() * 43758.5453;
+                (x - x.floor()) as f32
+            };
             (goal * (1.0 + (jitter - 0.5) * 0.07), goal, false)
         }
     }
@@ -1065,7 +1069,12 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
 
 #[cfg(test)]
 mod source_curve_tests {
-    use super::monotone_tangents;
+    use super::{bar_spike_sample, monotone_tangents};
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{BarSpike, BarSpikePhase, ChartKind, ChartSeries, EvangelionChart},
+    };
+    use bbui_style::ThemeKind;
 
     #[test]
     fn sharp_natural_chart_changes_do_not_overshoot_samples() {
@@ -1083,5 +1092,42 @@ mod source_curve_tests {
                 assert!(y >= a.min(b) - 0.001 && y <= a.max(b) + 0.001);
             }
         }
+    }
+
+    #[test]
+    fn source_bar_spike_strikes_at_landing_and_keeps_landed_level_in_live_phase() {
+        let mut chart = EvangelionChart::new(
+            ChartKind::Bar,
+            EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new(
+                "CORE",
+                vec![40.0, 60.0],
+                EvangelionTone::Live,
+            )],
+        )
+        .expect("fixed source fixture is valid");
+        chart.spike = Some(BarSpike {
+            scale: 2.8,
+            phase: BarSpikePhase::sample_source(150.0, 2, false),
+        });
+        let (height, shown, strike) = bar_spike_sample(&chart, 0, 2, 40.0, 168.0);
+        assert!((height - 157.92).abs() < 0.001);
+        assert_eq!(height, shown);
+        assert!(strike);
+        chart.spike = Some(BarSpike {
+            scale: 2.8,
+            phase: BarSpikePhase::sample_source(216.0, 2, false),
+        });
+        let (height, shown, strike) = bar_spike_sample(&chart, 0, 2, 40.0, 168.0);
+        assert_eq!(height, shown);
+        assert!(!strike);
+        chart.spike = Some(BarSpike {
+            scale: 2.8,
+            phase: BarSpikePhase::sample_source(341.0, 2, true),
+        });
+        let (height, shown, strike) = bar_spike_sample(&chart, 0, 2, 40.0, 168.0);
+        assert_eq!(height, shown);
+        assert!(!strike);
     }
 }

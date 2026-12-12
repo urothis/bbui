@@ -3,7 +3,7 @@ use bbui::evangelion::{
     cards::{ChamberVote, EvangelionShowCard},
 };
 use bbui_core::{CorePlugin, UiFocus, UiKey, UiNode};
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
@@ -42,7 +42,7 @@ fn gradient_chamber(theme: &EvangelionTheme, phase: f32) -> WidgetNode {
     .view()
 }
 
-fn scene(count: usize, gradient: bool) -> (App, Entity) {
+fn scene(count: usize, gradient: bool) -> (App, Entity, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -88,7 +88,7 @@ fn scene(count: usize, gradient: bool) -> (App, Entity) {
             .then_some(entry.id())
     });
     assert!(target.is_some());
-    (app, target.unwrap_or(root))
+    (app, target.unwrap_or(root), window)
 }
 
 pub fn bench(c: &mut Criterion) {
@@ -116,14 +116,9 @@ pub fn bench(c: &mut Criterion) {
             ])
         })
     });
-    let (mut idle, _) = scene(9, false);
+    let (mut idle, _, _) = scene(9, false);
     c.bench_function("evangelion/card_idle_9", |b| b.iter(|| idle.update()));
-    let (mut focusing, focus_target) = scene(9, false);
-    let focus_window = focusing
-        .world()
-        .get::<UiLayoutResult>(focus_target)
-        .unwrap()
-        .window;
+    let (mut focusing, focus_target, focus_window) = scene(9, false);
     focusing.world_mut().init_resource::<UiFocus>();
     let mut focused = false;
     c.bench_function("evangelion/card_toggle_focus_one_of_9", |b| {
@@ -137,7 +132,7 @@ pub fn bench(c: &mut Criterion) {
             focusing.update();
         })
     });
-    let (mut changed, target) = scene(9, false);
+    let (mut changed, target, _) = scene(9, false);
     let mut vote = ChamberVote::Approved;
     c.bench_function("evangelion/card_change_one_vote_of_9", |b| {
         b.iter(|| {
@@ -150,7 +145,7 @@ pub fn bench(c: &mut Criterion) {
             changed.update();
         })
     });
-    let (mut gradient_scene, gradient_target) = scene(9, true);
+    let (mut gradient_scene, gradient_target, _) = scene(9, true);
     let mut tick = 0u64;
     c.bench_function("evangelion/card_change_one_gradient_of_9", |b| {
         b.iter(|| {

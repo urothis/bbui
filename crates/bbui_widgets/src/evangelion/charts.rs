@@ -104,6 +104,28 @@ pub enum BarSpikePhase {
     Live { tick: u32 },
 }
 
+impl BarSpikePhase {
+    /// Sample the published left-to-right rise, strike, and live-jitter clock.
+    /// The host supplies elapsed time only while the spike is active.
+    pub fn sample_source(elapsed_ms: f32, columns: usize, reduced_motion: bool) -> Self {
+        if columns == 0 || !elapsed_ms.is_finite() || elapsed_ms < 0.0 {
+            return Self::Rest;
+        }
+        if reduced_motion {
+            return Self::Live { tick: 0 };
+        }
+        let stagger_ms = (150.0 / columns.saturating_sub(1).max(1) as f32).min(26.0);
+        let live_start_ms = (columns - 1) as f32 * stagger_ms + 150.0 + 40.0;
+        if elapsed_ms < live_start_ms {
+            Self::Rising { elapsed_ms }
+        } else {
+            Self::Live {
+                tick: ((elapsed_ms - live_start_ms) / 83.0) as u32,
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BarSpike {
     pub scale: f32,
@@ -815,5 +837,39 @@ mod tests {
             },
         });
         assert_eq!(chart.validate(), Err(ChartError::InvalidSpike));
+    }
+
+    #[test]
+    fn source_bar_spike_clock_reaches_live_after_last_strike() {
+        let stagger_ms = 150.0 / 11.0;
+        let live_start_ms = 11.0 * stagger_ms + 150.0 + 40.0;
+        assert_eq!(
+            BarSpikePhase::sample_source(-1.0, 12, false),
+            BarSpikePhase::Rest
+        );
+        assert_eq!(
+            BarSpikePhase::sample_source(0.0, 0, false),
+            BarSpikePhase::Rest
+        );
+        assert_eq!(
+            BarSpikePhase::sample_source(0.0, 12, false),
+            BarSpikePhase::Rising { elapsed_ms: 0.0 }
+        );
+        assert!(matches!(
+            BarSpikePhase::sample_source(live_start_ms - 0.01, 12, false),
+            BarSpikePhase::Rising { .. }
+        ));
+        assert_eq!(
+            BarSpikePhase::sample_source(live_start_ms, 12, false),
+            BarSpikePhase::Live { tick: 0 }
+        );
+        assert_eq!(
+            BarSpikePhase::sample_source(live_start_ms + 83.0, 12, false),
+            BarSpikePhase::Live { tick: 1 }
+        );
+        assert_eq!(
+            BarSpikePhase::sample_source(0.0, 12, true),
+            BarSpikePhase::Live { tick: 0 }
+        );
     }
 }

@@ -221,23 +221,28 @@ pub fn bench(c: &mut Criterion) {
     });
     let (mut spike_app, spike_entity) = scene(12, 12, ChartKind::Bar);
     let mut frame = 0u32;
-    c.bench_function("evangelion/bar_spike_one_of_12_12_points", |b| {
-        b.iter(|| {
-            frame = frame.wrapping_add(1);
-            if let Some(mut chart) = spike_app
-                .world_mut()
-                .get_mut::<EvangelionChart>(spike_entity)
-            {
-                chart.spike = Some(BarSpike {
-                    scale: 2.8,
-                    phase: BarSpikePhase::Rising {
-                        elapsed_ms: (frame % 24) as f32 * (1000.0 / 60.0),
-                    },
-                });
-            }
-            spike_app.update();
-        })
-    });
+    c.bench_function(
+        "evangelion/bar_spike_source_clock_one_of_12_12_points",
+        |b| {
+            b.iter(|| {
+                frame = frame.wrapping_add(1);
+                if let Some(mut chart) = spike_app
+                    .world_mut()
+                    .get_mut::<EvangelionChart>(spike_entity)
+                {
+                    chart.spike = Some(BarSpike {
+                        scale: 2.8,
+                        phase: BarSpikePhase::sample_source(
+                            (frame % 100) as f32 * (1000.0 / 60.0),
+                            12,
+                            false,
+                        ),
+                    });
+                }
+                spike_app.update();
+            })
+        },
+    );
 }
 
 fn scene(points: usize, count: usize, kind: ChartKind) -> (App, Entity) {

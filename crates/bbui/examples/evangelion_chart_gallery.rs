@@ -330,14 +330,12 @@ fn animate(world: &mut World, frame: usize) {
                 scale: 2.8,
                 phase: if frame < 20 {
                     BarSpikePhase::Rest
-                } else if frame < 42 {
-                    BarSpikePhase::Rising {
-                        elapsed_ms: (frame - 20) as f32 * (1000.0 / 60.0),
-                    }
                 } else {
-                    BarSpikePhase::Live {
-                        tick: ((frame - 42) / 5) as u32,
-                    }
+                    BarSpikePhase::sample_source(
+                        (frame - 20) as f32 * (1000.0 / 60.0),
+                        chart.labels.len(),
+                        false,
+                    )
                 },
             });
         }
