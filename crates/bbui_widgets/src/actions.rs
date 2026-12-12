@@ -27,7 +27,7 @@ use crate::{
         charts::EvangelionChart,
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvangelionConnectors},
         disclosures::EvangelionDisclosure,
-        flow::EvangelionLogicFlow,
+        flow::{EvangelionLogicFlow, FlowCellControl},
         hex_field::EvangelionHexField,
         signals::EvangelionSyncView,
         system_map::{EvangelionSystemMap, SystemMapNodeControl},
@@ -799,6 +799,8 @@ mod evangelion_connectors;
 use evangelion_connectors::*;
 mod evangelion_logic_flow;
 use evangelion_logic_flow::*;
+mod evangelion_flow_accessibility;
+use evangelion_flow_accessibility::*;
 mod evangelion_system_map;
 use evangelion_system_map::*;
 

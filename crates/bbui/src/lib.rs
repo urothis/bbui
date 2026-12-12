@@ -37,6 +37,7 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_widgets::WidgetPlugin);
         app.init_resource::<bbui_widgets::evangelion::connectors::ConnectorLinkAccessibility>();
         app.init_resource::<bbui_widgets::evangelion::system_map::SystemMapNodeAccessibility>();
+        app.init_resource::<bbui_widgets::evangelion::flow::FlowCellAccessibility>();
         #[cfg(feature = "terminal")]
         app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);

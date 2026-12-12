@@ -1308,6 +1308,155 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
 }
 
 #[test]
+fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
+    use crate::{
+        BbuiPlugin,
+        evangelion::flow::{
+            EvangelionLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack,
+        },
+    };
+    use bbui_widgets::{WidgetTree, evangelion::EvangelionTheme};
+    use bevy::{
+        asset::AssetPlugin,
+        clipboard::ClipboardPlugin,
+        input::InputPlugin,
+        prelude::{ImagePlugin, MinimalPlugins, Window},
+        window::WindowPlugin,
+    };
+    use std::sync::Arc;
+
+    let graph = Arc::new(
+        FlowGraph::new(
+            vec![FlowNode::Stack(FlowStack::new(
+                "stack",
+                "STACK",
+                [0.0, 0.0],
+                vec![FlowCell::new("a", "ALPHA"), FlowCell::new("b", "BETA")],
+            ))],
+            vec![],
+        )
+        .unwrap(),
+    );
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins(BbuiPlugin);
+    let window = app.world_mut().spawn(Window::default()).id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            bbui_layout::UiLayoutRoot::new(
+                window,
+                bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                1.0,
+            ),
+            bbui_layout::UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let owner = WidgetTree::new(
+        EvangelionLogicFlow::new(EvangelionTheme::default(), graph)
+            .view()
+            .with_height(bbui_layout::UiLength::Px(400.0)),
+    )
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let cell = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<FlowCellControl>()
+                .is_some_and(|control| control.owner == owner && control.id == "a")
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let semantic = &app.world().get::<AccessibilityNode>(cell).unwrap().0;
+    assert_eq!(semantic.role(), Role::Switch);
+    assert_eq!(semantic.label(), Some("ALPHA: ok"));
+    assert_eq!(semantic.toggled(), Some(Toggled::False));
+    assert_eq!(semantic.position_in_set(), Some(1));
+    assert_eq!(semantic.size_of_set(), Some(2));
+    assert!(app.world().get::<UiLayoutResult>(cell).unwrap().rect.width > 0.0);
+
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(cell.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert!(
+        app.world()
+            .get::<EvangelionLogicFlow>(owner)
+            .unwrap()
+            .is_breached("a")
+    );
+    assert_eq!(app.world().get::<FlowCellControl>(cell).unwrap().id, "a");
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .label(),
+        Some("ALPHA: breach")
+    );
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .is_selected(),
+        Some(true)
+    );
+    assert!(app.world().resource::<bbui_widgets::actions::WidgetEventQueue>().0.iter().any(
+        |event| matches!(event, bbui_widgets::actions::WidgetEvent::LogicFlowBreached { target, id, breached: true } if *target == owner && id == "a")
+    ));
+    app.world_mut()
+        .get_mut::<EvangelionLogicFlow>(owner)
+        .unwrap()
+        .pulses
+        .insert("packet".into(), 0.4);
+    app.update();
+    assert_eq!(app.world().get::<FlowCellControl>(cell).unwrap().id, "a");
+    app.world_mut()
+        .get_mut::<EvangelionLogicFlow>(owner)
+        .unwrap()
+        .interactive = false;
+    app.update();
+    assert!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .is_disabled()
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(cell.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert!(
+        app.world()
+            .get::<EvangelionLogicFlow>(owner)
+            .unwrap()
+            .is_breached("a")
+    );
+}
+
+#[test]
 pub(super) fn reorderable_panel_exposes_screen_reader_move_actions() {
     let mut app = App::new();
     app.add_message::<ActionRequest>()

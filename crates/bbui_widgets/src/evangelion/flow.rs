@@ -3,7 +3,10 @@
 use super::EvangelionTheme;
 use crate::{WidgetNode, WidgetSpec};
 use bbui_style::Rgba;
-use bevy_ecs::prelude::Component;
+use bevy_ecs::{
+    entity::Entity,
+    prelude::{Component, Resource},
+};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
@@ -13,6 +16,26 @@ pub const FLOW_MAX_NODES: usize = 64;
 pub const FLOW_MAX_CELLS: usize = 256;
 pub const FLOW_MAX_LINKS: usize = 256;
 pub const FLOW_LISTING_LINE: f32 = 10.0;
+
+/// One semantic switch for a painted stack cell or listing port. The host
+/// still owns the graph and receives the same breach event as a pointer click.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct FlowCellControl {
+    pub owner: Entity,
+    pub id: String,
+    pub label: String,
+    pub index: usize,
+    pub count: usize,
+    pub breached: bool,
+    pub selected: bool,
+    pub enabled: bool,
+}
+
+/// Enable per-cell AccessKit children when installing a custom accessibility
+/// bridge. `BbuiPlugin` enables this automatically.
+#[derive(Resource, Default)]
+pub struct FlowCellAccessibility;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlowError {

@@ -14,6 +14,7 @@ pub enum WidgetActionKind {
     ConnectorFocus(usize),
     ConnectorToggle(usize),
     SystemMapSelect(usize),
+    LogicFlowToggleCell(String),
     FileNavigateUp,
     FileNavigateTo(PathBuf),
     FileRefresh,

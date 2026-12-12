@@ -188,14 +188,13 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<EvangelionWaveform>,
             Changed<EvangelionHexField>,
             Changed<EvangelionConnectors>,
-            Changed<EvangelionLogicFlow>,
             Changed<SevenSegmentReadout>,
             Changed<LevelBarsPaint>,
             Changed<MeterValue>,
         )>,
     >,
     disclosures: Query<Entity, Or<(Changed<EvangelionDisclosure>, Changed<ConnectorWiringPaint>)>>,
-    maps: Query<Entity, Changed<EvangelionSystemMap>>,
+    diagrams: Query<Entity, Or<(Changed<EvangelionSystemMap>, Changed<EvangelionLogicFlow>)>>,
     models_a: Query<
         Entity,
         Or<(
@@ -256,6 +255,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<crate::PanelGroup>,
             Changed<RadioOptionControl>,
             Changed<SystemMapNodeControl>,
+            Changed<FlowCellControl>,
         )>,
     >,
     theme: Res<Theme>,
@@ -350,9 +350,9 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in &semantic_base {
         dirty.mark(UiDirtyDomain::Accessibility, entity);
     }
-    // The map's painted state changes independently of its semantic children.
-    // The child controls below mark only the nodes whose labels or selection changed.
-    for entity in &maps {
+    // Diagram paint changes independently of semantic children. Moving packets
+    // must not make AccessKit walk hundreds of unchanged Flow cells.
+    for entity in &diagrams {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
     for entity in controls
@@ -419,6 +419,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 EvangelionLogicFlow,
                 EvangelionSystemMap,
                 SystemMapNodeControl,
+                FlowCellControl,
                 SevenSegmentReadout,
                 LevelBarsPaint,
                 RadioGroup,

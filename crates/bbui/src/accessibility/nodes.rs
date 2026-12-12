@@ -155,6 +155,29 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(cell) = world.get::<FlowCellControl>(entity) {
+        let mut node = Node::new(Role::Switch);
+        node.set_label(format!(
+            "{}: {}",
+            cell.label,
+            if cell.breached { "breach" } else { "ok" }
+        ));
+        node.set_toggled(if cell.breached {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+        node.set_selected(cell.selected);
+        node.set_position_in_set(cell.index.saturating_add(1));
+        node.set_size_of_set(cell.count);
+        if !cell.enabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Focus);
+            node.add_action(Action::Click);
+        }
+        return Some(node);
+    }
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
         let mut node = Node::new(Role::ListBoxOption);
         node.set_label(option.label.clone());

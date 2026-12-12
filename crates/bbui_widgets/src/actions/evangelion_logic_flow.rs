@@ -109,7 +109,12 @@ fn control_click(flow: &mut EvangelionLogicFlow, rect: ClipRect, point: [f32; 2]
     }
     true
 }
-fn toggle_cell(world: &mut World, target: Entity, id: &str, emitted: &mut Vec<WidgetEvent>) {
+pub(super) fn toggle_cell(
+    world: &mut World,
+    target: Entity,
+    id: &str,
+    emitted: &mut Vec<WidgetEvent>,
+) {
     let Some(mut flow) = world.get_mut::<EvangelionLogicFlow>(target) else {
         return;
     };

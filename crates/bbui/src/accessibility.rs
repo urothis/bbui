@@ -19,6 +19,7 @@ use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::evangelion::connectors::ConnectorLinkControl;
+use bbui_widgets::evangelion::flow::FlowCellControl;
 use bbui_widgets::evangelion::system_map::SystemMapNodeControl;
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
@@ -457,6 +458,7 @@ pub struct AccessControlQueries<'w, 's> {
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
     connector_links: Query<'w, 's, &'static ConnectorLinkControl>,
     system_map_nodes: Query<'w, 's, &'static SystemMapNodeControl>,
+    flow_cells: Query<'w, 's, &'static FlowCellControl>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
@@ -573,6 +575,7 @@ pub fn route_accessibility_actions(
             })
             .or_else(|_| controls.connector_links.get(target).map(|link| link.owner))
             .or_else(|_| controls.system_map_nodes.get(target).map(|node| node.owner))
+            .or_else(|_| controls.flow_cells.get(target).map(|cell| cell.owner))
             .unwrap_or(target);
         match request.action {
             Action::Focus => {
@@ -626,6 +629,13 @@ pub fn route_accessibility_actions(
                         actions.push(WidgetAction::new(
                             node.owner,
                             WidgetActionKind::SystemMapSelect(node.index),
+                        ));
+                    }
+                } else if let Ok(cell) = controls.flow_cells.get(target) {
+                    if cell.enabled {
+                        actions.push(WidgetAction::new(
+                            cell.owner,
+                            WidgetActionKind::LogicFlowToggleCell(cell.id.clone()),
                         ));
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {

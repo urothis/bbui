@@ -1,8 +1,9 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     flow::{
-        EvangelionLogicFlow, FlowCell, FlowEndpoint, FlowGraph, FlowIntrusion,
-        FlowIntrusionOptions, FlowLink, FlowListing, FlowNode, FlowPort, FlowStack,
+        EvangelionLogicFlow, FlowCell, FlowCellAccessibility, FlowCellControl, FlowEndpoint,
+        FlowGraph, FlowIntrusion, FlowIntrusionOptions, FlowLink, FlowListing, FlowNode, FlowPort,
+        FlowStack,
     },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
@@ -10,7 +11,17 @@ use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
-use bevy::{app::App, ecs::entity::Entity, time::Time};
+use bevy::{
+    a11y::AccessibilityNode,
+    app::App,
+    asset::AssetPlugin,
+    clipboard::ClipboardPlugin,
+    ecs::entity::Entity,
+    input::InputPlugin,
+    prelude::{ImagePlugin, MinimalPlugins, Window},
+    time::Time,
+    window::WindowPlugin,
+};
 use criterion::Criterion;
 use std::{hint::black_box, sync::Arc};
 
@@ -104,6 +115,80 @@ fn scene(count: usize, graph: Arc<FlowGraph>) -> (App, Entity) {
         "bench scene must include the target flow"
     );
     (app, changed.unwrap_or(root))
+}
+
+fn full_plugin_scene(count: usize, graph: Arc<FlowGraph>, accessible: bool) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins(bbui::BbuiPlugin);
+    if !accessible {
+        app.world_mut().remove_resource::<FlowCellAccessibility>();
+    }
+    let window = app.world_mut().spawn(Window::default()).id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1000.0, count as f32 * 570.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let nodes = (0..count).map(|index| {
+        flow(graph.clone())
+            .view()
+            .with_key(format!("flow:{index}"))
+            .with_height(bbui_layout::UiLength::Px(560.0))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    for _ in 0..3 {
+        app.update();
+    }
+    if accessible {
+        let count_found = app
+            .world()
+            .iter_entities()
+            .filter(|entry| {
+                entry.get::<FlowCellControl>().is_some()
+                    && entry.get::<AccessibilityNode>().is_some()
+            })
+            .count();
+        let cells_per_graph = graph
+            .nodes()
+            .iter()
+            .map(|node| {
+                (0..node.len())
+                    .filter(|&row| node.element_id(row).is_some())
+                    .count()
+            })
+            .sum::<usize>();
+        assert_eq!(count_found, count * cells_per_graph);
+    }
+    let key = format!("flow:{}", count / 2);
+    let target = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|candidate| candidate.0 == key)
+                .then_some(entry.id())
+        })
+        .unwrap_or(root);
+    (app, target)
 }
 pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/logic_flow_graph_build", |b| {
@@ -207,4 +292,39 @@ pub fn bench(c: &mut Criterion) {
             gradient_app.update();
         })
     });
+
+    for accessible in [false, true] {
+        let (mut app, target) = full_plugin_scene(4, large.clone(), accessible);
+        let suffix = if accessible { "accessible" } else { "no_cells" };
+        c.bench_function(
+            &format!("evangelion/logic_flow_full_plugin_{suffix}_idle_4x256"),
+            |b| b.iter(|| app.update()),
+        );
+        let mut phase = 0.0_f32;
+        c.bench_function(
+            &format!("evangelion/logic_flow_full_plugin_{suffix}_packet_4x256"),
+            |b| {
+                b.iter(|| {
+                    phase = (phase + 0.013).rem_euclid(1.0);
+                    if let Some(mut flow) = app.world_mut().get_mut::<EvangelionLogicFlow>(target) {
+                        flow.pulses.insert("l0".into(), phase);
+                    }
+                    app.update();
+                })
+            },
+        );
+        c.bench_function(
+            &format!("evangelion/logic_flow_full_plugin_{suffix}_breach_4x256"),
+            |b| {
+                b.iter(|| {
+                    if let Some(mut flow) = app.world_mut().get_mut::<EvangelionLogicFlow>(target)
+                        && !flow.breached.insert("c0-0".into())
+                    {
+                        flow.breached.remove("c0-0");
+                    }
+                    app.update();
+                })
+            },
+        );
+    }
 }
