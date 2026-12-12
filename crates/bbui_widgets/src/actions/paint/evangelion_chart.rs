@@ -1,6 +1,8 @@
 use super::*;
-use crate::evangelion::EvangelionPreset;
 use crate::evangelion::charts::{BarSpikePhase, ChartCurve, ChartKind, EvangelionChart};
+use crate::evangelion::{EvangelionFontRole, EvangelionPreset, EvangelionTheme};
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::FontSource;
 
 fn line(
     output: &mut Vec<DrawItem>,
@@ -23,23 +25,112 @@ fn line(
     ));
 }
 
-fn label(
-    output: &mut Vec<DrawItem>,
-    clip: ClipRect,
-    z: i32,
-    origin: [f32; 2],
-    text: impl Into<String>,
-    color: Rgba,
-) {
-    output.push(item(
-        clip,
-        z,
-        Primitive::Text {
+struct ChartTypeface<'a> {
+    evangelion: &'a EvangelionTheme,
+    ui: &'a Theme,
+}
+
+fn chart_heading_spec(theme: &EvangelionTheme) -> (EvangelionFontRole, f32, f32) {
+    if theme.preset == EvangelionPreset::Original {
+        (EvangelionFontRole::Action, 17.0, 0.68)
+    } else {
+        (EvangelionFontRole::Wide, 18.0, 0.9)
+    }
+}
+
+impl ChartTypeface<'_> {
+    fn label(
+        &self,
+        output: &mut Vec<DrawItem>,
+        clip: ClipRect,
+        z: i32,
+        origin: [f32; 2],
+        text: impl Into<String>,
+        color: Rgba,
+    ) {
+        self.draw(
+            output,
+            clip,
+            z,
             origin,
-            text: text.into(),
+            text,
             color,
-        },
-    ));
+            EvangelionFontRole::Mono,
+            10.5,
+            0.42,
+        );
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "text geometry and source role are independent inputs"
+    )]
+    fn draw(
+        &self,
+        output: &mut Vec<DrawItem>,
+        clip: ClipRect,
+        z: i32,
+        origin: [f32; 2],
+        text: impl Into<String>,
+        color: Rgba,
+        role: EvangelionFontRole,
+        size: f32,
+        spacing: f32,
+    ) {
+        let face = self.evangelion.typography.face(role);
+        let mut primitive = styled_text_primitive(clip, origin, text.into(), color, self.ui, false);
+        if let Primitive::TextWrapped {
+            style: Some(style), ..
+        } = &mut primitive
+        {
+            style.font = Some(TextFont {
+                font: FontSource::list([
+                    FontSource::Family(face.family.clone().into()),
+                    FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                ]),
+                weight: bevy_text::FontWeight(face.weight),
+                ..TextFont::from_font_size(size * self.evangelion.font_scale)
+            });
+            style.line_height = Some(LineHeight::RelativeToFont(1.0));
+            style.letter_spacing = LetterSpacing::Px(spacing * self.evangelion.font_scale);
+        }
+        output.push(item(clip, z, primitive));
+    }
+}
+
+fn measured_chart_title_width(world: &mut World, entity: Entity) -> f32 {
+    let Some((title, face, font_scale, base_size, base_spacing)) =
+        world.get::<EvangelionChart>(entity).and_then(|chart| {
+            chart.annotations.title_jp.as_ref()?;
+            let (role, size, spacing) = chart_heading_spec(&chart.theme);
+            Some((
+                chart.annotations.title.as_ref()?.clone(),
+                chart.theme.typography.face(role).clone(),
+                chart.theme.font_scale,
+                size,
+                spacing,
+            ))
+        })
+    else {
+        return 0.0;
+    };
+    let size = base_size * font_scale;
+    let font = TextFont {
+        font: FontSource::list([
+            FontSource::Family(face.family.into()),
+            FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+        ]),
+        weight: bevy_text::FontWeight(face.weight),
+        ..TextFont::from_font_size(size)
+    };
+    measured_text_width_with_font(
+        world,
+        None,
+        &title,
+        &font,
+        LetterSpacing::Px(base_spacing * font_scale),
+        size,
+    )
 }
 
 fn stroke(
@@ -177,6 +268,7 @@ fn bar_spike_sample(
 }
 
 pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
+    let title_width = measured_chart_title_width(paint.world, paint.entity);
     let Some(chart) = paint.world.get::<EvangelionChart>(paint.entity) else {
         return;
     };
@@ -200,6 +292,10 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
         .and_then(|focus| focus.state(paint.layout.window))
         .is_some_and(|state| state.focused == Some(paint.entity));
     let output = &mut *paint.output;
+    let typeface = ChartTypeface {
+        evangelion: &chart.theme,
+        ui: paint.theme,
+    };
     output.push(item(
         clip,
         z,
@@ -224,34 +320,48 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
         },
     ));
     if let Some(title) = &chart.annotations.title {
-        label(
+        let (role, size, spacing) = chart_heading_spec(&chart.theme);
+        typeface.draw(
             output,
             clip,
             z + 4,
             [rect.x + 8.0, rect.y + 5.0],
             title.clone(),
             palette.text,
+            role,
+            size,
+            spacing,
         );
         if let Some(japanese) = &chart.annotations.title_jp {
-            let x = rect.x + 26.0 + title.chars().count() as f32 * 8.5;
-            label(
+            let x = rect.x + 18.0 + title_width;
+            typeface.draw(
                 output,
                 clip,
                 z + 4,
                 [x, rect.y + 5.0],
                 japanese.clone(),
                 palette.live,
+                EvangelionFontRole::Mincho,
+                13.0,
+                0.0,
             );
         }
     }
     if let Some(description) = &chart.annotations.description {
-        label(
+        typeface.draw(
             output,
             clip,
             z + 4,
             [rect.x + 8.0, rect.y + 24.0],
             description.clone(),
             palette.muted,
+            if chart.theme.preset == EvangelionPreset::Original {
+                EvangelionFontRole::Mono
+            } else {
+                EvangelionFontRole::Wide
+            },
+            12.0,
+            0.0,
         );
     }
     for (index, option) in chart.range_options.iter().enumerate() {
@@ -293,7 +403,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
         ));
         let visible_chars = ((width - 8.0) / 8.0).floor().max(1.0) as usize;
         let text = option.label.chars().take(visible_chars).collect::<String>();
-        label(
+        typeface.draw(
             output,
             clip,
             z + 4,
@@ -307,6 +417,9 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             } else {
                 palette.muted
             },
+            EvangelionFontRole::Mono,
+            11.0,
+            0.88,
         );
     }
     for (index, status) in chart.status.iter().enumerate() {
@@ -319,13 +432,16 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             + index as f32 * 15.0;
         let text = format!("{}  {}", status.label, status.value);
         let x = rect.x + rect.width - text.chars().count() as f32 * 8.5 - 8.0;
-        label(
+        typeface.draw(
             output,
             clip,
             z + 4,
             [x, top],
             text,
             palette.tone(status.tone),
+            EvangelionFontRole::Mono,
+            11.0,
+            0.66,
         );
     }
     let [x, y, width, height] = chart.plot_bounds([rect.x, rect.y], [rect.width, rect.height]);
@@ -360,7 +476,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             );
         }
         if chart.axes {
-            label(
+            typeface.label(
                 output,
                 clip,
                 z + 3,
@@ -506,7 +622,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     },
                 ));
                 let visible_chars = ((box_width - 12.0) / 8.0).floor().max(1.0) as usize;
-                label(
+                typeface.label(
                     output,
                     clip,
                     z + 10,
@@ -926,13 +1042,16 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                 color: palette.border,
             },
         ));
-        label(
+        typeface.draw(
             output,
             clip,
             z + 12,
             [tooltip_x + 8.0, tooltip_y + 5.0],
             chart.labels[sample].clone(),
             palette.muted,
+            EvangelionFontRole::Mono,
+            11.5,
+            0.69,
         );
         let expanded_total = if chart.kind == ChartKind::Area && chart.expanded {
             let total = chart
@@ -950,7 +1069,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             } else {
                 series.values[sample]
             };
-            label(
+            typeface.label(
                 output,
                 clip,
                 z + 12,
@@ -970,7 +1089,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
         let label_x = (x - estimated_width * 0.5)
             .max(rect.x + 6.0)
             .min(rect.x + rect.width - estimated_width - 6.0);
-        label(
+        typeface.label(
             output,
             clip,
             z + 8,
@@ -1000,7 +1119,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     color: palette.border,
                 },
             ));
-            label(
+            typeface.label(
                 output,
                 clip,
                 z + 9,
@@ -1034,35 +1153,56 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     color: series.color.unwrap_or(palette.tone(series.tone)),
                 },
             ));
-            label(
+            typeface.draw(
                 output,
                 clip,
                 z + 8,
                 [x + 14.0, yy],
                 series.label.clone(),
                 palette.muted,
+                EvangelionFontRole::Mono,
+                11.0,
+                0.66,
             );
         }
     }
     if let Some(footer) = &chart.annotations.footer {
-        label(
+        typeface.draw(
             output,
             clip,
             z + 8,
             [rect.x + 8.0, rect.y + rect.height - 19.0],
             footer.clone(),
             palette.text,
+            if chart.theme.preset == EvangelionPreset::Original {
+                EvangelionFontRole::Action
+            } else {
+                EvangelionFontRole::Wide
+            },
+            13.0,
+            if chart.theme.preset == EvangelionPreset::Original {
+                0.26
+            } else {
+                0.0
+            },
         );
     }
     if let Some(note) = &chart.annotations.footer_note {
         let x = rect.x + rect.width - note.chars().count() as f32 * 8.5 - 8.0;
-        label(
+        typeface.draw(
             output,
             clip,
             z + 8,
             [x, rect.y + rect.height - 19.0],
             note.clone(),
             palette.muted,
+            if chart.theme.preset == EvangelionPreset::Original {
+                EvangelionFontRole::Mono
+            } else {
+                EvangelionFontRole::Wide
+            },
+            11.5,
+            0.0,
         );
     }
 }

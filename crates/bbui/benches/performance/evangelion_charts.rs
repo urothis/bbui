@@ -70,6 +70,40 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("evangelion/charts_idle_48", |b| {
         b.iter(|| idle_app.update())
     });
+    let (mut annotated_app, annotated_entity) = scene(24, 12, ChartKind::Line);
+    if let Some(mut chart) = annotated_app
+        .world_mut()
+        .get_mut::<EvangelionChart>(annotated_entity)
+    {
+        chart.annotations.title = Some("LINK MONITOR".into());
+        chart.annotations.title_jp = Some("回線監視".into());
+        chart.annotations.description = Some("CHANNEL TRACE / THRESHOLD".into());
+        chart.annotations.footer = Some("SIGNAL INTEGRITY STABLE".into());
+        chart.legend = true;
+    }
+    annotated_app.update();
+    c.bench_function("evangelion/charts_annotated_idle_12", |b| {
+        b.iter(|| annotated_app.update())
+    });
+    let mut annotated_phase = 0.0_f32;
+    c.bench_function(
+        "evangelion/charts_annotated_change_one_of_12_24_points",
+        |b| {
+            b.iter(|| {
+                annotated_phase = (annotated_phase + 0.02).rem_euclid(1.0);
+                let values = (0..24)
+                    .map(|index| 50.0 + 20.0 * (index as f32 * 0.08 + annotated_phase).sin())
+                    .collect();
+                if let Some(mut chart) = annotated_app
+                    .world_mut()
+                    .get_mut::<EvangelionChart>(annotated_entity)
+                {
+                    assert!(chart.set_values(0, values).is_ok());
+                }
+                annotated_app.update();
+            })
+        },
+    );
     for points in [24, 256] {
         let (mut app, entity) = scene(points, 48, ChartKind::Line);
         let mut phase = 0.0_f32;

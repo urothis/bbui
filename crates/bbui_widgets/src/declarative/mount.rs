@@ -887,6 +887,14 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert(progress.clone());
         }
         WidgetSpec::EvangelionChart { chart } => {
+            for face in [
+                &chart.theme.typography.action,
+                &chart.theme.typography.mincho,
+                &chart.theme.typography.mono,
+                &chart.theme.typography.wide,
+            ] {
+                crate::evangelion::fonts::register_if_used(world, face);
+            }
             world.entity_mut(entity).insert(chart.as_ref().clone());
         }
         WidgetSpec::EvangelionShowCard { card } => {

@@ -589,7 +589,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     app.update();
     let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
     assert!(fragment.items.iter().any(|item| {
-        matches!(&item.primitive, Primitive::Text { text, .. } if text == "LINK 75.0 units")
+        matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "LINK 75.0 units")
     }));
     {
         let mut chart = app.world_mut().get_mut::<EvangelionChart>(changed).unwrap();
@@ -607,7 +607,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
         24
     );
     assert!(fragment.items.iter().any(|item| {
-        matches!(&item.primitive, Primitive::Text { text, .. } if text == "NEAR LIMIT")
+        matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "NEAR LIMIT")
     }));
     app.world_mut()
         .get_mut::<EvangelionChart>(changed)
