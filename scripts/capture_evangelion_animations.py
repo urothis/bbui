@@ -7,6 +7,7 @@ import os
 import argparse
 from contextlib import nullcontext
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -50,11 +51,26 @@ def main() -> None:
     parser.add_argument("--badges", action="store_true", help="capture all six source Badge treatments")
     parser.add_argument("--catalog", action="store_true", help="capture display and data component states")
     parser.add_argument("--modals", action="store_true", help="capture Dialog, Alert Dialog and Emergency states")
+    parser.add_argument("--cards", action="store_true", help="capture source Card archetypes and gradient edge")
+    parser.add_argument("--disclosures", action="store_true", help="capture Accordion and Collapsible transitions")
+    parser.add_argument("--alert-flash", action="store_true", help="capture contained Alert Flash variants")
+    parser.add_argument("--alert-flash-takeover", action="store_true", help="capture full-window Alert Flash")
+    parser.add_argument("--emergency-takeover", action="store_true", help="capture full-window Emergency")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals)) > 1:
+    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
         parser.error("choose one gallery")
-    if args.modals:
+    if args.emergency_takeover:
+        example, size, prefix = "evangelion_emergency_takeover_gallery", (1280, 900), "evangelion-emergency-takeover-gallery"
+    elif args.alert_flash_takeover:
+        example, size, prefix = "evangelion_alert_flash_takeover_gallery", (1280, 720), "evangelion-alert-flash-takeover-gallery"
+    elif args.alert_flash:
+        example, size, prefix = "evangelion_alert_flash_gallery", (1280, 900), "evangelion-alert-flash-gallery"
+    elif args.disclosures:
+        example, size, prefix = "evangelion_disclosures_gallery", (1200, 710), "evangelion-disclosures-gallery"
+    elif args.cards:
+        example, size, prefix = "evangelion_cards_gallery", (920, 970), "evangelion-cards-gallery"
+    elif args.modals:
         example, size, prefix = "evangelion_modal_gallery", (1280, 700), "evangelion-modal-gallery"
     elif args.catalog:
         example, size, prefix = "evangelion_catalog_gallery", (1600, 860), "evangelion-catalog-gallery"
@@ -65,11 +81,11 @@ def main() -> None:
     elif args.gauges:
         example, size, prefix = "evangelion_gauges_gallery", (1280, 980), "evangelion-gauges-gallery"
     elif args.core_controls:
-        example, size, prefix = "evangelion_core_controls_gallery", (1280, 1020), "evangelion-core-controls-gallery"
+        example, size, prefix = "evangelion_core_controls_gallery", (1280, 1510), "evangelion-core-controls-gallery"
     elif args.system_map:
         example, size, prefix = "evangelion_system_map_gallery", (1320, 1720), "evangelion-system-map-gallery"
     elif args.logic_flow:
-        example, size, prefix = "evangelion_logic_flow_gallery", (1320, 1000), "evangelion-logic-flow-gallery"
+        example, size, prefix = "evangelion_logic_flow_gallery", (1320, 1100), "evangelion-logic-flow-gallery"
     elif args.connectors:
         example, size, prefix = "evangelion_connectors_gallery", (1320, 1120), "evangelion-connectors-gallery"
     elif args.hex_field:
@@ -81,13 +97,14 @@ def main() -> None:
     elif args.signals:
         example, size, prefix = "evangelion_signal_gallery", (1280, 900), "evangelion-signal-gallery"
     elif args.charts:
-        example, size, prefix = "evangelion_chart_gallery", (1280, 960), "evangelion-chart-gallery"
+        example, size, prefix = "evangelion_chart_gallery", (1280, 1170), "evangelion-chart-gallery"
     elif args.telemetry:
         example, size, prefix = "evangelion_telemetry_gallery", (1280, 1000), "evangelion-telemetry-gallery"
     elif args.overlay:
         example, size, prefix = "evangelion_overlay_gallery", (1280, 900), "evangelion-overlay-gallery"
     else:
         example, size, prefix = "evangelion_gallery", (1280, 760), "evangelion-gallery"
+    frame_count = 240 if args.emergency_takeover else FRAME_COUNT
     output = ROOT / f"docs/visuals/animations/{prefix}.webp"
     frame_context = (
         nullcontext(args.frames_dir)
@@ -97,7 +114,8 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batches = [(0, 40), (40, 80), (80, FRAME_COUNT)] if args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls else [(0, FRAME_COUNT)]
+            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.core_controls or args.cards or args.disclosures or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
+            batches = ([(start, min(start + 40, frame_count)) for start in range(0, frame_count, 40)] if batched else [(0, frame_count)])
             for start, end in batches:
                 subprocess.run(
                     [
@@ -110,7 +128,8 @@ def main() -> None:
                         "BBUI_EVANGELION_CAPTURE_DIR": str(frames_dir),
                         "BBUI_EVANGELION_CAPTURE_START_FRAME": str(start),
                         "BBUI_EVANGELION_CAPTURE_END_FRAME": str(end),
-                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts else {}),
+                        "BBUI_EVANGELION_CAPTURE_TOTAL_FRAMES": str(frame_count),
+                        **({"BBUI_EVANGELION_CAPTURE_CLOCK": "manual-instant"} if args.readouts or args.disclosures else {}),
                         "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                     },
                     check=True,
@@ -140,8 +159,8 @@ def main() -> None:
                 for x in (90, 500, 900):
                     if min(light.getpixel((x, 710))[:3]) < 190:
                         raise RuntimeError(f"low-contrast light input fill near ({x}, 710) in {screenshot}")
-        if len(paths) != FRAME_COUNT:
-            raise RuntimeError(f"expected {FRAME_COUNT} frames, got {len(paths)}")
+        if len(paths) != frame_count:
+            raise RuntimeError(f"expected {frame_count} frames, got {len(paths)}")
         frames = []
         for path in paths:
             with Image.open(path) as raw:
@@ -159,18 +178,26 @@ def main() -> None:
             ImageChops.difference(a, b).getbbox() is not None
             for a, b in zip(frames, frames[1:], strict=False)
         )
-        if changes < 110:
-            raise RuntimeError(f"only {changes} of 119 frame transitions changed")
-        durations = [(17, 17, 16)[index % 3] for index in range(FRAME_COUNT)]
+        # Disclosures move only during the two short reveal transitions. A
+        # full-cycle ambient animation should change almost every sample.
+        minimum_changes = 12 if args.disclosures else 140 if args.emergency_takeover else 110
+        if changes < minimum_changes:
+            raise RuntimeError(f"only {changes} of {frame_count - 1} frame transitions changed (minimum {minimum_changes})")
+        durations = [(17, 17, 16)[index % 3] for index in range(frame_count)]
         output.parent.mkdir(parents=True, exist_ok=True)
         frames[0].save(
             output, format="WEBP", save_all=True, append_images=frames[1:],
             duration=durations, loop=0, lossless=True, method=4,
         )
         stored = encoded_durations(output)
-        if len(stored) != FRAME_COUNT or sum(stored) != 2000 or set(stored) != {16, 17}:
+        expected_millis = frame_count * 1000 // 60
+        if len(stored) != frame_count or sum(stored) != expected_millis or set(stored) != {16, 17}:
             raise RuntimeError(f"{output}: incorrect 60 fps timing")
-        print(f"{output}: {FRAME_COUNT} frames / 2.000 s / {changes} changing transitions")
+        if args.emergency_takeover:
+            settled = ROOT / "docs/visuals/examples/evangelion-emergency-takeover-gallery-settled.png"
+            settled.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(paths[210], settled)
+        print(f"{output}: {frame_count} frames / {expected_millis / 1000:.3f} s / {changes} changing transitions")
 
 
 if __name__ == "__main__":

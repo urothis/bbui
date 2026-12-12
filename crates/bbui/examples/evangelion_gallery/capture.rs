@@ -248,16 +248,21 @@ fn capture_gallery() {
         };
         let frames_dir = std::path::PathBuf::from(frames_dir);
         std::fs::create_dir_all(&frames_dir).expect("create animation frames");
+        let total_frames = std::env::var("BBUI_EVANGELION_CAPTURE_TOTAL_FRAMES")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| (1..=600).contains(value))
+            .unwrap_or(120);
         let start_frame = std::env::var("BBUI_EVANGELION_CAPTURE_START_FRAME")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(0)
-            .min(120);
+            .min(total_frames);
         let end_frame = std::env::var("BBUI_EVANGELION_CAPTURE_END_FRAME")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(120)
-            .min(120)
+            .unwrap_or(total_frames)
+            .min(total_frames)
             .max(start_frame);
         for frame in start_frame..end_frame {
             if let Some(start) = capture_clock {
