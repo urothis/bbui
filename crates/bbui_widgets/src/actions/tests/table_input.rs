@@ -1,6 +1,79 @@
 use super::*;
 
 #[test]
+pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row() {
+    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls};
+    use bbui_style::ThemeKind;
+
+    for preset in [EvangelionPreset::Original, EvangelionPreset::Modern] {
+        let mut app = App::new();
+        app.add_plugins(WidgetPlugin);
+        let window = app.world_mut().spawn_empty().id();
+        let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+        let owner = WidgetTree::new(controls::table(
+            &theme,
+            "Inventory",
+            sample_table(3),
+            &EvangelionVisuals::default(),
+        ))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+        let rect = UiRect::new(15.0, 20.0, 250.0, 144.0);
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect,
+            clip: None,
+            z: 12,
+            content_size: [rect.width, rect.height],
+            dpi_scale: 1.0,
+        });
+        app.update();
+
+        let (header_entity, _) = data_table_headers(app.world_mut(), owner)
+            .into_iter()
+            .find(|(_, header)| header.column == 0)
+            .unwrap();
+        let (cell_entity, _) = data_table_cells(app.world_mut(), owner)
+            .into_iter()
+            .find(|(_, cell)| cell.row_index == 0 && cell.column == 0)
+            .unwrap();
+        assert_eq!(
+            app.world().get::<UiHitBox>(header_entity).unwrap().rect.y,
+            20.0
+        );
+        assert_eq!(
+            app.world()
+                .get::<UiHitBox>(header_entity)
+                .unwrap()
+                .rect
+                .height,
+            30.0
+        );
+        assert_eq!(
+            app.world().get::<UiHitBox>(cell_entity).unwrap().rect.y,
+            50.0
+        );
+        assert_eq!(
+            app.world()
+                .get::<UiHitBox>(cell_entity)
+                .unwrap()
+                .rect
+                .height,
+            36.0
+        );
+        let items = app.world().resource::<DisplayList>().widget_items();
+        assert!(!items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::TextWrapped { text, .. } if text.contains("Inventory")
+        )));
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::TextWrapped { text, .. } if text == "Name"
+        )));
+    }
+}
+
+#[test]
 pub(super) fn data_table_header_sorts_and_resize_gesture_is_one_undo_transaction() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

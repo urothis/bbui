@@ -1090,14 +1090,35 @@ pub fn table(
     mut data: DataTable,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    data.row_height = (26.0 * theme.density).round() as u32;
-    styled(
+    data.row_height = (36.0 * theme.density).round() as u32;
+    let mut node = styled(
         theme,
         WidgetNode::data_table(label, data),
         EvangelionTone::Live,
         visuals,
         false,
-    )
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.5 * theme.font_scale),
+    );
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(theme.palette.surface)),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(theme.palette.border)),
+    );
+    node.with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+        .with_role(if theme.preset == EvangelionPreset::Original {
+            "evangelion-table"
+        } else {
+            "evangelion-table-fui"
+        })
+        .with_width(UiLength::Fill(1.0))
 }
 
 #[cfg(test)]

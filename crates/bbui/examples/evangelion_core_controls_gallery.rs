@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1300.0;
+const HEIGHT: f32 = 1510.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-core-controls-gallery";
 #[cfg(test)]
@@ -181,7 +181,36 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                     &plain,
                 )
                 .with_height(UiLength::Px(96.0)),
-                heading("06 / HOST-CLOCKED GRADIENT", &theme),
+                heading("06 / TABLE", &theme),
+                controls::table(
+                    &theme,
+                    "UNITS",
+                    DataTable {
+                        columns: vec![
+                            TableColumn::new("UNIT", 100.0),
+                            TableColumn::new("STATE", 118.0),
+                            TableColumn::new("SYNC", 114.0),
+                        ],
+                        rows: vec![
+                            TableRow {
+                                id: 1,
+                                cells: vec!["EVA-00".into(), "ACTIVE".into(), "68%".into()],
+                            },
+                            TableRow {
+                                id: 2,
+                                cells: vec!["EVA-01".into(), "STANDBY".into(), "92%".into()],
+                            },
+                            TableRow {
+                                id: 3,
+                                cells: vec!["EVA-02".into(), "MAINT".into(), "—".into()],
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    &plain,
+                )
+                .with_height(UiLength::Px(140.0)),
+                heading("07 / HOST-CLOCKED GRADIENT", &theme),
                 eva::progress(&theme, 0.68, EvangelionTone::Live, &gradient)
                     .with_key(format!("progress-{name}"))
                     .with_height(UiLength::Px(20.0)),
@@ -189,7 +218,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(1085.0)),
+        .with_height(UiLength::Px(1285.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

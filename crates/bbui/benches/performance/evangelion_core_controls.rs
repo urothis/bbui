@@ -6,7 +6,7 @@ use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
-use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+use bbui_widgets::{DataTable, TableColumn, TableRow, WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::{app::App, ecs::entity::Entity, time::Time};
 use criterion::Criterion;
 use std::hint::black_box;
@@ -172,6 +172,74 @@ fn tabs_scene(count: usize) -> (App, Entity) {
     assert!(target.is_some(), "bench scene must include tabs");
     (app, target.unwrap_or(root))
 }
+
+fn table_model(value: &str) -> DataTable {
+    DataTable {
+        columns: vec![
+            TableColumn::new("UNIT", 140.0),
+            TableColumn::new("STATUS", 160.0),
+            TableColumn::new("SYNC", 110.0),
+        ],
+        rows: (0..24)
+            .map(|at| TableRow {
+                id: at + 1,
+                cells: vec![
+                    format!("EVA-{at:02}"),
+                    if at == 12 { value } else { "ACTIVE" }.to_owned(),
+                    format!("{}%", 60 + at % 30),
+                ],
+            })
+            .collect(),
+        ..DataTable::default()
+    }
+}
+
+fn table_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 260.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|at| {
+        controls::table(&theme, "UNITS", table_model("ACTIVE"), &visuals)
+            .with_key(format!("table:{at}"))
+            .with_height(bbui_layout::UiLength::Px(240.0))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let key = format!("table:{}", count / 2);
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|value| value.0 == key)
+            .then_some(entry.id())
+    });
+    assert!(target.is_some(), "bench scene must include a table");
+    (app, target.unwrap_or(root))
+}
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let fui_theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
@@ -251,6 +319,41 @@ pub fn bench(c: &mut Criterion) {
                 WidgetNode::label("MAGI SYSTEMS ONLINE"),
                 &visuals,
             ))
+        })
+    });
+    c.bench_function("evangelion/core_table_build", |b| {
+        b.iter(|| {
+            black_box(controls::table(
+                &fui_theme,
+                "UNITS",
+                table_model("ACTIVE"),
+                &visuals,
+            ))
+        })
+    });
+    let (mut idle_tables, _) = table_scene(8);
+    c.bench_function("evangelion/core_table_idle_8", |b| {
+        b.iter(|| idle_tables.update())
+    });
+    let (mut changed_tables, table_target) = table_scene(8);
+    let mut table_changed = false;
+    c.bench_function("evangelion/core_table_change_one_of_8", |b| {
+        b.iter(|| {
+            table_changed = !table_changed;
+            let node = controls::table(
+                &fui_theme,
+                "UNITS",
+                table_model(if table_changed { "STANDBY" } else { "ACTIVE" }),
+                &visuals,
+            )
+            .with_key("table:4")
+            .with_height(bbui_layout::UiLength::Px(240.0));
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_tables.world_mut(), table_target)
+                    .is_ok()
+            );
+            changed_tables.update();
         })
     });
     let (mut idle_tabs, _) = tabs_scene(48);

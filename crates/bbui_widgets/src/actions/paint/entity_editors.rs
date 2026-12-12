@@ -782,18 +782,26 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(header) = world.get::<DataTableHeaderControl>(entity).cloned() {
-        paint_data_table_header(&header, rect, clip, z, theme, camera_items);
+        paint_data_table_header(world, &header, rect, clip, z, theme, camera_items);
         return true;
     }
     if let Some(cell) = world.get::<DataTableCellControl>(entity).cloned() {
-        paint_data_table_cell(&cell, rect, clip, z, theme, camera_items);
+        paint_data_table_cell(world, &cell, rect, clip, z, theme, camera_items);
         return true;
     }
     if let Some(table) = world.get::<DataTable>(entity) {
         let label = world
             .get::<Label>(entity)
             .map_or("Table", |label| label.text.as_str());
-        paint_data_table_root(table, label, rect, clip, z, theme, camera_items);
+        paint_data_table_root(
+            world,
+            entity,
+            table,
+            label,
+            TablePaintGeometry { rect, clip, z },
+            theme,
+            camera_items,
+        );
         return true;
     }
     if let Some(collection_item) = world.get::<CollectionItemControl>(entity).cloned() {
