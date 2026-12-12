@@ -6,6 +6,34 @@ use super::{EvangelionTheme, EvangelionTone};
 use crate::{WidgetNode, WidgetSpec};
 use bbui_style::Rgba;
 use bevy_ecs::prelude::Component;
+use std::{fmt, sync::Arc};
+
+/// Host-supplied Y formatter, sampled only when a retained chart fragment is
+/// rebuilt. Reuse the same instance for unchanged chart snapshots.
+#[derive(Clone)]
+pub struct ChartValueFormatter(Arc<dyn Fn(f32) -> String + Send + Sync>);
+
+impl ChartValueFormatter {
+    pub fn new(format: impl Fn(f32) -> String + Send + Sync + 'static) -> Self {
+        Self(Arc::new(format))
+    }
+
+    fn format(&self, value: f32) -> String {
+        (self.0)(value)
+    }
+}
+
+impl fmt::Debug for ChartValueFormatter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ChartValueFormatter(..)")
+    }
+}
+
+impl PartialEq for ChartValueFormatter {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 pub const MAX_CHART_POINTS: usize = 256;
 pub const MAX_CHART_SERIES: usize = 4;
@@ -152,6 +180,8 @@ pub struct EvangelionChart {
     pub expanded: bool,
     pub axes: bool,
     pub legend: bool,
+    /// Optional source-style `formatY` callback for axis ticks and hover values.
+    pub y_formatter: Option<ChartValueFormatter>,
     /// Major Y divisions; Line defaults to the source's six.
     pub ticks: usize,
     pub max: Option<f32>,
@@ -189,6 +219,7 @@ impl EvangelionChart {
             expanded: false,
             axes: kind == ChartKind::Line,
             legend: false,
+            y_formatter: None,
             ticks: if kind == ChartKind::Line { 6 } else { 4 },
             max: None,
             limit: None,
@@ -208,6 +239,29 @@ impl EvangelionChart {
             spike: None,
             hovered_sample: None,
         })
+    }
+
+    pub fn with_y_formatter(mut self, formatter: ChartValueFormatter) -> Self {
+        self.y_formatter = Some(formatter);
+        self
+    }
+
+    /// The published defaults use compact thousands. Expanded Area values
+    /// are percentages and bypass the formatter, matching the source.
+    pub(crate) fn formatted_y(&self, value: f32) -> String {
+        if self.kind == ChartKind::Area && self.expanded {
+            return format!("{:.0}%", value.round());
+        }
+        if let Some(formatter) = &self.y_formatter {
+            return formatter.format(value);
+        }
+        if value.abs() >= 1_000.0 {
+            format!("{:.1}k", (value / 100.0).round() / 10.0)
+        } else if self.kind == ChartKind::Line && value.fract() != 0.0 {
+            format!("{:.1}", (value * 10.0).round() / 10.0)
+        } else {
+            format!("{:.0}", value.round())
+        }
     }
 
     pub fn set_values(&mut self, series_index: usize, values: Vec<f32>) -> Result<(), ChartError> {
@@ -542,6 +596,35 @@ fn validate(kind: ChartKind, labels: &[String], series: &[ChartSeries]) -> Resul
 mod tests {
     use super::*;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn source_y_defaults_and_host_formatter_cover_ticks_and_hover_values() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let series = || {
+            vec![ChartSeries::new(
+                "SYNC",
+                vec![500.0, 1_250.0],
+                EvangelionTone::Live,
+            )]
+        };
+        let labels = || vec!["0".into(), "1".into()];
+        let area = EvangelionChart::new(ChartKind::Area, theme.clone(), labels(), series())
+            .expect("valid area chart");
+        assert_eq!(area.formatted_y(1_250.0), "1.3k");
+        assert_eq!(area.formatted_y(12.6), "13");
+        let line = EvangelionChart::new(ChartKind::Line, theme, labels(), series())
+            .expect("valid line chart");
+        assert_eq!(line.formatted_y(12.6), "12.6");
+        let formatter = ChartValueFormatter::new(|value| format!("{value:.2} V"));
+        let custom = line.with_y_formatter(formatter.clone());
+        assert_eq!(custom.formatted_y(12.6), "12.60 V");
+        assert_eq!(custom.y_formatter, Some(formatter));
+        let mut expanded = area;
+        expanded.stacked = true;
+        expanded.expanded = true;
+        expanded.y_formatter = custom.y_formatter;
+        assert_eq!(expanded.formatted_y(25.0), "25%");
+    }
 
     #[test]
     fn chart_rejects_unbounded_or_invalid_snapshots() {

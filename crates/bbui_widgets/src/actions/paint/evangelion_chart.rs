@@ -361,7 +361,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                 clip,
                 z + 3,
                 [rect.x + 5.0, yy - 7.0],
-                format!("{:.0}", max * (divisions - index) as f32 / divisions as f32),
+                chart.formatted_y(max * (divisions - index) as f32 / divisions as f32),
                 palette.muted,
             );
         }
@@ -930,7 +930,22 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             chart.labels[sample].clone(),
             palette.muted,
         );
+        let expanded_total = if chart.kind == ChartKind::Area && chart.expanded {
+            let total = chart
+                .series
+                .iter()
+                .map(|series| series.values[sample])
+                .sum::<f32>();
+            if total > 0.0 { total } else { 1.0 }
+        } else {
+            1.0
+        };
         for (series_index, series) in chart.series.iter().enumerate() {
+            let value = if chart.kind == ChartKind::Area && chart.expanded {
+                series.values[sample] / expanded_total * 100.0
+            } else {
+                series.values[sample]
+            };
             label(
                 output,
                 clip,
@@ -939,7 +954,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     tooltip_x + 8.0,
                     tooltip_y + 22.0 + series_index as f32 * 17.0,
                 ],
-                format!("{} {:.1}", series.label, series.values[sample]),
+                format!("{} {}", series.label, chart.formatted_y(value)),
                 series.color.unwrap_or(palette.tone(series.tone)),
             );
         }

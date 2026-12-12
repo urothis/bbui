@@ -5,7 +5,8 @@ use bbui::evangelion::charts::{BarSpike, BarSpikePhase};
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
     charts::{
-        ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, EvangelionChart,
+        ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, ChartValueFormatter,
+        EvangelionChart,
     },
 };
 use bbui::prelude::*;
@@ -14,9 +15,12 @@ use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
+use std::sync::LazyLock;
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 1170.0;
+static VOLTAGE_Y: LazyLock<ChartValueFormatter> =
+    LazyLock::new(|| ChartValueFormatter::new(|value| format!("{value:.0}V")));
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-chart-gallery";
 #[cfg(test)]
@@ -88,6 +92,9 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
         80.0
     });
     line.dots = preset == EvangelionPreset::Modern;
+    if preset == EvangelionPreset::Original {
+        line.y_formatter = Some((*VOLTAGE_Y).clone());
+    }
     line.annotations.title = Some("LINK MONITOR".into());
     line.annotations.title_jp = Some("回線監視".into());
     line.annotations.description = Some("CHANNEL TRACE / THRESHOLD".into());

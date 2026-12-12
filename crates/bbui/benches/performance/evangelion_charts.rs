@@ -1,6 +1,9 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
-    charts::{BarSpike, BarSpikePhase, ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+    charts::{
+        BarSpike, BarSpikePhase, ChartKind, ChartRangeOption, ChartSeries, ChartValueFormatter,
+        EvangelionChart,
+    },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
@@ -100,6 +103,30 @@ pub fn bench(c: &mut Criterion) {
             hover_app.update();
         })
     });
+    let (mut formatted_hover, formatted_entity) = scene(24, 48, ChartKind::Line);
+    if let Some(mut chart) = formatted_hover
+        .world_mut()
+        .get_mut::<EvangelionChart>(formatted_entity)
+    {
+        chart.y_formatter = Some(ChartValueFormatter::new(|value| format!("{value:.1} mV")));
+    }
+    formatted_hover.update();
+    let mut formatted_sample = 0;
+    c.bench_function(
+        "evangelion/charts_custom_format_hover_one_of_48_24_points",
+        |b| {
+            b.iter(|| {
+                formatted_sample = (formatted_sample + 1) % 24;
+                if let Some(mut chart) = formatted_hover
+                    .world_mut()
+                    .get_mut::<EvangelionChart>(formatted_entity)
+                {
+                    assert!(chart.set_hovered_sample(Some(formatted_sample)).is_ok());
+                }
+                formatted_hover.update();
+            })
+        },
+    );
     let (mut range_app, range_entity) = scene(24, 48, ChartKind::Line);
     if let Some(mut chart) = range_app
         .world_mut()

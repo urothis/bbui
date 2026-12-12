@@ -484,13 +484,17 @@ fn evangelion_countdown_console_direct_tick_repaints_only_digits() {
 fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     use crate::evangelion::{
         EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartSeries, EvangelionChart},
+        charts::{ChartKind, ChartSeries, ChartValueFormatter, EvangelionChart},
     };
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_style::{StylePlugin, ThemeKind};
     use bbui_text::TextPlugin;
     use bevy_time::Time;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     let mut app = App::new();
     app.add_plugins((
@@ -501,9 +505,15 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
         WidgetPlugin,
     ));
     app.insert_resource(Time::<()>::default());
+    let formatter_calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&formatter_calls);
+    let formatter = ChartValueFormatter::new(move |value| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        format!("{value:.1} units")
+    });
     let mut charts = Vec::new();
     for index in 0..48 {
-        let chart = EvangelionChart::new(
+        let mut chart = EvangelionChart::new(
             ChartKind::Line,
             EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
             (0..24).map(|value| value.to_string()).collect(),
@@ -514,6 +524,9 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
             )],
         )
         .expect("valid chart");
+        if index == 24 {
+            chart.y_formatter = Some(formatter.clone());
+        }
         charts.push(
             app.world_mut()
                 .spawn((
@@ -533,9 +546,15 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     }
     app.update();
     app.update();
+    let formatted_at_first_paint = formatter_calls.load(Ordering::Relaxed);
+    assert!(formatted_at_first_paint > 0);
     let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
     let skipped = app.world().resource::<WidgetPaintCache>().skipped_frames;
     app.update();
+    assert_eq!(
+        formatter_calls.load(Ordering::Relaxed),
+        formatted_at_first_paint
+    );
     assert_eq!(
         app.world().resource::<WidgetPaintCache>().rebuilt_frames,
         rebuilt
@@ -551,6 +570,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
         .set_values(0, vec![75.0; 24])
         .expect("valid update");
     app.update();
+    assert!(formatter_calls.load(Ordering::Relaxed) > formatted_at_first_paint);
     let cache = app.world().resource::<WidgetPaintCache>();
     assert_eq!(cache.repainted_entities, 1);
     assert_eq!(cache.published_fragments, 1);
@@ -561,6 +581,16 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
             .len(),
         48
     );
+    app.world_mut()
+        .get_mut::<EvangelionChart>(changed)
+        .unwrap()
+        .set_hovered_sample(Some(4))
+        .expect("valid hover");
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert!(fragment.items.iter().any(|item| {
+        matches!(&item.primitive, Primitive::Text { text, .. } if text == "LINK 75.0 units")
+    }));
     {
         let mut chart = app.world_mut().get_mut::<EvangelionChart>(changed).unwrap();
         chart.dots = true;
