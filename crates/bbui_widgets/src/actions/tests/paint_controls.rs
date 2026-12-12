@@ -600,6 +600,56 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
 }
 
 #[test]
+fn evangelion_segmented_fits_labels_inside_narrow_cells() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Original,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+        &theme,
+        ["STANDBY", "SYNC", "CRITICAL"],
+        0,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .expect("segmented control");
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 20.0, 120.0, 36.0),
+        clip: None,
+        z: 1,
+        content_size: [120.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let cells = app
+        .world()
+        .get::<ChoiceTabGeometry>(owner)
+        .expect("segmented geometry")
+        .cells
+        .clone();
+    let labels: Vec<_> = app.world().resource::<DisplayList>().widget_fragments()[&owner]
+        .items
+        .iter()
+        .filter_map(|item| match &item.primitive {
+            Primitive::TextWrapped { origin, text, .. } => Some((*origin, text.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels.len(), 3);
+    assert!(labels.iter().any(|(_, text)| text.ends_with('…')));
+    for ((origin, text), cell) in labels.iter().zip(cells) {
+        let width =
+            measured_text_width(app.world_mut(), owner, text, &bbui_style::Theme::default());
+        assert!(origin[0] >= cell.x + 5.5);
+        assert!(origin[0] + width <= cell.x + cell.width - 5.5);
+    }
+}
+
+#[test]
 fn countdown_tempo_lamp_bars_scale_with_density() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

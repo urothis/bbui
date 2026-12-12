@@ -263,7 +263,18 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
             for (index, label) in tabs.options.iter().enumerate() {
                 let cell = geometry.cells[index];
-                let width = measured_text_width(world, entity, label, theme);
+                let available = (cell.width - 12.0).max(0.0);
+                let measured = measured_text_width(world, entity, label, theme);
+                let visible = if measured > available {
+                    fit_text_to_width(world, entity, label, theme, available)
+                } else {
+                    label.clone()
+                };
+                let width = if visible == *label {
+                    measured
+                } else {
+                    measured_text_width(world, entity, &visible, theme)
+                };
                 camera_items.push(item(
                     clip,
                     z.saturating_add(3),
@@ -276,7 +287,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                                 cell.x + (cell.width - width) * 0.5,
                                 cell.y + (cell.height - theme.font_size * theme.line_height) * 0.5,
                             ],
-                            text: label.clone(),
+                            text: visible,
                         },
                         if !tabs.enabled {
                             theme.disabled
