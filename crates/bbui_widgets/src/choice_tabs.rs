@@ -30,6 +30,8 @@ pub struct ChoiceTabs {
     pub enabled: bool,
     /// Optional selected fill for each option; the theme accent is the fallback.
     pub selected_colors: Vec<Option<Rgba>>,
+    /// Optional selected text color for each option; the variant's ink is the fallback.
+    pub selected_foregrounds: Vec<Option<Rgba>>,
     /// Rendered selection position in option units; smoothly approaches `selected`.
     pub visual_index: f32,
 }
@@ -45,6 +47,7 @@ impl ChoiceTabs {
             corners: ChoiceTabsCorners::Rounded,
             enabled: true,
             selected_colors: Vec::new(),
+            selected_foregrounds: Vec::new(),
             visual_index: selected as f32,
         }
     }
@@ -61,6 +64,14 @@ impl ChoiceTabs {
 
     pub fn with_selected_colors(mut self, colors: impl IntoIterator<Item = Option<Rgba>>) -> Self {
         self.selected_colors = colors.into_iter().collect();
+        self
+    }
+
+    pub fn with_selected_foregrounds(
+        mut self,
+        colors: impl IntoIterator<Item = Option<Rgba>>,
+    ) -> Self {
+        self.selected_foregrounds = colors.into_iter().collect();
         self
     }
 

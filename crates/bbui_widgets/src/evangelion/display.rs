@@ -615,24 +615,30 @@ pub fn stat_tile_with(
             heading.push(
                 WidgetNode::label(label.clone())
                     .with_style(readout_text(
-                        if original {
+                        visuals.foreground.unwrap_or(if original {
                             theme.palette.live
                         } else {
                             theme.palette.muted
-                        },
+                        }),
                         if original { 12.0 } else { 10.0 } * theme.font_scale,
                     ))
-                    .with_font_face(label_face.clone()),
+                    .with_font_face(label_face.clone())
+                    .with_letter_spacing(
+                        if original { 12.0 * 0.08 } else { 10.0 * 0.12 } * theme.font_scale,
+                    ),
             );
         }
         if let Some(jp) = &options.label_jp {
             heading.push(
                 WidgetNode::label(jp.clone())
                     .with_style(readout_text(
-                        theme.palette.muted,
+                        visuals.foreground.unwrap_or(theme.palette.muted),
                         if original { 10.0 } else { 9.0 } * theme.font_scale,
                     ))
-                    .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+                    .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                    .with_letter_spacing(
+                        if original { 10.0 * 0.08 } else { 9.0 * 0.12 } * theme.font_scale,
+                    ),
             );
         }
         lines.push(
@@ -643,17 +649,27 @@ pub fn stat_tile_with(
     }
     if options.value.is_some() || options.unit.is_some() {
         let mut value = Vec::with_capacity(2);
-        let value_color = visuals.accent.unwrap_or(match options.tone {
-            EvangelionTone::Neutral => theme.palette.text,
-            tone => sync_readout_color(theme, tone),
-        });
+        let value_color = visuals
+            .foreground
+            .or(visuals.accent)
+            .unwrap_or(match options.tone {
+                EvangelionTone::Neutral => theme.palette.text,
+                tone => sync_readout_color(theme, tone),
+            });
         if let Some(readout) = &options.value {
+            let mut style = readout_text(
+                value_color,
+                if original { 40.0 } else { 30.0 } * theme.font_scale,
+            );
+            if !original {
+                style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.05));
+            }
             let mut value_node = WidgetNode::label(readout.clone())
-                .with_style(readout_text(
-                    value_color,
-                    if original { 40.0 } else { 30.0 } * theme.font_scale,
-                ))
-                .with_font_face(theme.typography.face(EvangelionFontRole::Display).clone());
+                .with_style(style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Display).clone())
+                .with_letter_spacing(
+                    if original { 40.0 * 0.01 } else { 30.0 * -0.02 } * theme.font_scale,
+                );
             if let [first, second, third, fourth, ..] = visuals.gradient.as_slice() {
                 value_node = value_node.with_text_effects(
                     UiTextEffects::gradient([*first, *second, *third, *fourth])
@@ -668,7 +684,7 @@ pub fn stat_tile_with(
             value.push(
                 WidgetNode::label(unit.clone())
                     .with_style(readout_text(
-                        theme.palette.muted,
+                        visuals.foreground.unwrap_or(theme.palette.muted),
                         if original { 15.0 } else { 12.0 } * theme.font_scale,
                     ))
                     .with_font_face(label_face.clone()),
@@ -686,7 +702,7 @@ pub fn stat_tile_with(
         lines.push(
             WidgetNode::label(caption.clone())
                 .with_style(readout_text(
-                    theme.palette.muted,
+                    visuals.foreground.unwrap_or(theme.palette.muted),
                     if original { 11.0 } else { 10.0 } * theme.font_scale,
                 ))
                 .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
@@ -742,6 +758,7 @@ fn readout_text(color: bbui_style::Rgba, size: f32) -> UiInlineStyle {
     let mut style = UiInlineStyle::default();
     style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
     style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
+    style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     style
 }
 
@@ -779,15 +796,17 @@ pub fn status_plate_with(
         EvangelionTone::Neutral => theme.palette.muted,
         tone => sync_readout_color(theme, tone),
     });
-    let ink = if options.tone == EvangelionTone::Danger {
-        if original && theme.kind == ThemeKind::Dark {
-            theme.palette.danger.mix(theme.palette.background, 0.75)
+    let ink = visuals
+        .foreground
+        .unwrap_or(if options.tone == EvangelionTone::Danger {
+            if original && theme.kind == ThemeKind::Dark {
+                rgb(0x3a0603)
+            } else {
+                theme.palette.background
+            }
         } else {
-            theme.palette.background
-        }
-    } else {
-        accent
-    };
+            accent
+        });
     let mut pieces = Vec::with_capacity(2);
     if let Some(label) = &word {
         pieces.push(
@@ -796,7 +815,8 @@ pub fn status_plate_with(
                     ink,
                     if original { 15.0 } else { 10.0 } * theme.font_scale,
                 ))
-                .with_font_face(label_face.clone()),
+                .with_font_face(label_face.clone())
+                .with_letter_spacing(1.2 * theme.font_scale),
         );
     }
     if let Some(jp) = &options.label_jp {
@@ -806,7 +826,10 @@ pub fn status_plate_with(
                     ink,
                     if original { 13.0 } else { 11.0 } * theme.font_scale,
                 ))
-                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone()),
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                .with_letter_spacing(
+                    if original { 13.0 * 0.08 } else { 11.0 * 0.12 } * theme.font_scale,
+                ),
         );
     }
     let mut appearance = visuals.clone();
@@ -1099,6 +1122,109 @@ mod source_readout_tests {
         assert_eq!(node.children.len(), 3);
         assert_eq!(node.accessible_name.as_deref(), Some("同期 %"));
         assert!(node.live_region.is_none());
+    }
+
+    #[test]
+    fn sync_readouts_use_published_tracking_and_number_line_height() {
+        for (preset, label_spacing, value_spacing, value_line_height, plate_jp_spacing) in [
+            (EvangelionPreset::Original, 0.96, 0.4, 1.0, 1.04),
+            (EvangelionPreset::Modern, 1.2, -0.6, 1.05, 1.32),
+        ] {
+            let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+            let stat = stat_tile_with(
+                &theme,
+                &StatTileOptions {
+                    label: Some("SYNC RATIO".into()),
+                    label_jp: Some("同期".into()),
+                    value: Some("74.2".into()),
+                    ..Default::default()
+                },
+                &EvangelionVisuals::default(),
+            );
+            let label = &stat.children[0].children[0];
+            let value = &stat.children[1].children[0];
+            assert!((label.letter_spacing.unwrap() - label_spacing).abs() < 0.001);
+            assert!((value.letter_spacing.unwrap() - value_spacing).abs() < 0.001);
+            assert_eq!(
+                value
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::LineHeight)),
+                Some(&UiStyleValue::Scalar(value_line_height)),
+            );
+
+            let plate = status_plate_with(
+                &theme,
+                &StatusPlateOptions {
+                    label_jp: Some("警報".into()),
+                    ..Default::default()
+                },
+                &EvangelionVisuals::default(),
+            );
+            let label = &plate.children[0].children[0];
+            let japanese = &plate.children[0].children[1];
+            assert!((label.letter_spacing.unwrap() - 1.2).abs() < 0.001);
+            assert!((japanese.letter_spacing.unwrap() - plate_jp_spacing).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn readout_foreground_override_reaches_child_text_and_alert_uses_source_ink() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let foreground = rgb(0x527fa1);
+        let visuals = EvangelionVisuals {
+            foreground: Some(foreground),
+            accent: Some(rgb(0xe31c18)),
+            ..Default::default()
+        };
+        let stat = stat_tile_with(
+            &theme,
+            &StatTileOptions {
+                label: Some("SYNC".into()),
+                label_jp: Some("同期".into()),
+                value: Some("74".into()),
+                unit: Some("%".into()),
+                caption: Some("STABLE".into()),
+                ..Default::default()
+            },
+            &visuals,
+        );
+        for node in [
+            &stat.children[0].children[0],
+            &stat.children[0].children[1],
+            &stat.children[1].children[0],
+            &stat.children[1].children[1],
+            &stat.children[2],
+        ] {
+            assert_eq!(
+                node.style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+                Some(&UiStyleValue::Color(foreground)),
+            );
+        }
+        let options = StatusPlateOptions {
+            tone: EvangelionTone::Danger,
+            label_jp: Some("警報".into()),
+            ..Default::default()
+        };
+        let plate = status_plate_with(&theme, &options, &visuals);
+        for node in &plate.children[0].children {
+            assert_eq!(
+                node.style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+                Some(&UiStyleValue::Color(foreground)),
+            );
+        }
+        let default_plate = status_plate_with(&theme, &options, &EvangelionVisuals::default());
+        assert_eq!(
+            default_plate.children[0].children[0]
+                .style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+            Some(&UiStyleValue::Color(rgb(0x3a0603))),
+        );
     }
 
     #[test]

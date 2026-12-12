@@ -6,7 +6,7 @@ use bbui_core::{
     cleanup_removed_node, set_parent,
 };
 use bbui_layout::{
-    Rect, UiContentReveal, UiEdges, UiFlexDirection, UiLayoutMode, UiLayoutNode, UiLength,
+    Rect, UiAlign, UiContentReveal, UiEdges, UiFlexDirection, UiLayoutMode, UiLayoutNode, UiLength,
     UiScroll, UiWheelHandled,
 };
 use bbui_render::{Primitive, UiPaint};

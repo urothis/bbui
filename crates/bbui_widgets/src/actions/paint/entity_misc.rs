@@ -131,7 +131,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 .selected_colors
                 .get(tabs.selected)
                 .and_then(|color| *color);
-            let selected_color = tone_color.unwrap_or(theme.text);
+            let selected_color = tone_color.unwrap_or(theme.accent);
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),
@@ -203,7 +203,10 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             if fui {
                                 selected_color
                             } else {
-                                theme.background
+                                tabs.selected_foregrounds
+                                    .get(index)
+                                    .and_then(|color| *color)
+                                    .unwrap_or(theme.background)
                             }
                         } else if fui {
                             theme.text_muted

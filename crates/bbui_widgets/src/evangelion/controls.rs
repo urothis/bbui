@@ -811,13 +811,19 @@ pub fn segmented_control(
     selected: usize,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let tabs = ChoiceTabs::new(options, selected)
-        .with_variant(ChoiceTabsVariant::Outline)
-        .with_corners(if theme.corner_radius == 0.0 {
-            ChoiceTabsCorners::Square
-        } else {
-            ChoiceTabsCorners::Rounded
-        });
+    let tabs = ChoiceTabs::new(options, selected);
+    let count = tabs.options.len();
+    let mut tabs =
+        tabs.with_variant(ChoiceTabsVariant::Outline)
+            .with_corners(if theme.corner_radius == 0.0 {
+                ChoiceTabsCorners::Square
+            } else {
+                ChoiceTabsCorners::Rounded
+            });
+    if theme.preset == EvangelionPreset::Original {
+        tabs = tabs
+            .with_selected_foregrounds(std::iter::repeat_n(Some(theme.palette.background), count));
+    }
     styled(
         theme,
         WidgetNode::choice_tabs(tabs),
@@ -846,7 +852,14 @@ pub fn segmented_control_with_tones(
         EvangelionTone::Neutral | EvangelionTone::Live => None,
         tone => Some(theme.palette.tone(*tone)),
     });
-    let tabs = ChoiceTabs::new(options.iter().map(|(label, _)| label.clone()), selected)
+    let selected_foregrounds = options.iter().map(|(_, tone)| {
+        Some(match (theme.kind, tone) {
+            (bbui_style::ThemeKind::Dark, EvangelionTone::Nominal) => rgb(0x050a07),
+            (bbui_style::ThemeKind::Dark, EvangelionTone::Danger) => rgb(0x4a0700),
+            _ => theme.palette.background,
+        })
+    });
+    let mut tabs = ChoiceTabs::new(options.iter().map(|(label, _)| label.clone()), selected)
         .with_variant(ChoiceTabsVariant::Outline)
         .with_corners(if theme.corner_radius == 0.0 {
             ChoiceTabsCorners::Square
@@ -854,6 +867,9 @@ pub fn segmented_control_with_tones(
             ChoiceTabsCorners::Rounded
         })
         .with_selected_colors(colors);
+    if theme.preset == EvangelionPreset::Original {
+        tabs = tabs.with_selected_foregrounds(selected_foregrounds);
+    }
     styled(
         theme,
         WidgetNode::choice_tabs(tabs),

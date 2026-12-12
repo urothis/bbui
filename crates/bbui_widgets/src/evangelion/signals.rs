@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use super::{EvangelionTheme, EvangelionTone};
-use crate::{WidgetNode, WidgetSpec};
-use bbui_layout::UiLength;
+use super::{EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionTone};
+use crate::{UiBorderEffect, UiVisualEffects, WidgetNode, WidgetSpec};
+use bbui_layout::{UiAlign, UiEdges, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::Component;
 
@@ -323,25 +323,99 @@ impl EvangelionSyncBlock {
         };
         let visuals = super::EvangelionVisuals::default();
         if self.show_header {
+            let original = self.theme.preset == EvangelionPreset::Original;
+            let label_face = self.theme.typography.face(if original {
+                EvangelionFontRole::Action
+            } else {
+                EvangelionFontRole::Wide
+            });
             let mut heading = Vec::new();
             if self.title.is_some() || self.title_jp.is_some() {
                 let mut title = Vec::new();
                 if let Some(text) = &self.title {
-                    title.push(sync_label(text.clone(), self.theme.palette.text, 21.0));
+                    title.push(
+                        sync_label(
+                            text.clone(),
+                            if original {
+                                self.theme.palette.live
+                            } else {
+                                self.theme.palette.text
+                            },
+                            if original { 18.0 } else { 13.0 } * self.theme.font_scale,
+                            1.0,
+                        )
+                        .with_font_face(label_face.clone())
+                        .with_letter_spacing(
+                            if original { 18.0 * 0.06 } else { 13.0 * 0.12 }
+                                * self.theme.font_scale,
+                        ),
+                    );
                 }
                 if let Some(text) = &self.title_jp {
-                    title.push(sync_label(text.clone(), self.theme.palette.live, 15.0));
+                    title.push(
+                        sync_label(
+                            text.clone(),
+                            if original {
+                                self.theme.palette.live
+                            } else {
+                                self.theme.palette.muted
+                            },
+                            if original { 15.0 } else { 12.0 } * self.theme.font_scale,
+                            1.0,
+                        )
+                        .with_font_face(
+                            self.theme
+                                .typography
+                                .face(EvangelionFontRole::Mincho)
+                                .clone(),
+                        )
+                        .with_letter_spacing(
+                            if original { 15.0 * 0.04 } else { 12.0 * 0.04 }
+                                * self.theme.font_scale,
+                        ),
+                    );
                 }
-                heading.push(
-                    WidgetNode::inline(title)
-                        .with_gap(8.0)
-                        .with_height(UiLength::Px(28.0)),
-                );
+                let mut title = WidgetNode::inline(title)
+                    .with_gap(8.0 * self.theme.density)
+                    .with_height(UiLength::Px(
+                        if original { 27.0 } else { 18.0 } * self.theme.density,
+                    ));
+                if original {
+                    title = title
+                        .with_padding(UiEdges {
+                            left: 10.0 * self.theme.density,
+                            top: 3.0 * self.theme.density,
+                            right: 10.0 * self.theme.density,
+                            bottom: 2.0 * self.theme.density,
+                        })
+                        .with_visual_effects(UiVisualEffects {
+                            border: Some(UiBorderEffect::solid(
+                                self.theme.palette.live,
+                                2.0 * self.theme.border_width,
+                                6.0 * self.theme.density,
+                            )),
+                            ..Default::default()
+                        });
+                }
+                heading.push(title);
             }
             if let Some(source) = &self.source {
                 heading.push(
-                    sync_label(source.clone(), self.theme.palette.muted, 12.0)
-                        .with_height(UiLength::Px(20.0)),
+                    sync_label(
+                        source.clone(),
+                        if original {
+                            self.theme.palette.live
+                        } else {
+                            self.theme.palette.muted
+                        },
+                        if original { 13.0 } else { 10.0 } * self.theme.font_scale,
+                        if original { 1.05 } else { 1.2 },
+                    )
+                    .with_font_face(label_face.clone())
+                    .with_letter_spacing(
+                        if original { 13.0 * 0.06 } else { 10.0 * 0.1 } * self.theme.font_scale,
+                    )
+                    .with_height(UiLength::Px(20.0 * self.theme.density)),
                 );
             }
             let meta = match &self.meta {
@@ -356,8 +430,17 @@ impl EvangelionSyncBlock {
             };
             if let Some(meta) = meta {
                 heading.push(
-                    sync_label(meta, self.theme.palette.muted, 11.0)
-                        .with_height(UiLength::Px(18.0)),
+                    sync_label(
+                        meta,
+                        self.theme.palette.muted,
+                        if original { 11.0 } else { 10.0 } * self.theme.font_scale,
+                        1.0,
+                    )
+                    .with_font_face(self.theme.typography.face(EvangelionFontRole::Mono).clone())
+                    .with_letter_spacing(
+                        if original { 11.0 * 0.04 } else { 0.0 } * self.theme.font_scale,
+                    )
+                    .with_height(UiLength::Px(18.0 * self.theme.density)),
                 );
             }
             if self.show_status {
@@ -373,6 +456,7 @@ impl EvangelionSyncBlock {
                         [
                             WidgetNode::column(heading)
                                 .with_gap(4.0)
+                                .with_align_items(UiAlign::Start)
                                 .with_width(UiLength::Fill(1.0)),
                             super::display::status_plate_with(
                                 &self.theme,
@@ -392,7 +476,11 @@ impl EvangelionSyncBlock {
                     .with_gap(12.0),
                 );
             } else {
-                rows.push(WidgetNode::column(heading).with_gap(4.0));
+                rows.push(
+                    WidgetNode::column(heading)
+                        .with_gap(4.0)
+                        .with_align_items(UiAlign::Start),
+                );
             }
         }
         if self.show_readouts {
@@ -525,11 +613,17 @@ impl EvangelionSyncBlock {
     }
 }
 
-fn sync_label(text: String, color: Rgba, size: f32) -> WidgetNode {
+fn sync_label(text: String, color: Rgba, size: f32, line_height: f32) -> WidgetNode {
     let mut style = UiInlineStyle::default();
     style.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
     style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(size));
-    WidgetNode::label(text).with_style(style)
+    style.set(
+        UiStyleProperty::LineHeight,
+        UiStyleValue::Scalar(line_height),
+    );
+    WidgetNode::label(text)
+        .with_style(style)
+        .with_height(UiLength::Px(size * line_height))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -779,6 +873,82 @@ mod tests {
         assert_eq!(view.children.len(), 1);
         assert_eq!(view.children[0].children.len(), 2);
         assert_eq!(view.children[0].children[0].children.len(), 2);
+    }
+
+    #[test]
+    fn sync_block_header_uses_published_original_and_fui_metrics() {
+        let model = Arc::new(
+            SyncModel::new(
+                vec![SyncChannel::new(
+                    "a",
+                    "ALPHA",
+                    0.0,
+                    vec![0.0],
+                    EvangelionTone::Live,
+                )],
+                30.0,
+                90.0,
+                1.0,
+                1.0,
+            )
+            .unwrap(),
+        );
+        for (preset, title_size, title_tracking, source_size, source_tracking, meta_tracking) in [
+            (EvangelionPreset::Original, 18.0, 1.08, 13.0, 0.78, 0.44),
+            (EvangelionPreset::Modern, 13.0, 1.56, 10.0, 1.0, 0.0),
+        ] {
+            let theme = EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+            let mut block = EvangelionSyncBlock::new(theme.clone(), Arc::clone(&model)).unwrap();
+            block.show_status = false;
+            block.show_readouts = false;
+            block.show_plot = false;
+            block.show_scope = false;
+            block.show_strips = false;
+            let view = block.view().unwrap();
+            let header = &view.children[0];
+            assert_eq!(header.layout.unwrap().align_items, UiAlign::Start);
+            let title = &header.children[0];
+            let english = &title.children[0];
+            let source = &header.children[1];
+            let meta = &header.children[2];
+            assert_eq!(
+                english
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::FontSize)),
+                Some(&UiStyleValue::Scalar(title_size)),
+            );
+            assert!((english.letter_spacing.unwrap() - title_tracking).abs() < 0.001);
+            assert_eq!(
+                source
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::FontSize)),
+                Some(&UiStyleValue::Scalar(source_size)),
+            );
+            assert!((source.letter_spacing.unwrap() - source_tracking).abs() < 0.001);
+            assert!((meta.letter_spacing.unwrap() - meta_tracking).abs() < 0.001);
+            assert_eq!(
+                english.font_face.as_ref(),
+                Some(
+                    theme
+                        .typography
+                        .face(if preset == EvangelionPreset::Original {
+                            EvangelionFontRole::Action
+                        } else {
+                            EvangelionFontRole::Wide
+                        })
+                ),
+            );
+            assert_eq!(
+                meta.font_face.as_ref(),
+                Some(theme.typography.face(EvangelionFontRole::Mono)),
+            );
+            assert_eq!(
+                title.visual_effects.is_some(),
+                preset == EvangelionPreset::Original
+            );
+        }
     }
 
     #[test]

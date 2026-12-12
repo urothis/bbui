@@ -346,6 +346,11 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
     )));
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
+        Primitive::TextWrapped { text, color, .. }
+            if text == "SYNC" && *color == bbui_style::Rgba(5.0 / 255.0, 10.0 / 255.0, 7.0 / 255.0, 1.0)
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
         Primitive::RoundedBorder { rect, width, .. }
             if rect.x == 10.0 && rect.width == 300.0 && *width == 1.5
     )));
@@ -356,6 +361,37 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
                 if from[0] == x && to[0] == x && from[1] == 20.0 && to[1] == 56.0
         )));
     }
+    let default_owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+        &theme,
+        ["STANDBY", "SYNC", "CRITICAL"],
+        1,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut()
+        .entity_mut(default_owner)
+        .insert(UiLayoutResult {
+            window,
+            rect: UiRect::new(10.0, 70.0, 300.0, 36.0),
+            clip: None,
+            z: 1,
+            content_size: [300.0, 36.0],
+            dpi_scale: 1.0,
+        });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&default_owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, color, .. }
+            if rect.x == 110.0 && rect.y == 70.0 && rect.width == 100.0
+                && rect.height == 36.0 && *color == theme.palette.live
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { text, color, .. }
+            if text == "SYNC" && *color == theme.palette.background
+    )));
 }
 
 #[test]

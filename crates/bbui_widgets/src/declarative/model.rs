@@ -1152,6 +1152,16 @@ impl WidgetNode {
             .set(UiStyleProperty::Gap, UiStyleValue::Scalar(gap));
         self
     }
+    /// Align children on the cross axis without changing their content sizes.
+    pub fn with_align_items(mut self, align: UiAlign) -> Self {
+        let mut layout = self.layout.unwrap_or_else(|| layout_for(&self.spec));
+        layout.align_items = align;
+        self.layout = Some(layout);
+        self.style
+            .get_or_insert_with(UiInlineStyle::default)
+            .set(UiStyleProperty::AlignItems, UiStyleValue::Align(align));
+        self
+    }
     pub fn with_padding(mut self, padding: UiEdges) -> Self {
         let mut layout = self.layout.unwrap_or_else(|| layout_for(&self.spec));
         layout.padding = padding;
