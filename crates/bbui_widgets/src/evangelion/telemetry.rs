@@ -9,6 +9,7 @@ use bevy_ecs::prelude::Component;
 
 mod countdown_console;
 mod gauges;
+mod level_bars_runtime;
 pub use countdown_console::{
     CountdownConsoleLayout, CountdownConsoleOptions, CountdownTempo, countdown_console,
 };
@@ -16,6 +17,7 @@ pub use gauges::{
     GaugeError, GaugeSize, MeterGaugeLevel, MeterGaugeOptions, ProgressGaugeOptions, meter_level,
     meter_tone, meter_with, progress_with,
 };
+pub use level_bars_runtime::{LevelBarsHandle, LevelBarsUpdateError};
 
 fn text(color: Rgba, size: f32) -> UiInlineStyle {
     let mut style = UiInlineStyle::default();
@@ -415,6 +417,49 @@ pub struct LevelBarsPaint {
     pub gradient: Option<[Rgba; 2]>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ResolvedLevelBar {
+    active: u8,
+    color: Rgba,
+    gradient_allowed: bool,
+    below_threshold: bool,
+}
+
+fn resolve_level_bar(
+    theme: &EvangelionTheme,
+    value: f32,
+    tone: Option<EvangelionTone>,
+    color: Option<Rgba>,
+    options: &LevelBarsOptions,
+    visuals: &EvangelionVisuals,
+    max: f32,
+) -> ResolvedLevelBar {
+    let fraction = (value / max).clamp(0.0, 1.0);
+    let below_threshold = options
+        .threshold
+        .is_some_and(|threshold| fraction < threshold / options.max);
+    let resolved_tone = tone.unwrap_or(if below_threshold {
+        EvangelionTone::Danger
+    } else {
+        EvangelionTone::Nominal
+    });
+    ResolvedLevelBar {
+        active: if value <= 0.0 {
+            0
+        } else {
+            (fraction * f32::from(options.segments)).round().max(1.0) as u8
+        },
+        color: color
+            .or(visuals.accent)
+            .unwrap_or(theme.palette.tone(resolved_tone)),
+        gradient_allowed: !below_threshold
+            && tone.is_none()
+            && color.is_none()
+            && visuals.accent.is_none(),
+        below_threshold,
+    }
+}
+
 /// Build the bare, threshold, or framed Level Bars variants from typed data.
 /// Low values below `threshold` receive the danger tone unless overridden.
 pub fn level_bars_with(
@@ -472,32 +517,27 @@ pub fn level_bars_with(
         if !max.is_finite() || max <= 0.0 {
             return Err(LevelBarsError::InvalidColumn(index));
         }
-        let fraction = (column.value / max).clamp(0.0, 1.0);
-        let low = options
-            .threshold
-            .is_some_and(|threshold| fraction < threshold / options.max);
-        let tone = column.tone.unwrap_or(if low {
-            EvangelionTone::Danger
-        } else {
-            EvangelionTone::Nominal
-        });
-        let color = column
-            .color
-            .or(visuals.accent)
-            .unwrap_or(theme.palette.tone(tone));
-        paint.active[index] = if column.value <= 0.0 {
-            0
-        } else {
-            (fraction * f32::from(options.segments)).round().max(1.0) as u8
-        };
-        paint.colors[index] = color;
-        paint.gradient_allowed[index] =
-            !low && column.tone.is_none() && column.color.is_none() && visuals.accent.is_none();
+        let resolved = resolve_level_bar(
+            theme,
+            column.value,
+            column.tone,
+            column.color,
+            options,
+            visuals,
+            max,
+        );
+        paint.active[index] = resolved.active;
+        paint.colors[index] = resolved.color;
+        paint.gradient_allowed[index] = resolved.gradient_allowed;
         let name = column.label.as_deref().unwrap_or(&column.id);
-        let status = if low { ", below threshold" } else { "" };
+        let status = if resolved.below_threshold {
+            ", below threshold"
+        } else {
+            ""
+        };
         let value_node = if options.show_values {
             WidgetNode::label(format!("{:.0}", column.value))
-                .with_style(text(color, 11.0 * theme.font_scale))
+                .with_style(text(resolved.color, 11.0 * theme.font_scale))
                 .with_width(UiLength::Px(30.0 * theme.density))
                 .with_height(UiLength::Px(16.0 * theme.density))
         } else {

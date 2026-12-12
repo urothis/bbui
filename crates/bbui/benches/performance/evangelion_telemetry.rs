@@ -139,6 +139,84 @@ pub fn bench(c: &mut Criterion) {
             level_direct.update();
         })
     });
+    let (mut level_bound, bound_root) = level_scene(12);
+    let bound_columns = (0..8)
+        .map(|index| LevelBarColumn {
+            id: format!("{index}:channel-{index}"),
+            label: Some(format!("C{index}")),
+            value: 75.0,
+            max: None,
+            tone: None,
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    let bound_options = LevelBarsOptions {
+        segments: 12,
+        threshold: Some(55.0),
+        threshold_label: Some("MIN 55%".into()),
+        label: Some("CHANNEL LEVELS".into()),
+        box_frame: true,
+        show_values: true,
+        ..Default::default()
+    };
+    c.bench_function("evangelion/level_bars_bind_one", |b| {
+        b.iter(|| {
+            black_box(telemetry::LevelBarsHandle::bind(
+                level_bound.world(),
+                bound_root,
+                &bound_columns,
+                &bound_options,
+                &theme,
+                &visuals,
+            ))
+        })
+    });
+    let bound_handle = telemetry::LevelBarsHandle::bind(
+        level_bound.world(),
+        bound_root,
+        &bound_columns,
+        &bound_options,
+        &theme,
+        &visuals,
+    );
+    assert!(
+        bound_handle.is_ok(),
+        "mounted Level Bars view must be bindable"
+    );
+    let Ok(mut bound_handle) = bound_handle else {
+        return;
+    };
+    let mut bound_tick = 0u64;
+    c.bench_function("evangelion/level_bars_bound_complete_one_of_12", |b| {
+        b.iter(|| {
+            bound_tick = bound_tick.wrapping_add(1);
+            let value = if bound_tick.is_multiple_of(2) {
+                42.0
+            } else {
+                84.0
+            };
+            assert_eq!(
+                bound_handle.set_value(level_bound.world_mut(), 3, value),
+                Ok(true)
+            );
+            level_bound.update();
+        })
+    });
+    c.bench_function("evangelion/level_bars_bound_same_tone_one_of_12", |b| {
+        b.iter(|| {
+            bound_tick = bound_tick.wrapping_add(1);
+            let value = if bound_tick.is_multiple_of(2) {
+                70.0
+            } else {
+                84.0
+            };
+            assert_eq!(
+                bound_handle.set_value(level_bound.world_mut(), 3, value),
+                Ok(true)
+            );
+            level_bound.update();
+        })
+    });
 
     let countdown = CountdownReading {
         remaining_centiseconds: 9_500,
