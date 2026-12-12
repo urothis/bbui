@@ -205,7 +205,7 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
 
     let gradient = EvangelionVisuals {
         gradient: vec![
-            theme.palette.live,
+            theme.palette.live.with_alpha(0.6),
             theme.palette.danger,
             theme.palette.nominal,
         ],
@@ -235,6 +235,20 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
                 &item.primitive,
                 Primitive::ChamferedRect { gradient: Some(_), gradient_phase, .. }
                     if *gradient_phase == 0.25
+            ))
+    );
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(false));
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { gradient: Some(colors), .. }
+                    if (colors[0].3 - 0.216).abs() < 0.001
             ))
     );
 }

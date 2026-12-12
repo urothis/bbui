@@ -156,6 +156,23 @@ fn animate(world: &mut World, frame: usize) {
         1 => ChamberVote::Rejected,
         _ => ChamberVote::Deliberating,
     };
+    let focus_target = (20..60)
+        .contains(&frame)
+        .then(|| capture::keyed(world, "chamber-ORIGINAL"))
+        .flatten();
+    if let Ok(window) = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+    {
+        let current = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| focus.state(window))
+            .and_then(|state| state.focused);
+        if current != focus_target {
+            world.init_resource::<UiFocus>();
+            world.resource_mut::<UiFocus>().state_mut(window).focused = focus_target;
+        }
+    }
     for (name, preset) in [
         ("ORIGINAL", EvangelionPreset::Original),
         ("MODERN", EvangelionPreset::Modern),
@@ -172,6 +189,7 @@ fn animate(world: &mut World, frame: usize) {
             )
             .view()
             .with_key(format!("chamber-{name}"))
+            .with_enabled(!(80..100).contains(&frame))
             .with_height(UiLength::Px(196.0));
             let _ = WidgetTree::new(node).reconcile(world, entity);
         }
