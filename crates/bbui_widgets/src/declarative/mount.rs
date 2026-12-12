@@ -374,6 +374,11 @@ pub(super) fn spawn_node(
             world.entity_mut(id).insert(layout);
         }
     }
+    if let Some(inset) = node.text_inset
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.inset = inset;
+    }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.
     if let Some(role) = &node.role {

@@ -231,6 +231,7 @@ pub struct WidgetNode {
     pub font_face: Option<UiFontFace>,
     /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
     pub letter_spacing: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -259,6 +260,7 @@ pub(crate) struct WidgetProps {
     pub font_asset: Option<String>,
     pub font_face: Option<UiFontFace>,
     pub letter_spacing: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub paint: Option<UiPaint>,
@@ -288,6 +290,7 @@ impl From<&WidgetNode> for WidgetProps {
             font_asset: node.font_asset.clone(),
             font_face: node.font_face.clone(),
             letter_spacing: node.letter_spacing,
+            text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
             paint: node.paint.clone(),
@@ -322,6 +325,7 @@ impl WidgetNode {
             font_asset: None,
             font_face: None,
             letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -594,6 +598,7 @@ impl WidgetNode {
             font_asset: None,
             font_face: None,
             letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -639,6 +644,7 @@ impl WidgetNode {
             font_asset: None,
             font_face: None,
             letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -804,6 +810,7 @@ impl WidgetNode {
             font_asset: None,
             font_face: None,
             letter_spacing: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
             paint: None,
@@ -1127,6 +1134,13 @@ impl WidgetNode {
     pub fn with_letter_spacing(mut self, pixels: f32) -> Self {
         if pixels.is_finite() {
             self.letter_spacing = Some(pixels);
+        }
+        self
+    }
+    /// Set the native editor's text inset without changing its outer layout.
+    pub fn with_text_inset(mut self, horizontal: f32, vertical: f32) -> Self {
+        if horizontal.is_finite() && vertical.is_finite() {
+            self.text_inset = Some([horizontal.max(0.0), vertical.max(0.0)]);
         }
         self
     }

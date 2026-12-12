@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
-    UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
+    UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -477,17 +477,53 @@ pub fn input(
     value: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    source_field(
+    let label = label.into();
+    source_labeled_field(
         theme,
-        styled(
+        &label,
+        source_field(
             theme,
-            WidgetNode::text_field(label, value),
-            EvangelionTone::Live,
+            styled(
+                theme,
+                WidgetNode::text_field("", value).with_accessible_name(label.clone()),
+                EvangelionTone::Live,
+                visuals,
+                false,
+            ),
             visuals,
-            false,
-        ),
+        )
+        .with_height(UiLength::Px(36.0 * theme.density)),
         visuals,
     )
+}
+
+fn source_labeled_field(
+    theme: &EvangelionTheme,
+    label: &str,
+    field: WidgetNode,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let mut label_style = UiInlineStyle::default();
+    label_style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.accent.unwrap_or(theme.palette.live)),
+    );
+    label_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    label_style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
+    WidgetNode::column([
+        WidgetNode::label(label.to_uppercase())
+            .with_style(label_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+            .with_letter_spacing(0.96 * theme.font_scale)
+            .with_height(UiLength::Px(12.0 * theme.font_scale)),
+        field,
+    ])
+    .with_gap(6.0 * theme.density)
+    .with_width(UiLength::Fill(1.0))
+    .with_role("group")
 }
 
 fn source_field(
@@ -514,14 +550,24 @@ fn source_field(
         UiStyleValue::Scalar(13.0 * theme.font_scale),
     );
     style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.4));
-    node.with_role(if fui {
-        "evangelion-field-fui"
+    let node = node
+        .with_role(if fui {
+            "evangelion-field-fui"
+        } else {
+            "evangelion-field"
+        })
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+        .with_width(UiLength::Fill(1.0));
+    if matches!(
+        &node.spec,
+        WidgetSpec::TextField { .. } | WidgetSpec::TextArea { .. }
+    ) || matches!(&node.spec, WidgetSpec::InputGroup { group, .. } if group.leading_icon.is_none())
+    {
+        node.with_text_inset(10.0 * theme.density, 8.0 * theme.density)
     } else {
-        "evangelion-field"
-    })
-    .with_style(style)
-    .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
-    .with_width(UiLength::Fill(1.0))
+        node
+    }
 }
 
 pub fn search_input(
@@ -577,21 +623,47 @@ pub fn input_with_clear(
     )
 }
 
+/// Source field label above a clearable input group; the editor keeps one shared frame.
+pub fn input_with_clear_labeled(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    value: impl Into<String>,
+    placeholder: impl Into<String>,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let label = label.into();
+    source_labeled_field(
+        theme,
+        &label,
+        input_with_clear(theme, value, placeholder, visuals)
+            .with_accessible_name(label.clone())
+            .with_height(UiLength::Px(36.0 * theme.density)),
+        visuals,
+    )
+}
+
 pub fn textarea(
     theme: &EvangelionTheme,
     label: impl Into<String>,
     value: impl Into<String>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    source_field(
+    let label = label.into();
+    source_labeled_field(
         theme,
-        styled(
+        &label,
+        source_field(
             theme,
-            WidgetNode::text_area(label, value),
-            EvangelionTone::Live,
+            styled(
+                theme,
+                WidgetNode::text_area("", value).with_accessible_name(label.clone()),
+                EvangelionTone::Live,
+                visuals,
+                false,
+            ),
             visuals,
-            false,
-        ),
+        )
+        .with_height(UiLength::Px(80.0 * theme.density)),
         visuals,
     )
 }
@@ -1222,6 +1294,48 @@ mod tests {
             assert!(matches!(node.spec, crate::WidgetSpec::Button { .. }));
             assert!(node.enabled);
         }
+    }
+
+    #[test]
+    fn source_fields_keep_labels_above_editable_values() {
+        let theme = EvangelionTheme::default();
+        let visuals = EvangelionVisuals::default();
+        let field = input(&theme, "PILOT NAME", "Shinji", &visuals);
+        assert_eq!(field.children.len(), 2);
+        assert!(matches!(
+            &field.children[0].spec,
+            crate::WidgetSpec::Label { text, .. } if text == "PILOT NAME"
+        ));
+        assert!(matches!(
+            &field.children[1].spec,
+            crate::WidgetSpec::TextField { label, value, .. }
+                if label.is_empty() && value == "Shinji"
+        ));
+        assert_eq!(
+            field.children[1].accessible_name.as_deref(),
+            Some("PILOT NAME")
+        );
+        assert_eq!(field.children[1].text_inset, Some([10.0, 8.0]));
+
+        let area = textarea(&theme, "REPORT", "Ready", &visuals);
+        assert!(matches!(
+            &area.children[1].spec,
+            crate::WidgetSpec::TextArea { label, value }
+                if label.is_empty() && value == "Ready"
+        ));
+        assert_eq!(area.children[1].accessible_name.as_deref(), Some("REPORT"));
+        assert_eq!(area.children[1].text_inset, Some([10.0, 8.0]));
+
+        let grouped = input_with_clear_labeled(&theme, "DIRECTIVE", "", "Search", &visuals);
+        assert!(matches!(
+            &grouped.children[1].spec,
+            crate::WidgetSpec::InputGroup { .. }
+        ));
+        assert_eq!(
+            grouped.children[1].accessible_name.as_deref(),
+            Some("DIRECTIVE")
+        );
+        assert_eq!(grouped.children[1].text_inset, Some([10.0, 8.0]));
     }
 
     #[test]

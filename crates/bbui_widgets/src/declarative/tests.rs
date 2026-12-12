@@ -98,6 +98,29 @@ fn label_tracking_updates_and_clears_without_replacing_the_label() {
 }
 
 #[test]
+fn editor_text_inset_mounts_and_reconciles_without_changing_its_value() {
+    let mut world = World::new();
+    let original = WidgetNode::text_field("", "pilot")
+        .with_key("editor")
+        .with_text_inset(10.0, 8.0);
+    let root = WidgetTree::new(original).spawn(&mut world, None).unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [10.0, 8.0]);
+    assert_eq!(world.get::<TextField>(root).unwrap().text, "pilot");
+    WidgetTree::new(
+        WidgetNode::text_field("", "pilot")
+            .with_key("editor")
+            .with_text_inset(12.0, 6.0),
+    )
+    .reconcile(&mut world, root)
+    .unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [12.0, 6.0]);
+    WidgetTree::new(WidgetNode::text_field("", "pilot").with_key("editor"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [6.0, 3.0]);
+}
+
+#[test]
 fn button_tracking_mounts_and_reconciles_without_a_text_buffer() {
     let mut world = World::new();
     let root = WidgetTree::new(WidgetNode::button("ARM").with_letter_spacing(1.04))

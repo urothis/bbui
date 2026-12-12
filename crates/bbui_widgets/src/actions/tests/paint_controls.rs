@@ -151,18 +151,38 @@ pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
         ))
         .spawn(app.world_mut(), None)
         .unwrap();
-        let rect = UiRect::new(10.0, 20.0, 220.0, 36.0);
+        let editor = app.world().get::<UiChildren>(owner).unwrap().0[1];
+        let rect = UiRect::new(10.0, 38.0, 220.0, 36.0);
         app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect: UiRect::new(10.0, 20.0, 220.0, 54.0),
+            clip: None,
+            z: 1,
+            content_size: [220.0, 54.0],
+            dpi_scale: 1.0,
+        });
+        app.world_mut().entity_mut(editor).insert(UiLayoutResult {
             window,
             rect,
             clip: None,
-            z: 1,
+            z: 2,
             content_size: [rect.width, rect.height],
             dpi_scale: 1.0,
         });
         app.update();
-        assert!(app.world().get::<TextField>(owner).is_some());
-        let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+        assert_eq!(app.world().get::<TextField>(editor).unwrap().text, "READY");
+        assert_eq!(
+            app.world().get::<UiTextLayout>(editor).unwrap().inset,
+            [10.0, 8.0]
+        );
+        assert_eq!(
+            app.world()
+                .get::<bbui_core::UiAccessibleName>(editor)
+                .unwrap()
+                .0,
+            "REPORT"
+        );
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&editor].items;
         assert_eq!(
             items.iter().any(|item| matches!(
                 &item.primitive,

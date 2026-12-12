@@ -161,15 +161,21 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                 .with_key(format!("select-{name}"))
                 .with_height(UiLength::Px(38.0)),
                 heading("04 / INPUT AND OUTPUT", &theme),
-                controls::input_with_clear(&theme, "MARDUK REPORT", "SEARCH DIRECTIVE", &plain)
-                    .with_height(UiLength::Px(38.0)),
+                controls::input_with_clear_labeled(
+                    &theme,
+                    "DIRECTIVE",
+                    "MARDUK REPORT",
+                    "SEARCH DIRECTIVE",
+                    &plain,
+                )
+                .with_height(UiLength::Px(54.0)),
                 controls::textarea(
                     &theme,
                     "REPORT",
                     "Connection stable. Awaiting directive.",
                     &plain,
                 )
-                .with_height(UiLength::Px(74.0)),
+                .with_height(UiLength::Px(104.0)),
                 controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &plain)
                     .with_height(UiLength::Px(55.0)),
                 heading("05 / TABS", &theme),

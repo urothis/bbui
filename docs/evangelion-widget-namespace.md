@@ -159,7 +159,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | --- | --- | --- |
 | [Button](https://www.ff.bio/ui/evangelion/components/button) | Native `Button` and scoped border effects | Implemented: Primary, Secondary, Nominal, Emergency, Monolith, and disabled action states. |
 | [Checkbox](https://www.ff.bio/ui/evangelion/components/checkbox) | Native `Checkbox` | Keyed checked group composition; native mixed and disabled states remain available. |
-| [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | `TextField`, `TextArea`, `InputGroup` | Implemented: clearable field with shared focus frame and native multiline text. |
+| [Input & Textarea](https://www.ff.bio/ui/evangelion/components/input) | `TextField`, `TextArea`, `InputGroup` | Implemented: separately rendered source labels above native single-line and multiline editors, a labeled clearable input group with one shared focus frame, source text padding, and accessible editor names. |
 | [Radio Group](https://www.ff.bio/ui/evangelion/components/radio) | `RadioGroup` | Restyle: single selection and keyboard focus. |
 | [Segmented Control](https://www.ff.bio/ui/evangelion/components/segmented-control) | `ChoiceTabs` | Implemented: exclusive selection, native keyboard and transition, per-option mint or alert fill. |
 | [Select](https://www.ff.bio/ui/evangelion/components/select) | `Dropdown`, `Combobox` | Restyle: trigger, list, selected and disabled states. |

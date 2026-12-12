@@ -74,6 +74,42 @@ fn scene(count: usize) -> (App, Entity) {
     (app, target.unwrap_or(root))
 }
 
+fn labeled_input_scene(count: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 56.0),
+                1.0,
+            ),
+            UiLayoutNode::column(2.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count)
+        .map(|index| controls::input(&theme, format!("Channel {index}"), "READY", &visuals));
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    app
+}
+
 fn slider_scene(count: usize) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
@@ -418,6 +454,21 @@ pub fn bench(c: &mut Criterion) {
                 &visuals,
             ))
         })
+    });
+    c.bench_function("evangelion/core_labeled_input_build", |b| {
+        b.iter(|| {
+            black_box(controls::input_with_clear_labeled(
+                &theme,
+                "DIRECTIVE",
+                "MARDUK REPORT",
+                "Enter report",
+                &visuals,
+            ))
+        })
+    });
+    let mut idle_inputs = labeled_input_scene(48);
+    c.bench_function("evangelion/core_labeled_inputs_idle_48", |b| {
+        b.iter(|| idle_inputs.update())
     });
     c.bench_function("evangelion/core_textarea_build", |b| {
         b.iter(|| {

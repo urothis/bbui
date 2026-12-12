@@ -472,6 +472,24 @@ pub(super) fn reconcile_node(
             world.entity_mut(entity).insert(layout);
         }
     }
+    if (spec_changed
+        || old_props
+            .as_ref()
+            .is_none_or(|old| old.text_inset != props.text_inset))
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
+    {
+        layout.inset = props.text_inset.unwrap_or_else(|| match &node.spec {
+            WidgetSpec::InputGroup { group, .. } => [
+                if group.leading_icon.is_some() {
+                    34.0
+                } else {
+                    12.0
+                },
+                7.0,
+            ],
+            _ => UiTextLayout::default().inset,
+        });
+    }
 
     if spec_changed
         || previous.key != node.key
