@@ -1,6 +1,6 @@
 //! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
 
-use super::{EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
+use super::{EvangelionFontRole, EvangelionTheme, EvangelionTone, EvangelionVisuals, plate};
 use crate::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
@@ -107,6 +107,7 @@ pub fn countdown_reading(
         CountdownPower::Off => theme.palette.muted,
     };
     let on = visuals.accent.unwrap_or(source_color);
+    let heading_ink = visuals.foreground.unwrap_or(on);
     // Keep dormant bars opaque. Transparent UI primitives darken on some
     // renderer backends, which made the light preset resemble solid eights.
     let off = visuals
@@ -133,13 +134,19 @@ pub fn countdown_reading(
         on,
         off,
     });
+    let mut heading_style = text(heading_ink, 13.0 * theme.font_scale);
+    heading_style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
+    let mut power_style = text(heading_ink, 13.0 * theme.font_scale);
+    power_style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     plate(
         theme,
         tone,
         [
             WidgetNode::row([
                 WidgetNode::label(label.clone())
-                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale)),
+                    .with_style(heading_style)
+                    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+                    .with_letter_spacing(1.04 * theme.font_scale),
                 WidgetNode::label(
                     if reading.power != CountdownPower::Off
                         && reading.remaining_centiseconds < 1_000
@@ -153,7 +160,9 @@ pub fn countdown_reading(
                         }
                     },
                 )
-                .with_style(text(on, 10.0 * theme.font_scale)),
+                .with_style(power_style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+                .with_letter_spacing(1.56 * theme.font_scale),
             ])
             .with_gap(12.0),
             row,
@@ -640,6 +649,46 @@ mod countdown_tests {
         );
         assert_ne!(internal, external);
         assert_ne!(internal, final_seconds);
+    }
+
+    #[test]
+    fn countdown_heading_uses_source_action_face_and_foreground_override() {
+        let theme = EvangelionTheme::default();
+        let ink = Rgba(0.21, 0.67, 0.49, 1.0);
+        let node = countdown_reading(
+            &theme,
+            "ACTIVE TIME REMAINING",
+            CountdownReading {
+                remaining_centiseconds: 9_500,
+                power: CountdownPower::Internal,
+            },
+            &EvangelionVisuals {
+                foreground: Some(ink),
+                ..Default::default()
+            },
+        );
+        let heading = &node.children[0].children;
+        assert_eq!(heading.len(), 2);
+        for (label, spacing) in heading.iter().zip([1.04, 1.56]) {
+            assert_eq!(
+                label.font_face.as_ref(),
+                Some(theme.typography.face(EvangelionFontRole::Action))
+            );
+            assert_eq!(label.letter_spacing, Some(spacing));
+            let style = label.style.as_ref().unwrap();
+            assert_eq!(
+                style.0.get(&UiStyleProperty::Foreground),
+                Some(&UiStyleValue::Color(ink))
+            );
+            assert_eq!(
+                style.0.get(&UiStyleProperty::FontSize),
+                Some(&UiStyleValue::Scalar(13.0))
+            );
+            assert_eq!(
+                style.0.get(&UiStyleProperty::LineHeight),
+                Some(&UiStyleValue::Scalar(1.0))
+            );
+        }
     }
 }
 
