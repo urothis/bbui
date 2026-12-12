@@ -98,6 +98,45 @@ fn label_tracking_updates_and_clears_without_replacing_the_label() {
 }
 
 #[test]
+fn button_tracking_mounts_and_reconciles_without_a_text_buffer() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::button("ARM").with_letter_spacing(1.04))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(1.04)
+    );
+    WidgetTree::new(WidgetNode::button("ARM").with_letter_spacing(1.2))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(1.2)
+    );
+    WidgetTree::new(WidgetNode::button("ARM"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::default()
+    );
+}
+
+#[test]
+fn decorative_pointer_exclusion_follows_reconciliation() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("機関").with_hit_test_excluded())
+        .spawn(&mut world, None)
+        .unwrap();
+    assert!(world.get::<UiHitTestExclude>(root).is_some());
+    WidgetTree::new(WidgetNode::label("機関"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<UiHitTestExclude>(root).is_none());
+}
+
+#[test]
 fn painted_surface_follows_declarative_reconcile() {
     let mut world = World::new();
     let rect = bbui_render::ClipRect {

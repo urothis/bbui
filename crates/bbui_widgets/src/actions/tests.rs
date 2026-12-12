@@ -217,7 +217,7 @@ fn evangelion_chart_range_controls_route_pointer_and_keyboard_events() {
 
 #[test]
 fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
-    for role in ["switch", "switch-square"] {
+    for role in ["switch", "switch-square", "switch-row", "switch-row-square"] {
         let mut world = World::new();
         world.insert_resource(Theme::default());
         world.init_resource::<UiDirty>();

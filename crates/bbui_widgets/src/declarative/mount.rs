@@ -319,6 +319,9 @@ pub(super) fn spawn_node(
     if node.scrollable {
         entity.insert(UiScroll::new());
     }
+    if node.hit_test_exclude {
+        entity.insert(UiHitTestExclude);
+    }
     if matches!(
         &node.spec,
         WidgetSpec::Button { .. }
@@ -359,10 +362,14 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
-    if let Some(pixels) = node.letter_spacing
-        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
-    {
-        layout.letter_spacing = LetterSpacing::Px(pixels);
+    if let Some(pixels) = node.letter_spacing {
+        if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+        } else {
+            let mut layout = UiTextLayout::default();
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+            world.entity_mut(id).insert(layout);
+        }
     }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.

@@ -423,19 +423,34 @@ pub(super) fn reconcile_node(
                 world.entity_mut(entity).remove::<UiScroll>();
             }
         }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.hit_test_exclude != props.hit_test_exclude)
+        {
+            if props.hit_test_exclude {
+                world.entity_mut(entity).insert(UiHitTestExclude);
+            } else {
+                world.entity_mut(entity).remove::<UiHitTestExclude>();
+            }
+        }
         world.entity_mut(entity).insert(props.clone());
     }
 
-    if (spec_changed
+    if spec_changed
         || old_props
             .as_ref()
-            .is_none_or(|old| old.letter_spacing != props.letter_spacing))
-        && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
+            .is_none_or(|old| old.letter_spacing != props.letter_spacing)
     {
-        layout.letter_spacing = props
-            .letter_spacing
-            .map(LetterSpacing::Px)
-            .unwrap_or_default();
+        if let Some(mut layout) = world.get_mut::<UiTextLayout>(entity) {
+            layout.letter_spacing = props
+                .letter_spacing
+                .map(LetterSpacing::Px)
+                .unwrap_or_default();
+        } else if let Some(pixels) = props.letter_spacing {
+            let mut layout = UiTextLayout::default();
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+            world.entity_mut(entity).insert(layout);
+        }
     }
 
     let old_children = world

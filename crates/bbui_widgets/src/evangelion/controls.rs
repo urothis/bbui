@@ -1,11 +1,13 @@
 //! Controls reuse BBUI input models and event routing with scoped visuals.
 
-use super::{EvangelionFontRole, EvangelionTheme, EvangelionTone, EvangelionVisuals, rgb};
+use super::{
+    EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionTone, EvangelionVisuals, rgb,
+};
 use crate::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
     UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
 };
-use bbui_layout::{UiEdges, UiFlexDirection, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use std::collections::HashSet;
 
@@ -100,20 +102,71 @@ pub fn button(
     variant: ButtonVariant,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
+    let fui = theme.preset != EvangelionPreset::Original;
     let (tone, filled) = match variant {
         ButtonVariant::Primary => (EvangelionTone::Live, true),
         ButtonVariant::Secondary => (EvangelionTone::Live, false),
         ButtonVariant::Nominal => (EvangelionTone::Nominal, false),
-        ButtonVariant::Emergency | ButtonVariant::Alarm => (EvangelionTone::Danger, true),
-        ButtonVariant::Monolith => (EvangelionTone::Neutral, true),
+        ButtonVariant::Emergency | ButtonVariant::Alarm => (EvangelionTone::Danger, !fui),
+        ButtonVariant::Monolith => (EvangelionTone::Neutral, !fui),
         ButtonVariant::Ghost => (EvangelionTone::Neutral, false),
     };
     let mut appearance = visuals.clone();
-    if variant == ButtonVariant::Monolith {
-        appearance.background.get_or_insert(rgb(0x050505));
-        appearance.foreground.get_or_insert(rgb(0xf4f1ea));
-        appearance.border.get_or_insert(rgb(0xf4f1ea));
-    }
+    let (background, foreground, border) = match (fui, variant) {
+        (false, ButtonVariant::Primary) => (
+            theme.palette.live,
+            theme.palette.background,
+            theme.palette.live,
+        ),
+        (false, ButtonVariant::Secondary) => (
+            theme.palette.surface,
+            theme.palette.live,
+            theme.palette.live,
+        ),
+        (false, ButtonVariant::Nominal) => (
+            theme.palette.surface,
+            theme.palette.nominal,
+            theme.palette.nominal,
+        ),
+        (false, ButtonVariant::Emergency | ButtonVariant::Alarm) => (
+            theme.palette.danger,
+            if theme.kind == bbui_style::ThemeKind::Dark {
+                rgb(0x4a0700)
+            } else {
+                theme.palette.background
+            },
+            theme.palette.danger,
+        ),
+        (false, ButtonVariant::Monolith) => (rgb(0x050505), rgb(0xf4f1ea), rgb(0xf4f1ea)),
+        (true, ButtonVariant::Primary) => (
+            theme.palette.live,
+            theme.palette.background,
+            theme.palette.live,
+        ),
+        (true, ButtonVariant::Secondary) => (
+            theme.palette.raised,
+            theme.palette.text,
+            theme.palette.raised,
+        ),
+        (true, ButtonVariant::Nominal | ButtonVariant::Monolith) => (
+            theme.palette.surface.with_alpha(0.0),
+            theme.palette.text,
+            theme.palette.border,
+        ),
+        (true, ButtonVariant::Emergency | ButtonVariant::Alarm) => (
+            theme.palette.danger.with_alpha(0.2),
+            theme.palette.danger,
+            theme.palette.danger.with_alpha(0.0),
+        ),
+        (_, ButtonVariant::Ghost) => (
+            theme.palette.surface.with_alpha(0.0),
+            theme.palette.text,
+            theme.palette.border,
+        ),
+    };
+    appearance.background.get_or_insert(background);
+    appearance.foreground.get_or_insert(foreground);
+    appearance.border.get_or_insert(border);
     let label = label.into();
     let mut node = styled(
         theme,
@@ -122,15 +175,65 @@ pub fn button(
         &appearance,
         filled,
     )
-    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
-    .with_height(UiLength::Px(32.0 * theme.density));
+    .with_font_face(
+        theme
+            .typography
+            .face(if variant == ButtonVariant::Monolith {
+                if fui {
+                    EvangelionFontRole::Wide
+                } else {
+                    EvangelionFontRole::Serif
+                }
+            } else {
+                EvangelionFontRole::Action
+            })
+            .clone(),
+    )
+    .with_letter_spacing(if fui { 1.2 } else { 1.04 } * theme.font_scale)
+    .with_height(UiLength::Px(if fui { 40.0 } else { 32.0 } * theme.density));
+    let border_width = if fui
+        && appearance.gradient.is_empty()
+        && matches!(
+            variant,
+            ButtonVariant::Primary
+                | ButtonVariant::Secondary
+                | ButtonVariant::Emergency
+                | ButtonVariant::Alarm
+        ) {
+        0.0
+    } else if fui {
+        1.5
+    } else {
+        2.0
+    } * theme.border_width
+        * theme.density;
+    if let Some(style) = node.style.as_mut() {
+        style.set(
+            UiStyleProperty::BorderWidth,
+            UiStyleValue::Scalar(border_width),
+        );
+        style.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(if fui { 12.0 } else { 13.0 } * theme.font_scale),
+        );
+    }
     let mut effects = node.visual_effects.take().unwrap_or_default();
-    if effects.border.is_none() {
-        effects.border = Some(UiBorderEffect::solid(
-            appearance.border.unwrap_or(theme.palette.tone(tone)),
-            theme.border_width.max(1.5),
-            theme.corner_radius,
-        ));
+    if border_width > 0.0 {
+        effects.border = Some(if appearance.gradient.is_empty() {
+            UiBorderEffect::solid(
+                appearance.border.unwrap_or(border),
+                border_width,
+                theme.corner_radius,
+            )
+        } else {
+            UiBorderEffect::gradient(
+                appearance.gradient.iter().copied(),
+                border_width,
+                theme.corner_radius,
+            )
+        });
+    } else {
+        effects.border = None;
     }
     node.with_visual_effects(effects)
 }
@@ -234,6 +337,107 @@ pub fn checkbox(
         visuals,
         false,
     )
+}
+
+/// Source checkbox row with one native hit target and an optional Japanese mark.
+pub fn checkbox_row(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    japanese: Option<&str>,
+    checked: bool,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let label = label.into();
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut node = styled(
+        theme,
+        WidgetNode::checkbox(label.clone(), checked).with_accessible_name(
+            japanese.map_or_else(|| label.clone(), |mark| format!("{label} {mark}")),
+        ),
+        EvangelionTone::Live,
+        visuals,
+        false,
+    );
+    let mut layout = UiLayoutNode::row(0.0);
+    layout.align_items = UiAlign::Center;
+    layout.justify_content = UiJustify::End;
+    layout.padding = UiEdges {
+        right: 12.0 * theme.density,
+        ..UiEdges::ZERO
+    };
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(if fui {
+            theme.palette.raised
+        } else {
+            theme.palette.surface
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(if fui {
+            theme.palette.border.with_alpha(0.0)
+        } else {
+            theme.palette.border
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 0.0 } else { 1.5 } * theme.border_width),
+    );
+    style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
+    );
+    style.set(
+        UiStyleProperty::AccentColor,
+        UiStyleValue::Color(visuals.accent.unwrap_or(theme.palette.live)),
+    );
+    style.set(
+        UiStyleProperty::SelectionColor,
+        UiStyleValue::Color(if fui {
+            theme.palette.live
+        } else {
+            theme.palette.nominal
+        }),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(14.0 * theme.font_scale),
+    );
+    node = node
+        .with_role("evangelion-checkbox-row")
+        .with_layout(layout)
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+        .with_letter_spacing(0.56 * theme.font_scale)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(41.0 * theme.density));
+    if let Some(mark) = japanese {
+        let mut mark_style = UiInlineStyle::default();
+        mark_style.set(
+            UiStyleProperty::Foreground,
+            UiStyleValue::Color(if fui {
+                theme.palette.live
+            } else {
+                theme.palette.muted
+            }),
+        );
+        mark_style.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(13.0 * theme.font_scale),
+        );
+        node = node.with_child(
+            WidgetNode::label(mark)
+                .with_role("presentation")
+                .with_style(mark_style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                .with_hit_test_excluded()
+                .with_height(UiLength::Px(18.0 * theme.density)),
+        );
+    }
+    node
 }
 
 /// A controlled set of native checkboxes keyed by stable source IDs.
@@ -569,5 +773,82 @@ mod tests {
             assert!(matches!(node.spec, crate::WidgetSpec::Button { .. }));
             assert!(node.enabled);
         }
+    }
+
+    #[test]
+    fn button_presets_use_source_geometry_and_treatments() {
+        use bbui_style::ThemeKind;
+
+        let visuals = EvangelionVisuals::default();
+        let original = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let emergency = button(&original, "STOP", ButtonVariant::Emergency, &visuals);
+        assert_eq!(emergency.layout.unwrap().size.height, UiLength::Px(32.0));
+        assert_eq!(
+            emergency
+                .style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Foreground),
+            Some(&UiStyleValue::Color(rgb(0x4a0700)))
+        );
+        let monolith = button(&original, "MAGI", ButtonVariant::Monolith, &visuals);
+        assert_eq!(monolith.font_face, Some(original.typography.serif.clone()));
+        assert_eq!(
+            monolith
+                .style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Background),
+            Some(&UiStyleValue::Color(rgb(0x050505)))
+        );
+
+        for preset in [EvangelionPreset::Modern, EvangelionPreset::Mono] {
+            let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+            let secondary = button(&theme, "OPEN", ButtonVariant::Secondary, &visuals);
+            assert_eq!(secondary.layout.unwrap().size.height, UiLength::Px(40.0));
+            assert_eq!(
+                secondary
+                    .style
+                    .as_ref()
+                    .unwrap()
+                    .0
+                    .get(&UiStyleProperty::Background),
+                Some(&UiStyleValue::Color(theme.palette.raised))
+            );
+            let danger = button(&theme, "STOP", ButtonVariant::Emergency, &visuals);
+            assert_eq!(
+                danger
+                    .style
+                    .as_ref()
+                    .unwrap()
+                    .0
+                    .get(&UiStyleProperty::Foreground),
+                Some(&UiStyleValue::Color(theme.palette.danger))
+            );
+            let monolith = button(&theme, "MAGI", ButtonVariant::Monolith, &visuals);
+            assert_eq!(monolith.font_face, Some(theme.typography.wide.clone()));
+        }
+    }
+
+    #[test]
+    fn checkbox_row_keeps_native_state_and_separate_japanese_label() {
+        let theme = EvangelionTheme::default();
+        let node = checkbox_row(
+            &theme,
+            "ENGINE",
+            Some("機関"),
+            true,
+            &EvangelionVisuals::default(),
+        );
+        assert!(matches!(
+            node.spec,
+            crate::WidgetSpec::Checkbox { checked: true, .. }
+        ));
+        assert_eq!(node.role.as_deref(), Some("evangelion-checkbox-row"));
+        assert_eq!(node.accessible_name.as_deref(), Some("ENGINE 機関"));
+        assert_eq!(node.children.len(), 1);
+        assert_eq!(node.children[0].font_face, Some(theme.typography.mincho));
     }
 }

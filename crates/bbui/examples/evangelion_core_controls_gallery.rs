@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1020.0;
+const HEIGHT: f32 = 1120.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-core-controls-gallery";
 #[cfg(test)]
@@ -85,7 +85,13 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                         .with_width(UiLength::Px(108.0)),
                 ])
                 .with_gap(6.0)
-                .with_height(UiLength::Px(36.0)),
+                .with_height(UiLength::Px(
+                    if preset == EvangelionPreset::Original {
+                        36.0
+                    } else {
+                        40.0
+                    },
+                )),
                 WidgetNode::row([
                     controls::button(&theme, "EMERGENCY", ButtonVariant::Emergency, &plain)
                         .with_width(UiLength::Px(108.0)),
@@ -96,7 +102,13 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                         .with_width(UiLength::Px(108.0)),
                 ])
                 .with_gap(6.0)
-                .with_height(UiLength::Px(36.0)),
+                .with_height(UiLength::Px(
+                    if preset == EvangelionPreset::Original {
+                        36.0
+                    } else {
+                        40.0
+                    },
+                )),
                 heading("02 / CONTROLLED CIRCUITS", &theme),
                 toggles(&theme, &plain, 0).with_key(format!("toggles-{name}")),
                 WidgetNode::row([
@@ -107,6 +119,11 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
                 ])
                 .with_gap(8.0)
                 .with_height(UiLength::Px(36.0)),
+                controls::checkbox_row(&theme, "ENGINE", Some("機関"), true, &plain)
+                    .with_height(UiLength::Px(41.0)),
+                eva::switch_row(&theme, "POWER CIRCUIT", true, &plain)
+                    .with_key(format!("switch-row-{name}"))
+                    .with_height(UiLength::Px(45.0)),
                 heading("03 / TARGET AND MODE", &theme),
                 controls::segmented_control_with_tones(
                     &theme,
@@ -153,7 +170,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(800.0)),
+        .with_height(UiLength::Px(900.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

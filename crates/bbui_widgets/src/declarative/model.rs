@@ -219,6 +219,7 @@ pub struct WidgetNode {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     /// Font asset path relative to Bevy's asset root, inherited by descendants.
@@ -247,6 +248,7 @@ pub(crate) struct WidgetProps {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     pub font_asset: Option<String>,
@@ -274,6 +276,7 @@ impl From<&WidgetNode> for WidgetProps {
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
+            hit_test_exclude: node.hit_test_exclude,
             enabled: node.enabled,
             style: node.style.clone(),
             font_asset: node.font_asset.clone(),
@@ -306,6 +309,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
             font_asset: None,
@@ -566,6 +570,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
             font_asset: None,
@@ -609,6 +614,7 @@ impl WidgetNode {
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
             font_asset: None,
@@ -772,6 +778,7 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
             font_asset: None,
@@ -1124,6 +1131,11 @@ impl WidgetNode {
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.role = Some(role.into());
+        self
+    }
+    /// Keep this painted node out of pointer hit testing so its parent can receive the hit.
+    pub fn with_hit_test_excluded(mut self) -> Self {
+        self.hit_test_exclude = true;
         self
     }
     pub fn with_enabled(mut self, enabled: bool) -> Self {

@@ -125,6 +125,86 @@ pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
 }
 
 #[test]
+pub(super) fn switch_row_paints_one_surface_label_and_right_aligned_track() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("switch-row-square".into()),
+            Checkbox::new("POWER", true),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 45.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 45.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 45.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, radius: 4.0, .. }
+            if rect.x == 194.0 && rect.width == 44.0 && rect.height == 22.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "POWER"
+    )));
+}
+
+#[test]
+pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("evangelion-checkbox-row".into()),
+            Checkbox::new("ENGINE", true),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 41.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 41.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 41.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect, width: 1.5, .. }
+            if rect.x == 22.0 && rect.width == 18.0 && rect.height == 18.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "ENGINE"
+    )));
+}
+
+#[test]
 pub(super) fn switch_styles_recolor_each_state_for_both_shapes() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

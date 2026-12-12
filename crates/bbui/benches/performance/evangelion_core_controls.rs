@@ -76,6 +76,24 @@ fn scene(count: usize) -> (App, Entity) {
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let visuals = EvangelionVisuals::default();
+    c.bench_function("evangelion/core_switch_row_build", |b| {
+        b.iter(|| {
+            black_box(bbui::evangelion::switch_row(
+                &theme, "POWER", true, &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion/core_checkbox_row_build", |b| {
+        b.iter(|| {
+            black_box(controls::checkbox_row(
+                &theme,
+                "ENGINE",
+                Some("機関"),
+                true,
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("evangelion/core_five_button_variants_build", |b| {
         b.iter(|| {
             black_box(

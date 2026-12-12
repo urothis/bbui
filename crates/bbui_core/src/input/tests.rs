@@ -497,5 +497,26 @@ fn deeply_nested_control_wins_hit_testing_over_its_containers() {
     assert_eq!(hit_test(&mut world, window, [16.0, 16.0]), Some(button));
 }
 
+#[test]
+fn decorative_child_does_not_intercept_parent_pointer_hit() {
+    let (mut world, window, _root, parent) = setup();
+    let label = world
+        .spawn((
+            UiNode,
+            UiHitBox {
+                window: Some(window),
+                rect: UiRect::new(12.0, 12.0, 16.0, 16.0),
+                clip: None,
+                z_index: 1,
+            },
+            UiHitTestExclude,
+        ))
+        .id();
+    set_parent(&mut world, label, parent).unwrap();
+    assert_eq!(hit_test(&mut world, window, [16.0, 16.0]), Some(parent));
+    world.entity_mut(label).remove::<UiHitTestExclude>();
+    assert_eq!(hit_test(&mut world, window, [16.0, 16.0]), Some(label));
+}
+
 #[path = "tests/cleanup.rs"]
 mod cleanup;

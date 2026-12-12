@@ -12,6 +12,7 @@ use bbui_text::UiFontFace;
 use crate::{
     ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchOutline,
     SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
+    WidgetSpec,
 };
 
 pub mod charts;
@@ -567,6 +568,62 @@ pub fn switch(
         .with_height(UiLength::Px(22.0 * theme.density))
 }
 
+/// Full-width source switch row. The whole row is the native switch hit target.
+pub fn switch_row(
+    theme: &EvangelionTheme,
+    label: impl Into<String>,
+    checked: bool,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let label = label.into();
+    let mut node = switch(theme, label.clone(), checked, visuals);
+    node.spec = WidgetSpec::Checkbox { label, checked };
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(if fui {
+            theme.palette.raised
+        } else {
+            theme.palette.surface
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(if fui {
+            Rgba::TRANSPARENT
+        } else {
+            theme.palette.border
+        })),
+    );
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 1.0 } else { 1.5 } * theme.density),
+    );
+    style.set(
+        UiStyleProperty::CornerRadius,
+        UiStyleValue::Scalar(theme.corner_radius),
+    );
+    style.set(
+        UiStyleProperty::Foreground,
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(14.0 * theme.font_scale),
+    );
+    node.with_role(if theme.corner_radius == 0.0 {
+        "switch-row-square"
+    } else {
+        "switch-row"
+    })
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.56 * theme.font_scale)
+    .with_width(UiLength::Fill(1.0))
+    .with_height(UiLength::Px(45.0 * theme.density))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,6 +667,20 @@ mod tests {
             effects.thumb_gradient.unwrap().on,
             vec![UiEffectColor::Fixed(modern.palette.surface)]
         );
+    }
+
+    #[test]
+    fn source_switch_row_keeps_one_native_checkbox_hit_target() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let row = switch_row(&theme, "POWER", true, &EvangelionVisuals::default());
+        assert_eq!(row.role.as_deref(), Some("switch-row-square"));
+        assert_eq!(row.layout.unwrap().size.height, UiLength::Px(45.0));
+        assert!(row.children.is_empty());
+        assert_eq!(row.accessible_name.as_deref(), Some("POWER"));
+        assert!(matches!(
+            row.spec,
+            WidgetSpec::Checkbox { label, checked } if label == "POWER" && checked
+        ));
     }
 
     #[test]
