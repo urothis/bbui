@@ -94,7 +94,7 @@ After the source overlay pass, release CPU measurements were **111.23 ns** to co
 
 Connectors release CPU measurements: construct one full wall model **266.83 ns**; compute one 95-link sweep state **76.84 ns**; idle app update with 12 mounted labelled walls **16.32 µs** (without labels **16.20 µs**); update one labelled wall's sweep state among 12 **45.88 µs**. The changed view rebuilds its bounded paint fragment; idle views do no geometry work. These CPU figures exclude GPU submission and presentation.
 
-With semantic link children enabled, the widget-only benchmark measured **21.564 µs** for 12 idle walls and **64.392 µs** when one wall changed, versus **18.144 µs** and **48.906 µs** without semantic children. The 1,140 link entities are reused across updates. This benchmark does not include the full AccessKit bridge or GPU submission.
+With semantic link children enabled, the widget-only benchmark measured **21.416 µs** for 12 idle walls and **62.781 µs** when one wall changed, versus **18.144 µs** and **48.906 µs** without semantic children. The 1,140 link entities are reused across updates. This benchmark does not include the full AccessKit bridge or GPU submission.
 
 After the source square-slab and autoplay pass, release CPU measurements were **365.84 ns** to build the wall model, **76.899 ns** for one sweep state, **50.404 ns** for one autoplay state, **16.592 µs** for 12 labelled walls idle (**16.544 µs** without text), and **46.330 µs** for one changed wall among 12. The square slab uses the existing retained material path with a cheaper fragment branch than a cubic stroke. The refreshed gallery capture is indexed in [visual coverage](evangelion-visual-coverage.md).
 
