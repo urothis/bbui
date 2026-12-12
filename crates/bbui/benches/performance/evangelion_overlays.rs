@@ -66,6 +66,16 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("evangelion_overlays/popover_menu_build", |b| {
+        b.iter(|| {
+            black_box(overlays::popover(
+                &theme,
+                "INSPECT",
+                [bbui_widgets::MenuEntry::command("sector", "K4-05")],
+                &visuals,
+            ))
+        })
+    });
     let mut idle_tooltips = tooltip_scene(48);
     c.bench_function("evangelion_overlays/tooltip_idle_48", |b| {
         b.iter(|| idle_tooltips.update())

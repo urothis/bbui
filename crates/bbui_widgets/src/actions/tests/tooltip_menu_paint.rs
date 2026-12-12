@@ -153,6 +153,47 @@ pub(super) fn popover_popup_uses_its_scoped_surface_and_border() {
 }
 
 #[test]
+fn popover_keeps_source_trigger_gap_on_both_sides() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 360.0),
+        1.0,
+    ));
+    let owner = WidgetTree::new(WidgetNode::popover(
+        "Inspect",
+        [crate::MenuEntry::command("details", "Details")],
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let anchor = |y| UiLayoutResult {
+        window,
+        rect: Rect::new(40.0, y, 100.0, 24.0),
+        clip: None,
+        z: 1,
+        content_size: [100.0, 24.0],
+        dpi_scale: 1.0,
+    };
+    app.world_mut().entity_mut(owner).insert(anchor(24.0));
+    app.world_mut()
+        .get_mut::<MenuControl>(owner)
+        .unwrap()
+        .open(None);
+    sync_menu_popups(app.world_mut());
+    let first = app.world().get::<MenuControl>(owner).unwrap().popup;
+    assert_eq!(first.side, crate::menus::PopupSide::Below);
+    assert_eq!(first.bounds.y, 56.0);
+
+    app.world_mut().entity_mut(owner).insert(anchor(320.0));
+    sync_menu_popups(app.world_mut());
+    let second = app.world().get::<MenuControl>(owner).unwrap().popup;
+    assert_eq!(second.side, crate::menus::PopupSide::Above);
+    assert_eq!(second.bounds.y + second.bounds.height, 312.0);
+}
+
+#[test]
 pub(super) fn popup_widget_painters_emit_theme_dependent_shadow_primitives() {
     let mut colors_by_theme = Vec::new();
     for kind in [bbui_style::ThemeKind::Dark, bbui_style::ThemeKind::Light] {
