@@ -241,6 +241,57 @@ pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
 }
 
 #[test]
+pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Original,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control_with_tones(
+        &theme,
+        [
+            ("STANDBY".into(), crate::evangelion::EvangelionTone::Live),
+            ("SYNC".into(), crate::evangelion::EvangelionTone::Nominal),
+            ("CRITICAL".into(), crate::evangelion::EvangelionTone::Danger),
+        ],
+        1,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 20.0, 300.0, 36.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, color, .. }
+            if rect.x == 110.0 && rect.y == 20.0 && rect.width == 100.0
+                && rect.height == 36.0 && *color == theme.palette.nominal
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect, width, .. }
+            if rect.x == 10.0 && rect.width == 300.0 && *width == 1.5
+    )));
+    for x in [110.0, 210.0] {
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::Line { from, to, .. }
+                if from[0] == x && to[0] == x && from[1] == 20.0 && to[1] == 56.0
+        )));
+    }
+}
+
+#[test]
 pub(super) fn evangelion_slider_uses_source_track_and_rectangular_thumb() {
     for (preset, track_height, thumb_width) in [
         (crate::evangelion::EvangelionPreset::Original, 5.0, 11.0),

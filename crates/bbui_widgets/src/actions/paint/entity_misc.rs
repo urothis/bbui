@@ -104,24 +104,28 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         } else {
             0.0
         };
-        if world
+        let source_segmented = world
             .get::<UiRole>(entity)
-            .is_some_and(|role| role.0 == "evangelion-segmented-fui")
-        {
+            .and_then(|role| match role.0.as_str() {
+                "evangelion-segmented" => Some(false),
+                "evangelion-segmented-fui" => Some(true),
+                _ => None,
+            });
+        if let Some(fui) = source_segmented {
             camera_items.push(item(
                 clip,
                 z,
                 Primitive::RoundedRect {
                     rect: ClipRect::from(rect),
                     radius,
-                    color: theme.surface,
+                    color: if fui { theme.surface } else { theme.background },
                 },
             ));
             let selected = ClipRect {
-                x: rect.x + cell * tabs.visual_index + 3.0,
-                y: rect.y + 3.0,
-                width: (cell - 6.0).max(0.0),
-                height: (rect.height - 6.0).max(0.0),
+                x: rect.x + cell * tabs.visual_index + if fui { 3.0 } else { 0.0 },
+                y: rect.y + if fui { 3.0 } else { 0.0 },
+                width: (cell - if fui { 6.0 } else { 0.0 }).max(0.0),
+                height: (rect.height - if fui { 6.0 } else { 0.0 }).max(0.0),
             };
             let tone_color = tabs
                 .selected_colors
@@ -134,23 +138,49 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 Primitive::RoundedRect {
                     rect: selected,
                     radius: (radius - 2.0).max(0.0),
-                    color: selected_color.with_alpha(if tone_color.is_some() {
-                        0.12
+                    color: if fui {
+                        selected_color.with_alpha(if tone_color.is_some() { 0.12 } else { 0.045 })
                     } else {
-                        0.045
-                    }),
+                        selected_color
+                    },
                 },
             ));
-            camera_items.push(item(
-                clip,
-                z.saturating_add(2),
-                Primitive::RoundedBorder {
-                    rect: selected,
-                    radius: (radius - 2.0).max(0.0),
-                    width: 1.0,
-                    color: theme.border,
-                },
-            ));
+            if fui {
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: selected,
+                        radius: (radius - 2.0).max(0.0),
+                        width: 1.0,
+                        color: theme.border,
+                    },
+                ));
+            } else {
+                for index in 1..tabs.options.len() {
+                    let x = rect.x + cell * index as f32;
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(2),
+                        Primitive::Line {
+                            from: [x, rect.y],
+                            to: [x, rect.y + rect.height],
+                            width: 1.0,
+                            color: theme.border.with_alpha(0.45),
+                        },
+                    ));
+                }
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(2),
+                    Primitive::RoundedBorder {
+                        rect: ClipRect::from(rect),
+                        radius,
+                        width: 1.5,
+                        color: theme.accent,
+                    },
+                ));
+            }
             for (index, label) in tabs.options.iter().enumerate() {
                 let width = measured_text_width(world, entity, label, theme);
                 camera_items.push(item(
@@ -170,14 +200,34 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         if !tabs.enabled {
                             theme.disabled
                         } else if index == tabs.selected {
-                            selected_color
-                        } else {
+                            if fui {
+                                selected_color
+                            } else {
+                                theme.background
+                            }
+                        } else if fui {
                             theme.text_muted
+                        } else {
+                            theme.accent
                         },
                         theme,
                         false,
                     ),
                 ));
+            }
+            let focused = world
+                .get_resource::<UiFocus>()
+                .and_then(|focus| focus.state(layout.window))
+                .is_some_and(|state| state.focused == Some(entity));
+            if focused {
+                push_rounded_outline(
+                    rect,
+                    radius,
+                    theme.focus,
+                    clip,
+                    z.saturating_add(4),
+                    camera_items,
+                );
             }
             return true;
         }

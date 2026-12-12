@@ -209,6 +209,66 @@ fn slider_scene(count: usize) -> (App, Entity) {
     (app, target.unwrap_or(root))
 }
 
+fn segmented_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 40.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|at| {
+        controls::segmented_control_with_tones(
+            &theme,
+            [
+                ("STANDBY".into(), bbui::evangelion::EvangelionTone::Live),
+                ("SYNC".into(), bbui::evangelion::EvangelionTone::Nominal),
+                ("CRITICAL".into(), bbui::evangelion::EvangelionTone::Danger),
+            ],
+            0,
+            &visuals,
+        )
+        .with_key(format!("segmented:{at}"))
+        .with_width(bbui_layout::UiLength::Px(300.0))
+        .with_height(bbui_layout::UiLength::Px(32.0))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let key = format!("segmented:{}", count / 2);
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|value| value.0 == key)
+            .then_some(entry.id())
+    });
+    assert!(
+        target.is_some(),
+        "bench scene must include a segmented control"
+    );
+    (app, target.unwrap_or(root))
+}
+
 fn tabs_scene(count: usize) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
@@ -413,6 +473,36 @@ pub fn bench(c: &mut Criterion) {
                 1,
                 &visuals,
             ))
+        })
+    });
+    let (mut idle_segmented, _) = segmented_scene(48);
+    c.bench_function("evangelion/core_segmented_idle_48", |b| {
+        b.iter(|| idle_segmented.update())
+    });
+    let (mut changed_segmented, segmented_target) = segmented_scene(48);
+    let mut selected_segment = 0usize;
+    c.bench_function("evangelion/core_segmented_change_one_of_48", |b| {
+        b.iter(|| {
+            selected_segment = if selected_segment == 0 { 1 } else { 0 };
+            let node = controls::segmented_control_with_tones(
+                &theme,
+                [
+                    ("STANDBY".into(), bbui::evangelion::EvangelionTone::Live),
+                    ("SYNC".into(), bbui::evangelion::EvangelionTone::Nominal),
+                    ("CRITICAL".into(), bbui::evangelion::EvangelionTone::Danger),
+                ],
+                selected_segment,
+                &visuals,
+            )
+            .with_key("segmented:24")
+            .with_width(bbui_layout::UiLength::Px(300.0))
+            .with_height(bbui_layout::UiLength::Px(32.0));
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_segmented.world_mut(), segmented_target)
+                    .is_ok()
+            );
+            changed_segmented.update();
         })
     });
     c.bench_function("evangelion/core_slider_build", |b| {
