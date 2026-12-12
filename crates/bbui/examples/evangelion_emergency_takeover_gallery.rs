@@ -39,6 +39,8 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .unwrap_or(if cfg!(test) { 3.6 } else { 0.0 });
     let theme = EvangelionTheme::new(preset, kind);
     let mut options = EmergencyTakeoverOptions::new([WIDTH, HEIGHT]);
+    options.crt_strength = 1.0;
+    options.wall.grain = 0.26;
     options.message = Some("Containment zone isolated. Verify all channels before reset.".into());
     options.code = Some("K4-ALM-0712".into());
     options.wall.elapsed = Duration::from_secs_f64(seconds);

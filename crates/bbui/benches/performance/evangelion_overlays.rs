@@ -108,7 +108,19 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
-    let emergency_options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    let plain_emergency_options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    c.bench_function("evangelion_overlays/emergency_takeover_build_plain", |b| {
+        b.iter(|| {
+            black_box(overlays::emergency_takeover_source(
+                &theme,
+                &plain_emergency_options,
+                &visuals,
+            ))
+        })
+    });
+    let mut emergency_options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    emergency_options.crt_strength = 1.0;
+    emergency_options.wall.grain = 0.26;
     c.bench_function("evangelion_overlays/emergency_takeover_layout", |b| {
         b.iter(|| black_box(overlays::emergency_wall_layout(&emergency_options.wall)))
     });
@@ -395,7 +407,9 @@ fn emergency_scene(paint: bool) -> (App, Entity) {
             UiLayoutNode::column(0.0),
         ))
         .id();
-    let options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    let mut options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
+    options.crt_strength = 1.0;
+    options.wall.grain = 0.26;
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let spawned = WidgetTree::new(overlays::emergency_takeover_source(
         &theme,

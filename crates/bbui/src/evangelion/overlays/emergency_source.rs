@@ -41,6 +41,8 @@ pub struct EmergencyWallOptions {
     pub pulse: EmergencyPulse,
     pub elapsed: Duration,
     pub reduced_motion: bool,
+    /// Optional retained GPU grain on each tile. Zero disables it.
+    pub grain: f32,
 }
 
 impl EmergencyWallOptions {
@@ -53,6 +55,7 @@ impl EmergencyWallOptions {
             pulse: EmergencyPulse::Strobe,
             elapsed: Duration::ZERO,
             reduced_motion: false,
+            grain: 0.0,
         }
     }
 
@@ -289,7 +292,7 @@ impl EmergencyTakeoverOptions {
             message: None,
             code: None,
             dismissible: true,
-            crt_strength: 1.0,
+            crt_strength: 0.0,
             wall: EmergencyWallOptions::new(viewport),
         }
     }
@@ -366,6 +369,7 @@ pub fn emergency_takeover_source(
                 size: layout.tile_size / theme.density.max(0.01),
                 lit: tile.lit,
                 strike_progress: Some(tile_frame.strike_progress),
+                grain: options.wall.grain,
                 decorative: true,
                 ..Default::default()
             },
@@ -941,6 +945,30 @@ fn set_opacity(world: &mut World, entity: bevy::prelude::Entity, opacity: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crt_layer_is_opt_in() {
+        fn contains_crt(node: &WidgetNode) -> bool {
+            node.key.as_deref() == Some("emg:crt") || node.children.iter().any(contains_crt)
+        }
+        fn tile_grain(node: &WidgetNode) -> Option<f32> {
+            if let Some(bbui_render::UiPaint(Primitive::HexTile { grain, .. })) = &node.paint {
+                return Some(*grain);
+            }
+            node.children.iter().find_map(tile_grain)
+        }
+        let theme = EvangelionTheme::default();
+        let visuals = EvangelionVisuals::default();
+        let mut options = EmergencyTakeoverOptions::new([640.0, 480.0]);
+        let plain = emergency_takeover_source(&theme, &options, &visuals);
+        assert!(!contains_crt(&plain));
+        assert_eq!(tile_grain(&plain), Some(0.0));
+        options.crt_strength = 1.0;
+        options.wall.grain = 0.26;
+        let textured = emergency_takeover_source(&theme, &options, &visuals);
+        assert!(contains_crt(&textured));
+        assert_eq!(tile_grain(&textured), Some(0.26));
+    }
 
     #[test]
     fn source_wall_layout_is_seeded_clipped_and_frame_quantized() {

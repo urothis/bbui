@@ -90,6 +90,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
                 "ALERT",
                 EmergencyHexOptions {
                     size: 112.0,
+                    grain: 0.26,
                     strike_progress: (preset == EvangelionPreset::Original).then_some(1.0),
                     ..Default::default()
                 },

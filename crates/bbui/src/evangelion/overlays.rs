@@ -895,7 +895,7 @@ impl Default for EmergencyHexOptions {
             size: 200.0,
             lit: false,
             strike_progress: None,
-            grain: 0.26,
+            grain: 0.0,
             decorative: false,
             gradient_phase: None,
         }
@@ -1280,6 +1280,7 @@ mod tests {
             Some(bbui_render::UiPaint(Primitive::HexTile {
                 fill: outline_fill,
                 mark_fill: outline_mark,
+                grain: outline_grain,
                 ..
             })),
             Some(bbui_render::UiPaint(Primitive::HexTile {
@@ -1293,8 +1294,22 @@ mod tests {
         };
         assert_eq!(outline_fill.3, 0.18);
         assert_eq!(outline_mark.3, 0.0);
+        assert_eq!(outline_grain, 0.0);
         assert_eq!(lit_fill.3, 0.72);
         assert_eq!(lit_mark.3, 0.85);
+        let textured = emergency_hex_with(
+            &original,
+            "ALERT",
+            EmergencyHexOptions {
+                grain: 0.26,
+                ..Default::default()
+            },
+            &visuals,
+        );
+        assert!(matches!(
+            textured.paint,
+            Some(bbui_render::UiPaint(Primitive::HexTile { grain, .. })) if grain == 0.26
+        ));
 
         let mut palette = original.palette;
         palette.danger = Rgba(0.2, 0.4, 0.6, 1.0);
