@@ -245,6 +245,9 @@ pub(super) fn spawn_node(
     if let Some(face) = &node.font_face {
         crate::evangelion::fonts::register_if_used(world, face);
     }
+    if let Some(face) = &node.table_header_face {
+        crate::evangelion::fonts::register_if_used(world, face);
+    }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
         layout.clip_contents = true;
@@ -313,6 +316,9 @@ pub(super) fn spawn_node(
     }
     if let Some(face) = &node.font_face {
         entity.insert(face.clone());
+    }
+    if let Some(face) = &node.table_header_face {
+        entity.insert(TableHeaderFace(face.clone()));
     }
     if let Some(animations) = &node.auto_animations {
         entity.insert(animations.clone());

@@ -20,7 +20,7 @@ use crate::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
-        NodeGraphSocketControl, RadioOptionControl,
+        NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
     evangelion::{
         cards::EvangelionShowCard,

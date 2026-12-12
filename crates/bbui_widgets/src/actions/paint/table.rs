@@ -155,22 +155,44 @@ pub(in crate::actions) fn paint_data_table_header(
             Some(false) => "  ↓",
             None => "",
         };
-        output.push(item(
+        let mut heading = styled_text_primitive_for_entity(
+            world,
+            header.owner,
             clip,
-            z.saturating_add(1),
-            styled_text_primitive_for_entity(
-                world,
-                header.owner,
-                clip,
-                TextPlacement {
-                    origin: [rect.x + 12.0 * density, rect.y + 9.0 * density],
-                    text: format!("{}{sort_glyph}", header.label),
-                },
-                accent,
-                theme,
-                false,
-            ),
-        ));
+            TextPlacement {
+                origin: [rect.x + 12.0 * density, rect.y + 9.0 * density],
+                text: format!("{}{sort_glyph}", header.label),
+            },
+            accent,
+            theme,
+            false,
+        );
+        if let Some(face) = world.get::<TableHeaderFace>(header.owner)
+            && let Primitive::TextWrapped {
+                style: Some(text_style),
+                ..
+            } = &mut heading
+        {
+            let size = style
+                .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+                .unwrap_or(12.5)
+                * (12.0 / 12.5);
+            let mut font = text_style
+                .font
+                .clone()
+                .unwrap_or_else(|| ui_default_text_font(size));
+            font.font = bevy_text::FontSource::list([
+                bevy_text::FontSource::Family(face.0.family.clone().into()),
+                bevy_text::FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+                bevy_text::FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+            ]);
+            font.font_size = FontSize::Px(size);
+            font.weight = bevy_text::FontWeight(face.0.weight);
+            text_style.font = Some(font);
+            text_style.line_height = Some(LineHeight::RelativeToFont(1.0));
+            text_style.letter_spacing = LetterSpacing::Px(size * 0.08);
+        }
+        output.push(item(clip, z.saturating_add(1), heading));
         output.push(item(
             clip,
             z.saturating_add(1),

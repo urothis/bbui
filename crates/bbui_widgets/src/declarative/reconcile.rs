@@ -243,6 +243,22 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
+            .is_none_or(|old| old.table_header_face != props.table_header_face)
+        {
+            match &props.table_header_face {
+                Some(face) => {
+                    crate::evangelion::fonts::register_if_used(world, face);
+                    world
+                        .entity_mut(entity)
+                        .insert(TableHeaderFace(face.clone()));
+                }
+                None => {
+                    world.entity_mut(entity).remove::<TableHeaderFace>();
+                }
+            }
+        }
+        if old_props
+            .as_ref()
             .is_none_or(|old| old.auto_animations != props.auto_animations)
         {
             match &props.auto_animations {

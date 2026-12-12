@@ -2,8 +2,11 @@ use super::*;
 
 #[test]
 pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row() {
-    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls};
+    use crate::evangelion::{
+        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls,
+    };
     use bbui_style::ThemeKind;
+    use bevy_text::{FontSize, FontSource, LetterSpacing};
 
     for preset in [EvangelionPreset::Original, EvangelionPreset::Modern] {
         let mut app = App::new();
@@ -70,6 +73,92 @@ pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row()
             &item.primitive,
             Primitive::TextWrapped { text, .. } if text == "Name"
         )));
+        let heading = items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped {
+                    text,
+                    style: Some(style),
+                    ..
+                } if text == "Name" => Some(style),
+                _ => None,
+            })
+            .unwrap();
+        let face = theme.typography.face(EvangelionFontRole::Action);
+        let font = heading.font.as_ref().unwrap();
+        assert_eq!(
+            font.font,
+            FontSource::list([
+                FontSource::Family(face.family.clone().into()),
+                FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+                FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+            ])
+        );
+        assert_eq!(font.font_size, FontSize::Px(12.0));
+        assert_eq!(heading.letter_spacing, LetterSpacing::Px(0.96));
+        let cell = items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped {
+                    text,
+                    style: Some(style),
+                    ..
+                } if text == "Object 000" => Some(style),
+                _ => None,
+            })
+            .unwrap();
+        let cell_font = cell.font.as_ref().unwrap();
+        let mono_font = cell_font.font.clone();
+        let mono = theme.typography.face(EvangelionFontRole::Mono);
+        assert_eq!(
+            cell_font.font,
+            FontSource::list([
+                FontSource::Family(mono.family.clone().into()),
+                FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+                FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+            ])
+        );
+        let mut typography = theme.typography.clone();
+        typography.action = mono.clone();
+        let adjusted = theme.clone().with_typography(typography);
+        WidgetTree::new(controls::table(
+            &adjusted,
+            "Inventory",
+            sample_table(3),
+            &EvangelionVisuals::default(),
+        ))
+        .reconcile(app.world_mut(), owner)
+        .unwrap();
+        assert_eq!(app.world().get::<TableHeaderFace>(owner).unwrap().0, *mono);
+        assert!(
+            app.world()
+                .get::<UiChildren>(owner)
+                .unwrap()
+                .0
+                .contains(&header_entity)
+        );
+        app.update();
+        assert_eq!(
+            data_table_headers(app.world_mut(), owner)
+                .into_iter()
+                .find(|(_, header)| header.column == 0)
+                .unwrap()
+                .0,
+            header_entity
+        );
+        let changed = app.world().resource::<DisplayList>().widget_items();
+        let changed_heading = changed
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped {
+                    text,
+                    style: Some(style),
+                    ..
+                } if text == "Name" => style.font.as_ref(),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(changed_heading.font, mono_font);
     }
 }
 

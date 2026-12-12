@@ -38,7 +38,7 @@ The [Badge gallery](crates/bbui/examples/evangelion_badges_gallery.rs) shows the
 
 ![Accordion, Collapsible, Alert, Tabs, and Table changing across 120 native BBUI samples](docs/visuals/animations/evangelion-catalog-gallery.webp)
 
-The [display and data gallery](crates/bbui/examples/evangelion_catalog_gallery.rs) shows Accordion expansion, a separate Collapsible, changing Alert severity, selected Tabs, and a host-updated Table across Original, Modern, and Mono. Compare [dark](docs/visuals/examples/evangelion-catalog-gallery-dark.png) and [light](docs/visuals/examples/evangelion-catalog-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --catalog` to regenerate the 120-frame WebP. These are visual examples of adapters whose source parity is still open in the audit.
+The [display and data gallery](crates/bbui/examples/evangelion_catalog_gallery.rs) shows Accordion expansion, a separate Collapsible, changing Alert severity, selected Tabs, and a host-updated Table across Original, Modern, and Mono. The Table uses an independent action face for its virtual headers and a mono face for its cells; `WidgetNode::with_table_header_face` can override that header face without replacing the table. Compare [dark](docs/visuals/examples/evangelion-catalog-gallery-dark.png) and [light](docs/visuals/examples/evangelion-catalog-gallery-light.png) screenshots; run `python3 scripts/capture_evangelion_animations.py --catalog` to regenerate the 120-frame WebP. These are visual examples of adapters whose source parity is still open in the audit.
 
 ![Native Dialog and Alert Dialog switching to an unobscured Emergency wall at 60 fps](docs/visuals/animations/evangelion-modal-gallery.webp)
 

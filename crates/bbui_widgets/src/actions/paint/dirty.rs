@@ -109,6 +109,8 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     font_removals: RemovedComponents<'w, 's, UiFontAsset>,
     face_changes: Query<'w, 's, Entity, Changed<UiFontFace>>,
     face_removals: RemovedComponents<'w, 's, UiFontFace>,
+    table_header_face_changes: Query<'w, 's, Entity, Changed<TableHeaderFace>>,
+    table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
     children: Query<'w, 's, &'static UiChildren>,
 }
 
@@ -335,6 +337,12 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.face_removals.read() {
         mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
     }
+    for entity in &invalidations.table_header_face_changes {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in invalidations.table_header_face_removals.read() {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
     for entity in &base {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -388,6 +396,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 TextBuffer,
                 UiFontAsset,
                 UiFontFace,
+                TableHeaderFace,
                 Button,
                 Checkbox,
                 IconButton,
@@ -461,6 +470,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
             gate.font_components = vec![
                 world.register_component::<UiFontAsset>(),
                 world.register_component::<UiFontFace>(),
+                world.register_component::<TableHeaderFace>(),
             ];
             gate.initialized = true;
             world

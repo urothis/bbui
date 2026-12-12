@@ -1186,6 +1186,7 @@ pub fn table(
     );
     node.with_style(style)
         .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+        .with_table_header_face(theme.typography.face(EvangelionFontRole::Action).clone())
         .with_role(if theme.preset == EvangelionPreset::Original {
             "evangelion-table"
         } else {

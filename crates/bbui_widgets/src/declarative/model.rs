@@ -233,6 +233,8 @@ pub struct WidgetNode {
     /// Font asset path relative to Bevy's asset root, inherited by descendants.
     pub font_asset: Option<String>,
     pub font_face: Option<UiFontFace>,
+    /// Optional independent face for virtualized table headers.
+    pub table_header_face: Option<UiFontFace>,
     /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
     pub letter_spacing: Option<f32>,
     pub text_inset: Option<[f32; 2]>,
@@ -263,6 +265,7 @@ pub(crate) struct WidgetProps {
     pub style: Option<UiInlineStyle>,
     pub font_asset: Option<String>,
     pub font_face: Option<UiFontFace>,
+    pub table_header_face: Option<UiFontFace>,
     pub letter_spacing: Option<f32>,
     pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
@@ -282,6 +285,10 @@ pub(crate) struct WidgetProps {
     pub evangelion_disclosure: Option<EvangelionDisclosure>,
 }
 
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub(crate) struct TableHeaderFace(pub UiFontFace);
+
 impl From<&WidgetNode> for WidgetProps {
     fn from(node: &WidgetNode) -> Self {
         Self {
@@ -293,6 +300,7 @@ impl From<&WidgetNode> for WidgetProps {
             style: node.style.clone(),
             font_asset: node.font_asset.clone(),
             font_face: node.font_face.clone(),
+            table_header_face: node.table_header_face.clone(),
             letter_spacing: node.letter_spacing,
             text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
@@ -328,6 +336,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            table_header_face: None,
             letter_spacing: None,
             text_inset: None,
             auto_animations: None,
@@ -629,6 +638,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            table_header_face: None,
             letter_spacing: None,
             text_inset: None,
             auto_animations: None,
@@ -675,6 +685,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            table_header_face: None,
             letter_spacing: None,
             text_inset: None,
             auto_animations: None,
@@ -842,6 +853,7 @@ impl WidgetNode {
             style: None,
             font_asset: None,
             font_face: None,
+            table_header_face: None,
             letter_spacing: None,
             text_inset: None,
             auto_animations: None,
@@ -1161,6 +1173,11 @@ impl WidgetNode {
     /// Use a registered family and weight for this node and its descendants.
     pub fn with_font_face(mut self, face: UiFontFace) -> Self {
         self.font_face = Some(face);
+        self
+    }
+    /// Use an independent font face for virtualized data-table headers.
+    pub fn with_table_header_face(mut self, face: UiFontFace) -> Self {
+        self.table_header_face = Some(face);
         self
     }
     /// Use an independent font face for a slider's numeric readout.
