@@ -423,6 +423,11 @@ struct WidgetControlOptionItems {
 #[derive(Debug, Clone, PartialEq)]
 struct ChoiceTabOptionStamp {
     model_changed: Option<u32>,
+    font_face_changed: Option<u32>,
+    text_layout_changed: Option<u32>,
+    computed_style_changed: Option<u32>,
+    role_changed: Option<u32>,
+    theme_changed: Option<u32>,
     options_len: usize,
     selected: usize,
     enabled: bool,
@@ -822,6 +827,9 @@ use file_click::*;
 
 mod options;
 use options::*;
+
+mod choice_tab_geometry;
+use choice_tab_geometry::*;
 
 mod file_browser;
 use file_browser::*;

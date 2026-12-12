@@ -496,12 +496,25 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
         dpi_scale: 1.0,
     });
     app.update();
+    let geometry = app
+        .world()
+        .get::<ChoiceTabGeometry>(owner)
+        .cloned()
+        .expect("source segmented geometry");
+    assert!(geometry.cells[0].width > geometry.cells[1].width);
+    assert!(geometry.cells[2].width > geometry.cells[1].width);
+    assert_eq!(geometry.hit([geometry.cells[1].x + 2.0, 30.0]), Some(1));
+    assert_eq!(
+        geometry.hit([geometry.frame.x + geometry.frame.width + 2.0, 30.0]),
+        None
+    );
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
         Primitive::RoundedRect { rect, color, .. }
-            if rect.x == 110.0 && rect.y == 20.0 && rect.width == 100.0
-                && rect.height == 36.0 && *color == theme.palette.nominal
+            if rect.x == geometry.cells[1].x && rect.y == geometry.cells[1].y
+                && rect.width == geometry.cells[1].width
+                && rect.height == geometry.cells[1].height && *color == theme.palette.nominal
     )));
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
@@ -511,9 +524,9 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
         Primitive::RoundedBorder { rect, width, .. }
-            if rect.x == 10.0 && rect.width == 300.0 && *width == 1.5
+            if rect.x == geometry.frame.x && rect.width == geometry.frame.width && *width == 1.5
     )));
-    for x in [110.0, 210.0] {
+    for x in [geometry.cells[1].x, geometry.cells[2].x] {
         assert!(items.iter().any(|item| matches!(
             &item.primitive,
             Primitive::Line { from, to, .. }
@@ -539,18 +552,51 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
             dpi_scale: 1.0,
         });
     app.update();
+    let default_geometry = app
+        .world()
+        .get::<ChoiceTabGeometry>(default_owner)
+        .cloned()
+        .expect("source segmented geometry");
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&default_owner].items;
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
         Primitive::RoundedRect { rect, color, .. }
-            if rect.x == 110.0 && rect.y == 70.0 && rect.width == 100.0
-                && rect.height == 36.0 && *color == theme.palette.live
+            if rect.x == default_geometry.cells[1].x && rect.y == default_geometry.cells[1].y
+                && rect.width == default_geometry.cells[1].width
+                && rect.height == default_geometry.cells[1].height && *color == theme.palette.live
     )));
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
         Primitive::TextWrapped { text, color, .. }
             if text == "SYNC" && *color == theme.palette.background
     )));
+    let mut emitted = Vec::new();
+    click_choice_tabs(
+        app.world_mut(),
+        owner,
+        [geometry.cells[2].x + 2.0, 30.0],
+        &mut emitted,
+    );
+    assert_eq!(
+        app.world()
+            .get::<ChoiceTabs>(owner)
+            .map(|tabs| tabs.selected),
+        Some(2)
+    );
+    assert_eq!(emitted.len(), 1);
+    click_choice_tabs(
+        app.world_mut(),
+        owner,
+        [geometry.frame.x + geometry.frame.width + 2.0, 30.0],
+        &mut emitted,
+    );
+    assert_eq!(
+        app.world()
+            .get::<ChoiceTabs>(owner)
+            .map(|tabs| tabs.selected),
+        Some(2)
+    );
+    assert_eq!(emitted.len(), 1);
 }
 
 #[test]

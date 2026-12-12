@@ -183,20 +183,29 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 _ => None,
             });
         if let Some(fui) = source_segmented {
+            let geometry = world
+                .get::<ChoiceTabGeometry>(entity)
+                .cloned()
+                .or_else(|| source_segmented_geometry(world, entity, &tabs, rect, theme));
+            let Some(geometry) = geometry else {
+                return true;
+            };
+            let frame = geometry.frame;
             camera_items.push(item(
                 clip,
                 z,
                 Primitive::RoundedRect {
-                    rect: ClipRect::from(rect),
+                    rect: ClipRect::from(frame),
                     radius,
                     color: if fui { theme.surface } else { theme.background },
                 },
             ));
+            let selected_cell = geometry.visual_cell(tabs.visual_index).unwrap_or(frame);
             let selected = ClipRect {
-                x: rect.x + cell * tabs.visual_index + if fui { 3.0 } else { 0.0 },
-                y: rect.y + if fui { 3.0 } else { 0.0 },
-                width: (cell - if fui { 6.0 } else { 0.0 }).max(0.0),
-                height: (rect.height - if fui { 6.0 } else { 0.0 }).max(0.0),
+                x: selected_cell.x + if fui { 3.0 } else { 0.0 },
+                y: selected_cell.y + if fui { 3.0 } else { 0.0 },
+                width: (selected_cell.width - if fui { 6.0 } else { 0.0 }).max(0.0),
+                height: (selected_cell.height - if fui { 6.0 } else { 0.0 }).max(0.0),
             };
             let tone_color = tabs
                 .selected_colors
@@ -229,13 +238,13 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 ));
             } else {
                 for index in 1..tabs.options.len() {
-                    let x = rect.x + cell * index as f32;
+                    let x = geometry.cells[index].x;
                     camera_items.push(item(
                         clip,
                         z.saturating_add(2),
                         Primitive::Line {
-                            from: [x, rect.y],
-                            to: [x, rect.y + rect.height],
+                            from: [x, frame.y],
+                            to: [x, frame.y + frame.height],
                             width: 1.0,
                             color: theme.border.with_alpha(0.45),
                         },
@@ -245,7 +254,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     clip,
                     z.saturating_add(2),
                     Primitive::RoundedBorder {
-                        rect: ClipRect::from(rect),
+                        rect: ClipRect::from(frame),
                         radius,
                         width: 1.5,
                         color: theme.accent,
@@ -253,6 +262,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 ));
             }
             for (index, label) in tabs.options.iter().enumerate() {
+                let cell = geometry.cells[index];
                 let width = measured_text_width(world, entity, label, theme);
                 camera_items.push(item(
                     clip,
@@ -263,8 +273,8 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         clip,
                         TextPlacement {
                             origin: [
-                                rect.x + cell * (index as f32 + 0.5) - width * 0.5,
-                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                                cell.x + (cell.width - width) * 0.5,
+                                cell.y + (cell.height - theme.font_size * theme.line_height) * 0.5,
                             ],
                             text: label.clone(),
                         },
@@ -295,7 +305,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 .is_some_and(|state| state.focused == Some(entity));
             if focused {
                 push_rounded_outline(
-                    rect,
+                    frame,
                     radius,
                     theme.focus,
                     clip,

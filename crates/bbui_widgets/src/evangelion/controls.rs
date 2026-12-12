@@ -824,7 +824,7 @@ pub fn segmented_control(
         tabs = tabs
             .with_selected_foregrounds(std::iter::repeat_n(Some(theme.palette.background), count));
     }
-    styled(
+    let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
         EvangelionTone::Live,
@@ -837,7 +837,12 @@ pub fn segmented_control(
         "evangelion-segmented-fui"
     })
     .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
-    .with_letter_spacing(0.72 * theme.font_scale)
+    .with_letter_spacing(0.72 * theme.font_scale);
+    node.style.get_or_insert_with(UiInlineStyle::default).set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    node
 }
 
 /// Segments may override the selected fill with semantic colors such as mint or alert.
@@ -870,7 +875,7 @@ pub fn segmented_control_with_tones(
     if theme.preset == EvangelionPreset::Original {
         tabs = tabs.with_selected_foregrounds(selected_foregrounds);
     }
-    styled(
+    let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
         EvangelionTone::Live,
@@ -883,7 +888,12 @@ pub fn segmented_control_with_tones(
         "evangelion-segmented-fui"
     })
     .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
-    .with_letter_spacing(0.72 * theme.font_scale)
+    .with_letter_spacing(0.72 * theme.font_scale);
+    node.style.get_or_insert_with(UiInlineStyle::default).set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    node
 }
 
 pub fn select(
