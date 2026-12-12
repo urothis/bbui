@@ -1,6 +1,63 @@
 use super::*;
 
 #[test]
+pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_owned() {
+    use crate::evangelion::{EvangelionTheme, EvangelionVisuals, controls};
+
+    let mut world = World::new();
+    world.init_resource::<Theme>();
+    let theme = EvangelionTheme::default();
+    let options = || {
+        [
+            ("01".into(), "AMYGDALA".into(), true),
+            ("02".into(), "HIPPOCAMPUS".into(), false),
+        ]
+    };
+    let root = WidgetTree::new(controls::toggle_group(
+        &theme,
+        options(),
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    let children = world.get::<UiChildren>(root).unwrap().0.clone();
+    let second = children[1];
+    let mut events = Vec::new();
+    handle_key(
+        &mut world,
+        second,
+        UiKeyCode::Space,
+        UiModifiers::default(),
+        &mut events,
+    );
+    assert!(
+        events.iter().any(|event| {
+            matches!(event, WidgetEvent::Activated { target } if *target == second)
+        })
+    );
+    assert_eq!(
+        world.get::<crate::ToggleButtonPressed>(second),
+        Some(&crate::ToggleButtonPressed(false)),
+        "BBUI must wait for the host's next selection snapshot",
+    );
+    WidgetTree::new(controls::toggle_group(
+        &theme,
+        [
+            ("01".into(), "AMYGDALA".into(), false),
+            ("02".into(), "HIPPOCAMPUS".into(), true),
+        ],
+        &EvangelionVisuals::default(),
+    ))
+    .reconcile(&mut world, root)
+    .unwrap();
+    assert_eq!(world.get::<UiChildren>(root).unwrap().0, children);
+    assert_eq!(
+        world.get::<crate::ToggleButtonPressed>(second),
+        Some(&crate::ToggleButtonPressed(true)),
+    );
+}
+
+#[test]
 pub(super) fn evangelion_tabs_reuse_choice_navigation_with_tab_semantics() {
     let mut world = World::new();
     world.init_resource::<Theme>();
