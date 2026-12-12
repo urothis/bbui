@@ -89,6 +89,20 @@ fn catalog(theme: &EvangelionTheme, value: usize) -> WidgetNode {
     ])
 }
 
+fn alert_view(theme: &EvangelionTheme, value: usize) -> WidgetNode {
+    display::alert(
+        theme,
+        if value.is_multiple_of(2) {
+            AlertSeverity::Info
+        } else {
+            AlertSeverity::Warning
+        },
+        "CHANNEL STATUS",
+        format!("Host-owned alert state {value}"),
+        &EvangelionVisuals::default(),
+    )
+}
+
 fn scene(view: fn(&EvangelionTheme, usize) -> WidgetNode) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
@@ -127,6 +141,26 @@ fn scene(view: fn(&EvangelionTheme, usize) -> WidgetNode) -> (App, Entity) {
 
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    c.bench_function("evangelion/catalog_alert_build", |b| {
+        b.iter(|| black_box(alert_view(&theme, black_box(80))))
+    });
+    let (mut alert_idle, _) = scene(alert_view);
+    c.bench_function("evangelion/catalog_alert_idle", |b| {
+        b.iter(|| alert_idle.update())
+    });
+    let (mut alert_changed, alert_target) = scene(alert_view);
+    let mut alert_tick = 80usize;
+    c.bench_function("evangelion/catalog_alert_change", |b| {
+        b.iter(|| {
+            alert_tick = alert_tick.wrapping_add(1);
+            assert!(
+                WidgetTree::new(alert_view(&theme, alert_tick).with_key("catalog"))
+                    .reconcile(alert_changed.world_mut(), alert_target)
+                    .is_ok()
+            );
+            alert_changed.update();
+        })
+    });
     c.bench_function("evangelion/catalog_five_component_build", |b| {
         b.iter(|| black_box(catalog(&theme, black_box(80))))
     });
