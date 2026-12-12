@@ -104,6 +104,83 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         } else {
             0.0
         };
+        if world
+            .get::<UiRole>(entity)
+            .is_some_and(|role| role.0 == "evangelion-segmented-fui")
+        {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius,
+                    color: theme.surface,
+                },
+            ));
+            let selected = ClipRect {
+                x: rect.x + cell * tabs.visual_index + 3.0,
+                y: rect.y + 3.0,
+                width: (cell - 6.0).max(0.0),
+                height: (rect.height - 6.0).max(0.0),
+            };
+            let tone_color = tabs
+                .selected_colors
+                .get(tabs.selected)
+                .and_then(|color| *color);
+            let selected_color = tone_color.unwrap_or(theme.text);
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: selected,
+                    radius: (radius - 2.0).max(0.0),
+                    color: selected_color.with_alpha(if tone_color.is_some() {
+                        0.12
+                    } else {
+                        0.045
+                    }),
+                },
+            ));
+            camera_items.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::RoundedBorder {
+                    rect: selected,
+                    radius: (radius - 2.0).max(0.0),
+                    width: 1.0,
+                    color: theme.border,
+                },
+            ));
+            for (index, label) in tabs.options.iter().enumerate() {
+                let width = measured_text_width(world, entity, label, theme);
+                camera_items.push(item(
+                    clip,
+                    z.saturating_add(3),
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + cell * (index as f32 + 0.5) - width * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: label.clone(),
+                        },
+                        if !tabs.enabled {
+                            theme.disabled
+                        } else if index == tabs.selected {
+                            selected_color
+                        } else {
+                            theme.text_muted
+                        },
+                        theme,
+                        false,
+                    ),
+                ));
+            }
+            return true;
+        }
         if tabs.variant != ChoiceTabsVariant::Underline {
             camera_items.push(item(
                 clip,

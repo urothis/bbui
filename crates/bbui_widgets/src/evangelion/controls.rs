@@ -753,6 +753,13 @@ pub fn segmented_control(
         visuals,
         false,
     )
+    .with_role(if theme.preset == EvangelionPreset::Original {
+        "evangelion-segmented"
+    } else {
+        "evangelion-segmented-fui"
+    })
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.72 * theme.font_scale)
 }
 
 /// Segments may override the selected fill with semantic colors such as mint or alert.
@@ -782,6 +789,13 @@ pub fn segmented_control_with_tones(
         visuals,
         false,
     )
+    .with_role(if theme.preset == EvangelionPreset::Original {
+        "evangelion-segmented"
+    } else {
+        "evangelion-segmented-fui"
+    })
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.72 * theme.font_scale)
 }
 
 pub fn select(

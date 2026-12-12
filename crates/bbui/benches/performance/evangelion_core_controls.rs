@@ -75,6 +75,7 @@ fn scene(count: usize) -> (App, Entity) {
 }
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let fui_theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
     let visuals = EvangelionVisuals::default();
     c.bench_function("evangelion/core_switch_row_build", |b| {
         b.iter(|| {
@@ -115,6 +116,16 @@ pub fn bench(c: &mut Criterion) {
                 "UNIT",
                 ["KESTREL-04", "KESTREL-05", "KESTREL-06"],
                 Some(0),
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("evangelion/core_segmented_build", |b| {
+        b.iter(|| {
+            black_box(controls::segmented_control(
+                &fui_theme,
+                ["STANDBY", "SYNC", "CRITICAL"],
+                1,
                 &visuals,
             ))
         })

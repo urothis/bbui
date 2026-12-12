@@ -50,6 +50,44 @@ pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
 }
 
 #[test]
+pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = crate::evangelion::EvangelionTheme::new(
+        crate::evangelion::EvangelionPreset::Modern,
+        bbui_style::ThemeKind::Dark,
+    );
+    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+        &theme,
+        ["STANDBY", "SYNC", "CRITICAL"],
+        1,
+        &crate::evangelion::EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(10.0, 20.0, 300.0, 36.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { color, .. } if color.3 > 0.0 && color.3 < 0.2
+    )));
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::RoundedBorder { width: 1.0, .. }))
+    );
+}
+
+#[test]
 pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
