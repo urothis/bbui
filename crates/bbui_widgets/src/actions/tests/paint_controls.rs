@@ -88,6 +88,55 @@ pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
 }
 
 #[test]
+pub(super) fn evangelion_slider_uses_source_track_and_rectangular_thumb() {
+    for (preset, track_height, thumb_width) in [
+        (crate::evangelion::EvangelionPreset::Original, 5.0, 11.0),
+        (crate::evangelion::EvangelionPreset::Modern, 1.0, 6.0),
+    ] {
+        let mut app = App::new();
+        app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+        let window = app.world_mut().spawn_empty().id();
+        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::evangelion::controls::slider(
+            &theme,
+            "SYNC RATIO",
+            68.0,
+            0.0,
+            100.0,
+            1.0,
+            &crate::evangelion::EvangelionVisuals::default(),
+        ))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect: UiRect::new(10.0, 20.0, 300.0, 55.0),
+            clip: None,
+            z: 1,
+            content_size: [300.0, 55.0],
+            dpi_scale: 1.0,
+        });
+        app.update();
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, radius: 0.0, .. }
+                if rect.height == track_height && rect.width > 200.0
+        )));
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, radius: 0.0, .. }
+                if rect.height == 18.0 && rect.width == thumb_width
+        )));
+        assert!(
+            !items
+                .iter()
+                .any(|item| matches!(&item.primitive, Primitive::Ellipse { .. }))
+        );
+    }
+}
+
+#[test]
 pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

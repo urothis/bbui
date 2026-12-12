@@ -73,6 +73,52 @@ fn scene(count: usize) -> (App, Entity) {
     assert!(target.is_some(), "bench scene must include target group");
     (app, target.unwrap_or(root))
 }
+
+fn slider_scene(count: usize) -> (App, Entity) {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 70.0),
+                1.0,
+            ),
+            UiLayoutNode::column(4.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|at| {
+        controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &visuals)
+            .with_key(format!("slider:{at}"))
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    let key = format!("slider:{}", count / 2);
+    let target = app.world().iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|value| value.0 == key)
+            .then_some(entry.id())
+    });
+    assert!(target.is_some(), "bench scene must include a slider");
+    (app, target.unwrap_or(root))
+}
 pub fn bench(c: &mut Criterion) {
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let fui_theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
@@ -128,6 +174,46 @@ pub fn bench(c: &mut Criterion) {
                 1,
                 &visuals,
             ))
+        })
+    });
+    c.bench_function("evangelion/core_slider_build", |b| {
+        b.iter(|| {
+            black_box(controls::slider(
+                &fui_theme,
+                "SYNC RATIO",
+                68.0,
+                0.0,
+                100.0,
+                1.0,
+                &visuals,
+            ))
+        })
+    });
+    let (mut idle_sliders, _) = slider_scene(48);
+    c.bench_function("evangelion/core_slider_idle_48", |b| {
+        b.iter(|| idle_sliders.update())
+    });
+    let (mut changed_sliders, slider_target) = slider_scene(48);
+    let mut slider_value = 68.0;
+    c.bench_function("evangelion/core_slider_change_one_of_48", |b| {
+        b.iter(|| {
+            slider_value = if slider_value == 68.0 { 69.0 } else { 68.0 };
+            let node = controls::slider(
+                &fui_theme,
+                "SYNC RATIO",
+                slider_value,
+                0.0,
+                100.0,
+                1.0,
+                &visuals,
+            )
+            .with_key("slider:24");
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_sliders.world_mut(), slider_target)
+                    .is_ok()
+            );
+            changed_sliders.update();
         })
     });
     c.bench_function("evangelion/core_input_group_build", |b| {

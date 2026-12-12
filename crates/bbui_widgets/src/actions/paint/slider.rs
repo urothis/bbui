@@ -1,6 +1,8 @@
 use super::*;
 
 pub(in crate::actions) struct SliderPaint<'a> {
+    pub(in crate::actions) world: &'a World,
+    pub(in crate::actions) entity: Entity,
     pub(in crate::actions) slider: &'a Slider,
     pub(in crate::actions) label: &'a str,
     pub(in crate::actions) rect: Rect,
@@ -10,12 +12,16 @@ pub(in crate::actions) struct SliderPaint<'a> {
     pub(in crate::actions) focused: bool,
     pub(in crate::actions) dragging: bool,
     pub(in crate::actions) filled: bool,
+    pub(in crate::actions) source_fui: Option<bool>,
     pub(in crate::actions) value_width: Option<f32>,
+    pub(in crate::actions) value_text: Option<&'a str>,
     pub(in crate::actions) theme: &'a Theme,
 }
 
 pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<DrawItem>) {
     let SliderPaint {
+        world,
+        entity,
         slider,
         label,
         rect,
@@ -25,9 +31,140 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         focused,
         dragging,
         filled,
+        source_fui,
         value_width,
+        value_text,
         theme,
     } = paint;
+    if let Some(fui) = source_fui {
+        let (left, right) = slider_track_x(rect, theme);
+        let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - 9.0;
+        let position = slider.normalized_value() as f32;
+        let handle_x = left + (right - left) * position;
+        let track_height = if fui { 1.0 } else { 5.0 };
+        let track = ClipRect {
+            x: left,
+            y: center_y - track_height * 0.5,
+            width: (right - left).max(0.0),
+            height: track_height,
+        };
+        output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: track,
+                radius: 0.0,
+                color: if enabled {
+                    theme.border.with_alpha(if fui { 0.45 } else { 0.35 })
+                } else {
+                    theme.disabled_border
+                },
+            },
+        ));
+        let fill_width = (handle_x - left).max(0.0);
+        if fill_width > 0.0 {
+            output.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        y: center_y - if fui { 1.5 } else { 2.5 },
+                        width: fill_width,
+                        height: if fui { 3.0 } else { 5.0 },
+                        ..track
+                    },
+                    radius: 0.0,
+                    color: if enabled {
+                        theme.accent
+                    } else {
+                        theme.disabled
+                    },
+                },
+            ));
+        }
+        let thumb_width = if fui { 6.0 } else { 11.0 };
+        let thumb = ClipRect {
+            x: handle_x - thumb_width * 0.5,
+            y: center_y - 9.0,
+            width: thumb_width,
+            height: 18.0,
+        };
+        output.push(item(
+            clip,
+            z.saturating_add(3),
+            Primitive::RoundedRect {
+                rect: if fui {
+                    ClipRect {
+                        x: thumb.x - 2.0,
+                        y: thumb.y - 2.0,
+                        width: thumb.width + 4.0,
+                        height: thumb.height + 4.0,
+                    }
+                } else {
+                    thumb
+                },
+                radius: 0.0,
+                color: if fui { theme.background } else { theme.accent },
+            },
+        ));
+        output.push(item(
+            clip,
+            z.saturating_add(4),
+            Primitive::RoundedRect {
+                rect: if fui {
+                    thumb
+                } else {
+                    ClipRect {
+                        x: thumb.x + 2.0,
+                        y: thumb.y + 2.0,
+                        width: (thumb.width - 4.0).max(0.0),
+                        height: (thumb.height - 4.0).max(0.0),
+                    }
+                },
+                radius: 0.0,
+                color: if fui { theme.accent } else { theme.text },
+            },
+        ));
+        let value = value_text.unwrap_or_default().to_owned();
+        let value_width = value_width.unwrap_or(0.0);
+        output.push(item(
+            clip,
+            z.saturating_add(2),
+            styled_text_primitive_for_entity(
+                world,
+                entity,
+                clip,
+                TextPlacement {
+                    origin: [rect.x + 4.0, rect.y + 5.0],
+                    text: label.to_owned(),
+                },
+                if enabled {
+                    theme.accent
+                } else {
+                    theme.disabled
+                },
+                theme,
+                false,
+            ),
+        ));
+        output.push(item(
+            clip,
+            z.saturating_add(2),
+            styled_text_primitive_for_entity(
+                world,
+                entity,
+                clip,
+                TextPlacement {
+                    origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
+                    text: value,
+                },
+                if enabled { theme.text } else { theme.disabled },
+                theme,
+                false,
+            ),
+        ));
+        return;
+    }
     if filled {
         let track = ClipRect::from(rect);
         output.push(item(
@@ -54,11 +191,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 },
             ));
         }
-        let value = if slider.kind() == NumericFieldKind::Float {
-            format!("{:.3}", slider.value_projection())
-        } else {
-            slider.value_text()
-        };
+        let value = value_text.unwrap_or_default().to_owned();
         let value_width = value_width.unwrap_or(0.0);
         let value_text = styled_text_primitive(
             clip,

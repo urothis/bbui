@@ -871,13 +871,37 @@ pub fn slider(
     step: f64,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    styled(
+    let fui = theme.preset != EvangelionPreset::Original;
+    let mut node = styled(
         theme,
-        WidgetNode::slider_range(label, value, min, max, step),
+        WidgetNode::slider_range(label.into().to_uppercase(), value, min, max, step),
         EvangelionTone::Live,
         visuals,
         false,
-    )
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(theme.palette.background)),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(theme.palette.border)),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    node.with_role(if fui {
+        "evangelion-slider-fui"
+    } else {
+        "evangelion-slider"
+    })
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_letter_spacing(0.96 * theme.font_scale)
+    .with_width(UiLength::Fill(1.0))
+    .with_height(UiLength::Px(64.0 * theme.density))
 }
 
 /// One toggle per stable ID. BBUI button events carry the key back to the host.

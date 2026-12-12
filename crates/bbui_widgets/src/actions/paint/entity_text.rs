@@ -236,16 +236,27 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let filled = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "filled-slider");
-        let value_width = filled.then(|| {
-            let value = if slider.kind() == NumericFieldKind::Float {
+        let source_fui = world
+            .get::<UiRole>(entity)
+            .and_then(|role| match role.0.as_str() {
+                "evangelion-slider" => Some(false),
+                "evangelion-slider-fui" => Some(true),
+                _ => None,
+            });
+        let value_text = (filled || source_fui.is_some()).then(|| {
+            if slider.kind() == NumericFieldKind::Float && filled {
                 format!("{:.3}", slider.value_projection())
             } else {
                 slider.value_text()
-            };
-            measured_text_width(world, entity, &value, theme)
+            }
         });
+        let value_width = value_text
+            .as_ref()
+            .map(|value| measured_text_width(world, entity, value, theme));
         paint_slider(
             SliderPaint {
+                world,
+                entity,
                 slider: &slider,
                 label: &label,
                 rect,
@@ -255,7 +266,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 focused,
                 dragging,
                 filled,
+                source_fui,
                 value_width,
+                value_text: value_text.as_deref(),
                 theme,
             },
             camera_items,
