@@ -1,8 +1,8 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme,
     connectors::{
-        ConnectorAutoplay, ConnectorLabels, ConnectorLinkAccessibility, ConnectorPreset,
-        ConnectorSeating, EvangelionConnectors,
+        ConnectorAutoplay, ConnectorLabels, ConnectorLinkAccessibility, ConnectorLinkControl,
+        ConnectorPreset, ConnectorSeating, EvangelionConnectors,
     },
 };
 use bbui_core::{CorePlugin, UiKey, UiNode};
@@ -10,7 +10,17 @@ use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
-use bevy::{app::App, ecs::entity::Entity, time::Time};
+use bevy::{
+    a11y::AccessibilityNode,
+    app::App,
+    asset::AssetPlugin,
+    clipboard::ClipboardPlugin,
+    ecs::entity::Entity,
+    input::InputPlugin,
+    prelude::{ImagePlugin, MinimalPlugins, Window},
+    time::Time,
+    window::WindowPlugin,
+};
 use criterion::Criterion;
 use std::hint::black_box;
 
@@ -24,17 +34,43 @@ fn wall(labels: ConnectorLabels) -> EvangelionConnectors {
     wall
 }
 
-fn scene(count: usize, labels: ConnectorLabels) -> (App, Entity) {
+fn scene_with_plugins(
+    count: usize,
+    labels: ConnectorLabels,
+    full_plugin: bool,
+    semantic_links: bool,
+) -> (App, Entity) {
     let mut app = App::new();
-    app.add_plugins((
-        CorePlugin,
-        StylePlugin,
-        LayoutPlugin,
-        TextPlugin,
-        WidgetPlugin,
-    ));
-    app.insert_resource(Time::<()>::default());
-    let window = app.world_mut().spawn_empty().id();
+    if full_plugin {
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .add_plugins(WindowPlugin {
+                primary_window: None,
+                ..Default::default()
+            })
+            .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin));
+        app.add_plugins(bbui::BbuiPlugin);
+        if !semantic_links {
+            app.world_mut()
+                .remove_resource::<ConnectorLinkAccessibility>();
+        }
+    } else {
+        app.add_plugins((
+            CorePlugin,
+            StylePlugin,
+            LayoutPlugin,
+            TextPlugin,
+            WidgetPlugin,
+        ));
+    }
+    if !full_plugin {
+        app.insert_resource(Time::<()>::default());
+    }
+    let window = if full_plugin {
+        app.world_mut().spawn(Window::default()).id()
+    } else {
+        app.world_mut().spawn_empty().id()
+    };
     let root = app
         .world_mut()
         .spawn((
@@ -58,7 +94,24 @@ fn scene(count: usize, labels: ConnectorLabels) -> (App, Entity) {
             .spawn(app.world_mut(), Some(root))
             .is_ok()
     );
-    app.update();
+    for _ in 0..3 {
+        app.update();
+    }
+    if full_plugin {
+        let accessible_links = app
+            .world()
+            .iter_entities()
+            .filter(|entry| {
+                entry.get::<ConnectorLinkControl>().is_some()
+                    && entry.get::<AccessibilityNode>().is_some()
+            })
+            .count();
+        assert_eq!(
+            accessible_links,
+            if semantic_links { count * 95 } else { 0 },
+            "full-plugin benchmark must exercise all connector semantic nodes"
+        );
+    }
     let key = format!("connectors:{}", count / 2);
     let changed = app.world().iter_entities().find_map(|entry| {
         entry
@@ -72,6 +125,10 @@ fn scene(count: usize, labels: ConnectorLabels) -> (App, Entity) {
     );
     let changed = changed.unwrap_or(root);
     (app, changed)
+}
+
+fn scene(count: usize, labels: ConnectorLabels) -> (App, Entity) {
+    scene_with_plugins(count, labels, false, false)
 }
 
 pub fn bench(c: &mut Criterion) {
@@ -140,4 +197,50 @@ pub fn bench(c: &mut Criterion) {
             accessible_changed.update();
         })
     });
+    let (mut full_idle, _) = scene_with_plugins(12, ConnectorLabels::All, true, true);
+    c.bench_function("evangelion/connectors_full_plugin_idle_12", |b| {
+        b.iter(|| full_idle.update())
+    });
+    let (mut full_changed, full_target) = scene_with_plugins(12, ConnectorLabels::All, true, true);
+    let mut full_progress = 0.0_f32;
+    c.bench_function("evangelion/connectors_full_plugin_change_one_of_12", |b| {
+        b.iter(|| {
+            full_progress = (full_progress + 0.011).rem_euclid(1.0);
+            if let Some(mut wall) = full_changed
+                .world_mut()
+                .get_mut::<EvangelionConnectors>(full_target)
+            {
+                if let Ok(seating) = ConnectorSeating::sweep(target, full_progress) {
+                    wall.seating = seating;
+                }
+                wall.sweep_front = Some(full_progress);
+            }
+            full_changed.update();
+        })
+    });
+    let (mut full_baseline_idle, _) = scene_with_plugins(12, ConnectorLabels::All, true, false);
+    c.bench_function("evangelion/connectors_full_plugin_no_links_idle_12", |b| {
+        b.iter(|| full_baseline_idle.update())
+    });
+    let (mut full_baseline, baseline_target) =
+        scene_with_plugins(12, ConnectorLabels::All, true, false);
+    let mut baseline_progress = 0.0_f32;
+    c.bench_function(
+        "evangelion/connectors_full_plugin_no_links_change_one_of_12",
+        |b| {
+            b.iter(|| {
+                baseline_progress = (baseline_progress + 0.011).rem_euclid(1.0);
+                if let Some(mut wall) = full_baseline
+                    .world_mut()
+                    .get_mut::<EvangelionConnectors>(baseline_target)
+                {
+                    if let Ok(seating) = ConnectorSeating::sweep(target, baseline_progress) {
+                        wall.seating = seating;
+                    }
+                    wall.sweep_front = Some(baseline_progress);
+                }
+                full_baseline.update();
+            })
+        },
+    );
 }
