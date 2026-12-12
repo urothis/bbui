@@ -504,6 +504,18 @@ impl ToastCenter {
         appearance: &ToastAppearance,
         overlay: &ToastOverlayAppearance,
     ) -> WidgetNode {
+        self.floating_view_with_slots(window, content, appearance, overlay, ToastSlots::default())
+    }
+
+    /// A floating stack with caller-rendered toast cards and the native queue motion.
+    pub fn floating_view_with_slots(
+        &mut self,
+        window: Entity,
+        content: WidgetNode,
+        appearance: &ToastAppearance,
+        overlay: &ToastOverlayAppearance,
+        slots: ToastSlots<'_>,
+    ) -> WidgetNode {
         let inset = |value: f32| {
             if value.is_finite() {
                 value.max(0.0)
@@ -517,7 +529,7 @@ impl ToastCenter {
             right: inset(overlay.margin.right),
             bottom: inset(overlay.margin.bottom),
         };
-        let stack = self.floating_stack(window, appearance, overlay);
+        let stack = self.floating_stack_with_slots(window, appearance, overlay, slots);
         let left = matches!(
             overlay.corner,
             ToastCorner::TopLeft | ToastCorner::BottomLeft
@@ -560,6 +572,17 @@ impl ToastCenter {
         appearance: &ToastAppearance,
         overlay: &ToastOverlayAppearance,
     ) -> WidgetNode {
+        self.floating_stack_with_slots(window, appearance, overlay, ToastSlots::default())
+    }
+
+    /// Preserve queue, keys, and native motion while rendering each card through a slot.
+    pub fn floating_stack_with_slots(
+        &mut self,
+        window: Entity,
+        appearance: &ToastAppearance,
+        overlay: &ToastOverlayAppearance,
+        slots: ToastSlots<'_>,
+    ) -> WidgetNode {
         if self.visible(window).is_empty() {
             return WidgetNode::column([])
                 .with_key("toast:center")
@@ -574,7 +597,7 @@ impl ToastCenter {
         let mut appearance = appearance.clone();
         appearance.show_empty_message = false;
         let mut stack = self
-            .view_with(window, &appearance)
+            .view_with_slots(window, &appearance, slots)
             .with_width(UiLength::Px(width));
         stack.role = Some("toast-stack".into());
         let travel = if self.motion.travel.is_finite() {

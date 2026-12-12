@@ -489,26 +489,56 @@ pub fn switch(
     checked: bool,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let on = visuals.accent.unwrap_or(theme.palette.live);
-    let off = visuals.border.unwrap_or(theme.palette.border);
-    let track_gradient = if visuals.gradient.is_empty() {
-        SwitchGradient::both([off], [on])
+    let fui = theme.preset != EvangelionPreset::Original;
+    let on = visuals.accent.unwrap_or(if fui {
+        theme.palette.live
     } else {
-        SwitchGradient::both([off], visuals.gradient.iter().copied())
+        theme.palette.nominal
+    });
+    let off_track = visuals.background.unwrap_or(if fui {
+        Rgba::TRANSPARENT
+    } else {
+        theme.palette.background
+    });
+    let on_track = if fui { on } else { on.with_alpha(0.22) };
+    let off_border = visuals.border.unwrap_or(if fui {
+        theme.palette.border
+    } else {
+        theme.palette.live
+    });
+    let on_border = visuals.border.unwrap_or(on);
+    let off_thumb = visuals.foreground.unwrap_or(if fui {
+        theme.palette.muted
+    } else {
+        theme.palette.live
+    });
+    let on_thumb = visuals
+        .foreground
+        .unwrap_or(if fui { theme.palette.surface } else { on });
+    let track_gradient = if visuals.gradient.is_empty() {
+        SwitchGradient::both([off_track], [on_track])
+    } else {
+        SwitchGradient::both([off_track], visuals.gradient.iter().copied())
+    };
+    let thumb_gradient = if visuals.gradient.is_empty() {
+        SwitchGradient::both([off_thumb], [on_thumb])
+    } else {
+        SwitchGradient::both([off_thumb], visuals.gradient.iter().copied())
     };
     let track_outline = if visuals.gradient.is_empty() {
         SwitchOutline::new(
-            SwitchStateColors::both(off, on),
+            SwitchStateColors::both(off_border, on_border),
             theme.border_width.max(1.0),
         )
     } else {
         SwitchOutline::gradient(
-            SwitchGradient::both([off], visuals.gradient.iter().copied()),
+            SwitchGradient::both([off_border], visuals.gradient.iter().copied()),
             theme.border_width.max(1.0),
         )
     };
     let mut switch_visuals = SwitchVisuals {
         track_gradient: Some(track_gradient),
+        thumb_gradient: Some(thumb_gradient),
         track_outline: Some(track_outline),
         ..Default::default()
     };
@@ -520,23 +550,67 @@ pub fn switch(
     let mut style = UiInlineStyle::default();
     style.set(
         UiStyleProperty::SwitchOffTrackColor,
-        UiStyleValue::Color(off),
+        UiStyleValue::Color(off_track),
     );
     style.set(
         UiStyleProperty::SwitchThumbColor,
-        UiStyleValue::Color(theme.palette.background),
+        UiStyleValue::Color(off_thumb),
     );
     let node = if theme.corner_radius == 0.0 {
         WidgetNode::switch_square(label, checked)
     } else {
         WidgetNode::switch(label, checked)
     };
-    node.with_style(style).with_switch_visuals(switch_visuals)
+    node.with_style(style)
+        .with_switch_visuals(switch_visuals)
+        .with_width(UiLength::Px(44.0 * theme.density))
+        .with_height(UiLength::Px(22.0 * theme.density))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_switch_uses_mint_on_state_and_shared_gradient_override() {
+        use crate::UiEffectColor;
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let node = switch(&theme, "ARM", true, &EvangelionVisuals::default());
+        assert_eq!(node.layout.unwrap().size.width, UiLength::Px(44.0));
+        assert_eq!(node.layout.unwrap().size.height, UiLength::Px(22.0));
+        let effects = node.switch_visuals.unwrap();
+        assert_eq!(
+            effects.track_gradient.unwrap().on,
+            vec![UiEffectColor::Fixed(theme.palette.nominal.with_alpha(0.22))]
+        );
+        assert_eq!(
+            effects.thumb_gradient.unwrap().on,
+            vec![UiEffectColor::Fixed(theme.palette.nominal)]
+        );
+        let colors = [rgb(0xe64c20), rgb(0xf1c14a)];
+        let visuals = EvangelionVisuals {
+            gradient: colors.to_vec(),
+            ..Default::default()
+        };
+        let effects = switch(&theme, "ARM", true, &visuals)
+            .switch_visuals
+            .unwrap();
+        let expected = colors.map(UiEffectColor::Fixed).to_vec();
+        assert_eq!(effects.track_gradient.unwrap().on, expected);
+        assert_eq!(effects.thumb_gradient.unwrap().on, expected);
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        let effects = switch(&modern, "ARM", true, &EvangelionVisuals::default())
+            .switch_visuals
+            .unwrap();
+        assert_eq!(
+            effects.track_gradient.unwrap().on,
+            vec![UiEffectColor::Fixed(modern.palette.live)]
+        );
+        assert_eq!(
+            effects.thumb_gradient.unwrap().on,
+            vec![UiEffectColor::Fixed(modern.palette.surface)]
+        );
+    }
 
     #[test]
     fn all_presets_have_readable_distinct_text() {

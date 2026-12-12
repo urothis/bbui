@@ -257,8 +257,11 @@ mod capture;
 #[allow(clippy::expect_used)]
 fn capture_dialogs() {
     use bbui::modal::ModalAction;
-    let output =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples");
+    let output = std::env::var_os("BBUI_EVANGELION_CAPTURE_OUTPUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/visuals/examples")
+        });
     std::fs::create_dir_all(&output).expect("create overlay screenshot directory");
     for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
         let (mut app, target) = capture::new_app(kind);

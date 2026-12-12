@@ -13,6 +13,8 @@ pub enum AlarmTapeMode {
     ChevronUp,
     ChevronDown,
     Inward,
+    HatchWide,
+    HatchThin,
 }
 
 /// Optional per-control text metrics. Unset font and line height inherit the active theme.

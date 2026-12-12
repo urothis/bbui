@@ -22,6 +22,19 @@ pub(super) fn tooltip_painter_uses_typed_bounds_padding_margin_and_anchor_gap() 
     let owner = world
         .spawn(Tooltip::new("A tooltip with a long caption"))
         .id();
+    let surface = Rgba(0.1, 0.2, 0.3, 1.0);
+    let border = Rgba(0.8, 0.4, 0.1, 1.0);
+    let mut style = UiComputedStyle::default();
+    style
+        .properties
+        .insert(UiStyleProperty::Background, UiStyleValue::Color(surface));
+    style
+        .properties
+        .insert(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
+    style
+        .properties
+        .insert(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(2.0));
+    world.entity_mut(owner).insert(style);
     world.insert_resource(WidgetTooltips::default());
     world.resource_mut::<WidgetTooltips>().0.insert(
         window,
@@ -48,9 +61,69 @@ pub(super) fn tooltip_painter_uses_typed_bounds_padding_margin_and_anchor_gap() 
     )));
     assert!(items.iter().any(|item| matches!(
         item.primitive,
-        Primitive::RoundedRect { rect, .. }
+        Primitive::RoundedRect { rect, color, .. }
             if rect.x == 100.0 && rect.y == 69.0
-                && rect.width == 92.0 && rect.height > 0.0
+                && rect.width == 92.0 && rect.height > 0.0 && color == surface
+    )));
+    assert!(items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::Line { color, width, .. } if color == border && width == 2.0
+    )));
+}
+
+#[test]
+pub(super) fn popover_popup_uses_its_scoped_surface_and_border() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 360.0),
+        1.0,
+    ));
+    let mut menu = MenuControl::new(
+        "Status",
+        crate::MenuTree::new(vec![crate::MenuEntry::command("inspect", "Inspect")]),
+        MenuDisplay::Popover,
+    );
+    menu.open(None);
+    menu.popup.bounds = Rect::new(40.0, 60.0, 180.0, 90.0);
+    menu.popup.open = true;
+    let surface = Rgba(0.13, 0.08, 0.05, 1.0);
+    let border = Rgba(0.8, 0.42, 0.12, 1.0);
+    let mut style = UiComputedStyle::default();
+    style
+        .properties
+        .insert(UiStyleProperty::Background, UiStyleValue::Color(surface));
+    style
+        .properties
+        .insert(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
+    style
+        .properties
+        .insert(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(2.0));
+    app.world_mut().spawn((
+        UiNode,
+        UiLayoutResult {
+            window,
+            rect: Rect::new(40.0, 24.0, 100.0, 24.0),
+            clip: None,
+            z: 1,
+            content_size: [100.0, 24.0],
+            dpi_scale: 1.0,
+        },
+        menu,
+        style,
+    ));
+    collect_widget_paint(app.world_mut());
+    let items = app.world().resource::<DisplayList>().widget_items();
+    assert!(items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedRect { rect, color, .. }
+            if rect.x == 40.0 && rect.y == 60.0 && color == surface
+    )));
+    assert!(items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::Line { color, width, .. } if color == border && width == 2.0
     )));
 }
 

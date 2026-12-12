@@ -139,6 +139,8 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
                     AlarmTapeMode::ChevronUp => 6.0,
                     AlarmTapeMode::ChevronDown => 7.0,
                     AlarmTapeMode::Inward => 8.0,
+                    AlarmTapeMode::HatchWide => 8.5,
+                    AlarmTapeMode::HatchThin => 8.75,
                 },
             ),
             pointer: Vec4::ZERO,
@@ -696,6 +698,32 @@ impl BezierBatchSyncContext<'_, '_, '_> {
 #[cfg(test)]
 mod overlay_tests {
     use super::*;
+
+    #[test]
+    fn hazard_hatches_use_two_single_draw_gpu_modes() {
+        let rect = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 480.0,
+            height: 14.0,
+        };
+        for (mode, expected) in [
+            (AlarmTapeMode::HatchWide, 8.5),
+            (AlarmTapeMode::HatchThin, 8.75),
+        ] {
+            let primitive = Primitive::AlarmTape {
+                rect,
+                mode,
+                color: Rgba(0.8, 0.1, 0.05, 1.0),
+                field: Rgba::TRANSPARENT,
+                phase: 0.0,
+            };
+            assert_eq!(
+                hex_field_values(&primitive).map(|value| value.parameters.w),
+                Some(expected)
+            );
+        }
+    }
 
     #[test]
     fn crt_and_radial_overlays_use_single_gpu_material_with_validated_geometry() {

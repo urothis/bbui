@@ -84,10 +84,26 @@ pub(in crate::actions) fn paint_tooltip_overlay(
             .and_then(|layout| layout.clip),
         viewport,
     );
+    let style = world.get::<UiComputedStyle>(owner);
+    let surface = style
+        .and_then(|style| style.color(UiStyleProperty::Background))
+        .unwrap_or(theme.surface);
+    let border = style
+        .and_then(|style| style.color(UiStyleProperty::BorderColor))
+        .unwrap_or(theme.border);
+    let foreground = style
+        .and_then(|style| style.color(UiStyleProperty::Foreground))
+        .unwrap_or(theme.text);
+    let radius = style
+        .and_then(|style| style.scalar(UiStyleProperty::CornerRadius))
+        .unwrap_or(theme.corner_radius);
+    let border_width = style
+        .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+        .unwrap_or(1.0);
     push_popup_shadow(
         rect,
-        theme.corner_radius,
-        theme.surface,
+        radius,
+        surface,
         shadow_clip,
         z.saturating_sub(1),
         theme,
@@ -98,11 +114,18 @@ pub(in crate::actions) fn paint_tooltip_overlay(
         z,
         Primitive::RoundedRect {
             rect: ClipRect::from(rect),
-            radius: theme.corner_radius,
-            color: theme.surface,
+            radius,
+            color: surface,
         },
     ));
-    push_rect_outline(rect, theme.border, clip, z.saturating_add(1), output);
+    push_rect_outline_with_width(
+        rect,
+        border,
+        clip,
+        z.saturating_add(1),
+        border_width,
+        output,
+    );
     let content_clip = ClipRect::from(Rect {
         x: rect.x + padding_x,
         y: rect.y + padding_y,
@@ -120,7 +143,7 @@ pub(in crate::actions) fn paint_tooltip_overlay(
                 origin: [rect.x + padding_x, rect.y + padding_y],
                 text: tooltip.text.clone(),
             },
-            theme.text,
+            foreground,
             theme,
             true,
         ),

@@ -169,6 +169,16 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
 
 fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
     let pixel = input.uv * input.size;
+    if parameters.w >= 8.5 {
+        // Source emergency bands: 12/12 px hazard, or 1/6 px FUI hatch.
+        let thin = parameters.w >= 8.75;
+        let period = select(24.0, 7.0, thin);
+        let stripe_width = select(12.0, 1.0, thin);
+        let coordinate = fract((pixel.x + pixel.y) / period) * period;
+        let coverage = 1.0 - smoothstep(stripe_width - 0.5, stripe_width + 0.5, coordinate);
+        let ink = mix(grid_color, background, coverage);
+        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a);
+    }
     let height = input.size.y;
     var coverage = 0.0;
     var color = background;

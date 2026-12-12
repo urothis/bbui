@@ -52,11 +52,18 @@ pub struct ModalDialogAppearance {
     pub message_style: UiInlineStyle,
     pub title_font_face: Option<UiFontFace>,
     pub message_font_face: Option<UiFontFace>,
+    pub title_letter_spacing: Option<f32>,
     pub action_style: UiInlineStyle,
+    pub action_font_face: Option<UiFontFace>,
+    pub action_letter_spacing: Option<f32>,
+    pub action_height: Option<f32>,
     pub action_styles: HashMap<String, UiInlineStyle>,
+    pub action_effects: Option<UiVisualEffects>,
+    pub action_effects_by_id: HashMap<String, UiVisualEffects>,
     pub card_paint: Option<Primitive>,
     pub backdrop_paint: Option<Primitive>,
     pub card_effects: Option<UiVisualEffects>,
+    pub max_width: f32,
     pub padding: UiEdges,
     pub gap: f32,
 }
@@ -86,11 +93,18 @@ impl Default for ModalDialogAppearance {
             content_style,
             title_font_face: None,
             message_font_face: None,
+            title_letter_spacing: None,
             action_style,
+            action_font_face: None,
+            action_letter_spacing: None,
+            action_height: None,
             action_styles: HashMap::new(),
+            action_effects: None,
+            action_effects_by_id: HashMap::new(),
             card_paint: None,
             backdrop_paint: None,
             card_effects: None,
+            max_width: 520.0,
             padding: UiEdges::all(20.0),
             gap: 12.0,
         }
@@ -168,7 +182,7 @@ impl ModalDialog {
         }
         let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
-            WidgetNode::button(action.label.clone())
+            let mut button = WidgetNode::button(action.label.clone())
                 .with_key(format!("modal:action:{index}"))
                 .with_style(
                     appearance
@@ -176,17 +190,42 @@ impl ModalDialog {
                         .get(&action.id)
                         .cloned()
                         .unwrap_or_else(|| appearance.action_style.clone()),
-                )
+                );
+            if let Some(face) = &appearance.action_font_face {
+                button = button.with_font_face(face.clone());
+            }
+            if let Some(spacing) = appearance.action_letter_spacing {
+                button = button.with_letter_spacing(spacing);
+            }
+            if let Some(height) = appearance.action_height {
+                button = button.with_height(UiLength::Px(height));
+            }
+            if let Some(effects) = appearance
+                .action_effects_by_id
+                .get(&action.id)
+                .or(appearance.action_effects.as_ref())
+            {
+                button = button.with_visual_effects(effects.clone());
+            }
+            button
         });
         let mut dialog_layout = UiLayoutNode::column(12.0);
+        let max_width = if appearance.max_width.is_finite() {
+            appearance.max_width.max(1.0)
+        } else {
+            520.0
+        };
         if !self.full_screen {
-            dialog_layout.max_size[0] = Some(520.0);
+            dialog_layout.max_size[0] = Some(max_width);
         }
         let mut title = WidgetNode::label(&self.title)
             .with_role("modal-title")
             .with_style(appearance.title_style.clone());
         if let Some(face) = &appearance.title_font_face {
             title = title.with_font_face(face.clone());
+        }
+        if let Some(spacing) = appearance.title_letter_spacing {
+            title = title.with_letter_spacing(spacing);
         }
         let mut message = WidgetNode::label(&self.message)
             .with_role("modal-message")
@@ -226,7 +265,7 @@ impl ModalDialog {
             .with_width(UiLength::Px(if self.full_screen {
                 dimensions[0]
             } else {
-                (dimensions[0] * 0.9).min(520.0)
+                (dimensions[0] * 0.9).min(max_width)
             }));
         if self.full_screen {
             let mut dialog_style = UiInlineStyle::default();

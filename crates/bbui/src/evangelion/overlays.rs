@@ -5,7 +5,7 @@ use bevy::ecs::entity::Entity;
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
-use bbui_render::{ClipRect, Primitive};
+use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     UiBorderEffect, UiVisualEffects, WidgetNode,
@@ -18,7 +18,9 @@ use bbui_widgets::{
 
 use crate::{
     modal::{ModalAction, ModalDialog, ModalDialogAppearance},
-    toasts::{ToastAppearance, ToastCenter, ToastOverlayAppearance},
+    toasts::{
+        Toast, ToastAppearance, ToastCenter, ToastOverlayAppearance, ToastSeverity, ToastSlots,
+    },
 };
 
 mod alert_flash_source;
@@ -73,8 +75,21 @@ pub fn dialog_appearance(
     tone: EvangelionTone,
     visuals: &EvangelionVisuals,
 ) -> ModalDialogAppearance {
-    let background = visuals.background.unwrap_or(theme.palette.surface);
-    let border = visuals.border.unwrap_or(theme.palette.tone(tone));
+    let fui = theme.preset != EvangelionPreset::Original;
+    let background = visuals.background.unwrap_or(if fui {
+        theme.palette.raised
+    } else {
+        theme.palette.surface
+    });
+    let border = visuals.border.unwrap_or(if fui {
+        if tone == EvangelionTone::Danger {
+            theme.palette.danger.with_alpha(0.32)
+        } else {
+            theme.palette.border
+        }
+    } else {
+        theme.palette.tone(tone)
+    });
     let foreground = visuals.foreground.unwrap_or(theme.palette.text);
     let mut appearance = ModalDialogAppearance {
         backdrop_style: colored_style(
@@ -86,6 +101,7 @@ pub fn dialog_appearance(
         backdrop_paint: Some(surface_paint(theme, Rgba(0.016, 0.008, 0.012, 0.84))),
         card_style: colored_style(theme, foreground, background, border),
         card_paint: Some(surface_paint(theme, background)),
+        max_width: 480.0,
         padding: UiEdges::all(22.0 * theme.density),
         gap: 12.0 * theme.density,
         ..Default::default()
@@ -93,13 +109,21 @@ pub fn dialog_appearance(
     appearance
         .card_style
         .set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_002));
+    appearance.card_style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 1.0 } else { 2.5 } * theme.density),
+    );
     appearance.card_effects = Some(UiVisualEffects::default().with_border(
         if visuals.gradient.is_empty() {
-            UiBorderEffect::solid(border, theme.border_width, theme.corner_radius)
+            UiBorderEffect::solid(
+                border,
+                if fui { 1.0 } else { 2.5 } * theme.density,
+                theme.corner_radius,
+            )
         } else {
             UiBorderEffect::gradient(
                 visuals.gradient.iter().copied(),
-                theme.border_width,
+                if fui { 1.0 } else { 2.5 } * theme.density,
                 theme.corner_radius,
             )
         },
@@ -107,19 +131,66 @@ pub fn dialog_appearance(
     let mut content_style = colored_style(theme, foreground, background, border);
     content_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
     appearance.content_style = content_style;
-    appearance.title_style = colored_style(theme, border, background, border);
+    appearance.title_style = colored_style(
+        theme,
+        visuals.accent.unwrap_or(theme.palette.live),
+        background,
+        border,
+    );
     appearance.title_style.set(
         UiStyleProperty::FontSize,
-        UiStyleValue::Scalar(22.0 * theme.font_scale),
+        UiStyleValue::Scalar(if fui { 18.0 } else { 22.0 } * theme.font_scale),
     );
+    appearance
+        .title_style
+        .set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
     appearance.title_font_face = Some(theme.typography.face(EvangelionFontRole::Action).clone());
+    appearance.title_letter_spacing = Some(if fui { 0.9 } else { 1.1 } * theme.font_scale);
     appearance.message_style = colored_style(theme, theme.palette.muted, background, border);
     appearance.message_style.set(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(12.5 * theme.font_scale),
     );
+    appearance
+        .message_style
+        .set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
     appearance.message_font_face = Some(theme.typography.face(EvangelionFontRole::Mono).clone());
-    appearance.action_style = colored_style(theme, foreground, theme.palette.raised, border);
+    appearance.action_style = colored_style(
+        theme,
+        visuals.foreground.unwrap_or(theme.palette.live),
+        if fui {
+            theme.palette.raised
+        } else {
+            theme.palette.surface
+        },
+        visuals.border.unwrap_or(theme.palette.live),
+    );
+    appearance.action_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(if fui { 12.0 } else { 13.0 } * theme.font_scale),
+    );
+    appearance.action_font_face = Some(theme.typography.face(EvangelionFontRole::Action).clone());
+    appearance.action_letter_spacing = Some(if fui { 1.2 } else { 1.04 } * theme.font_scale);
+    appearance.action_height = Some(32.0 * theme.density);
+    appearance.action_effects = Some(UiVisualEffects::default().with_border(
+        if visuals.gradient.is_empty() {
+            UiBorderEffect::solid(
+                visuals.border.unwrap_or(theme.palette.live),
+                if fui { 1.0 } else { 2.0 } * theme.density,
+                theme.corner_radius,
+            )
+        } else {
+            UiBorderEffect::gradient(
+                visuals.gradient.iter().copied(),
+                if fui { 1.0 } else { 2.0 } * theme.density,
+                theme.corner_radius,
+            )
+        },
+    ));
+    appearance.action_style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 1.0 } else { 2.0 } * theme.density),
+    );
     appearance
         .action_style
         .set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
@@ -141,6 +212,153 @@ pub fn dialog(
     ))
 }
 
+/// Source dialog heading with a caller-provided Japanese mark.
+pub fn dialog_with_japanese(
+    theme: &EvangelionTheme,
+    japanese: impl Into<String>,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    actions: Vec<ModalAction>,
+    visuals: &EvangelionVisuals,
+) -> ModalDialog {
+    let title = title.into();
+    let message = message.into();
+    let appearance = dialog_appearance(theme, EvangelionTone::Live, visuals);
+    let content = source_dialog_content(
+        theme,
+        &appearance,
+        &japanese.into(),
+        &title,
+        &message,
+        &actions,
+        false,
+    );
+    ModalDialog::new(title, message, actions)
+        .with_appearance(appearance)
+        .with_content(content)
+}
+
+fn source_dialog_content(
+    theme: &EvangelionTheme,
+    appearance: &ModalDialogAppearance,
+    japanese: &str,
+    title: &str,
+    message: &str,
+    actions: &[ModalAction],
+    emergency: bool,
+) -> WidgetNode {
+    let mut jp_style = colored_style(
+        theme,
+        theme.palette.danger,
+        Rgba::TRANSPARENT,
+        Rgba::TRANSPARENT,
+    );
+    jp_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(28.0 * theme.font_scale),
+    );
+    jp_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
+    let mut title_node = WidgetNode::label(title)
+        .with_role("modal-title")
+        .with_style(appearance.title_style.clone());
+    if let Some(face) = &appearance.title_font_face {
+        title_node = title_node.with_font_face(face.clone());
+    }
+    if let Some(spacing) = appearance.title_letter_spacing {
+        title_node = title_node.with_letter_spacing(spacing);
+    }
+    let mut message_node = WidgetNode::wrapped_label(message)
+        .with_role("modal-message")
+        .with_style(appearance.message_style.clone());
+    if let Some(face) = &appearance.message_font_face {
+        message_node = message_node.with_font_face(face.clone());
+    }
+    let buttons = actions.iter().enumerate().map(|(index, action)| {
+        let mut button = WidgetNode::button(&action.label)
+            .with_key(format!("modal:action:{index}"))
+            .with_style(
+                appearance
+                    .action_styles
+                    .get(&action.id)
+                    .cloned()
+                    .unwrap_or_else(|| appearance.action_style.clone()),
+            );
+        if let Some(face) = &appearance.action_font_face {
+            button = button.with_font_face(face.clone());
+        }
+        if let Some(spacing) = appearance.action_letter_spacing {
+            button = button.with_letter_spacing(spacing);
+        }
+        if let Some(height) = appearance.action_height {
+            button = button.with_height(UiLength::Px(height));
+        }
+        if let Some(effects) = appearance
+            .action_effects_by_id
+            .get(&action.id)
+            .or(appearance.action_effects.as_ref())
+        {
+            button = button.with_visual_effects(effects.clone());
+        }
+        button
+    });
+    let mut actions_layout = UiLayoutNode::row(10.0 * theme.density);
+    actions_layout.justify_content = UiJustify::End;
+    let inner = WidgetNode::column([
+        WidgetNode::label(japanese)
+            .with_key("modal:jp")
+            .with_style(jp_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_role("presentation"),
+        title_node,
+        message_node,
+        WidgetNode::row(buttons)
+            .with_layout(actions_layout)
+            .with_width(UiLength::Fill(1.0)),
+    ])
+    .with_padding(appearance.padding)
+    .with_gap(appearance.gap)
+    .with_width(UiLength::Fill(1.0));
+    let mut children = Vec::with_capacity(if emergency { 2 } else { 1 });
+    if emergency {
+        let mut hazard_style = UiInlineStyle::default();
+        hazard_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_003));
+        children.push(
+            WidgetNode::column([])
+                .with_key("modal:hazard")
+                .with_style(hazard_style)
+                .with_width(UiLength::Fill(1.0))
+                .with_height(UiLength::Px(14.0 * theme.density))
+                .with_paint(Primitive::AlarmTape {
+                    rect: ClipRect {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 1.0,
+                        height: 1.0,
+                    },
+                    mode: if theme.preset == EvangelionPreset::Original {
+                        AlarmTapeMode::HatchWide
+                    } else {
+                        AlarmTapeMode::HatchThin
+                    },
+                    color: theme.palette.danger,
+                    field: if theme.preset == EvangelionPreset::Original {
+                        theme.palette.background
+                    } else {
+                        Rgba::TRANSPARENT
+                    },
+                    phase: 0.0,
+                })
+                .with_role("presentation"),
+        );
+    }
+    children.push(inner);
+    WidgetNode::column(children)
+        .with_role("box")
+        .with_style(appearance.card_style.clone())
+        .with_width(UiLength::Fill(1.0))
+        .with_padding(UiEdges::all(0.0))
+}
+
 /// Destructive confirmation with the same native focus and action behavior.
 pub fn alert_dialog(
     theme: &EvangelionTheme,
@@ -154,11 +372,61 @@ pub fn alert_dialog(
     if let Some(last) = actions.last() {
         let mut destructive = colored_style(theme, theme.palette.background, danger, danger);
         destructive.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
+        destructive.set(
+            UiStyleProperty::BorderWidth,
+            UiStyleValue::Scalar(
+                if theme.preset == EvangelionPreset::Original {
+                    2.0
+                } else {
+                    1.0
+                } * theme.density,
+            ),
+        );
+        destructive.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(
+                if theme.preset == EvangelionPreset::Original {
+                    13.0
+                } else {
+                    12.0
+                } * theme.font_scale,
+            ),
+        );
         appearance
             .action_styles
             .insert(last.id.clone(), destructive);
+        appearance.action_effects_by_id.insert(
+            last.id.clone(),
+            UiVisualEffects::default().with_border(if visuals.gradient.is_empty() {
+                UiBorderEffect::solid(
+                    danger,
+                    if theme.preset == EvangelionPreset::Original {
+                        2.0
+                    } else {
+                        1.0
+                    } * theme.density,
+                    theme.corner_radius,
+                )
+            } else {
+                UiBorderEffect::gradient(
+                    visuals.gradient.iter().copied(),
+                    if theme.preset == EvangelionPreset::Original {
+                        2.0
+                    } else {
+                        1.0
+                    } * theme.density,
+                    theme.corner_radius,
+                )
+            }),
+        );
     }
-    ModalDialog::new(title, message, actions).with_appearance(appearance)
+    let title = title.into();
+    let message = message.into();
+    let content =
+        source_dialog_content(theme, &appearance, "警報", &title, &message, &actions, true);
+    ModalDialog::new(title, message, actions)
+        .with_appearance(appearance)
+        .with_content(content)
 }
 
 /// Reuses the existing toast queue and motion; only the visual contract changes.
@@ -213,7 +481,15 @@ pub fn toast_view(
     theme: &EvangelionTheme,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    center.view_with(window, &toast_appearance(theme, visuals))
+    let render = |toast: &Toast| source_toast(theme, toast, visuals);
+    center.view_with_slots(
+        window,
+        &toast_appearance(theme, visuals),
+        ToastSlots {
+            toast: Some(&render),
+            ..Default::default()
+        },
+    )
 }
 
 pub fn floating_toast_view(
@@ -224,7 +500,123 @@ pub fn floating_toast_view(
     visuals: &EvangelionVisuals,
     overlay: &ToastOverlayAppearance,
 ) -> WidgetNode {
-    center.floating_view(window, content, &toast_appearance(theme, visuals), overlay)
+    let render = |toast: &Toast| source_toast(theme, toast, visuals);
+    center.floating_view_with_slots(
+        window,
+        content,
+        &toast_appearance(theme, visuals),
+        overlay,
+        ToastSlots {
+            toast: Some(&render),
+            ..Default::default()
+        },
+    )
+}
+
+fn source_toast(theme: &EvangelionTheme, toast: &Toast, visuals: &EvangelionVisuals) -> WidgetNode {
+    let (tone, japanese, label, urgent) = match toast.severity {
+        ToastSeverity::Info => (EvangelionTone::Live, "報", "Info", false),
+        ToastSeverity::Success => (EvangelionTone::Nominal, "完", "Success", false),
+        ToastSeverity::Warning => (EvangelionTone::Caution, "注", "Warning", false),
+        ToastSeverity::Error => (EvangelionTone::Danger, "警", "Error", true),
+    };
+    let fui = theme.preset != EvangelionPreset::Original;
+    let accent = visuals.accent.unwrap_or(theme.palette.tone(tone));
+    let background = visuals.background.unwrap_or(if fui {
+        theme.palette.raised
+    } else {
+        theme.palette.surface
+    });
+    let border = visuals.border.unwrap_or(if fui {
+        if urgent {
+            theme.palette.danger.with_alpha(0.32)
+        } else {
+            theme.palette.border
+        }
+    } else {
+        accent
+    });
+    let mut card_style = colored_style(theme, theme.palette.text, background, border);
+    card_style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(theme.border_width.max(1.0)),
+    );
+    let mut jp_style = colored_style(theme, accent, background, border);
+    jp_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(18.0 * theme.font_scale),
+    );
+    let mut message_style = colored_style(theme, theme.palette.text, background, border);
+    message_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    let mut title_style = colored_style(theme, accent, background, border);
+    title_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(11.0 * theme.font_scale),
+    );
+    let mut dismiss_style =
+        colored_style(theme, theme.palette.muted, background, theme.palette.border);
+    dismiss_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(14.0 * theme.font_scale),
+    );
+    let mut body = Vec::with_capacity(2);
+    if let Some(title) = toast.title.as_ref() {
+        body.push(
+            WidgetNode::label(title)
+                .with_key(format!("toast:title:{}", toast.id))
+                .with_style(title_style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone()),
+        );
+    }
+    body.push(
+        WidgetNode::wrapped_label(&toast.message)
+            .with_key(format!("toast:message:{}", toast.id))
+            .with_style(message_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+            .with_live_region(if urgent {
+                UiLiveRegion::assertive().atomic()
+            } else {
+                UiLiveRegion::polite().atomic()
+            }),
+    );
+    let body = WidgetNode::column(body)
+        .with_width(UiLength::Fill(1.0))
+        .with_gap(3.0 * theme.density);
+    let mut node = WidgetNode::row([
+        WidgetNode::label(japanese)
+            .with_key(format!("toast:jp:{}", toast.id))
+            .with_style(jp_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_width(UiLength::Px(22.0 * theme.density))
+            .with_role("presentation"),
+        body,
+        WidgetNode::button("×")
+            .with_key(format!("toast:dismiss:{}", toast.id))
+            .with_style(dismiss_style)
+            .with_width(UiLength::Px(28.0 * theme.density))
+            .with_height(UiLength::Px(28.0 * theme.density))
+            .with_accessible_name(format!("Dismiss {label} toast")),
+    ])
+    .with_key(format!("toast:{}", toast.id))
+    .with_role("alert")
+    .with_accessible_name(format!("{label}: {}", toast.message))
+    .with_style(card_style)
+    .with_padding(UiEdges::all(10.0 * theme.density))
+    .with_gap(12.0 * theme.density)
+    .with_width(UiLength::Fill(1.0));
+    if !visuals.gradient.is_empty() {
+        node = node.with_visual_effects(UiVisualEffects::default().with_border(
+            UiBorderEffect::gradient(
+                visuals.gradient.iter().copied(),
+                theme.border_width.max(1.0),
+                theme.corner_radius,
+            ),
+        ));
+    }
+    node
 }
 
 pub fn popover(
@@ -233,14 +625,23 @@ pub fn popover(
     entries: impl IntoIterator<Item = MenuEntry>,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let background = visuals.background.unwrap_or(theme.palette.surface);
-    let border = visuals.border.unwrap_or(theme.palette.live);
-    WidgetNode::popover(label, entries).with_style(colored_style(
-        theme,
-        theme.palette.text,
-        background,
-        border,
-    ))
+    let fui = theme.preset != EvangelionPreset::Original;
+    let background = visuals.background.unwrap_or(if fui {
+        theme.palette.raised
+    } else {
+        theme.palette.surface
+    });
+    let border = visuals.border.unwrap_or(if fui {
+        theme.palette.border
+    } else {
+        theme.palette.live
+    });
+    let mut style = colored_style(theme, theme.palette.text, background, border);
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 1.0 } else { 2.0 } * theme.density),
+    );
+    WidgetNode::popover(label, entries).with_style(style)
 }
 
 pub fn tooltip(
@@ -249,19 +650,29 @@ pub fn tooltip(
     child: WidgetNode,
     visuals: &EvangelionVisuals,
 ) -> WidgetNode {
-    let background = visuals.background.unwrap_or(theme.palette.raised);
-    let border = visuals.border.unwrap_or(theme.palette.border);
-    let child = if child.style.is_none() {
-        child.with_style(colored_style(theme, theme.palette.text, background, border))
+    let fui = theme.preset != EvangelionPreset::Original;
+    let background = visuals.background.unwrap_or(if fui {
+        theme.palette.raised
     } else {
-        child
-    };
-    WidgetNode::tooltip(text, child).with_style(colored_style(
-        theme,
-        theme.palette.text,
-        background,
-        border,
-    ))
+        theme.palette.surface
+    });
+    let border = visuals.border.unwrap_or(if fui {
+        theme.palette.border
+    } else {
+        theme.palette.live
+    });
+    let mut style = colored_style(theme, theme.palette.text, background, border);
+    style.set(
+        UiStyleProperty::BorderWidth,
+        UiStyleValue::Scalar(if fui { 1.0 } else { 2.0 } * theme.density),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(11.5 * theme.font_scale),
+    );
+    WidgetNode::tooltip(text, child)
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -587,6 +998,35 @@ mod tests {
     use bbui_widgets::evangelion::EvangelionPreset;
 
     #[test]
+    fn source_toast_preserves_native_dismiss_key_and_live_message() {
+        use crate::toasts::ToastLifetime;
+        use bevy::ecs::world::World;
+        let mut world = World::new();
+        let window = world.spawn_empty().id();
+        let mut center = ToastCenter::default();
+        let id = center.post(
+            window,
+            ToastSeverity::Error,
+            None,
+            "Evacuate the unit",
+            ToastLifetime::Persistent,
+        );
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let stack = toast_view(&center, window, &theme, &EvangelionVisuals::default());
+        let card = &stack.children[0];
+        assert_eq!(card.role.as_deref(), Some("alert"));
+        assert_eq!(card.children[0].key.as_deref(), Some("toast:jp:1"));
+        assert_eq!(
+            card.children[1].children[0].live_region,
+            Some(UiLiveRegion::assertive().atomic())
+        );
+        assert_eq!(
+            card.children[2].key.as_deref(),
+            Some(format!("toast:dismiss:{id}").as_str())
+        );
+    }
+
+    #[test]
     fn emergency_wall_is_bounded_and_keyed() {
         let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
         let node = emergency(
@@ -705,9 +1145,31 @@ mod tests {
             ],
             &EvangelionVisuals::default(),
         );
+        let content = dialog.content.as_ref().unwrap();
+        assert_eq!(content.children[0].key.as_deref(), Some("modal:hazard"));
+        assert_eq!(
+            content.children[0]
+                .style
+                .as_ref()
+                .and_then(|style| style.0.get(&UiStyleProperty::ZIndex)),
+            Some(&UiStyleValue::Integer(10_003))
+        );
+        assert!(matches!(
+            content.children[0].paint,
+            Some(bbui_render::UiPaint(Primitive::AlarmTape {
+                mode: AlarmTapeMode::HatchWide,
+                ..
+            }))
+        ));
+        assert_eq!(
+            content.children[1].children[0].key.as_deref(),
+            Some("modal:jp")
+        );
         let appearance = dialog.appearance.unwrap_or_default();
         assert!(!appearance.action_styles.contains_key("cancel"));
         assert!(appearance.action_styles.contains_key("stop"));
+        assert!(appearance.action_effects.is_some());
+        assert!(appearance.action_effects_by_id.contains_key("stop"));
     }
 
     #[test]
@@ -731,5 +1193,22 @@ mod tests {
             appearance.message_style.0.get(&UiStyleProperty::FontSize),
             Some(&UiStyleValue::Scalar(12.5))
         );
+        assert_eq!(appearance.title_letter_spacing, Some(1.1));
+        assert_eq!(appearance.max_width, 480.0);
+        assert_eq!(
+            appearance.title_style.0.get(&UiStyleProperty::ZIndex),
+            Some(&UiStyleValue::Integer(10_004))
+        );
+        let modern = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
+        let modern_appearance =
+            dialog_appearance(&modern, EvangelionTone::Live, &EvangelionVisuals::default());
+        assert_eq!(
+            modern_appearance
+                .title_style
+                .0
+                .get(&UiStyleProperty::FontSize),
+            Some(&UiStyleValue::Scalar(18.0))
+        );
+        assert_eq!(modern_appearance.title_letter_spacing, Some(0.9));
     }
 }

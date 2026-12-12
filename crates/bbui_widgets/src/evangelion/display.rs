@@ -9,7 +9,7 @@ use crate::{
 };
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
-use bbui_render::{ClipRect, Primitive};
+use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -132,6 +132,7 @@ pub fn alert_with_label(
     let japanese = japanese.into();
     let title = title.into();
     let message = message.into();
+    let fui = theme.preset != EvangelionPreset::Original;
     let (tone, emergency) = match severity {
         AlertSeverity::Info => (EvangelionTone::Live, false),
         AlertSeverity::Success => (EvangelionTone::Nominal, false),
@@ -139,8 +140,20 @@ pub fn alert_with_label(
         AlertSeverity::Error => (EvangelionTone::Danger, true),
     };
     let accent = visuals.accent.unwrap_or(theme.palette.tone(tone));
-    let background = visuals.background.unwrap_or(theme.palette.surface);
-    let border = visuals.border.unwrap_or(accent);
+    let background = visuals.background.unwrap_or(if fui {
+        theme.palette.raised
+    } else {
+        theme.palette.surface
+    });
+    let border = visuals.border.unwrap_or(if fui {
+        if emergency {
+            theme.palette.danger.with_alpha(0.32)
+        } else {
+            Rgba::TRANSPARENT
+        }
+    } else {
+        accent
+    });
     let mut card_style = UiInlineStyle::default();
     card_style.set(UiStyleProperty::Background, UiStyleValue::Color(background));
     card_style.set(UiStyleProperty::BorderColor, UiStyleValue::Color(border));
@@ -154,6 +167,7 @@ pub fn alert_with_label(
     );
     let mut rail_style = UiInlineStyle::default();
     rail_style.set(UiStyleProperty::Background, UiStyleValue::Color(accent));
+    rail_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(1));
     let mut jp_style = UiInlineStyle::default();
     jp_style.set(UiStyleProperty::Foreground, UiStyleValue::Color(accent));
     jp_style.set(
@@ -179,10 +193,49 @@ pub fn alert_with_label(
         .with_key("alert:rail")
         .with_style(rail_style)
         .with_width(UiLength::Px(
-            if emergency { 22.0 } else { 10.0 } * theme.density,
+            if fui {
+                2.0
+            } else if emergency {
+                22.0
+            } else {
+                10.0
+            } * theme.density,
         ))
-        .with_height(UiLength::Fill(1.0))
-        .with_role("presentation");
+        .with_role("presentation")
+        .with_paint(Primitive::RoundedRect {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+            radius: 0.0,
+            color: accent,
+        });
+    let rail = if emergency {
+        rail.with_paint(Primitive::AlarmTape {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            },
+            mode: if fui {
+                AlarmTapeMode::HatchThin
+            } else {
+                AlarmTapeMode::HatchWide
+            },
+            color: accent,
+            field: if fui {
+                Rgba::TRANSPARENT
+            } else {
+                theme.palette.background
+            },
+            phase: 0.0,
+        })
+    } else {
+        rail
+    };
     let header = WidgetNode::row([
         WidgetNode::label(japanese)
             .with_key("alert:jp")
@@ -191,6 +244,7 @@ pub fn alert_with_label(
         WidgetNode::label(title.clone())
             .with_key("alert:title")
             .with_style(title_style)
+            .with_letter_spacing(if fui { 0.55 } else { 0.9 } * theme.font_scale)
             .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone()),
     ])
     .with_gap(10.0 * theme.density);
@@ -710,6 +764,13 @@ mod source_readout_tests {
             node.children[0].layout.unwrap().size.width,
             UiLength::Px(22.0)
         );
+        assert!(matches!(
+            &node.children[0].paint,
+            Some(bbui_render::UiPaint(Primitive::AlarmTape {
+                mode: AlarmTapeMode::HatchWide,
+                ..
+            }))
+        ));
         assert!(matches!(
             &node.children[1].children[0].children[0].spec,
             crate::WidgetSpec::Label { text, .. } if text == "警報"

@@ -7,7 +7,7 @@ use bbui::evangelion::{
     },
 };
 use bbui::modal::ModalAction;
-use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
+use bbui::toasts::{ToastCenter, ToastLifetime, ToastOverlayAppearance, ToastSeverity};
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
@@ -275,6 +275,18 @@ pub fn bench(c: &mut Criterion) {
     }
     c.bench_function("evangelion_overlays/toast_view_3", |b| {
         b.iter(|| black_box(overlays::toast_view(&center, window, &theme, &visuals)))
+    });
+    c.bench_function("evangelion_overlays/floating_toast_view_3", |b| {
+        b.iter(|| {
+            black_box(overlays::floating_toast_view(
+                &mut center,
+                window,
+                WidgetNode::column([]),
+                &theme,
+                &visuals,
+                &ToastOverlayAppearance::default(),
+            ))
+        })
     });
 }
 
