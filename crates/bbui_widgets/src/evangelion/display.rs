@@ -494,7 +494,7 @@ pub fn badge_variant(
     style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(0.0));
     style.set(
         UiStyleProperty::FontSize,
-        UiStyleValue::Scalar(12.0 * theme.font_scale),
+        UiStyleValue::Scalar(if fui { 10.0 } else { 12.0 } * theme.font_scale),
     );
     let mut effects = UiVisualEffects::default();
     if outlined {
@@ -511,6 +511,7 @@ pub fn badge_variant(
     let mut node = WidgetNode::label(text.to_uppercase())
         .with_style(style)
         .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+        .with_letter_spacing(if fui { 1.0 } else { 0.96 } * theme.font_scale)
         .with_padding(if fui && !outlined {
             UiEdges::all(0.0)
         } else {
@@ -966,6 +967,7 @@ mod source_readout_tests {
             let node = badge_variant(&theme, "sync state", variant, &visuals);
             assert!(node.children.is_empty(), "{variant:?} added a nested box");
             assert_eq!(node.accessible_name.as_deref(), Some("sync state"));
+            assert_eq!(node.letter_spacing, Some(0.96));
             assert_eq!(
                 node.style
                     .as_ref()
@@ -1056,6 +1058,13 @@ mod source_readout_tests {
                         .as_ref()
                         .and_then(|style| style.0.get(&UiStyleProperty::BorderWidth)),
                     Some(&UiStyleValue::Scalar(0.0)),
+                );
+                assert_eq!(bare.letter_spacing, Some(1.0));
+                assert_eq!(
+                    bare.style
+                        .as_ref()
+                        .and_then(|style| style.0.get(&UiStyleProperty::FontSize)),
+                    Some(&UiStyleValue::Scalar(10.0)),
                 );
             }
             let light = EvangelionTheme::new(preset, ThemeKind::Light);
