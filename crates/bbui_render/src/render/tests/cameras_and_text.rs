@@ -175,6 +175,7 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
                     line_break: LineBreak::AnyCharacter,
                     effect: None,
                     horizontal_scale: 1.8,
+                    transform: None,
                 }),
             },
         }]);
@@ -191,6 +192,37 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
     assert_eq!(*spacing, LetterSpacing::Px(2.0));
     assert_eq!(transform.scale, Vec2::new(1.8, 1.0));
     assert!(matches!(transform.translation.x, Val::Px(x) if (x - 33.2).abs() < 1e-4));
+
+    let rotated = TextRenderStyle {
+        font: Some(TextFont::from_font_size(10.0)),
+        line_height: Some(LineHeight::RelativeToFont(1.0)),
+        letter_spacing: LetterSpacing::default(),
+        justify: Justify::Left,
+        line_break: LineBreak::NoWrap,
+        effect: None,
+        horizontal_scale: 1.0,
+        transform: None,
+    }
+    .rotated_from_top_left(std::f32::consts::FRAC_PI_2, 80.0, 10.0);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![DrawItem {
+            clip,
+            z: 0,
+            primitive: Primitive::TextWrapped {
+                origin: [5.0, 6.0],
+                text: "vertical".to_owned(),
+                color: Rgba(1.0, 1.0, 1.0, 1.0),
+                max_width: 80.0,
+                wrap: false,
+                style: Some(rotated),
+            },
+        }]);
+    app.update();
+    let (_, _, _, transform) = style_query.single(app.world()).unwrap();
+    assert!((transform.rotation.as_radians() - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    assert!(matches!(transform.translation.x, Val::Px(x) if (x + 45.0).abs() < 1e-4));
+    assert!(matches!(transform.translation.y, Val::Px(y) if (y - 35.0).abs() < 1e-4));
 }
 
 #[test]

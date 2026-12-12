@@ -63,6 +63,7 @@ impl WallPaint<'_> {
                     line_break: LineBreak::NoWrap,
                     effect: None,
                     horizontal_scale: 1.0,
+                    transform: None,
                 }),
             },
         ));
@@ -200,7 +201,6 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
                     label.kind,
                     ConnectorLabelKind::Code | ConnectorLabelKind::Number
                 ))
-            || label.kind == ConnectorLabelKind::Vertical
         {
             continue;
         }
@@ -256,7 +256,30 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
                 ConnectorLabelAlign::Right => 1.0,
                 ConnectorLabelAlign::Center => 0.5,
             };
-        origin[1] -= size * 0.5;
+        let vertical = label.kind == ConnectorLabelKind::Vertical;
+        if !vertical {
+            origin[1] -= size * 0.5;
+        }
+        let max_width = if vertical {
+            measured.max(1.0)
+        } else {
+            220.0 * scale
+        };
+        let style = TextRenderStyle {
+            font: Some(font),
+            line_height: Some(LineHeight::RelativeToFont(1.0)),
+            letter_spacing,
+            justify: Justify::Left,
+            line_break: LineBreak::NoWrap,
+            effect: None,
+            horizontal_scale: 1.0,
+            transform: None,
+        };
+        let style = if vertical {
+            style.rotated_from_top_left(std::f32::consts::FRAC_PI_2, max_width, size)
+        } else {
+            style
+        };
         space.output.push(item(
             clip,
             z + 5,
@@ -268,17 +291,9 @@ pub(super) fn paint_evangelion_connector_wiring(paint: &mut PaintEntityContext<'
                 } else {
                     colors.text
                 },
-                max_width: 220.0 * scale,
+                max_width,
                 wrap: false,
-                style: Some(TextRenderStyle {
-                    font: Some(font),
-                    line_height: Some(LineHeight::RelativeToFont(1.0)),
-                    letter_spacing,
-                    justify: Justify::Left,
-                    line_break: LineBreak::NoWrap,
-                    effect: None,
-                    horizontal_scale: 1.0,
-                }),
+                style: Some(style),
             },
         ));
     }

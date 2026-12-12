@@ -29,6 +29,33 @@ pub struct TextRenderStyle {
     pub effect: Option<TextEffectRender>,
     /// Paint-time horizontal glyph stretch; shaping and layout retain natural width.
     pub horizontal_scale: f32,
+    /// Optional explicit UI transform for rotated or translated glyphs.
+    /// When present, it takes precedence over `horizontal_scale`.
+    pub transform: Option<UiTransform>,
+}
+
+impl TextRenderStyle {
+    /// Rotate the rendered text around its top-left corner. `width` and
+    /// `height` are the text node's measured paint bounds in pixels.
+    pub fn rotated_from_top_left(mut self, angle_radians: f32, width: f32, height: f32) -> Self {
+        if !angle_radians.is_finite()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width <= 0.0
+            || height <= 0.0
+        {
+            return self;
+        }
+        let rotation = Rot2::radians(angle_radians);
+        let center = Vec2::new(width * 0.5, height * 0.5);
+        let shift = rotation * center - center;
+        self.transform = Some(UiTransform {
+            translation: bevy::ui::Val2::new(Val::Px(shift.x), Val::Px(shift.y)),
+            rotation,
+            ..UiTransform::IDENTITY
+        });
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

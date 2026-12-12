@@ -623,8 +623,8 @@ mod tests {
                 .iter()
                 .filter(|item| matches!(item.primitive, Primitive::TextWrapped { .. }))
                 .count(),
-            71,
-            "all horizontal source wiring labels belong to the retained layer"
+            73,
+            "all source wiring labels belong to the retained layer"
         );
         if let Some(mut wall) = app.world_mut().get_mut::<EvangelionConnectors>(owner) {
             wall.seating = ConnectorSeating::empty();

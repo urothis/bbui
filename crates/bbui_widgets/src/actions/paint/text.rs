@@ -26,6 +26,7 @@ pub(in crate::actions) fn styled_text_primitive(
             },
             effect: None,
             horizontal_scale: 1.0,
+            transform: None,
         }),
     }
 }

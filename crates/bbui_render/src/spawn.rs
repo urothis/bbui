@@ -301,7 +301,9 @@ pub(super) fn spawn_primitive(
                 } else {
                     spawn_item_node(parent, bundle, item.z, context.local_z, true)
                 };
-            if let Some(scale) = style
+            if let Some(transform) = style.as_ref().and_then(|style| style.transform) {
+                parent.commands().entity(entity).insert(transform);
+            } else if let Some(scale) = style
                 .as_ref()
                 .map(|style| style.horizontal_scale)
                 .filter(|scale| scale.is_finite() && *scale > 0.0 && *scale != 1.0)

@@ -424,6 +424,7 @@ fn render_terminal_views(
             line_break: LineBreak::NoWrap,
             effect: None,
             horizontal_scale: 1.0,
+            transform: None,
         };
         let metrics = view.metrics;
         let delta =

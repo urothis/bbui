@@ -132,6 +132,7 @@ impl MapPaint<'_> {
                     line_break: LineBreak::NoWrap,
                     effect: None,
                     horizontal_scale: 1.0,
+                    transform: None,
                 }),
             },
         ));
