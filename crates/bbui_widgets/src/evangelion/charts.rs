@@ -24,6 +24,17 @@ pub struct ChartStatusLine {
     pub tone: EvangelionTone,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ChartAnnotations {
+    pub title: Option<String>,
+    pub title_jp: Option<String>,
+    pub description: Option<String>,
+    pub footer: Option<String>,
+    pub footer_note: Option<String>,
+    /// Source Bar Chart tags under the plot.
+    pub tags: Vec<String>,
+}
+
 impl ChartStatusLine {
     pub fn new(label: impl Into<String>, value: impl Into<String>, tone: EvangelionTone) -> Self {
         Self {
@@ -56,6 +67,28 @@ pub enum ChartCurve {
     Natural,
     Linear,
     Step,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BarSpikePhase {
+    Rest,
+    Rising { elapsed_ms: f32 },
+    Live { tick: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BarSpike {
+    pub scale: f32,
+    pub phase: BarSpikePhase,
+}
+
+impl BarSpike {
+    pub fn resting() -> Self {
+        Self {
+            scale: 2.8,
+            phase: BarSpikePhase::Rest,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +135,7 @@ pub enum ChartError {
     InvalidHover,
     InvalidRange,
     InvalidAnnotations,
+    InvalidSpike,
 }
 
 /// Chart data and appearance stay with the host. Replacing one component
@@ -118,6 +152,8 @@ pub struct EvangelionChart {
     pub expanded: bool,
     pub axes: bool,
     pub legend: bool,
+    /// Major Y divisions; Line defaults to the source's six.
+    pub ticks: usize,
     pub max: Option<f32>,
     pub limit: Option<f32>,
     pub warn: Option<f32>,
@@ -128,6 +164,9 @@ pub struct EvangelionChart {
     pub dots: bool,
     pub alarm_labels: Vec<String>,
     pub status: Vec<ChartStatusLine>,
+    pub annotations: ChartAnnotations,
+    /// Host-sampled source Bar spike; settled charts schedule no clock.
+    pub spike: Option<BarSpike>,
     /// Absolute sample index under the pointer, or a host-selected sample.
     pub hovered_sample: Option<usize>,
 }
@@ -146,10 +185,11 @@ impl EvangelionChart {
             labels,
             series,
             curve: ChartCurve::Natural,
-            stacked: false,
+            stacked: kind == ChartKind::Bar,
             expanded: false,
-            axes: true,
-            legend: true,
+            axes: kind == ChartKind::Line,
+            legend: false,
+            ticks: if kind == ChartKind::Line { 6 } else { 4 },
             max: None,
             limit: None,
             warn: None,
@@ -164,6 +204,8 @@ impl EvangelionChart {
                 Vec::new()
             },
             status: Vec::new(),
+            annotations: ChartAnnotations::default(),
+            spike: None,
             hovered_sample: None,
         })
     }
@@ -200,6 +242,17 @@ impl EvangelionChart {
         if self.expanded && (self.kind != ChartKind::Area || !self.stacked) {
             return Err(ChartError::InvalidExpansion);
         }
+        if !(2..=12).contains(&self.ticks) {
+            return Err(ChartError::InvalidAnnotations);
+        }
+        if self.spike.is_some_and(|spike| {
+            self.kind != ChartKind::Bar
+                || !spike.scale.is_finite()
+                || !(1.2..=8.0).contains(&spike.scale)
+                || matches!(spike.phase, BarSpikePhase::Rising { elapsed_ms } if !elapsed_ms.is_finite() || elapsed_ms < 0.0)
+        }) {
+            return Err(ChartError::InvalidSpike);
+        }
         if self
             .hovered_sample
             .is_some_and(|index| index >= self.labels.len())
@@ -231,6 +284,37 @@ impl EvangelionChart {
                     || line.value.is_empty()
                     || line.value.chars().count() > 18
             })
+            || self
+                .annotations
+                .title
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 64)
+            || self
+                .annotations
+                .title_jp
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 20)
+            || self
+                .annotations
+                .description
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 100)
+            || self
+                .annotations
+                .footer
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 100)
+            || self
+                .annotations
+                .footer_note
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 100)
+            || self.annotations.tags.len() > 6
+            || self
+                .annotations
+                .tags
+                .iter()
+                .any(|tag| tag.is_empty() || tag.chars().count() > 24)
         {
             return Err(ChartError::InvalidAnnotations);
         }
@@ -288,12 +372,38 @@ impl EvangelionChart {
             16.0
         } else {
             29.0
-        } + self.status.len() as f32 * 15.0;
+        } + self.status.len() as f32 * 15.0
+            + if self.annotations.title.is_some() {
+                23.0
+            } else {
+                0.0
+            }
+            + if self.annotations.description.is_some() {
+                16.0
+            } else {
+                0.0
+            };
+        let footer_height =
+            if self.annotations.footer.is_some() || self.annotations.footer_note.is_some() {
+                23.0
+            } else {
+                0.0
+            };
+        let tags_height = if self.kind == ChartKind::Bar && !self.annotations.tags.is_empty() {
+            19.0
+        } else {
+            0.0
+        };
         [
             origin[0] + if self.axes { 42.0 } else { 14.0 },
             origin[1] + header_height,
             (size[0] - if self.axes { 56.0 } else { 28.0 }).max(1.0),
-            (size[1] - if self.legend { 68.0 } else { 46.0 } - (header_height - 16.0)).max(1.0),
+            (size[1]
+                - if self.legend { 68.0 } else { 46.0 }
+                - (header_height - 16.0)
+                - footer_height
+                - tags_height)
+                .max(1.0),
         ]
     }
 
@@ -309,11 +419,12 @@ impl EvangelionChart {
             .map(|series| series.label.as_str())
             .collect::<Vec<_>>()
             .join(", ");
+        let heading = self.annotations.title.as_deref().unwrap_or(kind);
         if self.range_options.is_empty() {
-            format!("{kind} chart: {names}")
+            format!("{heading} chart: {names}")
         } else {
             format!(
-                "{kind} chart: {names}; showing last {} points. Use left or right arrow to change range",
+                "{heading} chart: {names}; showing last {} points. Use left or right arrow to change range",
                 self.range_points.unwrap_or(self.labels.len())
             )
         }
@@ -339,6 +450,17 @@ impl EvangelionChart {
         if self.expanded {
             return 100.0;
         }
+        if let Some(spike) = self.spike {
+            let total = (start..self.labels.len())
+                .map(|index| {
+                    self.series
+                        .iter()
+                        .map(|series| series.values[index])
+                        .sum::<f32>()
+                })
+                .fold(0.0_f32, f32::max);
+            return (total * spike.scale).max(1.0);
+        }
         if let Some(max) = self.max.filter(|max| max.is_finite() && *max > 0.0) {
             return max;
         }
@@ -362,8 +484,32 @@ impl EvangelionChart {
             .unwrap_or(0.0)
             .max(self.warn.unwrap_or(0.0))
             .max(self.alert.unwrap_or(0.0));
-        (observed.max(threshold) * 1.1).max(1.0)
+        let headroom = match self.kind {
+            ChartKind::Area | ChartKind::Line => 1.05,
+            ChartKind::Bar => 1.08,
+        };
+        nice_max((observed.max(threshold) * headroom).max(1.0))
     }
+}
+
+fn nice_max(value: f32) -> f32 {
+    if value <= 0.0 {
+        return 1.0;
+    }
+    let base = 10.0_f32.powf(value.log10().floor());
+    let factor = value / base;
+    let rounded = if factor <= 1.0 {
+        1.0
+    } else if factor <= 2.0 {
+        2.0
+    } else if factor <= 2.5 {
+        2.5
+    } else if factor <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    rounded * base
 }
 
 fn validate(kind: ChartKind, labels: &[String], series: &[ChartSeries]) -> Result<(), ChartError> {
@@ -506,5 +652,85 @@ mod tests {
         assert_eq!(chart.validate(), Ok(()));
         chart.alarm_labels.push("THIRD ALARM".into());
         assert_eq!(chart.validate(), Err(ChartError::InvalidAnnotations));
+    }
+
+    #[test]
+    fn source_chart_scale_rounding_and_bar_stacking_defaults() {
+        assert_eq!(nice_max(1.0), 1.0);
+        assert_eq!(nice_max(1.1), 2.0);
+        assert_eq!(nice_max(2.1), 2.5);
+        assert_eq!(nice_max(3.0), 5.0);
+        assert_eq!(nice_max(8.0), 10.0);
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let chart = EvangelionChart::new(
+            ChartKind::Bar,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![
+                ChartSeries::new("CORE", vec![40.0, 60.0], EvangelionTone::Live),
+                ChartSeries::new("AUX", vec![20.0, 10.0], EvangelionTone::Secondary),
+            ],
+        )
+        .unwrap();
+        assert!(chart.stacked);
+        assert_eq!(chart.y_max(0), 100.0);
+    }
+
+    #[test]
+    fn source_annotations_reserve_plot_space_and_validate_bounds() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let mut chart = EvangelionChart::new(
+            ChartKind::Bar,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new(
+                "CORE",
+                vec![40.0, 60.0],
+                EvangelionTone::Live,
+            )],
+        )
+        .unwrap();
+        let base = chart.plot_bounds([0.0, 0.0], [360.0, 260.0]);
+        chart.annotations = ChartAnnotations {
+            title: Some("ENERGY OUTPUT".into()),
+            title_jp: Some("出力".into()),
+            description: Some("SYSTEM LOAD".into()),
+            footer: Some("TREND".into()),
+            tags: vec!["CORE".into()],
+            ..Default::default()
+        };
+        let annotated = chart.plot_bounds([0.0, 0.0], [360.0, 260.0]);
+        assert!(annotated[1] > base[1]);
+        assert!(annotated[3] < base[3]);
+        assert!(chart.accessible_name().starts_with("ENERGY OUTPUT chart"));
+        assert_eq!(chart.validate(), Ok(()));
+        chart.annotations.tags.push("X".repeat(25));
+        assert_eq!(chart.validate(), Err(ChartError::InvalidAnnotations));
+    }
+
+    #[test]
+    fn source_bar_spike_uses_calm_scale_and_rejects_invalid_clock() {
+        let theme = EvangelionTheme::new(super::super::EvangelionPreset::Original, ThemeKind::Dark);
+        let mut chart = EvangelionChart::new(
+            ChartKind::Bar,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new(
+                "CORE",
+                vec![40.0, 60.0],
+                EvangelionTone::Live,
+            )],
+        )
+        .unwrap();
+        chart.spike = Some(BarSpike::resting());
+        assert_eq!(chart.y_max(0), 168.0);
+        assert_eq!(chart.validate(), Ok(()));
+        chart.spike = Some(BarSpike {
+            scale: 2.8,
+            phase: BarSpikePhase::Rising {
+                elapsed_ms: f32::NAN,
+            },
+        });
+        assert_eq!(chart.validate(), Err(ChartError::InvalidSpike));
     }
 }

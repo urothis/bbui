@@ -261,6 +261,74 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
 }
 
 #[test]
+fn evangelion_original_bar_highlights_use_capsules_and_settle_without_repaint() {
+    use crate::evangelion::{
+        EvangelionPreset, EvangelionTheme, EvangelionTone,
+        charts::{ChartKind, ChartSeries, EvangelionChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy_time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut chart = EvangelionChart::new(
+        ChartKind::Bar,
+        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        ["A", "B", "C", "D"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        vec![ChartSeries::new(
+            "CORE",
+            vec![45.0, 65.0, 48.0, 54.0],
+            EvangelionTone::Live,
+        )],
+    )
+    .unwrap();
+    chart.highlight = vec![1];
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            chart,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 240.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 240.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&entity];
+    assert!(fragment.items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedLinearGradient { radius: 0.0, .. }
+    )));
+    assert!(fragment.items.iter().any(
+        |item| matches!(item.primitive, Primitive::RoundedRect { radius, .. } if radius > 4.0)
+    ));
+    let rebuilt = app.world().resource::<WidgetPaintCache>().rebuilt_frames;
+    app.update();
+    assert_eq!(
+        app.world().resource::<WidgetPaintCache>().rebuilt_frames,
+        rebuilt
+    );
+}
+
+#[test]
 pub(super) fn background_transition_recolors_retained_checkbox_text() {
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;

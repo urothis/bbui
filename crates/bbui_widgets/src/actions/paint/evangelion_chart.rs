@@ -1,5 +1,6 @@
 use super::*;
-use crate::evangelion::charts::{ChartCurve, ChartKind, EvangelionChart};
+use crate::evangelion::EvangelionPreset;
+use crate::evangelion::charts::{BarSpikePhase, ChartCurve, ChartKind, EvangelionChart};
 
 fn line(
     output: &mut Vec<DrawItem>,
@@ -75,20 +76,36 @@ fn cubic_linear(a: [f32; 2], b: [f32; 2]) -> [[f32; 2]; 4] {
     [a, [a[0] + dx, a[1] + dy], [b[0] - dx, b[1] - dy], b]
 }
 
-fn tangent(values: &[f32], index: usize) -> f32 {
-    if index == 0 {
-        return values[1] - values[0];
+fn monotone_tangents(values: &[f32]) -> Vec<f32> {
+    let slopes: Vec<_> = values.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let mut tangents = vec![0.0; values.len()];
+    tangents[0] = slopes[0];
+    tangents[values.len() - 1] = slopes[slopes.len() - 1];
+    for index in 1..values.len() - 1 {
+        let left = slopes[index - 1];
+        let right = slopes[index];
+        tangents[index] = if left * right <= 0.0 {
+            0.0
+        } else {
+            (left + right) * 0.5
+        };
     }
-    if index + 1 == values.len() {
-        return values[index] - values[index - 1];
+    for (index, slope) in slopes.iter().copied().enumerate() {
+        if slope == 0.0 {
+            tangents[index] = 0.0;
+            tangents[index + 1] = 0.0;
+            continue;
+        }
+        let a = tangents[index] / slope;
+        let b = tangents[index + 1] / slope;
+        let h = a * a + b * b;
+        if h > 9.0 {
+            let k = 3.0 / h.sqrt();
+            tangents[index] = k * a * slope;
+            tangents[index + 1] = k * b * slope;
+        }
     }
-    let left = values[index] - values[index - 1];
-    let right = values[index + 1] - values[index];
-    if left * right <= 0.0 {
-        0.0
-    } else {
-        2.0 * left * right / (left + right)
-    }
+    tangents
 }
 
 fn area_points(
@@ -97,6 +114,7 @@ fn area_points(
     plot: ClipRect,
     max: f32,
     curve: ChartCurve,
+    tangents: &[f32],
 ) -> [[f32; 2]; 4] {
     let last = (values.len() - 1) as f32;
     let x0 = plot.x + plot.width * index as f32 / last;
@@ -110,14 +128,46 @@ fn area_points(
         ChartCurve::Natural => {
             let dx = (x1 - x0) / 3.0;
             let scale = -plot.height / max;
-            let left = tangent(values, index) * scale;
-            let right = tangent(values, index + 1) * scale;
+            let left = tangents[index] * scale;
+            let right = tangents[index + 1] * scale;
             [
                 a,
                 [x0 + dx, a[1] + left / 3.0],
                 [x1 - dx, b[1] - right / 3.0],
                 b,
             ]
+        }
+    }
+}
+
+fn bar_spike_sample(
+    chart: &EvangelionChart,
+    index: usize,
+    count: usize,
+    base: f32,
+    max: f32,
+) -> (f32, f32, bool) {
+    let Some(spike) = chart.spike else {
+        return (base, base, false);
+    };
+    let reach = 0.94 + ((index * 37) % 11) as f32 / 80.0;
+    let goal = reach * max;
+    match spike.phase {
+        BarSpikePhase::Rest => (base, base, false),
+        BarSpikePhase::Rising { elapsed_ms } => {
+            let stagger = (150.0 / count.saturating_sub(1).max(1) as f32).min(26.0);
+            let since = elapsed_ms - index as f32 * stagger;
+            let progress = (since / 150.0).clamp(0.0, 1.0);
+            (
+                base + (goal - base) * progress,
+                base + (goal - base) * progress,
+                (150.0..190.0).contains(&since),
+            )
+        }
+        BarSpikePhase::Live { tick } => {
+            let jitter =
+                ((index as f32 * 12.9898 + tick as f32 * 78.233).sin() * 43758.547).rem_euclid(1.0);
+            (goal * (1.0 + (jitter - 0.5) * 0.07), goal, false)
         }
     }
 }
@@ -169,6 +219,37 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             },
         },
     ));
+    if let Some(title) = &chart.annotations.title {
+        label(
+            output,
+            clip,
+            z + 4,
+            [rect.x + 8.0, rect.y + 5.0],
+            title.clone(),
+            palette.text,
+        );
+        if let Some(japanese) = &chart.annotations.title_jp {
+            let x = rect.x + 26.0 + title.chars().count() as f32 * 8.5;
+            label(
+                output,
+                clip,
+                z + 4,
+                [x, rect.y + 5.0],
+                japanese.clone(),
+                palette.live,
+            );
+        }
+    }
+    if let Some(description) = &chart.annotations.description {
+        label(
+            output,
+            clip,
+            z + 4,
+            [rect.x + 8.0, rect.y + 24.0],
+            description.clone(),
+            palette.muted,
+        );
+    }
     for (index, option) in chart.range_options.iter().enumerate() {
         let [x, y, width, height] =
             chart.range_button_bounds([rect.x, rect.y], [rect.width, rect.height], index);
@@ -232,12 +313,14 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                 27.0
             }
             + index as f32 * 15.0;
+        let text = format!("{}  {}", status.label, status.value);
+        let x = rect.x + rect.width - text.chars().count() as f32 * 8.5 - 8.0;
         label(
             output,
             clip,
             z + 4,
-            [rect.x + 8.0, top],
-            format!("{}  {}", status.label, status.value),
+            [x, top],
+            text,
             palette.tone(status.tone),
         );
     }
@@ -252,27 +335,104 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
     let count = chart.labels.len() - start;
     let max = chart.y_max(start);
     let y = |value: f32| plot.y + plot.height * (1.0 - (value / max).clamp(0.0, 1.0));
-    for index in 0..=4 {
-        let yy = plot.y + plot.height * index as f32 / 4.0;
-        line(
-            output,
-            clip,
-            z + 2,
-            [plot.x, yy],
-            [plot.x + plot.width, yy],
-            palette.grid,
-            1.0,
-        );
+    let original_line =
+        chart.kind == ChartKind::Line && chart.theme.preset == EvangelionPreset::Original;
+    let divisions = if chart.kind == ChartKind::Line {
+        chart.ticks
+    } else {
+        4
+    };
+    for index in 0..=divisions {
+        let yy = plot.y + plot.height * index as f32 / divisions as f32;
+        if !original_line {
+            line(
+                output,
+                clip,
+                z + 2,
+                [plot.x, yy],
+                [plot.x + plot.width, yy],
+                palette.grid,
+                1.0,
+            );
+        }
         if chart.axes {
             label(
                 output,
                 clip,
                 z + 3,
                 [rect.x + 5.0, yy - 7.0],
-                format!("{:.0}", max * (4 - index) as f32 / 4.0),
+                format!("{:.0}", max * (divisions - index) as f32 / divisions as f32),
                 palette.muted,
             );
         }
+    }
+    if original_line {
+        for index in 0..=4 {
+            let x = plot.x + plot.width * index as f32 / 4.0;
+            line(
+                output,
+                clip,
+                z + 2,
+                [x, plot.y - 6.0],
+                [x, plot.y + plot.height],
+                palette.live.with_alpha(0.28),
+                1.0,
+            );
+        }
+        for column in 0..8 {
+            let x = plot.x + (column as f32 + 0.5) * plot.width / 8.0;
+            for row in 1..=divisions {
+                let yy = plot.y + row as f32 * plot.height / divisions as f32;
+                line(
+                    output,
+                    clip,
+                    z + 2,
+                    [x - 4.0, yy],
+                    [x + 4.0, yy],
+                    palette.live.with_alpha(0.25),
+                    1.0,
+                );
+                line(
+                    output,
+                    clip,
+                    z + 2,
+                    [x, yy - 4.0],
+                    [x, yy + 4.0],
+                    palette.live.with_alpha(0.25),
+                    1.0,
+                );
+            }
+        }
+        line(
+            output,
+            clip,
+            z + 3,
+            [plot.x - 8.0, plot.y - 6.0],
+            [plot.x - 8.0, plot.y + plot.height],
+            palette.caution,
+            1.0,
+        );
+        for tick in 0..=divisions * 4 {
+            let yy = plot.y + plot.height * tick as f32 / (divisions * 4) as f32;
+            line(
+                output,
+                clip,
+                z + 3,
+                [plot.x - 12.0, yy],
+                [plot.x - 8.0, yy],
+                palette.caution,
+                1.0,
+            );
+        }
+        line(
+            output,
+            clip,
+            z + 3,
+            [plot.x - 8.0, plot.y + plot.height],
+            [plot.x + plot.width, plot.y + plot.height],
+            palette.caution,
+            1.0,
+        );
     }
     if let Some(limit) = chart.limit.filter(|value| value.is_finite()) {
         let yy = y(limit);
@@ -358,6 +518,11 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             for series in &chart.series {
                 let color = series.color.unwrap_or(palette.tone(series.tone));
                 let values = &series.values[start..];
+                let tangents = if chart.curve == ChartCurve::Natural {
+                    monotone_tangents(values)
+                } else {
+                    Vec::new()
+                };
                 for index in 0..count - 1 {
                     let gradient = series.gradient.map(|[first, last]| {
                         [
@@ -388,8 +553,8 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                         ChartCurve::Natural => {
                             let dx = (x1 - x0) / 3.0;
                             let scale = -plot.height / max;
-                            let left = tangent(values, index) * scale;
-                            let right = tangent(values, index + 1) * scale;
+                            let left = tangents[index] * scale;
+                            let right = tangents[index + 1] * scale;
                             stroke(
                                 output,
                                 clip,
@@ -431,22 +596,109 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             }
         }
         ChartKind::Bar => {
+            let original = chart.theme.preset == EvangelionPreset::Original;
             let cell = plot.width / count as f32;
-            let group_width = (cell * 0.72).max(2.0);
+            let group_width = if original {
+                cell + 0.6
+            } else {
+                (cell * 0.72).max(2.0)
+            };
+            if original {
+                let guides = (plot.width / 36.0).ceil() as usize;
+                for index in 0..=guides {
+                    let x = plot.x + index as f32 * 36.0;
+                    line(
+                        output,
+                        clip,
+                        z + 3,
+                        [x, plot.y + 16.0],
+                        [x, plot.y + plot.height],
+                        palette.live.with_alpha(0.14),
+                        1.0,
+                    );
+                }
+                let top_ticks = (plot.width / 9.0).floor() as usize;
+                for index in 0..top_ticks {
+                    if index % 12 == 11 {
+                        continue;
+                    }
+                    let x = plot.x + 4.0 + index as f32 * 9.0;
+                    line(
+                        output,
+                        clip,
+                        z + 4,
+                        [x, plot.y],
+                        [x, plot.y + if index % 6 == 0 { 11.0 } else { 8.0 }],
+                        palette.caution,
+                        1.0,
+                    );
+                }
+            }
             for index in 0..count {
                 let mut bottom = 0.0;
-                let total = chart
+                let base_total = chart
                     .series
                     .iter()
                     .map(|series| series.values[start + index])
                     .sum::<f32>();
+                let (total, threshold_total, strike) =
+                    bar_spike_sample(chart, index, count, base_total, max);
+                if strike {
+                    output.push(item(
+                        clip,
+                        z + 9,
+                        Primitive::RoundedRect {
+                            rect: ClipRect {
+                                x: plot.x + cell * index as f32,
+                                y: plot.y,
+                                width: cell,
+                                height: plot.height * 0.08,
+                            },
+                            radius: 0.0,
+                            color: palette.text.with_alpha(0.92),
+                        },
+                    ));
+                }
+                if original && chart.highlight.contains(&(start + index)) {
+                    let capsule_height = 15.0;
+                    let capsule_count = ((total / max) * (plot.height / capsule_height))
+                        .round()
+                        .max(1.0) as usize;
+                    for capsule in 0..capsule_count {
+                        let cap = ClipRect {
+                            x: plot.x + cell * index as f32 + cell * 0.06,
+                            y: plot.y + plot.height - (capsule + 1) as f32 * capsule_height + 2.0,
+                            width: (cell * 0.88).max(1.0),
+                            height: capsule_height - 4.0,
+                        };
+                        output.push(item(
+                            clip,
+                            z + 8,
+                            Primitive::RoundedRect {
+                                rect: cap,
+                                radius: (capsule_height - 4.0) * 0.5,
+                                color: palette.caution,
+                            },
+                        ));
+                    }
+                    continue;
+                }
                 for (series_index, series) in chart.series.iter().enumerate() {
-                    let value = series.values[start + index];
+                    let base_value = series.values[start + index];
+                    let value = if base_total > 0.0 {
+                        base_value * total / base_total
+                    } else {
+                        total / chart.series.len() as f32
+                    };
                     let from = if chart.stacked { bottom } else { 0.0 };
                     let to = from + value;
                     let x = plot.x
                         + cell * index as f32
-                        + (cell - group_width) * 0.5
+                        + if original {
+                            -0.3
+                        } else {
+                            (cell - group_width) * 0.5
+                        }
                         + if chart.stacked {
                             0.0
                         } else {
@@ -459,12 +711,21 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     };
                     let top = y(to);
                     let height = (y(from) - top).max(0.0);
-                    let highlighted = chart.alert.is_some_and(|threshold| total >= threshold)
-                        || chart.warn.is_some_and(|threshold| total >= threshold)
+                    let highlighted = chart
+                        .alert
+                        .is_some_and(|threshold| threshold_total >= threshold)
+                        || chart
+                            .warn
+                            .is_some_and(|threshold| threshold_total >= threshold)
                         || chart.highlight.contains(&(start + index));
-                    let color = if chart.alert.is_some_and(|threshold| total >= threshold) {
+                    let color = if chart
+                        .alert
+                        .is_some_and(|threshold| threshold_total >= threshold)
+                    {
                         palette.danger
-                    } else if chart.warn.is_some_and(|threshold| total >= threshold)
+                    } else if chart
+                        .warn
+                        .is_some_and(|threshold| threshold_total >= threshold)
                         || chart.highlight.contains(&(start + index))
                     {
                         palette.caution
@@ -477,13 +738,26 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                         width: width.max(1.0),
                         height,
                     };
-                    let radius = chart.theme.corner_radius.min(3.0);
+                    let radius = if original {
+                        0.0
+                    } else {
+                        chart.theme.corner_radius.min(3.0)
+                    };
                     let primitive = if !highlighted {
                         if let Some([first, last]) = series.gradient {
                             Primitive::RoundedLinearGradient {
                                 rect: bar_rect,
                                 radius,
                                 stops: vec![(0.0, first), (1.0, last)],
+                            }
+                        } else if original {
+                            Primitive::RoundedLinearGradient {
+                                rect: bar_rect,
+                                radius: 0.0,
+                                stops: vec![
+                                    (0.0, color.mix(palette.text, 0.16)),
+                                    (1.0, color.mix(palette.background, 0.22)),
+                                ],
                             }
                         } else {
                             Primitive::RoundedRect {
@@ -503,6 +777,24 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     if chart.stacked {
                         bottom = to;
                     }
+                }
+            }
+            if original {
+                let bottom_ticks = (plot.width / 6.0).floor() as usize;
+                for index in 0..=bottom_ticks {
+                    let x = plot.x + index as f32 * 6.0;
+                    line(
+                        output,
+                        clip,
+                        z + 8,
+                        [x, plot.y + plot.height],
+                        [
+                            x,
+                            plot.y + plot.height + if index % 5 == 0 { 8.0 } else { 4.0 },
+                        ],
+                        palette.live,
+                        1.0,
+                    );
                 }
             }
         }
@@ -535,6 +827,11 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                         }
                     })
                     .collect::<Vec<_>>();
+                let tangents = if chart.curve == ChartCurve::Natural {
+                    monotone_tangents(&values)
+                } else {
+                    Vec::new()
+                };
                 let color = series.color.unwrap_or(palette.tone(series.tone));
                 let [fill_top, fill_bottom] = series.gradient.unwrap_or([color, color]);
                 let top_color = if chart.stacked {
@@ -548,7 +845,7 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                     fill_bottom.with_alpha(fill_bottom.3 * 0.08)
                 };
                 for index in 0..count - 1 {
-                    let points = area_points(&values, index, plot, max, chart.curve);
+                    let points = area_points(&values, index, plot, max, chart.curve, &tangents);
                     let gradient = series.gradient.map(|[first, last]| {
                         [
                             first.mix(last, index as f32 / (count - 1) as f32),
@@ -663,10 +960,47 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
             palette.muted,
         );
     }
+    if chart.kind == ChartKind::Bar && !chart.annotations.tags.is_empty() {
+        let mut x = rect.x + 8.0;
+        let y = plot.y + plot.height + 18.0;
+        for tag in &chart.annotations.tags {
+            let width = tag.chars().count() as f32 * 8.0 + 14.0;
+            let bounds = ClipRect {
+                x,
+                y,
+                width,
+                height: 17.0,
+            };
+            output.push(item(
+                clip,
+                z + 8,
+                Primitive::RoundedBorder {
+                    rect: bounds,
+                    radius: chart.theme.corner_radius.min(2.0),
+                    width: 1.0,
+                    color: palette.border,
+                },
+            ));
+            label(
+                output,
+                clip,
+                z + 9,
+                [x + 7.0, y + 1.0],
+                tag.clone(),
+                palette.muted,
+            );
+            x += width + 5.0;
+        }
+    }
     if chart.legend {
         for (index, series) in chart.series.iter().enumerate() {
             let x = plot.x + index as f32 * 105.0;
-            let yy = rect.y + rect.height - 22.0;
+            let yy = rect.y + rect.height
+                - if chart.annotations.footer.is_some() || chart.annotations.footer_note.is_some() {
+                    44.0
+                } else {
+                    22.0
+                };
             output.push(item(
                 clip,
                 z + 8,
@@ -689,6 +1023,50 @@ pub(super) fn paint_evangelion_chart(paint: &mut PaintEntityContext<'_>) {
                 series.label.clone(),
                 palette.muted,
             );
+        }
+    }
+    if let Some(footer) = &chart.annotations.footer {
+        label(
+            output,
+            clip,
+            z + 8,
+            [rect.x + 8.0, rect.y + rect.height - 19.0],
+            footer.clone(),
+            palette.text,
+        );
+    }
+    if let Some(note) = &chart.annotations.footer_note {
+        let x = rect.x + rect.width - note.chars().count() as f32 * 8.5 - 8.0;
+        label(
+            output,
+            clip,
+            z + 8,
+            [x, rect.y + rect.height - 19.0],
+            note.clone(),
+            palette.muted,
+        );
+    }
+}
+
+#[cfg(test)]
+mod source_curve_tests {
+    use super::monotone_tangents;
+
+    #[test]
+    fn sharp_natural_chart_changes_do_not_overshoot_samples() {
+        let values = [0.0, 100.0, 101.0, 102.0, 10.0, 0.0];
+        let tangents = monotone_tangents(&values);
+        for index in 0..values.len() - 1 {
+            let a = values[index];
+            let b = values[index + 1];
+            let p1 = a + tangents[index] / 3.0;
+            let p2 = b - tangents[index + 1] / 3.0;
+            for step in 0..=20 {
+                let t = step as f32 / 20.0;
+                let u = 1.0 - t;
+                let y = u * u * u * a + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * b;
+                assert!(y >= a.min(b) - 0.001 && y <= a.max(b) + 0.001);
+            }
         }
     }
 }

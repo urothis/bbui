@@ -3,7 +3,8 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionTone,
     charts::{
-        ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, EvangelionChart,
+        BarSpike, BarSpikePhase, ChartCurve, ChartKind, ChartRangeOption, ChartSeries,
+        ChartStatusLine, EvangelionChart,
     },
 };
 use bbui::prelude::*;
@@ -14,7 +15,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 960.0;
+const HEIGHT: f32 = 1170.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "evangelion-chart-gallery";
 #[cfg(test)]
@@ -78,6 +79,7 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     )
     .expect("valid line chart");
     line.curve = ChartCurve::Natural;
+    line.legend = true;
     line.max = Some(100.0);
     line.limit = Some(if preset == EvangelionPreset::Original {
         75.0
@@ -85,6 +87,11 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
         80.0
     });
     line.dots = preset == EvangelionPreset::Modern;
+    line.annotations.title = Some("LINK MONITOR".into());
+    line.annotations.title_jp = Some("回線監視".into());
+    line.annotations.description = Some("CHANNEL TRACE / THRESHOLD".into());
+    line.annotations.footer = Some("SIGNAL INTEGRITY STABLE".into());
+    line.annotations.footer_note = Some("REF 1.0 Hz".into());
     if preset == EvangelionPreset::Mono {
         line.status = vec![ChartStatusLine::new(
             "UNIT",
@@ -107,10 +114,20 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     )
     .expect("valid bar chart");
     bar.max = Some(110.0);
+    bar.axes = true;
+    bar.legend = true;
     bar.stacked = true;
     bar.warn = Some(76.0);
     bar.alert = Some(96.0);
     bar.highlight = vec![3, 8];
+    bar.annotations.title = Some("ENERGY OUTPUT".into());
+    bar.annotations.title_jp = Some("出力".into());
+    bar.annotations.tags = vec!["CORE".into(), "AUX".into()];
+    bar.status = vec![ChartStatusLine::new(
+        "POWER",
+        "NOMINAL",
+        EvangelionTone::Nominal,
+    )];
     let mut area = EvangelionChart::new(
         ChartKind::Area,
         theme,
@@ -128,6 +145,8 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     )
     .expect("valid area chart");
     area.stacked = preset != EvangelionPreset::Mono;
+    area.axes = true;
+    area.legend = true;
     area.expanded = preset == EvangelionPreset::Modern;
     area.curve = if preset == EvangelionPreset::Mono {
         ChartCurve::Step
@@ -141,6 +160,10 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
     } else {
         65.0
     });
+    area.annotations.title = Some("POWER DRAW".into());
+    area.annotations.title_jp = Some("電力".into());
+    area.annotations.description = Some("SYSTEM UTILIZATION".into());
+    area.annotations.footer = Some("TREND / STEADY".into());
     area.range_options = vec![
         ChartRangeOption::new("24", 24),
         ChartRangeOption::new("12", 12),
@@ -153,17 +176,17 @@ fn charts(preset: EvangelionPreset, kind: ThemeKind, name: &str) -> [WidgetNode;
         line.view()
             .with_key(format!("line-{name}"))
             .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(205.0))
+            .with_height(UiLength::Px(265.0))
             .with_accessible_name(format!("{name} link monitor")),
         bar.view()
             .with_key(format!("bar-{name}"))
             .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(205.0))
+            .with_height(UiLength::Px(265.0))
             .with_accessible_name(format!("{name} energy output")),
         area.view()
             .with_key(format!("area-{name}"))
             .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(205.0))
+            .with_height(UiLength::Px(265.0))
             .with_accessible_name(format!("{name} power draw")),
     ]
 }
@@ -247,7 +270,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             column("mono", EvangelionPreset::Mono, kind),
         ])
         .with_gap(18.0)
-        .with_height(UiLength::Px(790.0)),
+        .with_height(UiLength::Px(1000.0)),
     ])
     .with_gap(12.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
@@ -295,6 +318,20 @@ fn animate(world: &mut World, frame: usize) {
             && let Some(mut chart) = world.get_mut::<EvangelionChart>(entity)
         {
             chart.set_values(0, bar_values(phase)).expect("bar update");
+            chart.spike = Some(BarSpike {
+                scale: 2.8,
+                phase: if frame < 20 {
+                    BarSpikePhase::Rest
+                } else if frame < 42 {
+                    BarSpikePhase::Rising {
+                        elapsed_ms: (frame - 20) as f32 * (1000.0 / 60.0),
+                    }
+                } else {
+                    BarSpikePhase::Live {
+                        tick: ((frame - 42) / 5) as u32,
+                    }
+                },
+            });
         }
         if let Some(entity) = capture::keyed(world, &format!("area-{name}"))
             && let Some(mut chart) = world.get_mut::<EvangelionChart>(entity)
