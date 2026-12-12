@@ -226,6 +226,7 @@ fn animate(world: &mut World, frame: usize) {
                         field.progress =
                             spread_progress(progress * 2.0, 2.0, false, HexSpreadCurve::EaseOut)
                                 .unwrap_or(progress);
+                        field.boil_phase = frame as f32 / 60.0 * 9.0;
                     }
                 }
             }

@@ -28,7 +28,7 @@ use crate::{
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvangelionConnectors},
         disclosures::EvangelionDisclosure,
         flow::{EvangelionLogicFlow, FlowCellControl},
-        hex_field::EvangelionHexField,
+        hex_field::{EvangelionHexField, HexSpreadTable},
         signals::EvangelionSyncView,
         system_map::{EvangelionSystemMap, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},

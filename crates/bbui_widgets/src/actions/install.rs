@@ -80,7 +80,7 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_data_table_views,
                 sync_node_graph_views,
                 sync_node_graph_bodies,
-                sync_text_controls,
+                (sync_text_controls, sync_hex_spread_tables).chain(),
                 (
                     refresh_text_layouts_after_sync,
                     crate::indicators::sync_indicator_names,

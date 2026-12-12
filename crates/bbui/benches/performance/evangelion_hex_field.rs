@@ -123,8 +123,22 @@ pub fn bench(c: &mut Criterion) {
             overlay_app.update();
         })
     });
-    let (mut spread_app, _) = scene(48, true);
+    let (mut spread_app, spread_entity) = scene(48, true);
     c.bench_function("evangelion/hex_field_spread_idle_48", |b| {
         b.iter(|| spread_app.update())
+    });
+    let mut spread_progress = 0.0_f32;
+    c.bench_function("evangelion/hex_field_spread_change_one_of_48", |b| {
+        b.iter(|| {
+            spread_progress = (spread_progress + 0.011).rem_euclid(1.0);
+            if let Some(mut field) = spread_app
+                .world_mut()
+                .get_mut::<EvangelionHexField>(spread_entity)
+            {
+                field.progress = spread_progress;
+                field.boil_phase = spread_progress * 18.0;
+            }
+            spread_app.update();
+        })
     });
 }

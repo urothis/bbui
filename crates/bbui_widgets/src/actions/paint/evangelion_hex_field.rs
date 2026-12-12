@@ -1,6 +1,6 @@
 use super::*;
 use crate::evangelion::EvangelionPreset;
-use crate::evangelion::hex_field::EvangelionHexField;
+use crate::evangelion::hex_field::{EvangelionHexField, HexFieldMode, HexSpreadTable};
 use bbui_render::AlarmTapeMode;
 
 fn label(
@@ -68,6 +68,10 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
     }
     let clip = paint.clip;
     let z = paint.z;
+    let reduced_motion = paint
+        .world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|setting| setting.0);
     let output = &mut *paint.output;
     let colors = field.colors;
     let (top_height, bottom_height) = field.band_heights(rect.height);
@@ -89,6 +93,21 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
         width: rect.width - 4.0,
         height: rect.height - top_height - bottom_height - 4.0,
     };
+    let progress = if field.mode == HexFieldMode::Spread {
+        paint
+            .world
+            .get::<HexSpreadTable>(paint.entity)
+            .filter(|table| {
+                table.size
+                    == [
+                        grid.width.round().max(1.0) as u32,
+                        grid.height.round().max(1.0) as u32,
+                    ]
+            })
+            .map_or(field.progress, |table| table.reach(field.progress))
+    } else {
+        field.progress
+    };
     output.push(item(
         clip,
         z + 1,
@@ -96,8 +115,14 @@ pub(super) fn paint_evangelion_hex_field(paint: &mut PaintEntityContext<'_>) {
             rect: grid,
             cell_radius: field.cell_radius,
             line_width: field.line_width,
-            progress: field.progress,
+            progress,
             mode: field.mode.shader_code(),
+            boil_phase: if field.mode == HexFieldMode::Spread && !reduced_motion {
+                field.boil_phase
+            } else {
+                0.0
+            },
+            grille: colors.grille,
             pointer: if field.interactive {
                 field.pointer
             } else {

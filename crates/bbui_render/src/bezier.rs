@@ -368,6 +368,8 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         progress,
         mode,
         pointer,
+        boil_phase,
+        grille,
         background,
         grid,
         active,
@@ -385,6 +387,10 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         || !line_width.is_finite()
         || !(0.25..=8.0).contains(line_width)
         || !progress.is_finite()
+        || !boil_phase.is_finite()
+        || !grille
+            .iter()
+            .all(|value| value.is_finite() && (0.0..=1.0).contains(value))
         || !mode.is_finite()
         || !pointer.iter().all(|value| value.is_finite())
         || !ripple.iter().all(|value| value.is_finite())
@@ -395,14 +401,28 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
     let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
     Some(HexFieldValues {
         rect: *rect,
-        parameters: Vec4::new(*cell_radius, *line_width, progress.clamp(0.0, 1.0), *mode),
-        pointer: Vec4::new(pointer[0], pointer[1], 0.0, 0.0),
+        parameters: Vec4::new(
+            *cell_radius,
+            *line_width,
+            if *mode >= 1.5 {
+                progress.clamp(-2.0, 3.0)
+            } else {
+                progress.clamp(0.0, 1.0)
+            },
+            *mode,
+        ),
+        pointer: Vec4::new(
+            pointer[0],
+            pointer[1],
+            boil_phase.rem_euclid(7.0),
+            grille[0],
+        ),
         background: color(background),
         grid: color(grid),
         active: color(active),
         active_end: color(active_end),
         accent: color(accent),
-        ripple: Vec4::new(ripple[0], ripple[1], ripple[2], 0.0),
+        ripple: Vec4::new(ripple[0], ripple[1], ripple[2], grille[1]),
     })
 }
 

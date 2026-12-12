@@ -10,6 +10,78 @@ pub(crate) const TOP_BAND_HEIGHT: f32 = 32.0;
 pub(crate) const BOTTOM_BAND_HEIGHT: f32 = 28.0;
 pub const HEX_SPREAD_HOLD_SECONDS: f32 = 1.6;
 
+/// Geometry-only source spread thresholds. Build once per rendered size;
+/// sampling a host-owned progress value is constant time.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub(crate) struct HexSpreadTable {
+    pub size: [u32; 2],
+    sorted: Vec<f32>,
+}
+
+impl HexSpreadTable {
+    pub fn new(size: [u32; 2]) -> Self {
+        let [width, height] = size;
+        let w = width.max(1) as f32;
+        let h = height.max(1) as f32;
+        let cols = (w / 10.0).round().clamp(26.0, 64.0) as usize;
+        let dx = w / cols as f32;
+        let dy = dx / 3.0_f32.sqrt() * 1.5;
+        let last_row = (h / dy).floor() as usize;
+        // Source-exact for normal views; sample rows for pathological aspect
+        // ratios so a huge host layout cannot allocate an unbounded table.
+        let rows = last_row.saturating_add(1);
+        let stride = rows.saturating_mul(cols + 1).div_ceil(16_384).max(1);
+        let mut sorted = Vec::with_capacity((rows / stride + 1) * (cols + 1));
+        for row in (0..=last_row).step_by(stride) {
+            let x_offset = if row % 2 == 0 { 0.0 } else { dx * 0.5 };
+            for col in 0..=((w - x_offset) / dx).floor() as usize {
+                let nx = (col as f32 * dx + x_offset) / w;
+                let ny = row as f32 * dy / h;
+                let distance = ((nx - 0.62) * 1.2).hypot((ny - 0.34) * 0.9);
+                sorted.push(distance * 1.35 - (source_fbm(nx * 5.0, ny * 4.0) - 0.5) * 0.9);
+            }
+        }
+        sorted.sort_by(f32::total_cmp);
+        Self { size, sorted }
+    }
+
+    pub fn reach(&self, progress: f32) -> f32 {
+        let progress = progress.clamp(0.0, 1.0);
+        let last = self.sorted.len().saturating_sub(1);
+        let cover = 0.006 + 0.994 * progress;
+        let index = ((cover * last as f32).floor() as usize).min(last);
+        self.sorted.get(index).copied().unwrap_or(0.0) + 0.0001 + 0.3 * progress.powi(4)
+    }
+}
+
+fn source_hash2(x: i32, y: i32) -> f32 {
+    let mut hash = (x as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((y as u32).wrapping_mul(668_265_263));
+    hash = (hash ^ (hash >> 13)).wrapping_mul(1_274_126_177);
+    (hash ^ (hash >> 16)) as f32 / u32::MAX as f32
+}
+
+fn source_vnoise(x: f32, y: f32) -> f32 {
+    let xi = x.floor() as i32;
+    let yi = y.floor() as i32;
+    let xf = x - xi as f32;
+    let yf = y - yi as f32;
+    let u = xf * xf * (3.0 - 2.0 * xf);
+    let v = yf * yf * (3.0 - 2.0 * yf);
+    let a = source_hash2(xi, yi);
+    let b = source_hash2(xi + 1, yi);
+    let c = source_hash2(xi, yi + 1);
+    let d = source_hash2(xi + 1, yi + 1);
+    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+fn source_fbm(x: f32, y: f32) -> f32 {
+    0.55 * source_vnoise(x, y)
+        + 0.3 * source_vnoise(x * 2.1 + 7.3, y * 2.1 - 3.1)
+        + 0.15 * source_vnoise(x * 4.3 - 1.7, y * 4.3 + 5.9)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HexFieldMode {
     Operation,
@@ -97,6 +169,8 @@ pub struct HexFieldColors {
     pub frame: Rgba,
     pub text: Rgba,
     pub muted: Rgba,
+    /// Source phosphor grille strengths for vertical and horizontal lines.
+    pub grille: [f32; 2],
 }
 
 impl HexFieldColors {
@@ -110,6 +184,11 @@ impl HexFieldColors {
             frame: palette.border,
             text: palette.text,
             muted: palette.muted,
+            grille: if theme.preset == super::EvangelionPreset::Original {
+                [0.2, 0.1]
+            } else {
+                [0.0, 0.0]
+            },
         }
     }
 
@@ -125,6 +204,10 @@ impl HexFieldColors {
         ]
         .into_iter()
         .all(|color| color.is_finite())
+            && self
+                .grille
+                .into_iter()
+                .all(|value| (0.0..=1.0).contains(&value))
     }
 }
 
@@ -162,6 +245,8 @@ pub struct EvangelionHexField {
     /// Pointer position normalized to the hex surface. `None` disables the glow.
     pub pointer: Option<[f32; 2]>,
     pub ripple: Option<HexRipple>,
+    /// Host-sampled boil clock in 9 Hz units; no internal clock.
+    pub boil_phase: f32,
     pub interactive: bool,
     /// Optional horizontal active-cell fill gradient. The outline uses `colors.accent`.
     pub active_gradient: Option<[Rgba; 2]>,
@@ -218,6 +303,7 @@ impl EvangelionHexField {
             line_width: 1.2,
             pointer: None,
             ripple: None,
+            boil_phase: 0.0,
             interactive: true,
             active_gradient: None,
             eyebrow: None,
@@ -236,6 +322,9 @@ impl EvangelionHexField {
     }
 
     pub fn validate(&self) -> Result<(), HexFieldError> {
+        if !self.boil_phase.is_finite() || self.boil_phase < 0.0 {
+            return Err(HexFieldError::InvalidProgress);
+        }
         if !self.progress.is_finite() || !(0.0..=1.0).contains(&self.progress) {
             return Err(HexFieldError::InvalidProgress);
         }
@@ -325,6 +414,31 @@ impl EvangelionHexField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spread_reach_matches_published_sorted_noise_fixture() {
+        let table = HexSpreadTable::new([320, 180]);
+        assert_eq!(table.sorted.len(), 683);
+        for (progress, expected) in [(0.0, -0.135_439_25), (0.4, 0.523_157_06), (1.0, 1.684_258)] {
+            assert!((table.reach(progress) - expected).abs() < 0.0002);
+        }
+        assert!(table.reach(0.2) < table.reach(0.8));
+        let huge = HexSpreadTable::new([320, 1_000_000]);
+        assert!(huge.sorted.len() <= 16_384 + 65);
+        assert!(huge.reach(0.4).is_finite());
+    }
+
+    #[test]
+    fn source_grille_is_scoped_to_original_preset() {
+        for (preset, expected) in [
+            (super::super::EvangelionPreset::Original, [0.2, 0.1]),
+            (super::super::EvangelionPreset::Modern, [0.0, 0.0]),
+            (super::super::EvangelionPreset::Mono, [0.0, 0.0]),
+        ] {
+            let theme = EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
+            assert_eq!(HexFieldColors::from_theme(&theme).grille, expected);
+        }
+    }
 
     #[test]
     fn progress_is_bounded_and_host_owned() {

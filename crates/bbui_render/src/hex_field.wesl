@@ -35,6 +35,32 @@ fn hash_cell(cell: vec2<f32>) -> f32 {
     return fract(sin(dot(cell, vec2<f32>(127.1, 311.7))) * 43758.5453);
 }
 
+fn source_hash2(x: i32, y: i32) -> f32 {
+    var h = u32(x) * 374761393u + u32(y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return f32(h ^ (h >> 16u)) / 4294967295.0;
+}
+
+fn source_vnoise(p: vec2<f32>) -> f32 {
+    let base = floor(p);
+    let fraction = p - base;
+    let blend = fraction * fraction * (vec2<f32>(3.0) - 2.0 * fraction);
+    let x = i32(base.x);
+    let y = i32(base.y);
+    let a = source_hash2(x, y);
+    let b = source_hash2(x + 1, y);
+    let c = source_hash2(x, y + 1);
+    let d = source_hash2(x + 1, y + 1);
+    return a + (b - a) * blend.x + (c - a) * blend.y
+        + (a - b - c + d) * blend.x * blend.y;
+}
+
+fn source_fbm(p: vec2<f32>) -> f32 {
+    return 0.55 * source_vnoise(p)
+        + 0.3 * source_vnoise(p * 2.1 + vec2<f32>(7.3, -3.1))
+        + 0.15 * source_vnoise(p * 4.3 + vec2<f32>(-1.7, 5.9));
+}
+
 // The tile uses the source SVG's 200 x sqrt(3)*100 flat-top geometry.
 // Distances are expressed in pixels so the outline stays thin at any size.
 fn tile_edge(uv: vec2<f32>, size: vec2<f32>) -> f32 {
@@ -378,7 +404,12 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         return tile_fragment(input);
     }
     let point = input.uv * input.size;
-    let radius = parameters.x;
+    let mode = parameters.w;
+    let radius = select(
+        parameters.x,
+        input.size.x / clamp(round(input.size.x / 10.0), 26.0, 64.0) / 1.7320508,
+        mode >= 1.5,
+    );
     let row_step = radius * 1.5;
     let col_step = radius * 1.7320508;
     let base_row = floor(point.y / row_step);
@@ -402,16 +433,23 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let outline = 1.0 - smoothstep(-parameters.y - aa, aa, abs(nearest));
     let inside = 1.0 - smoothstep(-aa, aa, nearest);
     let progress = parameters.z;
-    let mode = parameters.w;
     var selected = 0.0;
+    var spread_heat = 1.0;
     if mode < 0.5 {
         selected = select(0.0, 1.0, hash_cell(cell_id) < progress);
     } else if mode < 1.5 {
         let radial = length((center - input.size * 0.5) / max(input.size.x, input.size.y));
         selected = select(0.0, 1.0, radial < progress * 0.75 && hash_cell(cell_id) < 0.76);
     } else {
-        let front = (center.x + center.y * 0.36) / (input.size.x + input.size.y * 0.36);
-        selected = select(0.0, 1.0, front < progress);
+        let normalized = center / input.size;
+        let dist = length((normalized - vec2<f32>(0.62, 0.34)) * vec2<f32>(1.2, 0.9));
+        let noise = source_fbm(normalized * vec2<f32>(5.0, 4.0));
+        let edge = progress - dist * 1.35 + (noise - 0.5) * 0.9;
+        selected = select(0.0, 1.0, edge > 0.0);
+        let boil = u32(floor(pointer_state.z + source_hash2(i32(cell_id.x) + 99,
+            i32(cell_id.y) + 7) * 5.0)) % 7u == 0u;
+        spread_heat = select(0.42, 0.72, edge > 0.08);
+        spread_heat = select(spread_heat, 1.0, edge > 0.22 && !boil);
     }
     let pointer = pointer_state.xy;
     var glow = 0.0;
@@ -424,7 +462,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     var rgb = base.rgb;
     rgb = mix(rgb, grid.rgb, outline * grid.a);
     let fill_color = mix(active_color.rgb, active_end.rgb, input.uv.x);
-    rgb = mix(rgb, fill_color, inside * selected * active_color.a * 0.32);
+    rgb = mix(rgb, fill_color, inside * selected * active_color.a * 0.32 * spread_heat);
     rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
     if ripple.z >= 0.0 && ripple.z <= 1.0 {
         let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;
@@ -432,5 +470,12 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let ring = (1.0 - smoothstep(1.0, 5.0, ring_distance)) * (1.0 - ripple.z);
         rgb = mix(rgb, accent.rgb, ring * inside * accent.a * 0.8);
     }
+    // The published Original skin lays one dark phosphor column and row
+    // every three logical pixels; Modern and Mono pass zero strengths.
+    let vertical = select(1.0, 1.0 - pointer_state.w,
+        u32(floor(point.x)) % 3u == 0u);
+    let horizontal = select(1.0, 1.0 - ripple.w,
+        u32(floor(point.y)) % 3u == 0u);
+    rgb *= vertical * horizontal;
     return vec4<f32>(srgb_to_linear(rgb), base.a);
 }

@@ -1,5 +1,36 @@
 use super::*;
 
+pub(super) fn sync_hex_spread_tables(world: &mut World) {
+    let mut query = world.query_filtered::<
+        (Entity, &EvangelionHexField, &UiLayoutResult),
+        Or<(Changed<EvangelionHexField>, Changed<UiLayoutResult>)>,
+    >();
+    let pending: Vec<_> = query
+        .iter(world)
+        .filter(|(_, field, layout)| {
+            field.mode == crate::evangelion::hex_field::HexFieldMode::Spread
+                && layout.rect.width >= 160.0
+                && layout.rect.height >= 100.0
+        })
+        .map(|(entity, field, layout)| {
+            let (top, bottom) = field.band_heights(layout.rect.height);
+            let size = [
+                (layout.rect.width - 4.0).round().max(1.0) as u32,
+                (layout.rect.height - top - bottom - 4.0).round().max(1.0) as u32,
+            ];
+            (entity, size)
+        })
+        .filter(|(entity, size)| {
+            world
+                .get::<HexSpreadTable>(*entity)
+                .is_none_or(|table| table.size != *size)
+        })
+        .collect();
+    for (entity, size) in pending {
+        world.entity_mut(entity).insert(HexSpreadTable::new(size));
+    }
+}
+
 fn normalized_hex_pointer(world: &World, target: Entity, position: [f32; 2]) -> Option<[f32; 2]> {
     let field = world.get::<EvangelionHexField>(target)?;
     if !field.interactive {
@@ -79,6 +110,52 @@ mod tests {
     use crate::evangelion::{EvangelionPreset, EvangelionTheme};
     use bbui_layout::Rect;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn spread_thresholds_rebuild_only_when_geometry_changes() {
+        let mut world = World::new();
+        let mut field = EvangelionHexField::new(EvangelionTheme::new(
+            EvangelionPreset::Original,
+            ThemeKind::Dark,
+        ));
+        field.mode = crate::evangelion::hex_field::HexFieldMode::Spread;
+        let entity = world
+            .spawn((
+                field,
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: Rect::new(0.0, 0.0, 324.0, 240.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [324.0, 240.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        sync_hex_spread_tables(&mut world);
+        assert_eq!(
+            world.get::<HexSpreadTable>(entity).map(|table| table.size),
+            Some([320, 180])
+        );
+        world.clear_trackers();
+        world
+            .get_mut::<EvangelionHexField>(entity)
+            .unwrap()
+            .progress = 0.5;
+        sync_hex_spread_tables(&mut world);
+        assert!(
+            !world
+                .entity(entity)
+                .get_ref::<HexSpreadTable>()
+                .is_some_and(|table| table.is_changed())
+        );
+        world.get_mut::<UiLayoutResult>(entity).unwrap().rect.width = 344.0;
+        sync_hex_spread_tables(&mut world);
+        assert_eq!(
+            world.get::<HexSpreadTable>(entity).map(|table| table.size),
+            Some([340, 180])
+        );
+    }
 
     #[test]
     fn hover_snaps_and_click_reports_normalized_position() {
