@@ -16,6 +16,8 @@ pub const FLOW_MAX_NODES: usize = 64;
 pub const FLOW_MAX_CELLS: usize = 256;
 pub const FLOW_MAX_LINKS: usize = 256;
 pub const FLOW_LISTING_LINE: f32 = 10.0;
+pub const FLOW_LISTING_ROLL_LINES: usize = 12;
+pub const FLOW_LISTING_SCAN_MS_PER_LINE: u32 = 10;
 
 /// One semantic switch for a painted stack cell or listing port. The host
 /// still owns the graph and receives the same breach event as a pointer click.
@@ -165,6 +167,9 @@ pub struct FlowListing {
     pub width: f32,
     pub side_width: f32,
     pub lines: Vec<String>,
+    /// Up to 12 extra lines that enter below the clipped listing during the
+    /// source's stepped breach roll. `generated` supplies all 12.
+    pub roll_lines: Vec<String>,
     pub sections: Vec<FlowListingSection>,
     pub ports: Vec<FlowPort>,
     pub fixed_breach: bool,
@@ -183,6 +188,7 @@ impl FlowListing {
             width: 220.0,
             side_width: 96.0,
             lines,
+            roll_lines: Vec::new(),
             sections: Vec::new(),
             ports: Vec::new(),
             fixed_breach: false,
@@ -224,7 +230,7 @@ impl FlowListing {
         }
         let mut rng = Rng(seed);
         let count = count.min(64);
-        let lines = (0..count)
+        let lines: Vec<String> = (0..count + FLOW_LISTING_ROLL_LINES)
             .map(|_| {
                 let r = rng.next();
                 if r < 0.08 {
@@ -264,11 +270,52 @@ impl FlowListing {
                 format!("  {op:<7}{a},{b}{tail}")
             })
             .collect();
-        Self::new(id, title, position, lines)
+        let mut listing = Self::new(id, title, position, lines[..count].to_vec());
+        listing.roll_lines = lines[count..].to_vec();
+        listing
+    }
+    pub fn with_roll_lines(mut self, lines: impl IntoIterator<Item = String>) -> Self {
+        self.roll_lines = lines.into_iter().take(FLOW_LISTING_ROLL_LINES).collect();
+        self
+    }
+    /// Pure source sample: 10 ms per visible line, a 12-step roll, and a
+    /// linear scan. Hosts publish elapsed time only while the listing moves.
+    pub fn motion_sample(&self, elapsed_ms: u32, reduced_motion: bool) -> FlowListingMotionSample {
+        let duration = self.scan_duration_ms();
+        if reduced_motion || duration == 0 {
+            return FlowListingMotionSample {
+                scroll_rows: 0,
+                fallen_rows: self.lines.len(),
+                scan_y: None,
+            };
+        }
+        let elapsed = elapsed_ms.min(duration);
+        let scroll_steps = self.roll_lines.len().min(FLOW_LISTING_ROLL_LINES);
+        let scroll_rows = ((elapsed as u64 * FLOW_LISTING_ROLL_LINES as u64) / duration as u64)
+            .min(scroll_steps as u64) as usize;
+        FlowListingMotionSample {
+            scroll_rows,
+            fallen_rows: if elapsed == duration {
+                self.lines.len() + self.roll_lines.len()
+            } else {
+                (elapsed / FLOW_LISTING_SCAN_MS_PER_LINE) as usize
+            },
+            scan_y: (elapsed < duration).then_some(elapsed as f32),
+        }
+    }
+    pub fn scan_duration_ms(&self) -> u32 {
+        (self.lines.len() as u32).saturating_mul(FLOW_LISTING_SCAN_MS_PER_LINE)
     }
     pub fn body_y(&self) -> f32 {
         if self.title.is_empty() { 0.0 } else { 32.0 }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FlowListingMotionSample {
+    pub scroll_rows: usize,
+    pub fallen_rows: usize,
+    pub scan_y: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -398,7 +445,8 @@ impl FlowGraph {
                 return Err(FlowError::DuplicateNode);
             }
             if let FlowNode::Listing(listing) = node {
-                if listing.width < 120.0
+                if listing.roll_lines.len() > FLOW_LISTING_ROLL_LINES
+                    || listing.width < 120.0
                     || listing.side_width < 0.0
                     || listing.width > 1000.0
                     || listing.side_width > 500.0
@@ -619,6 +667,12 @@ impl FlowIntrusion {
     pub fn complete(&self) -> BTreeSet<String> {
         self.hits.iter().map(|(_, id)| id.clone()).collect()
     }
+    pub fn first_hit_ms(&self, id: &str) -> Option<u32> {
+        self.hits
+            .iter()
+            .find(|(_, hit)| hit == id)
+            .map(|(at, _)| *at)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -684,6 +738,8 @@ pub struct EvangelionLogicFlow {
     pub zoom: f32,
     pub positions: HashMap<String, [f32; 2]>,
     pub pulses: HashMap<String, f32>,
+    /// Host-clocked source scan/roll progress, keyed by listing node ID.
+    pub listing_motion_ms: HashMap<String, u32>,
     pub selected: Option<String>,
     pub interactive: bool,
     pub controls: bool,
@@ -704,6 +760,7 @@ impl EvangelionLogicFlow {
             zoom: 1.0,
             positions: HashMap::new(),
             pulses: HashMap::new(),
+            listing_motion_ms: HashMap::new(),
             selected: None,
             interactive: true,
             controls: true,
@@ -719,6 +776,11 @@ impl EvangelionLogicFlow {
         self.breached.retain(|id| self.graph.contains_element(id));
         self.pulses
             .retain(|id, _| self.graph.links().iter().any(|link| link.id == *id));
+        self.listing_motion_ms.retain(|id, _| {
+            self.graph
+                .node(id)
+                .is_some_and(|node| matches!(node, FlowNode::Listing(_)))
+        });
     }
     pub fn is_breached(&self, id: &str) -> bool {
         if self.breached.contains(id) {
@@ -751,6 +813,14 @@ impl EvangelionLogicFlow {
             .any(|id| !self.graph.contains_element(id))
         {
             return Err(FlowError::MissingCell);
+        }
+        if self.listing_motion_ms.keys().any(|id| {
+            !self
+                .graph
+                .node(id)
+                .is_some_and(|node| matches!(node, FlowNode::Listing(_)))
+        }) {
+            return Err(FlowError::MissingNode);
         }
         Ok(())
     }
@@ -825,6 +895,48 @@ mod tests {
         assert_eq!(listing.lines[0], "  rts    r2,r4");
         assert_eq!(listing.lines[1], "  rts    #56,r4   vbr_base");
         assert_eq!(listing.lines[7], "  .data.l irq_mask, bd15");
+        assert_eq!(listing.roll_lines.len(), FLOW_LISTING_ROLL_LINES);
+        assert_eq!(
+            listing
+                .lines
+                .iter()
+                .chain(&listing.roll_lines)
+                .cloned()
+                .collect::<Vec<_>>(),
+            FlowListing::generated("code", "CODE", [0.0, 0.0], 42, 24).lines
+        );
+        assert_eq!(
+            listing.motion_sample(0, false),
+            FlowListingMotionSample {
+                scroll_rows: 0,
+                fallen_rows: 0,
+                scan_y: Some(0.0),
+            }
+        );
+        assert_eq!(
+            listing.motion_sample(60, false),
+            FlowListingMotionSample {
+                scroll_rows: 6,
+                fallen_rows: 6,
+                scan_y: Some(60.0),
+            }
+        );
+        assert_eq!(
+            listing.motion_sample(120, false),
+            FlowListingMotionSample {
+                scroll_rows: 12,
+                fallen_rows: 24,
+                scan_y: None,
+            }
+        );
+        assert_eq!(
+            listing.motion_sample(30, true),
+            FlowListingMotionSample {
+                scroll_rows: 0,
+                fallen_rows: 12,
+                scan_y: None,
+            }
+        );
         listing.ports.push(FlowPort {
             id: "port".into(),
             at: 1,

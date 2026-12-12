@@ -339,20 +339,41 @@ fn main() {
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
-    static INTRUSION: OnceLock<Option<FlowIntrusion>> = OnceLock::new();
+    static INTRUSION: OnceLock<Option<(FlowIntrusion, Option<u32>, u32)>> = OnceLock::new();
     let intrusion = INTRUSION.get_or_init(|| {
-        graph()
-            .and_then(|graph| FlowIntrusion::new(&graph, &FlowIntrusionOptions::new("a", 4)).ok())
+        graph().and_then(|graph| {
+            let scan_ms = match graph.node("c") {
+                Some(FlowNode::Listing(listing)) => listing.scan_duration_ms(),
+                _ => return None,
+            };
+            FlowIntrusion::new(&graph, &FlowIntrusionOptions::new("a", 4))
+                .ok()
+                .map(|intrusion| {
+                    let first_listing_hit = ["c0", "c1", "c2"]
+                        .into_iter()
+                        .filter_map(|id| intrusion.first_hit_ms(id))
+                        .min();
+                    (intrusion, first_listing_hit, scan_ms)
+                })
+        })
     });
     let progress = frame as f32 / 119.0;
     for key in ["flow-original", "flow-modern", "flow-mono"] {
         if let Some(entity) = capture::keyed(world, key)
             && let Some(mut flow) = world.get_mut::<EvangelionLogicFlow>(entity)
         {
-            if let Some(intrusion) = intrusion {
+            if let Some((intrusion, first_listing_hit, scan_ms)) = intrusion {
                 let elapsed = (intrusion.total_ms() as f32 * progress) as u32;
                 if flow.breached.len() != intrusion.step(elapsed) {
                     flow.breached = intrusion.breached_at(elapsed);
+                }
+                if let Some(first) = first_listing_hit.filter(|first| elapsed >= *first) {
+                    let next = (elapsed - first).min(*scan_ms);
+                    if flow.listing_motion_ms.get("c") != Some(&next) {
+                        flow.listing_motion_ms.insert("c".into(), next);
+                    }
+                } else {
+                    flow.listing_motion_ms.remove("c");
                 }
             }
             for (index, id) in ["a-b", "b-c", "c-d", "d-e", "a-c", "b-d"]

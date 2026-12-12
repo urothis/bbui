@@ -209,6 +209,10 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
     }
     let frame = flow_frame(flow, rect);
     let colors = flow.colors;
+    let reduced_motion = paint
+        .world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|setting| setting.0);
     let mut ctx = FlowPaint {
         out: &mut *paint.output,
         clip: paint.clip,
@@ -462,32 +466,80 @@ pub(super) fn paint_evangelion_logic_flow(paint: &mut PaintEntityContext<'_>) {
                     let title = frame.point([pos[0] + listing.side_width + 18.0, pos[1]]);
                     ctx.text(6, title, &listing.title, colors.cell, 22.0, listing.width);
                 }
-                for (row, line) in listing.lines.iter().enumerate() {
-                    let port = listing.ports.iter().find(|port| port.at == row);
-                    let active = listing_breached;
-                    let color = if active { colors.breached } else { colors.cell };
-                    let line_at = frame.point([
-                        pos[0] + listing.side_width + 8.0,
-                        body_y + 8.0 + row as f32 * FLOW_LISTING_LINE,
-                    ]);
-                    ctx.text(6, line_at, line, color, 7.5, listing.width - 16.0);
-                    if port.is_some() {
-                        let port_at = frame.point([
-                            pos[0] + listing.side_width - 1.0,
-                            body_y + 8.0 + row as f32 * FLOW_LISTING_LINE,
+                let motion = if listing_breached {
+                    flow.listing_motion_ms
+                        .get(&listing.id)
+                        .map(|elapsed| listing.motion_sample(*elapsed, reduced_motion))
+                } else {
+                    None
+                };
+                let scroll_rows = motion.map_or(0, |motion| motion.scroll_rows);
+                let line_clip = Rect::new(
+                    box_rect.x + 2.0 * flow.zoom,
+                    box_rect.y + 4.0 * flow.zoom,
+                    (box_rect.width - 4.0 * flow.zoom).max(0.0),
+                    listing.lines.len() as f32 * FLOW_LISTING_LINE * flow.zoom,
+                );
+                let parent_clip =
+                    Rect::new(ctx.clip.x, ctx.clip.y, ctx.clip.width, ctx.clip.height);
+                if let Some(clipped) = parent_clip.intersection(line_clip) {
+                    let previous_clip = ctx.clip;
+                    ctx.clip = ClipRect::from(clipped);
+                    let lines = listing.lines.iter().chain(listing.roll_lines.iter().take(
+                        if motion.is_some() {
+                            listing.roll_lines.len()
+                        } else {
+                            0
+                        },
+                    ));
+                    for (row, line) in lines.enumerate() {
+                        let visible_row = row as isize - scroll_rows as isize;
+                        if visible_row < 0 || visible_row >= listing.lines.len() as isize {
+                            continue;
+                        }
+                        let color = if listing_breached
+                            && motion.is_none_or(|motion| row < motion.fallen_rows)
+                        {
+                            colors.breached
+                        } else {
+                            colors.cell
+                        };
+                        let line_at = frame.point([
+                            pos[0] + listing.side_width + 8.0,
+                            body_y + 8.0 + visible_row as f32 * FLOW_LISTING_LINE,
                         ]);
-                        ctx.rect(
-                            7,
-                            ClipRect {
-                                x: port_at[0],
-                                y: port_at[1],
-                                width: 2.0 * flow.zoom,
-                                height: 2.0 * flow.zoom,
-                            },
-                            color,
-                            0.0,
-                        );
+                        ctx.text(6, line_at, line, color, 7.5, listing.width - 16.0);
                     }
+                    if let Some(scan_y) = motion.and_then(|motion| motion.scan_y) {
+                        let y = line_clip.y + scan_y * flow.zoom;
+                        let from = [line_clip.x, y];
+                        let to = [line_clip.x + line_clip.width, y];
+                        let strike = flow.theme.palette.text;
+                        ctx.line(7, from, to, 6.0, strike.with_alpha(0.28));
+                        ctx.line(8, from, to, 2.0, strike);
+                    }
+                    ctx.clip = previous_clip;
+                }
+                for port in &listing.ports {
+                    let port_at = frame.point([
+                        pos[0] + listing.side_width - 1.0,
+                        body_y + 8.0 + port.at as f32 * FLOW_LISTING_LINE,
+                    ]);
+                    ctx.rect(
+                        7,
+                        ClipRect {
+                            x: port_at[0],
+                            y: port_at[1],
+                            width: 2.0 * flow.zoom,
+                            height: 2.0 * flow.zoom,
+                        },
+                        if flow.is_breached(&port.id) {
+                            colors.breached
+                        } else {
+                            colors.cell
+                        },
+                        0.0,
+                    );
                 }
                 for section in &listing.sections {
                     let section_y = body_y + 4.0 + section.at as f32 * FLOW_LISTING_LINE;

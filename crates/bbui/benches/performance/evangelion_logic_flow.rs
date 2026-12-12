@@ -244,6 +244,20 @@ pub fn bench(c: &mut Criterion) {
                 })
             },
         );
+        c.bench_function("evangelion/logic_flow_mixed_listing_scan_one_of_12", |b| {
+            let mut elapsed = 0_u32;
+            b.iter(|| {
+                elapsed = (elapsed + 10) % 640;
+                if let Some(mut flow) = mixed_app
+                    .world_mut()
+                    .get_mut::<EvangelionLogicFlow>(mixed_entity)
+                {
+                    flow.breached.insert("c4-0".into());
+                    flow.listing_motion_ms.insert("n4".into(), elapsed);
+                }
+                mixed_app.update();
+            })
+        });
     }
     let (mut app, entity) = scene(12, graph.clone());
     if let Some(mut flow) = app.world_mut().get_mut::<EvangelionLogicFlow>(entity) {
