@@ -142,7 +142,8 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
                 "Hold to inspect channel state",
                 controls::button(&theme, "HINT", ButtonVariant::Secondary, &plain),
                 &plain,
-            ),
+            )
+            .with_key(format!("tooltip-{:?}", theme.preset)),
         ])
         .with_gap(12.0)
         .with_height(UiLength::Px(38.0)),

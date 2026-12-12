@@ -458,7 +458,34 @@ pub use crate::progress::Progress;
 pub struct Tooltip {
     pub text: String,
     pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    pub reveal_millis: u16,
+    /// Quantized reveal progress in thousandths; settles at 1000.
+    pub reveal_progress: u16,
     pub visible: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooltipOptions {
+    pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    pub reveal_millis: u16,
+}
+
+impl Default for TooltipOptions {
+    fn default() -> Self {
+        Self {
+            delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            reveal_millis: 0,
+        }
+    }
 }
 
 impl Tooltip {
@@ -466,8 +493,22 @@ impl Tooltip {
         Self {
             text: text.into(),
             delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            reveal_millis: 0,
+            reveal_progress: 0,
             visible: false,
         }
+    }
+
+    pub fn with_options(mut self, options: TooltipOptions) -> Self {
+        self.delay_millis = options.delay_millis;
+        self.side_offset_px = options.side_offset_px;
+        self.padding_x_px = options.padding_x_px;
+        self.padding_y_px = options.padding_y_px;
+        self.reveal_millis = options.reveal_millis;
+        self
     }
 }
 

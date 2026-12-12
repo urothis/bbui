@@ -502,6 +502,94 @@ pub(super) fn clear_menu_history_action_resets_recency_without_affecting_other_m
 }
 
 #[test]
+fn tooltip_reveal_settles_without_idle_component_changes() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let host = WidgetTree::new(WidgetNode::tooltip_with_options(
+        "Source reveal",
+        WidgetNode::button("Hint"),
+        crate::TooltipOptions {
+            delay_millis: 300,
+            reveal_millis: 130,
+            ..Default::default()
+        },
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let child = app.world().get::<UiChildren>(host).unwrap().0[0];
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::PointerEnter {
+        window,
+        target: child,
+    }];
+    app.update();
+    advance_tooltips_by(app.world_mut(), 0.27);
+    assert!(!app.world().get::<Tooltip>(host).unwrap().visible);
+    advance_tooltips_by(app.world_mut(), 0.06);
+    let tooltip = app.world().get::<Tooltip>(host).unwrap();
+    assert!(tooltip.visible);
+    assert!(tooltip.reveal_progress > 0 && tooltip.reveal_progress < 1000);
+    advance_tooltips_by(app.world_mut(), 0.1);
+    assert_eq!(
+        app.world().get::<Tooltip>(host).unwrap().reveal_progress,
+        1000
+    );
+    let settled_tick = entity_component_changed_tick::<Tooltip>(app.world(), host);
+    app.world_mut().increment_change_tick();
+    advance_tooltips_by(app.world_mut(), 0.5);
+    assert_eq!(
+        entity_component_changed_tick::<Tooltip>(app.world(), host),
+        settled_tick
+    );
+}
+
+#[test]
+fn tooltip_follows_keyboard_focus_and_survives_pointer_departure() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    app.init_resource::<UiFocus>();
+    let window = app.world_mut().spawn_empty().id();
+    let host = WidgetTree::new(WidgetNode::tooltip(
+        "Keyboard hint",
+        WidgetNode::button("Apply"),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let child = app.world().get::<UiChildren>(host).unwrap().0[0];
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = Some(child);
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::FocusChanged {
+        window,
+        previous: None,
+        current: Some(child),
+    }];
+    app.update();
+    advance_tooltips_by(app.world_mut(), 0.5);
+    assert!(app.world().get::<Tooltip>(host).unwrap().visible);
+
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::PointerLeave {
+        window,
+        target: child,
+    }];
+    app.update();
+    assert!(app.world().get::<Tooltip>(host).unwrap().visible);
+
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = None;
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::FocusChanged {
+        window,
+        previous: Some(child),
+        current: None,
+    }];
+    app.update();
+    assert!(!app.world().get::<Tooltip>(host).unwrap().visible);
+}
+
+#[test]
 pub(super) fn tooltip_waits_for_pointer_dwell_then_paints_and_hides_on_leave() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

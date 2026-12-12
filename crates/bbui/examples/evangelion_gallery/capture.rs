@@ -163,6 +163,51 @@ fn capture_gallery() {
         for _ in 0..10 {
             app.update();
         }
+        if std::env::var_os("BBUI_EVANGELION_CAPTURE_OPEN_TOOLTIP").is_some() {
+            use bbui_core::{UiChildren, UiInputEvent, UiInputQueue};
+            use bbui_layout::UiLayoutResult;
+            let host = keyed(app.world(), "tooltip-Original").expect("source tooltip host");
+            let child = app
+                .world()
+                .get::<UiChildren>(host)
+                .and_then(|children| children.0.first())
+                .copied()
+                .expect("source tooltip trigger");
+            {
+                let window = app
+                    .world()
+                    .iter_entities()
+                    .find(|entry| entry.contains::<PrimaryWindow>())
+                    .expect("capture window")
+                    .id();
+                let rect = app
+                    .world()
+                    .get::<UiLayoutResult>(child)
+                    .expect("source tooltip trigger layout")
+                    .rect;
+                app.world_mut()
+                    .resource_mut::<UiInputQueue>()
+                    .push(UiInputEvent::PointerMove {
+                        window,
+                        position: [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5],
+                        time_seconds: 0.0,
+                    });
+                app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                    Duration::from_millis(500),
+                ));
+                app.update();
+                app.update();
+                assert!(
+                    app.world()
+                        .get::<bbui_widgets::Tooltip>(host)
+                        .is_some_and(|tooltip| tooltip.visible),
+                    "capture tooltip must be visible after source dwell"
+                );
+                app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                    Duration::ZERO,
+                ));
+            }
+        }
         let bytes = read_frame(&mut app, &target, 0);
         save_png(&output.join(format!("{CAPTURE_PREFIX}-{name}.png")), &bytes);
         if kind == ThemeKind::Light {

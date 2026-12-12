@@ -69,6 +69,31 @@ pub(super) fn tooltip_painter_uses_typed_bounds_padding_margin_and_anchor_gap() 
         item.primitive,
         Primitive::Line { color, width, .. } if color == border && width == 2.0
     )));
+    let source_tooltip = Tooltip::new("Source spacing").with_options(crate::TooltipOptions {
+        delay_millis: 300,
+        side_offset_px: Some(8),
+        padding_x_px: Some(10),
+        padding_y_px: Some(7),
+        reveal_millis: 0,
+    });
+    let mut source_items = Vec::new();
+    paint_tooltip_overlay(
+        &world,
+        owner,
+        &source_tooltip,
+        window,
+        &theme,
+        &mut source_items,
+    );
+    assert!(source_items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { origin, text, .. }
+            if *origin == [110.0, 75.0] && text == "Source spacing"
+    )));
+    assert!(source_items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedRect { rect, .. } if rect.y == 68.0
+    )));
 }
 
 #[test]

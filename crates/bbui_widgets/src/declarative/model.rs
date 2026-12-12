@@ -126,6 +126,7 @@ pub enum WidgetSpec {
     },
     Tooltip {
         text: String,
+        options: TooltipOptions,
     },
     Progress {
         progress: Progress,
@@ -570,9 +571,19 @@ impl WidgetNode {
             .with_width(UiLength::Fill(1.0))
     }
     pub fn tooltip(text: impl Into<String>, child: Self) -> Self {
+        Self::tooltip_with_options(text, child, TooltipOptions::default())
+    }
+    pub fn tooltip_with_options(
+        text: impl Into<String>,
+        child: Self,
+        options: TooltipOptions,
+    ) -> Self {
         Self {
             key: None,
-            spec: WidgetSpec::Tooltip { text: text.into() },
+            spec: WidgetSpec::Tooltip {
+                text: text.into(),
+                options,
+            },
             children: vec![child],
             layout: None,
             role: None,

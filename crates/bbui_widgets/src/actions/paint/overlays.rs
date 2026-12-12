@@ -1,5 +1,11 @@
 use super::*;
 
+static TOOLTIP_REVEAL: std::sync::LazyLock<bbui_motion::MotionCurve> =
+    std::sync::LazyLock::new(|| {
+        bbui_motion::MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0)
+            .unwrap_or(bbui_motion::MotionCurve::EaseOut)
+    });
+
 pub(in crate::actions) fn paint_tooltip_overlay(
     world: &World,
     owner: Entity,
@@ -33,8 +39,14 @@ pub(in crate::actions) fn paint_tooltip_overlay(
             height: 720.0,
         });
     let spacing = theme.spacing.tooltip;
-    let padding_x = spacing.padding_x.max(4.0);
-    let padding_y = spacing.padding_y.max(3.0);
+    let padding_x = tooltip
+        .padding_x_px
+        .map_or(spacing.padding_x, f32::from)
+        .max(4.0);
+    let padding_y = tooltip
+        .padding_y_px
+        .map_or(spacing.padding_y, f32::from)
+        .max(3.0);
     let max_content_width = spacing
         .maximum_width
         .min((viewport.width - padding_x * 2.0).max(1.0));
@@ -48,17 +60,18 @@ pub(in crate::actions) fn paint_tooltip_overlay(
         .viewport_margin
         .min(viewport.width * 0.5)
         .min(viewport.height * 0.5);
-    let below = anchor.rect.y + anchor.rect.height + spacing.anchor_gap;
+    let anchor_gap = tooltip.side_offset_px.map_or(spacing.anchor_gap, f32::from);
+    let below = anchor.rect.y + anchor.rect.height + anchor_gap;
     let y = if below + height <= viewport.y + viewport.height - margin {
         below
     } else {
-        anchor.rect.y - height - spacing.anchor_gap
+        anchor.rect.y - height - anchor_gap
     }
     .clamp(
         viewport.y + margin,
         (viewport.y + viewport.height - height - margin).max(viewport.y + margin),
     );
-    let rect = Rect {
+    let mut rect = Rect {
         x: anchor.rect.x.clamp(
             viewport.x + margin,
             (viewport.x + viewport.width - width - margin).max(viewport.x + margin),
@@ -67,6 +80,18 @@ pub(in crate::actions) fn paint_tooltip_overlay(
         width,
         height: height.min(viewport.height - margin * 2.0),
     };
+    let reveal = if tooltip.reveal_millis == 0 {
+        1.0
+    } else {
+        TOOLTIP_REVEAL.sample(tooltip.reveal_progress as f32 / 1000.0)
+    };
+    let scale = 0.95 + 0.05 * reveal;
+    let center_x = rect.x + rect.width * 0.5;
+    let center_y = rect.y + rect.height * 0.5;
+    rect.width *= scale;
+    rect.height *= scale;
+    rect.x = center_x - rect.width * 0.5;
+    rect.y = center_y - rect.height * 0.5;
     let clip = ClipRect::from(viewport);
     let z = anchor
         .z
@@ -100,6 +125,7 @@ pub(in crate::actions) fn paint_tooltip_overlay(
     let border_width = style
         .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
         .unwrap_or(1.0);
+    let shadow_start = output.len();
     push_popup_shadow(
         rect,
         radius,
@@ -109,18 +135,40 @@ pub(in crate::actions) fn paint_tooltip_overlay(
         theme,
         output,
     );
+    for draw in &mut output[shadow_start..] {
+        if let Primitive::Shadow { color, shadow, .. } = &mut draw.primitive {
+            *color = with_opacity(*color, reveal);
+            *shadow = with_opacity(*shadow, reveal);
+        }
+    }
+    if let Some(glow) = world
+        .get::<UiVisualEffects>(owner)
+        .and_then(|effects| effects.edge_glow.as_ref())
+    {
+        let mut glow = glow.clone();
+        glow.strength *= reveal;
+        push_effect_glow(
+            output,
+            Some(clip),
+            z.saturating_sub(1),
+            ClipRect::from(rect),
+            radius,
+            &glow,
+            theme,
+        );
+    }
     output.push(item(
         clip,
         z,
         Primitive::RoundedRect {
             rect: ClipRect::from(rect),
             radius,
-            color: surface,
+            color: with_opacity(surface, reveal),
         },
     ));
     push_rect_outline_with_width(
         rect,
-        border,
+        with_opacity(border, reveal),
         clip,
         z.saturating_add(1),
         border_width,
@@ -143,7 +191,7 @@ pub(in crate::actions) fn paint_tooltip_overlay(
                 origin: [rect.x + padding_x, rect.y + padding_y],
                 text: tooltip.text.clone(),
             },
-            foreground,
+            with_opacity(foreground, reveal),
             theme,
             true,
         ),

@@ -60,7 +60,7 @@ pub use commands::{
 pub use controls::{
     Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
     IconButtonAssetStatus, InputGroup, Label, RadioGroup, TextArea, TextField, Tooltip,
-    WidgetStatus,
+    TooltipOptions, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,

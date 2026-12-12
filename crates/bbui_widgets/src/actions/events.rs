@@ -632,11 +632,17 @@ pub fn process_routed_widget_events(world: &mut World) {
             UiRoutedEvent::FocusChanged {
                 window,
                 previous,
-                current: _,
+                current,
             } => {
                 if let Some(previous) = previous {
                     handle_widget_focus_departure(world, previous, &mut emitted);
                 }
+                let hovered = world
+                    .get_resource::<UiFocus>()
+                    .and_then(|focus| focus.state(window))
+                    .and_then(|state| state.hovered)
+                    .filter(|target| tooltip_host(world, *target).is_some());
+                set_tooltip_hover(world, window, hovered.or(current));
                 world
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
@@ -698,10 +704,12 @@ pub(super) fn set_tooltip_hover(world: &mut World, window: Entity, target: Optio
         && let Some(mut tooltip) = world.get_mut::<Tooltip>(previous.owner)
     {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
     if let Some(next) = next {
         if let Some(mut tooltip) = world.get_mut::<Tooltip>(next.owner) {
             tooltip.visible = false;
+            tooltip.reveal_progress = 0;
         }
         world
             .resource_mut::<WidgetTooltips>()
@@ -722,9 +730,19 @@ pub(super) fn clear_tooltip_hover(world: &mut World, window: Entity, target: Ent
     if hover.trigger != target && hover.owner != target {
         return;
     }
+    let focused = world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(window))
+        .and_then(|state| state.focused)
+        .filter(|focused| tooltip_host(world, *focused).is_some());
+    if let Some(focused) = focused {
+        set_tooltip_hover(world, window, Some(focused));
+        return;
+    }
     world.resource_mut::<WidgetTooltips>().0.remove(&window);
     if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
 }
 
@@ -747,7 +765,7 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
         .filter_map(|(window, hover)| {
             world
                 .get::<Tooltip>(hover.owner)
-                .is_some_and(|tooltip| !tooltip.visible)
+                .is_some_and(|tooltip| !tooltip.visible || tooltip.reveal_progress < 1000)
                 .then_some(*window)
         })
         .collect();
@@ -766,11 +784,21 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
             .collect::<Vec<_>>()
     };
     for hover in hovers {
-        let should_show = world
-            .get::<Tooltip>(hover.owner)
-            .is_some_and(|tooltip| hover.elapsed_seconds * 1000.0 >= tooltip.delay_millis as f32);
-        if should_show && let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
-            tooltip.visible = true;
+        if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
+            let reveal_elapsed = hover.elapsed_seconds * 1000.0 - tooltip.delay_millis as f32;
+            if reveal_elapsed < 0.0 {
+                continue;
+            }
+            let progress = if tooltip.reveal_millis == 0 {
+                1000
+            } else {
+                ((reveal_elapsed / tooltip.reveal_millis as f32).clamp(0.0, 1.0) * 1000.0).round()
+                    as u16
+            };
+            if !tooltip.visible || tooltip.reveal_progress != progress {
+                tooltip.visible = true;
+                tooltip.reveal_progress = progress;
+            }
         }
     }
 }

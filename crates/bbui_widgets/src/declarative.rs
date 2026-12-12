@@ -27,7 +27,7 @@ use crate::{
     InputGroup, KeyboardHint, Label, ListModel, MenuControl, MenuDisplay, MenuItemControl,
     MenuTree, MeterValue, NodeGraph, NumericField, NumericFieldKind, Panel, PreviewGrid, Progress,
     RadioGroup, Slider, SwitchVisuals, Tag, TextArea, TextField, Tooltip as TooltipControl,
-    TreeModel, UiVisualEffects,
+    TooltipOptions, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
     evangelion::cards::EvangelionShowCard,
     evangelion::charts::EvangelionChart,

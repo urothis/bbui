@@ -8,7 +8,7 @@ use bbui_motion::MotionCurve;
 use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
-    UiBorderEffect, UiTextEffects, UiVisualEffects, WidgetNode,
+    TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
     evangelion::{
         EvangelionFontRole, EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone,
         EvangelionVisuals, plate,
@@ -670,9 +670,39 @@ pub fn tooltip(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(11.5 * theme.font_scale),
     );
-    WidgetNode::tooltip(text, child)
-        .with_style(style)
-        .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone())
+    let glow_strength = visuals.glow_strength.unwrap_or_else(|| {
+        if theme.preset == EvangelionPreset::Original {
+            if theme.kind == ThemeKind::Dark {
+                0.42
+            } else {
+                0.2
+            }
+        } else {
+            0.0
+        }
+    });
+    let mut node = WidgetNode::tooltip_with_options(
+        text,
+        child,
+        TooltipOptions {
+            delay_millis: 300,
+            side_offset_px: Some(8),
+            padding_x_px: Some(10),
+            padding_y_px: Some(7),
+            reveal_millis: 130,
+        },
+    )
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvangelionFontRole::Mono).clone());
+    if glow_strength > 0.0 {
+        node = node.with_visual_effects(
+            UiVisualEffects::default().with_edge_glow(
+                UiEdgeGlow::solid(visuals.accent.unwrap_or(theme.palette.live), 12.0, 0.0)
+                    .with_strength(glow_strength),
+            ),
+        );
+    }
+    node
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1014,6 +1044,24 @@ pub fn emergency(
 mod tests {
     use super::*;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn source_tooltip_uses_published_delay_offset_and_padding() {
+        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let node = tooltip(
+            &theme,
+            "A.T. FIELD",
+            WidgetNode::button("FIELD"),
+            &EvangelionVisuals::default(),
+        );
+        assert!(
+            matches!(node.spec, bbui_widgets::WidgetSpec::Tooltip { options, .. }
+            if options.delay_millis == 300
+                && options.side_offset_px == Some(8)
+                && options.padding_x_px == Some(10)
+                && options.padding_y_px == Some(7))
+        );
+    }
     use bbui_widgets::evangelion::EvangelionPreset;
 
     #[test]

@@ -56,6 +56,20 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("evangelion_overlays/tooltip_build", |b| {
+        b.iter(|| {
+            black_box(overlays::tooltip(
+                &theme,
+                "A.T. FIELD — phase barrier",
+                WidgetNode::button("A.T. FIELD"),
+                &visuals,
+            ))
+        })
+    });
+    let mut idle_tooltips = tooltip_scene(48);
+    c.bench_function("evangelion_overlays/tooltip_idle_48", |b| {
+        b.iter(|| idle_tooltips.update())
+    });
     c.bench_function("evangelion_overlays/emergency_wall_24", |b| {
         b.iter(|| {
             black_box(overlays::emergency(
@@ -449,4 +463,41 @@ fn hex_scene(count: usize, paint: bool) -> (App, Entity) {
     });
     assert!(target.is_some());
     (app, target.unwrap_or(root))
+}
+
+fn tooltip_scene(count: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1280.0, 900.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let nodes = (0..count).map(|index| {
+        overlays::tooltip(
+            &theme,
+            format!("Channel {index} details"),
+            WidgetNode::button(format!("Channel {index}")),
+            &EvangelionVisuals::default(),
+        )
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    app.update();
+    app
 }

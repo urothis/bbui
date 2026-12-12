@@ -594,10 +594,10 @@ pub(super) fn insert_control(
 ) -> Result<(), WidgetTreeError> {
     match spec {
         WidgetSpec::Container { .. } => {}
-        WidgetSpec::Tooltip { text } => {
+        WidgetSpec::Tooltip { text, options } => {
             world
                 .entity_mut(entity)
-                .insert(TooltipControl::new(text.clone()));
+                .insert(TooltipControl::new(text.clone()).with_options(*options));
         }
         WidgetSpec::Label { text, wrap } => {
             let mut text_layout = UiTextLayout::default();
