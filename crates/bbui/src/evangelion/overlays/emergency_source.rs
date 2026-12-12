@@ -336,7 +336,7 @@ pub fn emergency_takeover_source(
     }
     let layout = emergency_wall_layout(&options.wall);
     let frame = options.wall.frame();
-    let wall_intensity = frame.wall_opacity * frame.brightness;
+    let wall_intensity = frame.wall_opacity;
     let wide_dock = width >= 1050.0;
     let dock_height = dock_size([width, height])[1];
     let original = theme.preset == EvangelionPreset::Original;
@@ -527,6 +527,18 @@ pub fn emergency_takeover_source(
         0.0
     };
     let mut layers = vec![wall];
+    layers.push(
+        WidgetNode::overlay([])
+            .with_key("emg:brightness")
+            .with_layout(UiLayoutNode {
+                mode: bbui_layout::UiLayoutMode::Overlay,
+                z_index: 40,
+                ..Default::default()
+            })
+            .with_width(UiLength::Px(width))
+            .with_height(UiLength::Px(height))
+            .with_paint(brightness_shade_paint([width, height], frame.brightness)),
+    );
     if crt_strength > 0.0 {
         let fui = theme.preset != EvangelionPreset::Original;
         let (scanline_alpha, vignette_alpha, inner_radius, center, radii) = if fui {
@@ -537,6 +549,11 @@ pub fn emergency_takeover_source(
         layers.push(
             WidgetNode::overlay([])
                 .with_key("emg:crt")
+                .with_layout(UiLayoutNode {
+                    mode: bbui_layout::UiLayoutMode::Overlay,
+                    z_index: 60,
+                    ..Default::default()
+                })
                 .with_width(UiLength::Px(width))
                 .with_height(UiLength::Px(height))
                 .with_paint(Primitive::CrtOverlay {
@@ -592,6 +609,19 @@ fn dock_gradient_paint(ground: Rgba, width: f32, height: f32, opacity: f32) -> P
             (0.34, ground.with_alpha(0.98 * opacity)),
             (1.0, ground.with_alpha(0.98 * opacity)),
         ],
+    }
+}
+
+fn brightness_shade_paint(viewport: [f32; 2], brightness: f32) -> Primitive {
+    Primitive::RoundedRect {
+        rect: ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: viewport[0],
+            height: viewport[1],
+        },
+        radius: 0.0,
+        color: source_color(0x000000).with_alpha((1.0 - brightness).clamp(0.0, 1.0)),
     }
 }
 
@@ -690,7 +720,7 @@ struct MountedEmergencyTile {
     entity: bevy::prelude::Entity,
     label: Option<bevy::prelude::Entity>,
     base_paint: Primitive,
-    base_label_style: Option<UiInlineStyle>,
+    base_label_color: Option<Rgba>,
     label_behind_dock: bool,
     last_frame: Option<EmergencyTileFrame>,
 }
@@ -700,6 +730,7 @@ struct MountedEmergencyTile {
 pub struct EmergencyTakeoverHandle {
     wall: bevy::prelude::Entity,
     haze: bevy::prelude::Entity,
+    brightness: bevy::prelude::Entity,
     dock: bevy::prelude::Entity,
     dock_controls: Vec<bevy::prelude::Entity>,
     dock_ground: Rgba,
@@ -713,6 +744,7 @@ pub struct EmergencyTakeoverHandle {
     last_motion: Option<(Duration, EmergencyPulse, bool)>,
     last_strobe_dark: Option<bool>,
     last_wall_intensity: Option<f32>,
+    last_brightness: Option<f32>,
     last_dock: Option<f32>,
 }
 
@@ -754,6 +786,7 @@ impl EmergencyTakeoverHandle {
         }
         let wall = *keys.get("emg:wall")?;
         let haze = *keys.get("emg:haze")?;
+        let brightness = *keys.get("emg:brightness")?;
         let dock = *keys.get("emg:dock")?;
         let dock_controls = [
             "emg:jp",
@@ -766,6 +799,7 @@ impl EmergencyTakeoverHandle {
         .filter_map(|key| keys.get(key).copied())
         .collect();
         let layout = emergency_wall_layout(&options.wall);
+        let dock_height = dock_size(options.wall.viewport)[1];
         let mut tiles = Vec::with_capacity(layout.tiles.len());
         for tile in layout.tiles {
             let entity = *keys.get(&format!("emg:tile:{}:{}", tile.column, tile.row))?;
@@ -782,14 +816,21 @@ impl EmergencyTakeoverHandle {
                 },
                 visuals,
             );
-            let label_behind_dock = tile.y + layout.tile_height * 0.5
-                > options.wall.viewport[1] - 148.0_f32.min(options.wall.viewport[1] * 0.36) + 8.0;
+            let label_behind_dock =
+                tile.y + layout.tile_height * 0.5 > options.wall.viewport[1] - dock_height + 8.0;
             tiles.push(MountedEmergencyTile {
                 tile,
                 entity,
                 label,
                 base_paint: base.paint?.0,
-                base_label_style: base.children.first().and_then(|child| child.style.clone()),
+                base_label_color: base
+                    .children
+                    .first()
+                    .and_then(|child| child.style.as_ref())
+                    .and_then(|style| match style.0.get(&UiStyleProperty::Foreground) {
+                        Some(UiStyleValue::Color(color)) => Some(*color),
+                        _ => None,
+                    }),
                 label_behind_dock,
                 last_frame: None,
             });
@@ -806,6 +847,7 @@ impl EmergencyTakeoverHandle {
         Some(Self {
             wall,
             haze,
+            brightness,
             dock,
             dock_controls,
             dock_ground,
@@ -827,6 +869,7 @@ impl EmergencyTakeoverHandle {
             last_motion: None,
             last_strobe_dark: None,
             last_wall_intensity: None,
+            last_brightness: None,
             last_dock: None,
         })
     }
@@ -840,9 +883,18 @@ impl EmergencyTakeoverHandle {
         let frame = options.frame();
         let strobe_changed = self.last_strobe_dark != Some(frame.strobe_dark);
         self.last_strobe_dark = Some(frame.strobe_dark);
-        let wall_intensity = frame.wall_opacity * frame.brightness;
+        let wall_intensity = frame.wall_opacity;
         let intensity_changed = self.last_wall_intensity != Some(wall_intensity);
         self.last_wall_intensity = Some(wall_intensity);
+        if self.last_brightness != Some(frame.brightness) {
+            self.last_brightness = Some(frame.brightness);
+            let paint = brightness_shade_paint(self.viewport, frame.brightness);
+            if let Some(mut current) = world.get_mut::<UiPaint>(self.brightness)
+                && current.0 != paint
+            {
+                current.0 = paint;
+            }
+        }
         let gutter_paint = gutter_paint(self.gutter, self.viewport, frame);
         if let Some(mut current) = world.get_mut::<UiPaint>(self.wall)
             && current.0 != gutter_paint
@@ -919,26 +971,19 @@ impl EmergencyTakeoverHandle {
                 current.0 = paint;
             }
             if let Some(label) = mounted.label
-                && let Some(mut style) = mounted.base_label_style.clone()
+                && !mounted.label_behind_dock
+                && let Some(mut style) = world.get_mut::<UiInlineStyle>(label)
             {
-                style.set(
-                    UiStyleProperty::Opacity,
-                    UiStyleValue::Scalar(if mounted.label_behind_dock {
-                        0.0
-                    } else {
-                        visibility * wall_intensity
-                    }),
-                );
-                if frame.strobe_dark {
-                    style.set(
-                        UiStyleProperty::Foreground,
-                        UiStyleValue::Color(self.accent),
-                    );
+                let opacity = UiStyleValue::Scalar(visibility * wall_intensity);
+                if style.0.get(&UiStyleProperty::Opacity) != Some(&opacity) {
+                    style.set(UiStyleProperty::Opacity, opacity);
                 }
-                if let Some(mut current) = world.get_mut::<UiInlineStyle>(label)
-                    && *current != style
-                {
-                    *current = style;
+                if let Some(base) = mounted.base_label_color {
+                    let foreground =
+                        UiStyleValue::Color(if frame.strobe_dark { self.accent } else { base });
+                    if style.0.get(&UiStyleProperty::Foreground) != Some(&foreground) {
+                        style.set(UiStyleProperty::Foreground, foreground);
+                    }
                 }
             }
         }

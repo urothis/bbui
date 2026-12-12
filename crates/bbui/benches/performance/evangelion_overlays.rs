@@ -198,6 +198,31 @@ pub fn bench(c: &mut Criterion) {
             breathing_emergency.update();
         })
     });
+    let (mut breathing_model, breathing_model_root) = emergency_scene(true);
+    let breathing_model_handle = EmergencyTakeoverHandle::bind(
+        breathing_model.world(),
+        breathing_model_root,
+        &theme,
+        &emergency_options,
+        &visuals,
+    );
+    assert!(breathing_model_handle.is_some(), "emergency model handle");
+    let Some(mut breathing_model_handle) = breathing_model_handle else {
+        return;
+    };
+    let mut model_frame = 0u64;
+    c.bench_function(
+        "evangelion_overlays/emergency_takeover_breathe_advance_only",
+        |b| {
+            b.iter(|| {
+                model_frame = model_frame.wrapping_add(1);
+                let mut wall = emergency_options.wall;
+                wall.pulse = EmergencyPulse::Breathe;
+                wall.elapsed = Duration::from_secs_f64(3.2 + (model_frame % 240) as f64 / 60.0);
+                breathing_model_handle.advance(breathing_model.world_mut(), &wall);
+            })
+        },
+    );
     c.bench_function("evangelion_overlays/alert_flash_three_build", |b| {
         b.iter(|| black_box(flash_nodes(&theme, Duration::ZERO)))
     });

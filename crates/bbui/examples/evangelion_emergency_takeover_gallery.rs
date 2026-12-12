@@ -3,7 +3,7 @@
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
     overlays::{
-        EmergencyTakeoverHandle, EmergencyTakeoverOptions, EmergencyWallOptions,
+        EmergencyPulse, EmergencyTakeoverHandle, EmergencyTakeoverOptions, EmergencyWallOptions,
         show_emergency_takeover,
     },
 };
@@ -39,6 +39,12 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .unwrap_or(if cfg!(test) { 3.6 } else { 0.0 });
     let theme = EvangelionTheme::new(preset, kind);
     let mut options = EmergencyTakeoverOptions::new([WIDTH, HEIGHT]);
+    options.wall.pulse = match std::env::var("BBUI_EVANGELION_PULSE").as_deref() {
+        Ok("steady") => EmergencyPulse::Steady,
+        Ok("breathe") => EmergencyPulse::Breathe,
+        Ok("blink") => EmergencyPulse::Blink,
+        _ => EmergencyPulse::Strobe,
+    };
     options.crt_strength = 1.0;
     options.wall.grain = 0.26;
     options.message = Some("Containment zone isolated. Verify all channels before reset.".into());
@@ -134,6 +140,16 @@ fn validate_dock_placement() {
         .get::<UiLayoutResult>(dock)
         .expect("dock layout")
         .rect;
+    let z = |key| {
+        app.world()
+            .get::<UiLayoutResult>(capture::keyed(app.world(), key).expect("takeover layer"))
+            .expect("takeover layer layout")
+            .z
+    };
+    assert!(z("emg:wall") < z("emg:brightness"));
+    assert!(z("emg:brightness") < z("emg:crt"));
+    assert!(z("emg:crt") < z("emg:dock"));
+    assert!(z("emg:dock") < z("emg:jp"));
     assert!(dock_rect.y >= 800.0 && dock_rect.bottom() <= HEIGHT + 0.01);
     let mut baseline = None;
     for key in [

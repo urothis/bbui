@@ -643,18 +643,22 @@ mod tests {
         use crate::evangelion::{
             EvangelionPreset, EvangelionTheme, EvangelionVisuals,
             overlays::{
-                EmergencyTakeoverHandle, EmergencyTakeoverOptions, emergency_wall_layout,
-                show_emergency_takeover,
+                EmergencyPulse, EmergencyTakeoverHandle, EmergencyTakeoverOptions,
+                emergency_wall_layout, show_emergency_takeover,
             },
         };
         use bbui_style::ThemeKind;
         let (mut app, window, base) = app();
         app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution = bevy::window::WindowResolution::new(1280, 900);
+        app.world_mut()
             .resource_mut::<UiFocus>()
             .state_mut(window)
             .focused = Some(base);
         let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
-        let mut options = EmergencyTakeoverOptions::new([1280.0, 720.0]);
+        let mut options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
         show_emergency_takeover(
             app.world_mut(),
             window,
@@ -677,7 +681,17 @@ mod tests {
             &EvangelionVisuals::default(),
         )
         .unwrap();
-        let last = emergency_wall_layout(&options.wall)
+        let layout = emergency_wall_layout(&options.wall);
+        let uncovered_label_tile = layout
+            .tiles
+            .iter()
+            .find(|tile| {
+                let center = tile.y + layout.tile_height * 0.5;
+                center > 900.0 - 148.0 + 8.0 && center <= 900.0 - 94.0 + 8.0
+            })
+            .cloned()
+            .expect("tile label in the newly uncovered dock band");
+        let last = layout
             .tiles
             .into_iter()
             .max_by_key(|tile| tile.delay_ms)
@@ -706,6 +720,22 @@ mod tests {
         handle.advance(app.world_mut(), &options.wall);
         assert!(alpha(app.world()) > 0.0);
         assert_eq!(title_opacity(app.world()), Some(UiStyleValue::Scalar(1.0)));
+        let uncovered = find_key(
+            app.world(),
+            root,
+            &format!(
+                "emg:tile:{}:{}",
+                uncovered_label_tile.column, uncovered_label_tile.row
+            ),
+        )
+        .unwrap();
+        let uncovered_label = app.world().get::<UiChildren>(uncovered).unwrap().0[0];
+        assert_eq!(
+            app.world()
+                .get::<UiInlineStyle>(uncovered_label)
+                .and_then(|style| style.0.get(&UiStyleProperty::Opacity)),
+            Some(&UiStyleValue::Scalar(1.0))
+        );
         assert_eq!(
             find_key(
                 app.world(),
@@ -713,6 +743,37 @@ mod tests {
                 &format!("emg:tile:{}:{}", last.column, last.row)
             ),
             Some(tile)
+        );
+        let shade = find_key(app.world(), root, "emg:brightness").unwrap();
+        options.wall.pulse = EmergencyPulse::Breathe;
+        handle.advance(app.world_mut(), &options.wall);
+        let tile_paint = app
+            .world()
+            .get::<bbui_render::UiPaint>(tile)
+            .unwrap()
+            .0
+            .clone();
+        let label_style = app
+            .world()
+            .get::<UiInlineStyle>(uncovered_label)
+            .unwrap()
+            .clone();
+        let shade_alpha = |world: &World| match &world.get::<bbui_render::UiPaint>(shade).unwrap().0
+        {
+            Primitive::RoundedRect { color, .. } => color.3,
+            _ => panic!("Emergency brightness must use one GPU overlay"),
+        };
+        let first_shade_alpha = shade_alpha(app.world());
+        options.wall.elapsed = std::time::Duration::from_millis(3_800);
+        handle.advance(app.world_mut(), &options.wall);
+        assert_ne!(shade_alpha(app.world()), first_shade_alpha);
+        assert_eq!(
+            app.world().get::<bbui_render::UiPaint>(tile).unwrap().0,
+            tile_paint
+        );
+        assert_eq!(
+            app.world().get::<UiInlineStyle>(uncovered_label).unwrap(),
+            &label_style
         );
         let ack = find_key(app.world(), root, "modal:action:0").unwrap();
         app.world_mut()
