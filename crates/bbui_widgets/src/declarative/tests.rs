@@ -165,6 +165,32 @@ fn label_tracking_updates_and_clears_without_replacing_the_label() {
 }
 
 #[test]
+fn label_horizontal_scale_updates_and_resets_without_replacing_the_label() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("活動限界まで").with_label_horizontal_scale(0.75))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        0.75
+    );
+    WidgetTree::new(WidgetNode::label("活動限界まで").with_label_horizontal_scale(0.9))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        0.9
+    );
+    WidgetTree::new(WidgetNode::label("活動限界まで"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        1.0
+    );
+}
+
+#[test]
 fn editor_text_inset_mounts_and_reconciles_without_changing_its_value() {
     let mut world = World::new();
     let original = WidgetNode::text_field("", "pilot")

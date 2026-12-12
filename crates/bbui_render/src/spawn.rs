@@ -306,10 +306,17 @@ pub(super) fn spawn_primitive(
                 .map(|style| style.horizontal_scale)
                 .filter(|scale| scale.is_finite() && *scale > 0.0 && *scale != 1.0)
             {
-                parent
-                    .commands()
-                    .entity(entity)
-                    .insert(UiTransform::from_scale(Vec2::new(scale, 1.0)));
+                // Bevy scales UI nodes around their center. Text horizontal
+                // scaling follows the text origin so callers can position and
+                // center scaled glyphs using their measured advance.
+                let transform = UiTransform {
+                    translation: bevy::ui::Val2::new(
+                        Val::Px(-0.5 * (1.0 - scale) * *max_width),
+                        Val::Px(0.0),
+                    ),
+                    ..UiTransform::from_scale(Vec2::new(scale, 1.0))
+                };
+                parent.commands().entity(entity).insert(transform);
             }
             output.push(entity);
         }

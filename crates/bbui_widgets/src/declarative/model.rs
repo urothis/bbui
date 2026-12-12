@@ -237,6 +237,7 @@ pub struct WidgetNode {
     pub table_header_face: Option<UiFontFace>,
     /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
     pub letter_spacing: Option<f32>,
+    pub label_horizontal_scale: Option<f32>,
     pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
@@ -267,6 +268,7 @@ pub(crate) struct WidgetProps {
     pub font_face: Option<UiFontFace>,
     pub table_header_face: Option<UiFontFace>,
     pub letter_spacing: Option<f32>,
+    pub label_horizontal_scale: Option<f32>,
     pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
@@ -302,6 +304,7 @@ impl From<&WidgetNode> for WidgetProps {
             font_face: node.font_face.clone(),
             table_header_face: node.table_header_face.clone(),
             letter_spacing: node.letter_spacing,
+            label_horizontal_scale: node.label_horizontal_scale,
             text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
@@ -338,6 +341,7 @@ impl WidgetNode {
             font_face: None,
             table_header_face: None,
             letter_spacing: None,
+            label_horizontal_scale: None,
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
@@ -640,6 +644,7 @@ impl WidgetNode {
             font_face: None,
             table_header_face: None,
             letter_spacing: None,
+            label_horizontal_scale: None,
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
@@ -687,6 +692,7 @@ impl WidgetNode {
             font_face: None,
             table_header_face: None,
             letter_spacing: None,
+            label_horizontal_scale: None,
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
@@ -855,6 +861,7 @@ impl WidgetNode {
             font_face: None,
             table_header_face: None,
             letter_spacing: None,
+            label_horizontal_scale: None,
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
@@ -1203,6 +1210,13 @@ impl WidgetNode {
     pub fn with_letter_spacing(mut self, pixels: f32) -> Self {
         if pixels.is_finite() {
             self.letter_spacing = Some(pixels);
+        }
+        self
+    }
+    /// Scale a display label's glyphs horizontally without changing its layout width.
+    pub fn with_label_horizontal_scale(mut self, scale: f32) -> Self {
+        if matches!(self.spec, WidgetSpec::Label { .. }) && scale.is_finite() && scale > 0.0 {
+            self.label_horizontal_scale = Some(scale);
         }
         self
     }

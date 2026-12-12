@@ -491,6 +491,14 @@ pub(super) fn reconcile_node(
     if (spec_changed
         || old_props
             .as_ref()
+            .is_none_or(|old| old.label_horizontal_scale != props.label_horizontal_scale))
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
+    {
+        layout.horizontal_scale = props.label_horizontal_scale.unwrap_or(1.0);
+    }
+    if (spec_changed
+        || old_props
+            .as_ref()
             .is_none_or(|old| old.text_inset != props.text_inset))
         && let Some(mut layout) = world.get_mut::<UiTextLayout>(entity)
     {

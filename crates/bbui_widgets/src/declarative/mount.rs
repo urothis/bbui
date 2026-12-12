@@ -390,6 +390,11 @@ pub(super) fn spawn_node(
             world.entity_mut(id).insert(layout);
         }
     }
+    if let Some(scale) = node.label_horizontal_scale
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.horizontal_scale = scale;
+    }
     if let Some(inset) = node.text_inset
         && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
     {

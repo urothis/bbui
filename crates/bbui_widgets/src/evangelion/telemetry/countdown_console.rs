@@ -251,6 +251,7 @@ pub fn countdown_console(
         WidgetNode::label(options.label_jp.clone())
             .with_style(text(label_ink, 18.0 * theme.font_scale))
             .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+            .with_label_horizontal_scale(0.75)
             .with_height(UiLength::Px(22.0 * theme.density)),
         WidgetNode::label(options.label_en.clone())
             .with_style(text(label_ink, 13.0 * theme.font_scale))

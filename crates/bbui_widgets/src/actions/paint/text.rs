@@ -69,6 +69,7 @@ pub(in crate::actions) fn styled_text_primitive_for_entity(
             .or(Some(LineHeight::RelativeToFont(theme.line_height)));
         if let Some(layout) = text_layout {
             style.letter_spacing = layout.letter_spacing;
+            style.horizontal_scale = layout.horizontal_scale;
             style.justify = layout.justify;
             style.line_break = layout
                 .line_break

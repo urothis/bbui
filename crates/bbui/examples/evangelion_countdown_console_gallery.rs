@@ -2,9 +2,7 @@
 
 use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-    telemetry::{
-        self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
-    },
+    telemetry::{self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo},
 };
 use bbui::prelude::*;
 use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetValue};

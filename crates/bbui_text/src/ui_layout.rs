@@ -317,6 +317,8 @@ pub struct UiTextLayout {
     /// line height, matching BBUI renderer text.
     pub line_height: Option<LineHeight>,
     pub letter_spacing: LetterSpacing,
+    /// Paint-only X scale for display labels. Text layout keeps natural width.
+    pub horizontal_scale: f32,
     /// Optional explicit wrapping rule. Defaults to no wrapping for a single
     /// line field and word wrapping for a multiline area.
     pub line_break: Option<LineBreak>,
@@ -360,6 +362,7 @@ impl Default for UiTextLayout {
             font: None,
             line_height: None,
             letter_spacing: LetterSpacing::default(),
+            horizontal_scale: 1.0,
             line_break: None,
             justify: Justify::default(),
             scale_factor: None,

@@ -190,6 +190,7 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
     assert_eq!(*line_height, LineHeight::RelativeToFont(1.8));
     assert_eq!(*spacing, LetterSpacing::Px(2.0));
     assert_eq!(transform.scale, Vec2::new(1.8, 1.0));
+    assert!(matches!(transform.translation.x, Val::Px(x) if (x - 33.2).abs() < 1e-4));
 }
 
 #[test]
