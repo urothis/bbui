@@ -31,6 +31,7 @@ pub mod indicators;
 pub mod menus;
 pub mod numeric;
 pub mod panels;
+pub mod popover_panel;
 pub mod progress;
 pub mod skeleton;
 pub mod sliders;
@@ -93,6 +94,7 @@ pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,
 };
 pub use panels::{Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PanelState};
+pub use popover_panel::{PopoverPanel, PopoverPanelOptions};
 pub use progress::{
     MeterValue, Progress, ProgressCorners, ProgressFill, ProgressStyle,
     progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,

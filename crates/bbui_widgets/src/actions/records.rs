@@ -198,6 +198,11 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    /// The host should publish a new controlled content-popover snapshot.
+    PopoverOpenRequested {
+        target: Entity,
+        open: bool,
+    },
     SystemMapSelected {
         target: Entity,
         id: Option<String>,

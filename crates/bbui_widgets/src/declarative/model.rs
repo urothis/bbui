@@ -128,6 +128,9 @@ pub enum WidgetSpec {
         text: String,
         options: TooltipOptions,
     },
+    PopoverPanel {
+        options: PopoverPanelOptions,
+    },
     Progress {
         progress: Progress,
     },
@@ -576,6 +579,34 @@ impl WidgetNode {
     }
     pub fn tooltip(text: impl Into<String>, child: Self) -> Self {
         Self::tooltip_with_options(text, child, TooltipOptions::default())
+    }
+    /// An anchored, host-controlled panel containing an arbitrary BBUI subtree.
+    pub fn popover_panel(trigger: Self, content: Self, options: PopoverPanelOptions) -> Self {
+        fn raise_subtree(node: &mut WidgetNode) {
+            let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
+            layout.z_index = layout.z_index.max(200);
+            node.layout = Some(layout);
+            for child in &mut node.children {
+                raise_subtree(child);
+            }
+        }
+        let trigger = trigger
+            .with_width(UiLength::Px(f32::from(options.trigger_size[0])))
+            .with_height(UiLength::Px(f32::from(options.trigger_size[1])));
+        let mut content_layout = content.layout.unwrap_or_else(|| layout_for(&content.spec));
+        content_layout.size.width = UiLength::Px(f32::from(options.content_size[0]));
+        content_layout.size.height = UiLength::Px(f32::from(options.content_size[1]));
+        content_layout.translation = [
+            0.0,
+            f32::from(options.trigger_size[1]) + f32::from(options.side_offset),
+        ];
+        content_layout.z_index = content_layout.z_index.max(200);
+        let mut content = content.with_layout(content_layout);
+        raise_subtree(&mut content);
+        let mut node = Self::new(WidgetSpec::PopoverPanel { options });
+        node.children = vec![trigger, content];
+        node.role = Some("popover-host".into());
+        node
     }
     pub fn tooltip_with_options(
         text: impl Into<String>,

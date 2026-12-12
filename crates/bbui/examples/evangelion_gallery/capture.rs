@@ -163,6 +163,36 @@ fn capture_gallery() {
         for _ in 0..10 {
             app.update();
         }
+        if kind == ThemeKind::Dark
+            && std::env::var_os("BBUI_EVANGELION_OPEN_CONTENT_POPOVER").is_some()
+        {
+            use bbui_core::{UiChildren, UiVisible};
+            let host = keyed(app.world(), "content-popover-Original")
+                .expect("source content popover host");
+            let content = app.world().get::<UiChildren>(host).unwrap().0[1];
+            assert!(
+                app.world()
+                    .get::<bbui_widgets::PopoverPanel>(host)
+                    .unwrap()
+                    .options
+                    .open
+            );
+            assert!(
+                app.world().get::<UiVisible>(content).unwrap().0,
+                "popover invisible: host={:?} trigger={:?} content_layout={:?} content_result={:?}",
+                app.world().get::<bbui_layout::UiLayoutResult>(host),
+                app.world().get::<bbui_layout::UiLayoutResult>(
+                    app.world().get::<UiChildren>(host).unwrap().0[0]
+                ),
+                app.world().get::<bbui_layout::UiLayoutNode>(content),
+                app.world().get::<bbui_layout::UiLayoutResult>(content),
+            );
+            assert!(
+                app.world()
+                    .get::<bbui_layout::UiLayoutResult>(content)
+                    .is_some()
+            );
+        }
         if std::env::var_os("BBUI_EVANGELION_CAPTURE_OPEN_TOOLTIP").is_some() {
             use bbui_core::{UiChildren, UiInputEvent, UiInputQueue};
             use bbui_layout::UiLayoutResult;

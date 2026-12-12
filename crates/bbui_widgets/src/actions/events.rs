@@ -68,6 +68,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 button: UiPointerButton::Primary,
                 position,
             } => {
+                request_popover_close_outside(world, window, target, &mut emitted);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
                     .modifiers
@@ -343,6 +344,14 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                if let Some(owner) = popover_trigger_owner(world, target)
+                    && let Some(panel) = world.get::<PopoverPanel>(owner)
+                {
+                    emitted.push(WidgetEvent::PopoverOpenRequested {
+                        target: owner,
+                        open: !panel.options.open,
+                    });
+                }
                 if click_connector(world, target, position, &mut emitted) {
                     continue;
                 }
@@ -459,7 +468,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 target,
                 key,
                 pressed,
-                repeat: _,
+                repeat,
                 modifiers,
             } => {
                 if workspace_chrome(world, target) {
@@ -469,6 +478,27 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
                     .insert(window, modifiers);
+                if pressed && !repeat {
+                    if key == UiKeyCode::Escape
+                        && let Some(owner) = popover_owner(world, target)
+                        && world
+                            .get::<PopoverPanel>(owner)
+                            .is_some_and(|panel| panel.options.open)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: false,
+                        });
+                    } else if matches!(key, UiKeyCode::Enter | UiKeyCode::Space)
+                        && let Some(owner) = popover_trigger_owner(world, target)
+                        && let Some(panel) = world.get::<PopoverPanel>(owner)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: !panel.options.open,
+                        });
+                    }
+                }
                 if pressed
                     && key == UiKeyCode::Escape
                     && (cancel_panel_reorder(world, window, &mut emitted)
@@ -667,6 +697,65 @@ pub fn process_routed_widget_events(world: &mut World) {
         }
     }
     world.resource_mut::<WidgetEventQueue>().0.extend(emitted);
+}
+
+fn is_within(world: &World, target: Entity, ancestor: Entity) -> bool {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if entity == ancestor {
+            return true;
+        }
+        if !visited.insert(entity) {
+            break;
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    false
+}
+
+fn popover_owner(world: &World, target: Entity) -> Option<Entity> {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if !visited.insert(entity) {
+            return None;
+        }
+        if world.get::<PopoverPanel>(entity).is_some() {
+            return Some(entity);
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    None
+}
+
+fn popover_trigger_owner(world: &World, target: Entity) -> Option<Entity> {
+    let owner = popover_owner(world, target)?;
+    let trigger = *world.get::<UiChildren>(owner)?.0.first()?;
+    is_within(world, target, trigger).then_some(owner)
+}
+
+fn request_popover_close_outside(
+    world: &mut World,
+    window: Entity,
+    target: Entity,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let mut query = world.query::<(Entity, &PopoverPanel, &UiLayoutResult)>();
+    let open_owners: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, panel, layout)| {
+            (layout.window == window && panel.options.open).then_some(owner)
+        })
+        .collect();
+    for owner in open_owners {
+        if !is_within(world, target, owner) {
+            emitted.push(WidgetEvent::PopoverOpenRequested {
+                target: owner,
+                open: false,
+            });
+        }
+    }
 }
 
 pub(super) fn tooltip_host(world: &World, target: Entity) -> Option<Entity> {

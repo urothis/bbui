@@ -7,7 +7,7 @@ use bbui::evangelion::{
 };
 use bbui::prelude::*;
 use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
-use bbui::widgets::menus::MenuEntry;
+use bbui::widgets::PopoverPanelOptions;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -128,15 +128,33 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind, window: Entity)
         .with_height(UiLength::Px(110.0)),
         toast,
         WidgetNode::row([
-            overlays::popover(
+            overlays::popover_panel(
                 &theme,
-                "SYSTEM MENU",
+                "INSPECT",
+                "SECTOR K4-05",
+                Some("照会"),
                 [
-                    MenuEntry::command("diagnostics", "Diagnostics"),
-                    MenuEntry::command("reset", "Reset channel"),
+                    WidgetNode::label("CHANNEL STATUS: NOMINAL")
+                        .with_font_face(
+                            theme
+                                .typography
+                                .face(bbui::evangelion::EvangelionFontRole::Mono)
+                                .clone(),
+                        )
+                        .with_height(UiLength::Px(20.0)),
+                    controls::button(&theme, "DETAILS", ButtonVariant::Secondary, &plain)
+                        .with_height(UiLength::Px(30.0)),
                 ],
+                PopoverPanelOptions {
+                    open: std::env::var_os("BBUI_EVANGELION_OPEN_CONTENT_POPOVER").is_some()
+                        && theme.preset == EvangelionPreset::Original,
+                    trigger_size: [160, 32],
+                    content_size: [230, 112],
+                    side_offset: 8,
+                },
                 &plain,
-            ),
+            )
+            .with_key(format!("content-popover-{:?}", theme.preset)),
             overlays::tooltip(
                 &theme,
                 "Hold to inspect channel state",

@@ -19,6 +19,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetNodeGraphBodies>()
         .init_resource::<WidgetNodeGraphDeltas>()
         .init_resource::<WidgetMenuPopupStamps>()
+        .init_resource::<crate::popover_panel::PopoverPlacementPending>()
         .init_resource::<WidgetMenuPopupGate>()
         .init_resource::<WidgetPanelSyncCache>()
         .init_resource::<WidgetPanelSyncInvalidations>()
@@ -53,7 +54,11 @@ pub fn install_widget_systems(app: &mut App) {
                 crate::progress::advance_indeterminate_progress,
                 collect_panel_descendant_invalidations,
                 sync_panel_children,
-                sync_menu_popups,
+                (
+                    sync_menu_popups,
+                    crate::popover_panel::sync_anchored_popovers,
+                )
+                    .chain(),
                 sync_menu_animations,
                 sync_control_option_views,
                 sync_file_browser_items,

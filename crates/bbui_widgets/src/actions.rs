@@ -12,9 +12,10 @@ use crate::{
     IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
     MenuControl, MenuDisplay, MenuItemControl, MeterValue, NodeCategory, NodeGraph, NodeGraphError,
     NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
-    NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
-    SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
-    TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    NumericFieldKind, NumericValue, Panel, PanelGroup, PopoverPanel, PreviewGrid, Progress,
+    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
+    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,

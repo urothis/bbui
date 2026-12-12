@@ -112,6 +112,16 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
             });
         }
     }
+    if let WidgetSpec::PopoverPanel { options } = &node.spec
+        && (node.children.len() != 2
+            || options.trigger_size.contains(&0)
+            || options.content_size.contains(&0))
+    {
+        return Err(WidgetTreeError::InvalidLayout {
+            key: node.key.clone(),
+            message: "content popover requires a trigger, content, and positive dimensions",
+        });
+    }
     if let WidgetSpec::Number {
         value,
         min,
@@ -398,6 +408,13 @@ pub(super) fn spawn_node(
         ) {
             world.entity_mut(child_id).insert(UiVisible(false));
         }
+        if matches!(&node.spec, WidgetSpec::PopoverPanel { .. })
+            && world
+                .get::<UiChildren>(id)
+                .is_some_and(|children| children.0.len() == 2)
+        {
+            world.entity_mut(child_id).insert(UiVisible(false));
+        }
     }
     Ok(id)
 }
@@ -503,6 +520,14 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLength::Px(22.0),
         ),
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
+        WidgetSpec::PopoverPanel { options } => UiLayoutNode {
+            mode: UiLayoutMode::Overlay,
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(f32::from(options.trigger_size[0])),
+                height: UiLength::Px(f32::from(options.trigger_size[1])),
+            },
+            ..UiLayoutNode::default()
+        },
         WidgetSpec::Panel { .. } => UiLayoutNode {
             mode: UiLayoutMode::Column,
             gap: 4.0,
@@ -603,6 +628,9 @@ pub(super) fn insert_control(
             world
                 .entity_mut(entity)
                 .insert(TooltipControl::new(text.clone()).with_options(*options));
+        }
+        WidgetSpec::PopoverPanel { options } => {
+            world.entity_mut(entity).insert(PopoverPanel::new(*options));
         }
         WidgetSpec::Label { text, wrap } => {
             let mut text_layout = UiTextLayout::default();

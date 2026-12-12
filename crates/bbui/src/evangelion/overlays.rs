@@ -8,7 +8,8 @@ use bbui_motion::MotionCurve;
 use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
-    TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
+    PopoverPanelOptions, TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects,
+    UiVisualEffects, WidgetNode,
     evangelion::{
         EvangelionFontRole, EvangelionPalette, EvangelionPreset, EvangelionTheme, EvangelionTone,
         EvangelionVisuals, plate,
@@ -642,6 +643,103 @@ pub fn popover(
         UiStyleValue::Scalar(if fui { 1.0 } else { 2.0 } * theme.density),
     );
     WidgetNode::popover(label, entries).with_style(style)
+}
+
+/// Source-style anchored panel containing any BBUI widget subtree.
+///
+/// The host owns `options.open`; activate the trigger or handle outside/Escape
+/// requests to publish the next snapshot.
+pub fn popover_panel(
+    theme: &EvangelionTheme,
+    trigger_label: impl Into<String>,
+    title: impl Into<String>,
+    japanese: Option<&str>,
+    content: impl IntoIterator<Item = WidgetNode>,
+    options: PopoverPanelOptions,
+    visuals: &EvangelionVisuals,
+) -> WidgetNode {
+    let trigger_label = trigger_label.into();
+    let title = title.into();
+    let border = visuals.accent.unwrap_or(theme.palette.live);
+    let mut children = Vec::new();
+    if let Some(mark) = japanese {
+        let mut style = colored_style(theme, theme.palette.danger, Rgba::TRANSPARENT, border);
+        style.set(
+            UiStyleProperty::FontSize,
+            UiStyleValue::Scalar(18.0 * theme.font_scale),
+        );
+        children.push(
+            WidgetNode::label(mark)
+                .with_key("popover-japanese")
+                .with_style(style)
+                .with_font_face(theme.typography.face(EvangelionFontRole::Mincho).clone())
+                .with_height(UiLength::Px(18.0 * theme.font_scale)),
+        );
+    }
+    let mut title_style = colored_style(theme, border, Rgba::TRANSPARENT, border);
+    title_style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(15.0 * theme.font_scale),
+    );
+    children.push(
+        WidgetNode::label(title.clone())
+            .with_key("popover-title")
+            .with_style(title_style)
+            .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+            .with_letter_spacing(0.9 * theme.font_scale)
+            .with_height(UiLength::Px(16.0 * theme.font_scale)),
+    );
+    children.extend(content);
+    let mut panel = plate(theme, EvangelionTone::Live, children, visuals)
+        .with_accessible_name(title)
+        .with_padding(UiEdges {
+            left: 14.0 * theme.density,
+            right: 14.0 * theme.density,
+            top: 12.0 * theme.density,
+            bottom: 12.0 * theme.density,
+        })
+        .with_gap(6.0 * theme.density);
+    let border_width = if theme.preset == EvangelionPreset::Original {
+        2.0
+    } else {
+        1.0
+    } * theme.density;
+    if let Some(style) = panel.style.as_mut() {
+        style.set(
+            UiStyleProperty::BorderWidth,
+            UiStyleValue::Scalar(border_width),
+        );
+    }
+    let effects = panel
+        .visual_effects
+        .get_or_insert_with(UiVisualEffects::default);
+    if let Some(outline) = effects.border.as_mut() {
+        outline.width = border_width;
+    }
+    let glow_strength = visuals.glow_strength.unwrap_or_else(|| {
+        if theme.preset == EvangelionPreset::Original {
+            if theme.kind == ThemeKind::Dark {
+                0.42
+            } else {
+                0.2
+            }
+        } else {
+            0.0
+        }
+    });
+    if glow_strength > 0.0 {
+        effects.edge_glow = Some(UiEdgeGlow::solid(border, 12.0, 0.0).with_strength(glow_strength));
+    }
+    WidgetNode::popover_panel(
+        bbui_widgets::evangelion::controls::button(
+            theme,
+            trigger_label,
+            bbui_widgets::evangelion::controls::ButtonVariant::Secondary,
+            visuals,
+        ),
+        panel,
+        options,
+    )
 }
 
 pub fn tooltip(

@@ -5,6 +5,73 @@ use bbui_core::{UiChildren, UiFocusable, UiParent};
 use bbui_style::{ThemeColorToken, UiAnimationSpec};
 
 #[test]
+fn anchored_popover_content_extends_past_trigger_and_flips_in_viewport() {
+    use crate::WidgetPlugin;
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+    use bevy_app::App;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 360.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let options = crate::PopoverPanelOptions {
+        open: true,
+        trigger_size: [100, 32],
+        content_size: [200, 80],
+        side_offset: 8,
+    };
+    let popover = WidgetNode::popover_panel(
+        WidgetNode::button("Inspect"),
+        WidgetNode::boxed([WidgetNode::button("Panel action")]),
+        options,
+    );
+    let owner = WidgetTree::new(popover)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let children = app.world().get::<UiChildren>(owner).unwrap();
+    let owner_rect = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
+    let panel_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[1])
+        .unwrap()
+        .rect;
+    assert_eq!(owner_rect.height, 32.0);
+    assert_eq!(panel_rect.y, owner_rect.y + 40.0);
+    assert_eq!(panel_rect.width, 200.0);
+    assert!(app.world().get::<UiVisible>(children.0[1]).unwrap().0);
+
+    let mut owner_layout = *app.world().get::<UiLayoutNode>(owner).unwrap();
+    owner_layout.translation = [0.0, 310.0];
+    app.world_mut().entity_mut(owner).insert(owner_layout);
+    for _ in 0..3 {
+        app.update();
+    }
+    let children = app.world().get::<UiChildren>(owner).unwrap();
+    let trigger_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[0])
+        .unwrap()
+        .rect;
+    let panel_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[1])
+        .unwrap()
+        .rect;
+    assert_eq!(panel_rect.y + panel_rect.height, trigger_rect.y - 8.0);
+}
+
+#[test]
 fn disabled_button_state_survives_reconciliation() {
     let mut world = World::new();
     let root = WidgetTree::new(WidgetNode::button("Voice").with_enabled(false))

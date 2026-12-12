@@ -12,7 +12,7 @@ use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
-use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+use bbui_widgets::{PopoverPanelOptions, WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::ecs::world::World;
 use bevy::{app::App, ecs::entity::Entity, prelude::Children, time::Time};
 use criterion::{BatchSize, Criterion};
@@ -75,6 +75,23 @@ pub fn bench(c: &mut Criterion) {
                 &visuals,
             ))
         })
+    });
+    c.bench_function("evangelion_overlays/popover_content_build", |b| {
+        b.iter(|| {
+            black_box(overlays::popover_panel(
+                &theme,
+                "INSPECT",
+                "SECTOR K4-05",
+                Some("照会"),
+                [WidgetNode::label("Channel status: nominal")],
+                PopoverPanelOptions::default(),
+                &visuals,
+            ))
+        })
+    });
+    let mut idle_content_popovers = content_popover_scene(48);
+    c.bench_function("evangelion_overlays/popover_content_idle_48", |b| {
+        b.iter(|| idle_content_popovers.update())
     });
     let mut idle_tooltips = tooltip_scene(48);
     c.bench_function("evangelion_overlays/tooltip_idle_48", |b| {
@@ -509,5 +526,55 @@ fn tooltip_scene(count: usize) -> App {
             .is_ok()
     );
     app.update();
+    app
+}
+
+fn content_popover_scene(count: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(
+                window,
+                Rect::new(0.0, 0.0, 1280.0, count as f32 * 40.0),
+                1.0,
+            ),
+            UiLayoutNode::column(2.0),
+        ))
+        .id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let visuals = EvangelionVisuals::default();
+    let nodes = (0..count).map(|index| {
+        overlays::popover_panel(
+            &theme,
+            format!("INSPECT {index}"),
+            format!("SECTOR {index}"),
+            None,
+            [WidgetNode::label("Channel status: nominal")],
+            PopoverPanelOptions {
+                open: index == count / 2,
+                ..Default::default()
+            },
+            &visuals,
+        )
+    });
+    assert!(
+        WidgetTree::new(WidgetNode::column(nodes))
+            .spawn(app.world_mut(), Some(root))
+            .is_ok()
+    );
+    for _ in 0..3 {
+        app.update();
+    }
     app
 }
