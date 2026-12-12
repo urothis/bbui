@@ -252,7 +252,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         });
         let value_width = value_text
             .as_ref()
-            .map(|value| measured_text_width(world, entity, value, theme));
+            .map(|value| slider_value_text_width(world, entity, &slider, value, theme));
         paint_slider(
             SliderPaint {
                 world,

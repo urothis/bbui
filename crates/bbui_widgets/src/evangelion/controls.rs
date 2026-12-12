@@ -971,6 +971,7 @@ pub fn slider(
     })
     .with_style(style)
     .with_font_face(theme.typography.face(EvangelionFontRole::Action).clone())
+    .with_slider_value_face(theme.typography.face(EvangelionFontRole::Mono).clone())
     .with_letter_spacing(0.96 * theme.font_scale)
     .with_width(UiLength::Fill(1.0))
     .with_height(UiLength::Px(64.0 * theme.density))

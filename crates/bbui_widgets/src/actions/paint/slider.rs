@@ -1,4 +1,53 @@
 use super::*;
+use bevy_text::{FontSource, FontWeight};
+
+fn slider_value_text_font(
+    world: &World,
+    entity: Entity,
+    slider: &Slider,
+    theme: &Theme,
+) -> Option<TextFont> {
+    let face = slider.value_face.as_ref()?;
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    let mut font = world
+        .get::<UiTextLayout>(entity)
+        .and_then(|layout| layout.font.clone())
+        .unwrap_or_else(|| ui_default_text_font(size));
+    font.font = FontSource::list([
+        FontSource::Family(face.family.clone().into()),
+        FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+        FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+    ]);
+    font.weight = FontWeight(face.weight);
+    Some(font)
+}
+
+pub(in crate::actions) fn slider_value_text_width(
+    world: &mut World,
+    entity: Entity,
+    slider: &Slider,
+    text: &str,
+    theme: &Theme,
+) -> f32 {
+    let Some(font) = slider_value_text_font(world, entity, slider, theme) else {
+        return measured_text_width(world, entity, text, theme);
+    };
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    measured_text_width_with_font(
+        world,
+        Some(entity),
+        text,
+        &font,
+        LetterSpacing::default(),
+        size,
+    )
+}
 
 pub(in crate::actions) struct SliderPaint<'a> {
     pub(in crate::actions) world: &'a World,
@@ -147,22 +196,27 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 false,
             ),
         ));
-        output.push(item(
+        let mut value_primitive = styled_text_primitive_for_entity(
+            world,
+            entity,
             clip,
-            z.saturating_add(2),
-            styled_text_primitive_for_entity(
-                world,
-                entity,
-                clip,
-                TextPlacement {
-                    origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
-                    text: value,
-                },
-                if enabled { theme.text } else { theme.disabled },
-                theme,
-                false,
-            ),
-        ));
+            TextPlacement {
+                origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
+                text: value,
+            },
+            if enabled { theme.text } else { theme.disabled },
+            theme,
+            false,
+        );
+        if let Some(font) = slider_value_text_font(world, entity, slider, theme)
+            && let Primitive::TextWrapped {
+                style: Some(style), ..
+            } = &mut value_primitive
+        {
+            style.font = Some(font);
+            style.letter_spacing = LetterSpacing::default();
+        }
+        output.push(item(clip, z.saturating_add(2), value_primitive));
         return;
     }
     if filled {

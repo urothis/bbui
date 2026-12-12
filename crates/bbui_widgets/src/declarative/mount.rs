@@ -742,6 +742,9 @@ pub(super) fn insert_control(
                 .insert((Label::new(label.clone()), field.clone()));
         }
         WidgetSpec::Slider { label, slider } => {
+            if let Some(face) = &slider.value_face {
+                crate::evangelion::fonts::register_if_used(world, face);
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider.clone(),
@@ -755,9 +758,14 @@ pub(super) fn insert_control(
             max,
             step,
             kind,
+            value_face,
         } => {
-            let slider = Slider::with_kind(*value, *min, *max, *step, *kind)
+            let mut slider = Slider::with_kind(*value, *min, *max, *step, *kind)
                 .map_err(|message| WidgetTreeError::InvalidSlider { key: None, message })?;
+            if let Some(face) = value_face {
+                crate::evangelion::fonts::register_if_used(world, face);
+                slider.value_face = Some(face.clone());
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider,

@@ -1,6 +1,73 @@
 use super::*;
 
 #[test]
+fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
+    use crate::evangelion::{
+        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls,
+    };
+    use bbui_style::ThemeKind;
+    use bevy_text::FontSource;
+
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let owner = WidgetTree::new(controls::slider(
+        &theme,
+        "A.T. FIELD",
+        74.0,
+        0.0,
+        100.0,
+        1.0,
+        &EvangelionVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 240.0, 64.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let slider = app.world().get::<Slider>(owner).unwrap().clone();
+    let mono = theme.typography.face(EvangelionFontRole::Mono);
+    assert_eq!(slider.value_face.as_ref(), Some(mono));
+    let (origin, font, text) = app.world().resource::<DisplayList>().widget_fragments()[&owner]
+        .items
+        .iter()
+        .find_map(|item| match &item.primitive {
+            Primitive::TextWrapped {
+                origin,
+                style: Some(style),
+                text,
+                ..
+            } if text != "A.T. FIELD" => Some((*origin, style.font.clone().unwrap(), text.clone())),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        font.font,
+        FontSource::list([
+            FontSource::Family(mono.family.clone().into()),
+            FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+            FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+        ])
+    );
+    let width = slider_value_text_width(
+        app.world_mut(),
+        owner,
+        &slider,
+        &text,
+        &Theme::new(ThemeKind::Dark),
+    );
+    assert!((origin[0] + width - (rect.x + rect.width - 4.0)).abs() < 0.01);
+}
+
+#[test]
 pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
     use crate::evangelion::{
         EvangelionPreset, EvangelionTheme, EvangelionVisuals,

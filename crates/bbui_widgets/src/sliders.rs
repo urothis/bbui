@@ -1,6 +1,7 @@
 //! Bounded numeric sliders built on the shared numeric-field value semantics.
 
 use crate::{NumericField, NumericFieldKind, NumericValue};
+use bbui_text::UiFontFace;
 use bevy_ecs::prelude::Component;
 use std::ops::{Deref, DerefMut};
 
@@ -11,6 +12,8 @@ use std::ops::{Deref, DerefMut};
 pub struct Slider {
     /// Shared numeric state used by text fields, scrub gestures, and history.
     pub field: NumericField,
+    /// Optional independent face for the value readout beside the slider label.
+    pub value_face: Option<UiFontFace>,
 }
 
 impl Slider {
@@ -34,7 +37,10 @@ impl Slider {
             return Err("slider range span must be finite");
         }
         let field = NumericField::new(value, Some(min), Some(max), step, kind)?;
-        Ok(Self { field })
+        Ok(Self {
+            field,
+            value_face: None,
+        })
     }
 
     /// Converts an existing bounded numeric field into a slider without
@@ -45,12 +51,18 @@ impl Slider {
                 (Some(NumericValue::Integer(min)), Some(NumericValue::Integer(max)))
                     if min <= max =>
                 {
-                    Ok(Self { field })
+                    Ok(Self {
+                        field,
+                        value_face: None,
+                    })
                 }
                 (Some(NumericValue::Unsigned(min)), Some(NumericValue::Unsigned(max)))
                     if min <= max =>
                 {
-                    Ok(Self { field })
+                    Ok(Self {
+                        field,
+                        value_face: None,
+                    })
                 }
                 _ => Err("exact slider requires typed minimum and maximum bounds"),
             };
@@ -60,7 +72,10 @@ impl Slider {
                 if !(max - min).is_finite() {
                     return Err("slider range span must be finite");
                 }
-                Ok(Self { field })
+                Ok(Self {
+                    field,
+                    value_face: None,
+                })
             }
             _ => Err("slider requires finite minimum and maximum bounds"),
         }

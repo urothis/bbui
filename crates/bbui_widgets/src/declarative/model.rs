@@ -92,6 +92,7 @@ pub enum WidgetSpec {
         max: f64,
         step: f64,
         kind: NumericFieldKind,
+        value_face: Option<UiFontFace>,
     },
     Panel {
         title: String,
@@ -818,6 +819,7 @@ impl WidgetNode {
             max,
             step,
             kind,
+            value_face: None,
         })
     }
     pub fn panel(
@@ -1159,6 +1161,15 @@ impl WidgetNode {
     /// Use a registered family and weight for this node and its descendants.
     pub fn with_font_face(mut self, face: UiFontFace) -> Self {
         self.font_face = Some(face);
+        self
+    }
+    /// Use an independent font face for a slider's numeric readout.
+    pub fn with_slider_value_face(mut self, face: UiFontFace) -> Self {
+        match &mut self.spec {
+            WidgetSpec::Slider { slider, .. } => slider.value_face = Some(face),
+            WidgetSpec::SliderRange { value_face, .. } => *value_face = Some(face),
+            _ => {}
+        }
         self
     }
     /// Set text tracking without changing the accessible label text.
