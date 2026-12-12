@@ -26,7 +26,23 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     let camera_items = &mut *paint.output;
 
     if let Some(card) = world.get::<EvangelionShowCard>(entity).cloned() {
-        paint_evangelion_show_card(world, &card, rect, clip, z, theme, camera_items);
+        let focused = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| focus.state(layout.window))
+            .is_some_and(|state| state.focused == Some(entity));
+        paint_evangelion_show_card(
+            world,
+            &card,
+            ShowCardPaintState {
+                rect,
+                clip,
+                z,
+                enabled,
+                focused,
+            },
+            theme,
+            camera_items,
+        );
         return true;
     }
 

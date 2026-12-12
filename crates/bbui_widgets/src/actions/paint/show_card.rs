@@ -19,6 +19,14 @@ struct CardText<'a> {
     wrap: bool,
 }
 
+pub(super) struct ShowCardPaintState {
+    pub(super) rect: Rect,
+    pub(super) clip: ClipRect,
+    pub(super) z: i32,
+    pub(super) enabled: bool,
+    pub(super) focused: bool,
+}
+
 fn framed_border(
     card: &EvangelionShowCard,
     rect: Rect,
@@ -79,12 +87,17 @@ fn card_text(
 pub(in crate::actions) fn paint_evangelion_show_card(
     world: &mut World,
     card: &EvangelionShowCard,
-    rect: Rect,
-    clip: ClipRect,
-    z: i32,
+    state: ShowCardPaintState,
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
+    let ShowCardPaintState {
+        rect,
+        clip,
+        z,
+        enabled,
+        focused,
+    } = state;
     let original = card.theme.preset == EvangelionPreset::Original;
     let dark = card.theme.kind == ThemeKind::Dark;
     let scale = card.theme.density;
@@ -313,6 +326,8 @@ pub(in crate::actions) fn paint_evangelion_show_card(
             );
         }
         ShowCardContent::Chamber { code, name, vote } => {
+            let opacity = if enabled { 1.0 } else { 0.36 };
+            let dim = |color: Rgba| color.with_alpha(color.3 * opacity);
             let fill = card.visuals.background.unwrap_or(match vote {
                 ChamberVote::Approved => palette.nominal,
                 ChamberVote::Rejected => palette.danger,
@@ -326,7 +341,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
             let border = card.visuals.border.unwrap_or(palette.live);
             let gradient = (card.visuals.gradient.len() >= 2).then(|| {
                 std::array::from_fn(|index| {
-                    card.visuals.gradient[index % card.visuals.gradient.len()]
+                    dim(card.visuals.gradient[index % card.visuals.gradient.len()])
                 })
             });
             output.push(item(
@@ -334,8 +349,8 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                 z,
                 Primitive::ChamferedRect {
                     rect: ClipRect::from(rect),
-                    fill,
-                    border,
+                    fill: dim(fill),
+                    border: dim(border),
                     border_width: 2.5 * scale,
                     cut_x: 0.16,
                     cut_y: 0.2,
@@ -353,7 +368,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     origin: [rect.x + inset, rect.y + 18.0 * scale],
                     width: rect.width - 2.0 * inset,
                     size: 11.0,
-                    color: ink.with_alpha(0.78),
+                    color: dim(ink.with_alpha(ink.3 * 0.78)),
                     role: EvangelionFontRole::Mono,
                     centered: false,
                     scale_x: 1.0,
@@ -374,7 +389,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     origin: [rect.x + inset, rect.y + rect.height * 0.44],
                     width: rect.width - 2.0 * inset,
                     size: 32.0,
-                    color: ink,
+                    color: dim(ink),
                     role: EvangelionFontRole::Action,
                     centered: true,
                     scale_x: 1.0,
@@ -395,7 +410,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     origin: [rect.x + inset, rect.y + rect.height - 48.0 * scale],
                     width: rect.width - 2.0 * inset,
                     size: 13.0,
-                    color: ink,
+                    color: dim(ink),
                     role: EvangelionFontRole::Mono,
                     centered: true,
                     scale_x: 1.0,
@@ -406,6 +421,22 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                 theme,
                 output,
             );
+            if enabled && focused {
+                output.push(item(
+                    clip,
+                    z + 3,
+                    Primitive::ChamferedRect {
+                        rect: ClipRect::from(rect),
+                        fill: Rgba::TRANSPARENT,
+                        border: palette.text,
+                        border_width: 2.0 * scale,
+                        cut_x: 0.16,
+                        cut_y: 0.2,
+                        gradient: None,
+                        gradient_phase: 0.0,
+                    },
+                ));
+            }
         }
     }
 }

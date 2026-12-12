@@ -76,7 +76,7 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
     use bbui_style::ThemeKind;
 
     let mut app = App::new();
-    app.add_plugins(WidgetPlugin);
+    app.add_plugins(WidgetPlugin).init_resource::<UiFocus>();
     let window = app.world_mut().spawn_empty().id();
     let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
     let visuals = EvangelionVisuals::default();
@@ -135,6 +135,45 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
                 Primitive::ChamferedRect { cut_x, cut_y, .. } if *cut_x == 0.16 && *cut_y == 0.2
             ))
     );
+
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = Some(owners[2]);
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { fill, border_width, .. }
+                    if *fill == Rgba::TRANSPARENT && *border_width == 2.0
+            ))
+    );
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(false));
+    app.update();
+    let chamber_shapes: Vec<_> = app.world().resource::<DisplayList>().widget_fragments()
+        [&owners[2]]
+        .items
+        .iter()
+        .filter_map(|item| match &item.primitive {
+            Primitive::ChamferedRect { fill, .. } => Some(*fill),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(chamber_shapes.len(), 1);
+    assert!((chamber_shapes[0].3 - 0.36).abs() < 0.001);
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(true));
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = None;
+    app.update();
 
     app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
         window,

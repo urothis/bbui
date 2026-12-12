@@ -2,8 +2,8 @@ use bbui::evangelion::{
     EvangelionPreset, EvangelionTheme, EvangelionVisuals,
     cards::{ChamberVote, EvangelionShowCard},
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+use bbui_core::{CorePlugin, UiFocus, UiKey, UiNode};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
@@ -118,6 +118,25 @@ pub fn bench(c: &mut Criterion) {
     });
     let (mut idle, _) = scene(9, false);
     c.bench_function("evangelion/card_idle_9", |b| b.iter(|| idle.update()));
+    let (mut focusing, focus_target) = scene(9, false);
+    let focus_window = focusing
+        .world()
+        .get::<UiLayoutResult>(focus_target)
+        .unwrap()
+        .window;
+    focusing.world_mut().init_resource::<UiFocus>();
+    let mut focused = false;
+    c.bench_function("evangelion/card_toggle_focus_one_of_9", |b| {
+        b.iter(|| {
+            focused = !focused;
+            focusing
+                .world_mut()
+                .resource_mut::<UiFocus>()
+                .state_mut(focus_window)
+                .focused = focused.then_some(focus_target);
+            focusing.update();
+        })
+    });
     let (mut changed, target) = scene(9, false);
     let mut vote = ChamberVote::Approved;
     c.bench_function("evangelion/card_change_one_vote_of_9", |b| {
