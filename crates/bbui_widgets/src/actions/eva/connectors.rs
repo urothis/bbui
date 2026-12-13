@@ -1,7 +1,8 @@
 use super::*;
 use crate::eva::connectors::{
     ConnectorCouplingMotion, ConnectorLinkAccessibility, ConnectorSeating, ConnectorVariant,
-    ConnectorWiringPaint, connector_at, connector_frame, connector_link_bounds, connector_order,
+    ConnectorWiringPaint, connector_at_with_height, connector_frame_with_padding,
+    connector_link_bounds, connector_order,
 };
 
 #[derive(Component)]
@@ -81,6 +82,8 @@ pub(super) fn sync_connector_wiring_views(world: &mut World) {
                 absolute_lines: wall.absolute_lines,
                 labels: wall.labels,
                 number_color: wall.theme.palette.text,
+                style: wall.style,
+                font_scale: wall.theme.font_scale,
                 font: wall
                     .theme
                     .typography
@@ -167,6 +170,8 @@ struct ConnectorLinkOwner {
     layout_changed: Option<u32>,
     seating: ConnectorSeating,
     interactive: bool,
+    bar_thickness: f32,
+    viewport_padding: f32,
 }
 
 #[derive(Resource, Default)]
@@ -186,12 +191,15 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
     let mut changed = Vec::new();
     for (owner, wall, layout) in query.iter(world) {
         let layout_changed = entity_component_changed_tick::<UiLayoutResult>(world, owner);
-        let frame = connector_frame([
-            layout.rect.x,
-            layout.rect.y,
-            layout.rect.width,
-            layout.rect.height,
-        ]);
+        let frame = connector_frame_with_padding(
+            [
+                layout.rect.x,
+                layout.rect.y,
+                layout.rect.width,
+                layout.rect.height,
+            ],
+            wall.style.viewport_padding,
+        );
         let expected_count = if frame.is_some() {
             connector_order().len()
         } else {
@@ -206,6 +214,8 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
                     || items.layout_changed != layout_changed
                     || items.seating != wall.seating
                     || items.interactive != wall.interactive
+                    || items.bar_thickness != wall.style.bar_thickness
+                    || items.viewport_padding != wall.style.viewport_padding
                     || items.entities.len() != expected_count
             });
         if stale {
@@ -251,6 +261,8 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
             previous.layout_changed = layout_changed;
             previous.seating = wall.seating;
             previous.interactive = wall.interactive;
+            previous.bar_thickness = wall.style.bar_thickness;
+            previous.viewport_padding = wall.style.viewport_padding;
             continue;
         };
         while previous.entities.len() < connector_order().len() {
@@ -282,9 +294,9 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
                 frame,
                 bar,
                 if wall.theme.preset == crate::eva::EvaPreset::Original {
-                    26.0
+                    26.0 * wall.style.bar_thickness
                 } else {
-                    23.0
+                    23.0 * wall.style.bar_thickness
                 },
             );
             set_layout_result(
@@ -304,6 +316,8 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
         previous.layout_changed = layout_changed;
         previous.seating = wall.seating;
         previous.interactive = wall.interactive;
+        previous.bar_thickness = wall.style.bar_thickness;
+        previous.viewport_padding = wall.style.viewport_padding;
     }
     world.insert_resource(items);
 }
@@ -383,10 +397,21 @@ pub(super) fn click_connector(
         return false;
     };
     let rect = layout.rect;
-    let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
+    let Some(frame) = connector_frame_with_padding(
+        [rect.x, rect.y, rect.width, rect.height],
+        wall.style.viewport_padding,
+    ) else {
         return false;
     };
-    let Some(index) = connector_at(frame, position) else {
+    let Some(index) = connector_at_with_height(
+        frame,
+        position,
+        if wall.theme.preset == crate::eva::EvaPreset::Original {
+            26.0
+        } else {
+            23.0
+        } * wall.style.bar_thickness,
+    ) else {
         return false;
     };
     toggle_connector_index(world, target, index, emitted)

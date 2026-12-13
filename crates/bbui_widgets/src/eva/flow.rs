@@ -52,6 +52,48 @@ pub enum FlowError {
     InvalidGeometry,
     InvalidTimeline,
     InvalidColors,
+    InvalidStyle,
+}
+
+/// Per-graph visual controls. Geometry and input continue to share one camera.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FlowStyle {
+    /// Multiplies source link weights, including doubled links.
+    pub link_width: f32,
+    /// Multiplies stack, listing, and tag outline widths.
+    pub frame_width: f32,
+    /// Multiplies text sizes, combined with `EvaTheme::font_scale`.
+    pub text_scale: f32,
+    /// Strength of the Original background field; zero disables it.
+    pub field_strength: f32,
+    /// Strength of an optional halo behind graph links.
+    pub link_glow: f32,
+    /// Multiplies the vertical banner's type and line spacing.
+    pub banner_scale: f32,
+}
+
+impl Default for FlowStyle {
+    fn default() -> Self {
+        Self {
+            link_width: 1.0,
+            frame_width: 1.0,
+            text_scale: 1.0,
+            field_strength: 1.0,
+            link_glow: 0.0,
+            banner_scale: 1.0,
+        }
+    }
+}
+
+impl FlowStyle {
+    pub fn valid(self) -> bool {
+        (0.0..=3.0).contains(&self.link_width)
+            && (0.0..=3.0).contains(&self.frame_width)
+            && (0.65..=1.5).contains(&self.text_scale)
+            && (0.0..=2.0).contains(&self.field_strength)
+            && (0.0..=1.0).contains(&self.link_glow)
+            && (0.5..=1.5).contains(&self.banner_scale)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -423,6 +465,7 @@ pub struct FlowGraph {
     links: Vec<FlowLink>,
     node_index: HashMap<String, usize>,
     element_index: HashMap<String, (usize, usize)>,
+    link_index: HashMap<String, usize>,
 }
 impl FlowGraph {
     pub fn new(nodes: Vec<FlowNode>, links: Vec<FlowLink>) -> Result<Self, FlowError> {
@@ -494,9 +537,9 @@ impl FlowGraph {
         if elements > FLOW_MAX_CELLS {
             return Err(FlowError::TooManyCells);
         }
-        let mut link_ids = std::collections::HashSet::with_capacity(links.len());
-        for link in &links {
-            if !link_ids.insert(link.id.as_str()) {
+        let mut link_index = HashMap::with_capacity(links.len());
+        for (index, link) in links.iter().enumerate() {
+            if link_index.insert(link.id.clone(), index).is_some() {
                 return Err(FlowError::DuplicateLink);
             }
             if !(1..=3).contains(&link.weight) {
@@ -519,6 +562,7 @@ impl FlowGraph {
             links,
             node_index,
             element_index,
+            link_index,
         })
     }
     pub fn nodes(&self) -> &[FlowNode] {
@@ -526,6 +570,9 @@ impl FlowGraph {
     }
     pub fn links(&self) -> &[FlowLink] {
         &self.links
+    }
+    pub fn link(&self, id: &str) -> Option<&FlowLink> {
+        self.link_index.get(id).and_then(|&at| self.links.get(at))
     }
     pub fn node(&self, id: &str) -> Option<&FlowNode> {
         self.node_index.get(id).and_then(|&at| self.nodes.get(at))
@@ -692,6 +739,8 @@ pub struct FlowColors {
     pub text: Rgba,
     pub muted: Rgba,
     pub link: Rgba,
+    pub link_gradient: Option<[Rgba; 2]>,
+    pub breached_link_gradient: Option<[Rgba; 2]>,
     pub border: Rgba,
 }
 impl FlowColors {
@@ -707,6 +756,8 @@ impl FlowColors {
             text: p.text,
             muted: p.muted,
             link: p.border,
+            link_gradient: None,
+            breached_link_gradient: None,
             border: p.live,
         }
     }
@@ -729,6 +780,12 @@ impl FlowColors {
             && self
                 .breached_gradient
                 .is_none_or(|colors| colors.into_iter().all(Rgba::is_finite))
+            && self
+                .link_gradient
+                .is_none_or(|colors| colors.into_iter().all(Rgba::is_finite))
+            && self
+                .breached_link_gradient
+                .is_none_or(|colors| colors.into_iter().all(Rgba::is_finite))
     }
 }
 
@@ -740,6 +797,7 @@ pub struct EvaLogicFlow {
     pub breached: BTreeSet<String>,
     pub edge_breach: FlowEdgeBreach,
     pub colors: FlowColors,
+    pub style: FlowStyle,
     pub pan: [f32; 2],
     pub zoom: f32,
     pub positions: HashMap<String, [f32; 2]>,
@@ -755,6 +813,42 @@ pub struct EvaLogicFlow {
     pub phone_fit: bool,
     pub accessible_name: String,
 }
+
+/// Retained graph artwork. Packet positions are excluded so their animation
+/// cannot invalidate node text, cells, and links on every sample.
+#[derive(Component, Debug, Clone)]
+#[component(summary_tick)]
+pub(crate) struct FlowBasePaint(pub EvaLogicFlow);
+
+impl FlowBasePaint {
+    pub(crate) fn matches(&self, other: &EvaLogicFlow) -> bool {
+        let a = &self.0;
+        let b = other;
+        Arc::ptr_eq(&a.graph, &b.graph)
+            && a.theme == b.theme
+            && a.breached == b.breached
+            && a.edge_breach == b.edge_breach
+            && a.colors == b.colors
+            && a.style == b.style
+            && a.pan == b.pan
+            && a.zoom == b.zoom
+            && a.positions == b.positions
+            && a.strike_motion_ms == b.strike_motion_ms
+            && a.listing_motion_ms == b.listing_motion_ms
+            && a.selected == b.selected
+            && a.interactive == b.interactive
+            && a.controls == b.controls
+            && a.fit_view == b.fit_view
+            && a.phone_fit == b.phone_fit
+    }
+}
+
+impl PartialEq for FlowBasePaint {
+    fn eq(&self, other: &Self) -> bool {
+        self.matches(&other.0)
+    }
+}
+
 impl EvaLogicFlow {
     pub fn new(theme: EvaTheme, graph: Arc<FlowGraph>) -> Self {
         let colors = FlowColors::from_theme(&theme);
@@ -764,6 +858,7 @@ impl EvaLogicFlow {
             breached: BTreeSet::new(),
             edge_breach: FlowEdgeBreach::Both,
             colors,
+            style: FlowStyle::default(),
             pan: [0.0, 0.0],
             zoom: 1.0,
             positions: HashMap::new(),
@@ -783,8 +878,7 @@ impl EvaLogicFlow {
         self.positions.clear();
         self.selected = None;
         self.breached.retain(|id| self.graph.contains_element(id));
-        self.pulses
-            .retain(|id, _| self.graph.links().iter().any(|link| link.id == *id));
+        self.pulses.retain(|id, _| self.graph.link(id).is_some());
         self.strike_motion_ms
             .retain(|id, _| self.graph.contains_element(id));
         self.listing_motion_ms.retain(|id, _| {
@@ -808,6 +902,9 @@ impl EvaLogicFlow {
     pub fn validate(&self) -> Result<(), FlowError> {
         if !self.colors.valid() {
             return Err(FlowError::InvalidColors);
+        }
+        if !self.style.valid() {
+            return Err(FlowError::InvalidStyle);
         }
         if !self.pan.into_iter().all(f32::is_finite)
             || !self.zoom.is_finite()
@@ -852,6 +949,27 @@ impl EvaLogicFlow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eva::EvaPreset;
+    use bbui_style::ThemeKind;
+
+    #[test]
+    fn link_gradient_and_style_inputs_are_bounded() {
+        let mut flow = EvaLogicFlow::new(
+            EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark),
+            Arc::new(sample()),
+        );
+        flow.colors.link_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
+        flow.colors.breached_link_gradient =
+            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+        flow.pulses.insert("a-b".into(), 0.5);
+        assert_eq!(flow.validate(), Ok(()));
+        // An invalid host packet is ignored by its overlay; it must not remove
+        // the otherwise valid graph or its accessible cells.
+        flow.pulses.insert("missing".into(), f32::NAN);
+        assert_eq!(flow.validate(), Ok(()));
+        flow.style.banner_scale = 0.0;
+        assert_eq!(flow.validate(), Err(FlowError::InvalidStyle));
+    }
     fn sample() -> FlowGraph {
         FlowGraph::new(
             vec![

@@ -3,7 +3,8 @@ use crate::eva::EvaPreset;
 use crate::eva::connectors::{
     CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame,
     ConnectorLabelAlign, ConnectorLabelKind, ConnectorLabels, ConnectorVariant,
-    ConnectorWiringPaint, EvaConnectors, connector_frame, connector_order, connector_wiring,
+    ConnectorWiringPaint, EvaConnectors, connector_frame_with_padding, connector_order,
+    connector_wiring,
 };
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing};
@@ -142,7 +143,10 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
         return;
     };
     let rect = ClipRect::from(paint.rect);
-    let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
+    let Some(frame) = connector_frame_with_padding(
+        [rect.x, rect.y, rect.width, rect.height],
+        layer.style.viewport_padding,
+    ) else {
         return;
     };
     let clip = paint.clip;
@@ -157,7 +161,7 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
         square_bars: false,
     };
     let wiring = connector_wiring();
-    if layer.traces {
+    if layer.traces && layer.style.trace_width > 0.0 {
         let trace = Rgba(
             colors.traces.0,
             colors.traces.1,
@@ -170,7 +174,7 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
                     z + 1,
                     segment[0],
                     segment[1],
-                    if fui { 1.0 } else { 1.4 } / scale,
+                    if fui { 1.0 } else { 1.4 } * layer.style.trace_width / scale,
                     trace,
                 );
             }
@@ -198,7 +202,7 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
             ));
         }
     }
-    if layer.absolute_lines {
+    if layer.absolute_lines && layer.style.trace_width > 0.0 {
         let red_trace = if fui {
             colors.severed_edge
         } else {
@@ -211,7 +215,7 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
                     z + 2,
                     segment[0],
                     segment[1],
-                    if fui { 1.0 } else { 4.0 } / scale,
+                    if fui { 1.0 } else { 4.0 } * layer.style.trace_width / scale,
                     color,
                 );
             }
@@ -241,7 +245,9 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
                 ConnectorLabelKind::Caption => 13.5,
                 _ => 13.0,
             }
-        } * scale;
+        } * scale
+            * layer.style.label_scale
+            * layer.font_scale;
         let spacing = if fui {
             0.03
         } else {
@@ -342,7 +348,10 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
         .get_resource::<UiFocus>()
         .and_then(|focus| focus.state(paint.layout.window))
         .is_some_and(|state| state.focused == Some(paint.entity));
-    let Some(frame) = connector_frame([rect.x, rect.y, rect.width, rect.height]) else {
+    let Some(frame) = connector_frame_with_padding(
+        [rect.x, rect.y, rect.width, rect.height],
+        wall.style.viewport_padding,
+    ) else {
         return;
     };
     let scale = frame.scale;
@@ -373,19 +382,44 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
         } else {
             colors.severed
         };
-        let height = if space.square_bars { 26.0 } else { 8.3 };
+        let height = (if space.square_bars { 26.0 } else { 8.3 }) * wall.style.bar_thickness;
         let edge = if sample.seated_color {
             colors.seated_edge
         } else {
             colors.severed_edge
         };
+        let glow = wall
+            .style
+            .seated_glow
+            .max(wall.theme.glow_strength)
+            .clamp(0.0, 1.0);
+        if sample.seated_color && glow > 0.0 {
+            space.segment(
+                z + 1,
+                bar,
+                0.0,
+                1.0,
+                [
+                    colors.seated[0].with_alpha(0.16 * glow),
+                    colors.seated[1].with_alpha(0.16 * glow),
+                ],
+                height + 10.0 * glow,
+            );
+        }
         if focused && index == wall.focused_index {
             space.segment(z + 5, bar, 0.0, 1.0, [colors.text; 2], height + 4.0);
         }
         match wall.variant {
             ConnectorVariant::Slab => {
-                if edge.3 > 0.0 {
-                    space.segment(z + 2, bar, 0.0, 1.0, [edge; 2], height + 2.0);
+                if edge.3 > 0.0 && wall.theme.border_width > 0.0 {
+                    space.segment(
+                        z + 2,
+                        bar,
+                        0.0,
+                        1.0,
+                        [edge; 2],
+                        height + 2.0 * wall.theme.border_width,
+                    );
                 }
                 space.segment(z + 3, bar, 0.0, 1.0, gradient, height);
                 if !sample.seated_color && colors.severed_core.3 > 0.0 {
@@ -403,9 +437,23 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
                 let gap = 0.07 * (1.0 - sample.join);
                 let plug_end = 0.51 - gap;
                 let socket_start = 0.53 + gap;
-                if edge.3 > 0.0 {
-                    space.segment(z + 2, bar, 0.0, plug_end, [edge; 2], height + 2.0);
-                    space.segment(z + 3, bar, socket_start, 1.0, [edge; 2], height + 2.0);
+                if edge.3 > 0.0 && wall.theme.border_width > 0.0 {
+                    space.segment(
+                        z + 2,
+                        bar,
+                        0.0,
+                        plug_end,
+                        [edge; 2],
+                        height + 2.0 * wall.theme.border_width,
+                    );
+                    space.segment(
+                        z + 3,
+                        bar,
+                        socket_start,
+                        1.0,
+                        [edge; 2],
+                        height + 2.0 * wall.theme.border_width,
+                    );
                 }
                 space.segment(z + 3, bar, 0.0, plug_end, gradient, height);
                 space.segment(
@@ -499,7 +547,7 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
                 [246.0, 250.0],
                 "BORDER-LINE",
                 colors.background,
-                11.0,
+                11.0 * wall.theme.font_scale * wall.style.label_scale,
             );
         }
     }
@@ -509,7 +557,7 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
             [12.0, 492.0],
             &format!("SEATED  {:02} / 95", wall.seating.count()),
             colors.text,
-            14.0,
+            14.0 * wall.theme.font_scale * wall.style.label_scale,
         );
     }
     if let Some(progress) = wall.sweep_front {

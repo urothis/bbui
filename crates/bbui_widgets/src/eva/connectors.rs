@@ -58,6 +58,8 @@ pub(crate) struct ConnectorWiringPaint {
     pub labels: ConnectorLabels,
     pub font: bbui_text::UiFontFace,
     pub number_color: Rgba,
+    pub style: ConnectorStyle,
+    pub font_scale: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,18 +69,39 @@ pub struct ConnectorFrame {
 }
 
 pub fn connector_frame(bounds: [f32; 4]) -> Option<ConnectorFrame> {
+    connector_frame_with_padding(bounds, 0.0)
+}
+
+pub fn connector_frame_with_padding(bounds: [f32; 4], padding: f32) -> Option<ConnectorFrame> {
     let [x, y, width, height] = bounds;
-    if !bounds.into_iter().all(f32::is_finite) || width < 300.0 || height < 160.0 {
+    if !bounds.into_iter().all(f32::is_finite)
+        || width < 300.0
+        || height < 160.0
+        || !padding.is_finite()
+        || !(0.0..=64.0).contains(&padding)
+    {
         return None;
     }
-    let scale = (width / CONNECTORS_WALL_WIDTH).min(height / CONNECTORS_WALL_HEIGHT);
+    let scale = (width / (CONNECTORS_WALL_WIDTH + 2.0 * padding))
+        .min(height / (CONNECTORS_WALL_HEIGHT + 2.0 * padding));
     Some(ConnectorFrame {
-        origin: [x, y + (height - CONNECTORS_WALL_HEIGHT * scale) * 0.5],
+        origin: [
+            x + (width - (CONNECTORS_WALL_WIDTH + 2.0 * padding) * scale) * 0.5 + padding * scale,
+            y + (height - (CONNECTORS_WALL_HEIGHT + 2.0 * padding) * scale) * 0.5 + padding * scale,
+        ],
         scale,
     })
 }
 
 pub fn connector_at(frame: ConnectorFrame, position: [f32; 2]) -> Option<usize> {
+    connector_at_with_height(frame, position, 26.0)
+}
+
+pub fn connector_at_with_height(
+    frame: ConnectorFrame,
+    position: [f32; 2],
+    height: f32,
+) -> Option<usize> {
     let x = (position[0] - frame.origin[0]) / frame.scale;
     let y = (position[1] - frame.origin[1]) / frame.scale;
     connector_order()
@@ -95,7 +118,7 @@ pub fn connector_at(frame: ConnectorFrame, position: [f32; 2]) -> Option<usize> 
                 bar.slope * t
             };
             let distance = (y - (bar.band + 13.0 + rise)).abs();
-            (distance <= 16.0).then_some((index, distance))
+            (distance <= (height * 0.5 + 3.0)).then_some((index, distance))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(index, _)| index)
@@ -130,6 +153,44 @@ pub enum ConnectorError {
     InvalidTiming,
     InvalidColors,
     InvalidMotion,
+    InvalidStyle,
+}
+
+/// Per-wall visual controls. Defaults preserve the published geometry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConnectorStyle {
+    /// Extra wall-space around the source artwork before fitting its viewport.
+    pub viewport_padding: f32,
+    /// Multiplier for both the slab and coupling bar thickness.
+    pub bar_thickness: f32,
+    /// Multiplier for the amber and red wiring stroke widths.
+    pub trace_width: f32,
+    /// Multiplier for the source label sizes, combined with `EvaTheme::font_scale`.
+    pub label_scale: f32,
+    /// Additional translucent halo around seated links. Zero disables it.
+    pub seated_glow: f32,
+}
+
+impl Default for ConnectorStyle {
+    fn default() -> Self {
+        Self {
+            viewport_padding: 0.0,
+            bar_thickness: 1.0,
+            trace_width: 1.0,
+            label_scale: 1.0,
+            seated_glow: 0.0,
+        }
+    }
+}
+
+impl ConnectorStyle {
+    pub fn valid(self) -> bool {
+        (0.0..=64.0).contains(&self.viewport_padding)
+            && (0.5..=1.5).contains(&self.bar_thickness)
+            && (0.0..=3.0).contains(&self.trace_width)
+            && (0.65..=1.5).contains(&self.label_scale)
+            && (0.0..=1.0).contains(&self.seated_glow)
+    }
 }
 
 /// Host-clocked motion for one coupling link. `from_join` is the previous
@@ -1039,6 +1100,7 @@ pub struct EvaConnectors {
     pub coupling_motion: Vec<ConnectorCouplingMotion>,
     pub reduced_motion: bool,
     pub colors: ConnectorColors,
+    pub style: ConnectorStyle,
     pub accessible_name: String,
 }
 
@@ -1060,6 +1122,7 @@ impl EvaConnectors {
             coupling_motion: Vec::new(),
             reduced_motion: false,
             colors,
+            style: ConnectorStyle::default(),
             accessible_name: "Neural connector wall".into(),
         }
     }
@@ -1070,6 +1133,9 @@ impl EvaConnectors {
         }
         if !self.colors.valid() {
             return Err(ConnectorError::InvalidColors);
+        }
+        if !self.style.valid() {
+            return Err(ConnectorError::InvalidStyle);
         }
         if self
             .sweep_front
@@ -1183,6 +1249,32 @@ impl EvaConnectors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padded_viewport_and_thick_hit_area_share_geometry() {
+        let frame = connector_frame_with_padding([0.0, 0.0, 1264.0, 600.0], 44.0)
+            .expect("valid padded frame");
+        let first = &connector_order()[0];
+        let center = [
+            frame.origin[0] + first.x * frame.scale + 39.0 * frame.scale,
+            frame.origin[1] + (first.band + 13.0 + first.slope * 0.5) * frame.scale,
+        ];
+        assert_eq!(connector_at_with_height(frame, center, 39.0), Some(0));
+        let bounds = connector_link_bounds(frame, first, 39.0);
+        assert!(center[0] >= bounds[0] && center[0] <= bounds[0] + bounds[2]);
+        assert!(center[1] >= bounds[1] && center[1] <= bounds[1] + bounds[3]);
+        assert!(
+            bounds[1] > 0.0,
+            "source row should fit inside the padded view"
+        );
+        assert!(
+            !ConnectorStyle {
+                viewport_padding: f32::NAN,
+                ..Default::default()
+            }
+            .valid()
+        );
+    }
 
     #[test]
     fn connector_presets_match_source_paint_and_custom_palette() {

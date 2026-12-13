@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 const WIDTH: f32 = 1320.0;
-const HEIGHT: f32 = 1100.0;
+const HEIGHT: f32 = 1320.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "logic-flow-gallery";
 #[cfg(test)]
@@ -215,12 +215,23 @@ fn view(preset: EvaPreset, kind: ThemeKind, graph: Arc<FlowGraph>) -> EvaLogicFl
         flow.colors.cell_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
         flow.colors.breached_gradient =
             Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+        flow.colors.link_gradient = Some([flow.theme.palette.border, flow.theme.palette.caution]);
+        flow.colors.breached_link_gradient =
+            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+        flow.style.link_glow = 0.5;
+        flow.style.frame_width = 1.2;
+        flow.style.text_scale = 1.1;
     }
     if preset == EvaPreset::Original {
-        flow.pan = [-42.0, 0.0];
-    } else {
-        flow.zoom = 0.46;
-        flow.pan = [-15.0, 2.0];
+        flow.style.field_strength = 0.35;
+        flow.style.banner_scale = 0.62;
+    }
+    if preset == EvaPreset::Mono {
+        flow.style.link_width = 1.3;
+        flow.style.text_scale = 1.15;
+        flow.style.field_strength = 0.0;
+    }
+    if preset != EvaPreset::Original {
         flow.controls = false;
     }
     flow
@@ -279,34 +290,22 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .view()
             .with_key("flow-original")
             .with_width(UiLength::Px(1264.0))
-            .with_height(UiLength::Px(650.0)),
-        WidgetNode::row([
-            WidgetNode::column([
-                WidgetNode::label("MODERN   /   PACKET TRAILS")
-                    .with_style(text_style(modern.theme.palette.live, 16.0))
-                    .with_height(UiLength::Px(28.0)),
-                modern
-                    .view()
-                    .with_key("flow-modern")
-                    .with_width(UiLength::Px(610.0))
-                    .with_height(UiLength::Px(220.0)),
-            ])
-            .with_width(UiLength::Px(610.0))
-            .with_gap(4.0),
-            WidgetNode::column([
-                WidgetNode::label("MONO   /   BREACH CASCADE")
-                    .with_style(text_style(mono.theme.palette.live, 16.0))
-                    .with_height(UiLength::Px(28.0)),
-                mono.view()
-                    .with_key("flow-mono")
-                    .with_width(UiLength::Px(610.0))
-                    .with_height(UiLength::Px(220.0)),
-            ])
-            .with_width(UiLength::Px(610.0))
-            .with_gap(4.0),
-        ])
-        .with_gap(20.0)
-        .with_height(UiLength::Px(260.0)),
+            .with_height(UiLength::Px(580.0)),
+        WidgetNode::label("MODERN   /   PACKET TRAILS + GLOW")
+            .with_style(text_style(modern.theme.palette.live, 16.0))
+            .with_height(UiLength::Px(26.0)),
+        modern
+            .view()
+            .with_key("flow-modern")
+            .with_width(UiLength::Px(1264.0))
+            .with_height(UiLength::Px(220.0)),
+        WidgetNode::label("MONO   /   BREACH CASCADE")
+            .with_style(text_style(mono.theme.palette.live, 16.0))
+            .with_height(UiLength::Px(26.0)),
+        mono.view()
+            .with_key("flow-mono")
+            .with_width(UiLength::Px(1264.0))
+            .with_height(UiLength::Px(220.0)),
     ])
     .with_gap(12.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {

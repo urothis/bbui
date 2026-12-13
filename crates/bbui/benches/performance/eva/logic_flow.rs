@@ -317,6 +317,30 @@ pub fn bench(c: &mut Criterion) {
             gradient_app.update();
         })
     });
+    if let Some(mut flow) = gradient_app
+        .world_mut()
+        .get_mut::<EvaLogicFlow>(gradient_entity)
+    {
+        flow.colors.link_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
+        flow.colors.breached_link_gradient =
+            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+        flow.style.link_glow = 0.5;
+        flow.style.frame_width = 1.2;
+    }
+    gradient_app.update();
+    c.bench_function("eva/logic_flow_styled_gradient_packet_one_of_12", |b| {
+        b.iter(|| {
+            phase = (phase + 0.013).rem_euclid(1.0);
+            if let Some(mut flow) = gradient_app
+                .world_mut()
+                .get_mut::<EvaLogicFlow>(gradient_entity)
+                && let Some(pulse) = flow.pulses.get_mut("l0")
+            {
+                *pulse = phase;
+            }
+            gradient_app.update();
+        })
+    });
 
     for accessible in [false, true] {
         let (mut app, target) = full_plugin_scene(4, large.clone(), accessible);

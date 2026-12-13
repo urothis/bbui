@@ -164,9 +164,9 @@ def main() -> None:
     elif args.system_map:
         example, size, prefix = "eva_system_map_gallery", (1320, 1720), "system-map-gallery"
     elif args.logic_flow:
-        example, size, prefix = "eva_logic_flow_gallery", (1320, 1100), "logic-flow-gallery"
+        example, size, prefix = "eva_logic_flow_gallery", (1320, 1320), "logic-flow-gallery"
     elif args.connectors:
-        example, size, prefix = "eva_connectors_gallery", (1320, 1120), "connectors-gallery"
+        example, size, prefix = "eva_connectors_gallery", (1320, 2080), "connectors-gallery"
     elif args.hex_field:
         example, size, prefix = "eva_hex_field_gallery", (1280, 800), "hex-field-gallery"
     elif args.waveform:

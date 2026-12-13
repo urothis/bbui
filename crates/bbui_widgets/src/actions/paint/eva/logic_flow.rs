@@ -1,7 +1,8 @@
 use super::*;
-use crate::eva::EvaPreset;
-use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowEndpoint, FlowNode};
-use bevy_text::{Justify, LetterSpacing};
+use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowBasePaint, FlowEndpoint, FlowNode};
+use crate::eva::{EvaFontRole, EvaPreset};
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing};
 
 #[derive(Clone, Copy)]
 pub(in crate::actions) struct FlowFrame {
@@ -13,13 +14,13 @@ impl FlowFrame {
     pub fn point(self, point: [f32; 2]) -> [f32; 2] {
         [
             self.rect.x + self.rect.width * 0.5 + self.pan[0] + point[0] * self.zoom,
-            self.rect.y + 42.0 + self.pan[1] + point[1] * self.zoom,
+            self.rect.y + flow_top_inset(self.rect.height) + self.pan[1] + point[1] * self.zoom,
         ]
     }
     pub fn inverse(self, point: [f32; 2]) -> [f32; 2] {
         [
             (point[0] - self.rect.x - self.rect.width * 0.5 - self.pan[0]) / self.zoom,
-            (point[1] - self.rect.y - 42.0 - self.pan[1]) / self.zoom,
+            (point[1] - self.rect.y - flow_top_inset(self.rect.height) - self.pan[1]) / self.zoom,
         ]
     }
     pub fn box_at(self, position: [f32; 2], size: [f32; 2]) -> ClipRect {
@@ -31,6 +32,9 @@ impl FlowFrame {
             height: size[1] * self.zoom,
         }
     }
+}
+pub(in crate::actions) fn flow_top_inset(height: f32) -> f32 {
+    (height * 0.075).min(42.0)
 }
 pub(in crate::actions) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> FlowFrame {
     let mut frame = FlowFrame {
@@ -45,7 +49,7 @@ pub(in crate::actions) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> Flo
     let mut max = [f32::NEG_INFINITY; 2];
     for node in flow.graph.nodes() {
         let p = flow_node_position(flow, node);
-        let size = node.size();
+        let size = flow_node_size(flow, node);
         for axis in 0..2 {
             min[axis] = min[axis].min(p[axis]);
             max[axis] = max[axis].max(p[axis] + size[axis]);
@@ -58,12 +62,13 @@ pub(in crate::actions) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> Flo
         frame.pan = [24.0 - rect.width * 0.5 - min[0], 15.0 - min[1]];
     } else {
         let span = [(max[0] - min[0]).max(1.0), (max[1] - min[1]).max(1.0)];
+        let top_inset = flow_top_inset(rect.height);
         frame.zoom = ((rect.width - 48.0) / span[0])
-            .min((rect.height - 84.0) / span[1])
+            .min((rect.height - 2.0 * top_inset) / span[1])
             .clamp(0.25, 4.0);
         frame.pan = [
             -(min[0] + max[0]) * 0.5 * frame.zoom,
-            (rect.height - 42.0 - span[1] * frame.zoom) * 0.5 - min[1] * frame.zoom,
+            rect.height * 0.5 - top_inset - (min[1] + max[1]) * 0.5 * frame.zoom,
         ];
     }
     frame
@@ -73,6 +78,23 @@ pub(in crate::actions) fn flow_node_position(flow: &EvaLogicFlow, node: &FlowNod
         .get(node.id())
         .copied()
         .unwrap_or_else(|| node.position())
+}
+
+pub(in crate::actions) fn flow_node_size(flow: &EvaLogicFlow, node: &FlowNode) -> [f32; 2] {
+    let mut size = node.size();
+    if let FlowNode::Stack(stack) = node
+        && let Some(banner) = &stack.banner
+    {
+        let banner_height = 16.0
+            + banner.text.chars().count() as f32 * 74.0
+            + if banner.sub.is_empty() {
+                0.0
+            } else {
+                10.0 + banner.sub.len() as f32 * 15.0
+            };
+        size[1] += banner_height * (flow.style.banner_scale - 1.0);
+    }
+    size
 }
 pub(in crate::actions) fn flow_element_rect(
     flow: &EvaLogicFlow,
@@ -117,6 +139,10 @@ struct FlowPaint<'a> {
     clip: ClipRect,
     z: i32,
     frame: FlowFrame,
+    style: crate::eva::flow::FlowStyle,
+    border_width: f32,
+    font_scale: f32,
+    font: bbui_text::UiFontFace,
 }
 impl FlowPaint<'_> {
     fn rect(&mut self, level: i32, rect: ClipRect, color: Rgba, radius: f32) {
@@ -145,6 +171,14 @@ impl FlowPaint<'_> {
         }
     }
     fn line(&mut self, level: i32, from: [f32; 2], to: [f32; 2], width: f32, color: Rgba) {
+        let factor = match level {
+            2 => self.style.link_width,
+            4 | 6 => self.style.frame_width * self.border_width,
+            _ => 1.0,
+        };
+        if factor == 0.0 {
+            return;
+        }
         self.out.push(item(
             self.clip,
             self.z + level,
@@ -152,11 +186,43 @@ impl FlowPaint<'_> {
                 from,
                 to,
                 width: if level == 1 {
-                    width * self.frame.zoom
+                    width * factor * self.frame.zoom
                 } else {
-                    (width * self.frame.zoom).max(0.75)
+                    (width * factor * self.frame.zoom).max(0.75)
                 },
                 color,
+            },
+        ));
+    }
+    fn link(
+        &mut self,
+        from: [f32; 2],
+        to: [f32; 2],
+        width: f32,
+        color: Rgba,
+        gradient: Option<[Rgba; 2]>,
+    ) {
+        if self.style.link_width == 0.0 {
+            return;
+        }
+        let Some(colors) = gradient else {
+            self.line(2, from, to, width, color);
+            return;
+        };
+        let delta = [to[0] - from[0], to[1] - from[1]];
+        self.out.push(item(
+            self.clip,
+            self.z + 2,
+            Primitive::BezierGradient {
+                points: [
+                    from,
+                    [from[0] + delta[0] / 3.0, from[1] + delta[1] / 3.0],
+                    [to[0] - delta[0] / 3.0, to[1] - delta[1] / 3.0],
+                    to,
+                ],
+                width: (width * self.style.link_width * self.frame.zoom).max(0.75),
+                start_color: colors[0],
+                end_color: colors[1],
             },
         ));
     }
@@ -179,7 +245,16 @@ impl FlowPaint<'_> {
                 max_width: max_width * self.frame.zoom,
                 wrap: false,
                 style: Some(TextRenderStyle {
-                    font: Some(ui_default_text_font(size * self.frame.zoom)),
+                    font: Some(TextFont {
+                        font: FontSource::list([
+                            FontSource::Family(self.font.family.clone().into()),
+                            FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                        ]),
+                        weight: FontWeight(self.font.weight),
+                        ..TextFont::from_font_size(
+                            size * self.frame.zoom * self.font_scale * self.style.text_scale,
+                        )
+                    }),
                     line_height: Some(LineHeight::RelativeToFont(1.0)),
                     letter_spacing: LetterSpacing::default(),
                     justify: Justify::Left,
@@ -193,10 +268,11 @@ impl FlowPaint<'_> {
     }
 }
 
-pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
-    let Some(flow) = paint.world.get::<EvaLogicFlow>(paint.entity) else {
+pub(super) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
+    let Some(base) = paint.world.get::<FlowBasePaint>(paint.entity) else {
         return;
     };
+    let flow = &base.0;
     if flow.validate().is_err() {
         return;
     }
@@ -216,15 +292,28 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
         clip: paint.clip,
         z: paint.z,
         frame,
+        style: flow.style,
+        border_width: flow.theme.border_width,
+        font_scale: flow.theme.font_scale,
+        font: flow
+            .theme
+            .typography
+            .face(EvaFontRole::TypewriterBold)
+            .clone(),
     };
     ctx.rect(0, rect, colors.background, flow.theme.corner_radius);
-    if flow.theme.preset == EvaPreset::Original {
+    if flow.theme.preset == EvaPreset::Original && flow.style.field_strength > 0.0 {
         ctx.out.push(item(
             ctx.clip,
             ctx.z + 1,
             Primitive::RadialOverlay {
                 rect,
-                color: Rgba(colors.cell.0, colors.cell.1, colors.cell.2, 0.07),
+                color: Rgba(
+                    colors.cell.0,
+                    colors.cell.1,
+                    colors.cell.2,
+                    (0.07 * flow.style.field_strength).min(1.0),
+                ),
                 center: [0.45, 0.45],
                 radii: [0.8, 0.7],
                 fade_at: 0.7,
@@ -243,6 +332,11 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
             flow.is_breached(&link.to.cell),
         );
         let color = if active { colors.breached } else { colors.link };
+        let gradient = if active {
+            colors.breached_link_gradient
+        } else {
+            colors.link_gradient
+        };
         let width = if flow.theme.preset == EvaPreset::Original {
             if active {
                 [4.0, 5.0, 6.5]
@@ -254,6 +348,11 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
         } else {
             [0.8, 1.0, 1.3]
         }[link.weight as usize - 1];
+        let glow = flow
+            .style
+            .link_glow
+            .max(flow.theme.glow_strength)
+            .clamp(0.0, 1.0);
         if link.double {
             let dx = to[0] - from[0];
             let dy = to[1] - from[1];
@@ -263,37 +362,35 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
                 dx / length * 3.2 * flow.zoom,
             ];
             for sign in [-1.0, 1.0] {
-                ctx.line(
-                    2,
-                    [from[0] + sign * offset[0], from[1] + sign * offset[1]],
-                    [to[0] + sign * offset[0], to[1] + sign * offset[1]],
-                    width,
-                    color,
-                );
+                let start = [from[0] + sign * offset[0], from[1] + sign * offset[1]];
+                let end = [to[0] + sign * offset[0], to[1] + sign * offset[1]];
+                if glow > 0.0 && flow.style.link_width > 0.0 {
+                    ctx.line(
+                        1,
+                        start,
+                        end,
+                        width * flow.style.link_width + 6.0 * glow,
+                        color.with_alpha(0.13 * glow),
+                    );
+                }
+                ctx.link(start, end, width, color, gradient);
             }
         } else {
-            ctx.line(2, from, to, width, color);
-        }
-        if let Some(progress) = flow.pulses.get(&link.id) {
-            let x = from[0] + (to[0] - from[0]) * progress;
-            let y = from[1] + (to[1] - from[1]) * progress;
-            let radius = 4.0 * flow.zoom;
-            ctx.rect(
-                7,
-                ClipRect {
-                    x: x - radius,
-                    y: y - radius,
-                    width: radius * 2.0,
-                    height: radius * 2.0,
-                },
-                if active { colors.breached } else { colors.cell },
-                radius,
-            );
+            if glow > 0.0 && flow.style.link_width > 0.0 {
+                ctx.line(
+                    1,
+                    from,
+                    to,
+                    width * flow.style.link_width + 6.0 * glow,
+                    color.with_alpha(0.13 * glow),
+                );
+            }
+            ctx.link(from, to, width, color, gradient);
         }
     }
     for node in flow.graph.nodes() {
         let pos = flow_node_position(flow, node);
-        let size = node.size();
+        let size = flow_node_size(flow, node);
         let bounds = frame.box_at(pos, size);
         if bounds.x + bounds.width < rect.x
             || bounds.x > rect.x + rect.width
@@ -443,19 +540,28 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
                     } else {
                         name_y + if stack.name.is_empty() { 16.0 } else { 38.0 }
                     };
+                    let banner_scale = flow.style.banner_scale;
                     for (index, ch) in banner.text.chars().enumerate() {
-                        let point = frame.point([pos[0], banner_y + index as f32 * 74.0]);
-                        ctx.text(6, point, &ch.to_string(), colors.cell, 76.0, 90.0);
+                        let point =
+                            frame.point([pos[0], banner_y + index as f32 * 74.0 * banner_scale]);
+                        ctx.text(
+                            6,
+                            point,
+                            &ch.to_string(),
+                            colors.cell,
+                            76.0 * banner_scale,
+                            90.0,
+                        );
                     }
                     for (row, line) in banner.sub.iter().enumerate() {
                         let sub_at = frame.point([
                             pos[0],
                             banner_y
-                                + banner.text.chars().count() as f32 * 74.0
-                                + 10.0
-                                + row as f32 * 15.0,
+                                + banner.text.chars().count() as f32 * 74.0 * banner_scale
+                                + 10.0 * banner_scale
+                                + row as f32 * 15.0 * banner_scale,
                         ]);
-                        ctx.text(6, sub_at, line, colors.muted, 11.0, 130.0);
+                        ctx.text(6, sub_at, line, colors.muted, 11.0 * banner_scale, 130.0);
                     }
                 }
             }
@@ -630,6 +736,61 @@ pub(super) fn paint_eva_logic_flow(paint: &mut PaintEntityContext<'_>) {
     }
 }
 
+/// Packet dots use a small overlay fragment, leaving graph text and geometry
+/// retained while the host advances their positions.
+pub(super) fn paint_eva_logic_flow_packets(paint: &mut PaintEntityContext<'_>) {
+    let Some(flow) = paint.world.get::<EvaLogicFlow>(paint.entity) else {
+        return;
+    };
+    if flow.pulses.is_empty() {
+        return;
+    }
+    let rect = ClipRect::from(paint.rect);
+    if rect.width < 240.0 || rect.height < 180.0 {
+        return;
+    }
+    let frame = flow_frame(flow, rect);
+    for (id, progress) in &flow.pulses {
+        if !progress.is_finite() || !(0.0..=1.0).contains(progress) {
+            continue;
+        }
+        let Some(link) = flow.graph.link(id) else {
+            continue;
+        };
+        let Some(from) = endpoint_point(flow, frame, &link.from, link.from_left) else {
+            continue;
+        };
+        let Some(to) = endpoint_point(flow, frame, &link.to, !link.to_right) else {
+            continue;
+        };
+        let active = flow.edge_breach.active(
+            flow.is_breached(&link.from.cell),
+            flow.is_breached(&link.to.cell),
+        );
+        let x = from[0] + (to[0] - from[0]) * progress;
+        let y = from[1] + (to[1] - from[1]) * progress;
+        let radius = 4.0 * frame.zoom;
+        paint.output.push(item(
+            paint.clip,
+            paint.z + 7,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: x - radius,
+                    y: y - radius,
+                    width: radius * 2.0,
+                    height: radius * 2.0,
+                },
+                radius,
+                color: if active {
+                    flow.colors.breached
+                } else {
+                    flow.colors.cell
+                },
+            },
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -687,5 +848,43 @@ mod tests {
             },
         );
         assert!((phone.box_at([-500.0, 0.0], [136.0, 67.0]).x - 24.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn compact_camera_uses_proportional_vertical_insets() {
+        let cells = (0..8)
+            .map(|row| FlowCell::new(format!("c{row}"), "op"))
+            .collect();
+        let graph = FlowGraph::new(
+            vec![FlowNode::Stack(FlowStack::new(
+                "stack",
+                "SYS",
+                [0.0, 0.0],
+                cells,
+            ))],
+            vec![],
+        )
+        .expect("valid graph");
+        let flow = EvaLogicFlow::new(
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            Arc::new(graph),
+        );
+        let frame = flow_frame(
+            &flow,
+            ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1264.0,
+                height: 220.0,
+            },
+        );
+        assert!(
+            frame.zoom > 1.0,
+            "compact view must not inherit desktop-sized margins"
+        );
+        let point = frame.point([12.0, 32.0]);
+        let inverse = frame.inverse(point);
+        assert!((inverse[0] - 12.0).abs() < 0.01);
+        assert!((inverse[1] - 32.0).abs() < 0.01);
     }
 }

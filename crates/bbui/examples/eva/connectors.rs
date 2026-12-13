@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1320.0;
-const HEIGHT: f32 = 1120.0;
+const HEIGHT: f32 = 2080.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "connectors-gallery";
 #[cfg(test)]
@@ -32,6 +32,7 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
 fn wall(preset: EvaPreset, kind: ThemeKind) -> EvaConnectors {
     let theme = EvaTheme::new(preset, kind);
     let mut wall = EvaConnectors::new(theme);
+    wall.style.viewport_padding = 44.0;
     match preset {
         EvaPreset::Original => {
             wall.seating = ConnectorSeating::preset(ConnectorPreset::Critical);
@@ -41,12 +42,17 @@ fn wall(preset: EvaPreset, kind: ThemeKind) -> EvaConnectors {
             wall.variant = ConnectorVariant::Coupling;
             wall.border_line = false;
             wall.labels = ConnectorLabels::Codes;
+            wall.style.bar_thickness = 1.15;
+            wall.style.trace_width = 1.2;
+            wall.style.seated_glow = 0.55;
         }
         EvaPreset::Mono => {
             wall.seating = ConnectorSeating::preset(ConnectorPreset::Berserk);
             wall.traces = false;
             wall.absolute_lines = false;
             wall.labels = ConnectorLabels::None;
+            wall.style.bar_thickness = 1.2;
+            wall.style.seated_glow = 0.25;
         }
     }
     wall
@@ -99,35 +105,23 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         original
             .view()
             .with_key("connectors-original")
-            .with_width(UiLength::Px(1060.0))
-            .with_height(UiLength::Px(520.0)),
-        WidgetNode::row([
-            WidgetNode::column([
-                WidgetNode::label("MODERN   /   COUPLING + CODES")
-                    .with_style(text_style(modern.theme.palette.live, 16.0))
-                    .with_height(UiLength::Px(28.0)),
-                modern
-                    .view()
-                    .with_key("connectors-modern")
-                    .with_width(UiLength::Px(610.0))
-                    .with_height(UiLength::Px(300.0)),
-            ])
-            .with_width(UiLength::Px(610.0))
-            .with_gap(4.0),
-            WidgetNode::column([
-                WidgetNode::label("MONO   /   BERSERK + NO TEXT")
-                    .with_style(text_style(mono.theme.palette.live, 16.0))
-                    .with_height(UiLength::Px(28.0)),
-                mono.view()
-                    .with_key("connectors-mono")
-                    .with_width(UiLength::Px(610.0))
-                    .with_height(UiLength::Px(300.0)),
-            ])
-            .with_width(UiLength::Px(610.0))
-            .with_gap(4.0),
-        ])
-        .with_gap(20.0)
-        .with_height(UiLength::Px(350.0)),
+            .with_width(UiLength::Px(1264.0))
+            .with_height(UiLength::Px(600.0)),
+        WidgetNode::label("MODERN   /   COUPLING + CODES + GLOW")
+            .with_style(text_style(modern.theme.palette.live, 16.0))
+            .with_height(UiLength::Px(26.0)),
+        modern
+            .view()
+            .with_key("connectors-modern")
+            .with_width(UiLength::Px(1264.0))
+            .with_height(UiLength::Px(600.0)),
+        WidgetNode::label("MONO   /   BERSERK + NO TEXT")
+            .with_style(text_style(mono.theme.palette.live, 16.0))
+            .with_height(UiLength::Px(26.0)),
+        mono.view()
+            .with_key("connectors-mono")
+            .with_width(UiLength::Px(1264.0))
+            .with_height(UiLength::Px(600.0)),
     ])
     .with_gap(12.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {

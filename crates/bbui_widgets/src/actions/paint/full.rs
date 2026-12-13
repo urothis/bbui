@@ -162,6 +162,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<EvaConnectors>(entity).is_none()
             && world.get::<ConnectorWiringPaint>(entity).is_none()
             && world.get::<EvaLogicFlow>(entity).is_none()
+            && world.get::<FlowBasePaint>(entity).is_none()
             && world.get::<EvaSystemMap>(entity).is_none()
             && world.get::<SevenSegmentReadout>(entity).is_none()
             && world.get::<LevelBarsPaint>(entity).is_none()

@@ -192,6 +192,30 @@ pub fn bench(c: &mut Criterion) {
             app.update();
         })
     });
+    let (mut styled_app, styled_entity) = scene_with_plugins(12, ConnectorLabels::All, true, true);
+    if let Some(mut wall) = styled_app
+        .world_mut()
+        .get_mut::<EvaConnectors>(styled_entity)
+    {
+        wall.style.viewport_padding = 44.0;
+        wall.style.bar_thickness = 1.2;
+        wall.style.trace_width = 1.2;
+        wall.style.seated_glow = 0.5;
+    }
+    styled_app.update();
+    let mut styled_progress = 0.0_f32;
+    c.bench_function("eva/connectors_full_plugin_styled_sweep_one_of_12", |b| {
+        b.iter(|| {
+            styled_progress = (styled_progress + 0.011).rem_euclid(1.0);
+            if let Some(mut wall) = styled_app
+                .world_mut()
+                .get_mut::<EvaConnectors>(styled_entity)
+            {
+                wall.sweep_front = Some(styled_progress);
+            }
+            styled_app.update();
+        })
+    });
     let (mut no_text_app, _) = scene(12, ConnectorLabels::None);
     c.bench_function("eva/connectors_no_text_idle_12", |b| {
         b.iter(|| no_text_app.update())

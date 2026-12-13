@@ -195,7 +195,14 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
         )>,
     >,
     disclosures: Query<Entity, Or<(Changed<EvaDisclosure>, Changed<ConnectorWiringPaint>)>>,
-    diagrams: Query<Entity, Or<(Changed<EvaSystemMap>, Changed<EvaLogicFlow>)>>,
+    diagrams: Query<
+        Entity,
+        Or<(
+            Changed<EvaSystemMap>,
+            Changed<EvaLogicFlow>,
+            Changed<FlowBasePaint>,
+        )>,
+    >,
     models_a: Query<
         Entity,
         Or<(

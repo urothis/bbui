@@ -27,7 +27,7 @@ use crate::{
         charts::EvaChart,
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         disclosures::EvaDisclosure,
-        flow::{EvaLogicFlow, FlowCellControl},
+        flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
         hex_field::{EvaHexField, HexSpreadTable},
         signals::EvaSyncView,
         solenoid::EvaSolenoidGraph,

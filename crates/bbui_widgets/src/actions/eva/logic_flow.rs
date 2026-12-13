@@ -1,6 +1,102 @@
 use super::*;
-use crate::actions::paint::eva_logic_flow::{flow_element_rect, flow_frame, flow_node_position};
-use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowNode};
+use crate::actions::paint::eva_logic_flow::{
+    flow_element_rect, flow_frame, flow_node_position, flow_node_size, flow_top_inset,
+};
+use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowBasePaint, FlowNode};
+
+#[derive(Resource, Default)]
+pub(super) struct FlowBaseItems(HashMap<Entity, FlowBaseOwner>);
+
+struct FlowBaseOwner {
+    child: Entity,
+    model_changed: Option<u32>,
+    layout_changed: Option<u32>,
+}
+
+/// Keep graph geometry and text in a retained fragment. A packet update only
+/// repaints the parent overlay; graph changes replace this snapshot.
+pub(super) fn sync_flow_base_views(world: &mut World) {
+    world.init_resource::<FlowBaseItems>();
+    let mut query = world.query::<(Entity, &EvaLogicFlow, &UiLayoutResult)>();
+    let pending: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, flow, layout)| {
+            let model_changed = entity_component_changed_tick::<EvaLogicFlow>(world, owner);
+            let layout_changed = entity_component_changed_tick::<UiLayoutResult>(world, owner);
+            if world
+                .resource::<FlowBaseItems>()
+                .0
+                .get(&owner)
+                .is_some_and(|previous| {
+                    previous.model_changed == model_changed
+                        && previous.layout_changed == layout_changed
+                        && world.get_entity(previous.child).is_ok()
+                })
+            {
+                return None;
+            }
+            let previous = world.resource::<FlowBaseItems>().0.get(&owner);
+            let snapshot = if previous
+                .and_then(|previous| world.get::<FlowBasePaint>(previous.child))
+                .is_some_and(|base| base.matches(flow))
+            {
+                None
+            } else {
+                let mut base = flow.clone();
+                base.pulses.clear();
+                Some(FlowBasePaint(base))
+            };
+            Some((owner, snapshot, *layout, model_changed, layout_changed))
+        })
+        .collect();
+    let removed: Vec<_> = world
+        .resource::<FlowBaseItems>()
+        .0
+        .keys()
+        .copied()
+        .filter(|owner| {
+            world.get::<EvaLogicFlow>(*owner).is_none()
+                || world.get::<UiLayoutResult>(*owner).is_none()
+        })
+        .collect();
+    if pending.is_empty() && removed.is_empty() {
+        return;
+    }
+    let mut items = world.remove_resource::<FlowBaseItems>().unwrap_or_default();
+    for owner in removed {
+        if let Some(previous) = items.0.remove(&owner)
+            && world.get_entity(previous.child).is_ok()
+        {
+            detach_from_parent(world, previous.child);
+            world.despawn(previous.child);
+        }
+    }
+    for (owner, snapshot, layout, model_changed, layout_changed) in pending {
+        let child = match items.0.get(&owner).map(|previous| previous.child) {
+            Some(child) if world.get_entity(child).is_ok() => child,
+            _ => {
+                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let _ = set_parent(world, child, owner);
+                child
+            }
+        };
+        if let Some(snapshot) = snapshot {
+            world.entity_mut(child).insert(snapshot);
+        }
+        if world.get::<UiLayoutResult>(child) != Some(&layout) {
+            set_layout_result(world, child, layout);
+        }
+        items.0.insert(
+            owner,
+            FlowBaseOwner {
+                child,
+                model_changed,
+                layout_changed,
+            },
+        );
+    }
+    world.insert_resource(items);
+}
 
 #[derive(Clone)]
 enum FlowDrag {
@@ -33,7 +129,7 @@ fn flow_hit(flow: &EvaLogicFlow, rect: ClipRect, point: [f32; 2]) -> Option<Flow
     let local = frame.inverse(point);
     for node in flow.graph.nodes().iter().rev() {
         let pos = flow_node_position(flow, node);
-        let size = node.size();
+        let size = flow_node_size(flow, node);
         if local[0] < pos[0]
             || local[0] > pos[0] + size[0]
             || local[1] < pos[1]
@@ -70,7 +166,7 @@ fn fit(flow: &mut EvaLogicFlow, rect: ClipRect) {
     let mut max = [f32::NEG_INFINITY; 2];
     for node in flow.graph.nodes() {
         let p = flow_node_position(flow, node);
-        let s = node.size();
+        let s = flow_node_size(flow, node);
         for a in 0..2 {
             min[a] = min[a].min(p[a]);
             max[a] = max[a].max(p[a] + s[a]);
@@ -80,13 +176,14 @@ fn fit(flow: &mut EvaLogicFlow, rect: ClipRect) {
         return;
     }
     let span = [(max[0] - min[0]).max(1.0), (max[1] - min[1]).max(1.0)];
+    let top_inset = flow_top_inset(rect.height);
     let zoom = ((rect.width - 50.0) / span[0])
-        .min((rect.height - 100.0) / span[1])
+        .min((rect.height - 2.0 * top_inset) / span[1])
         .clamp(0.25, 4.0);
     flow.zoom = zoom;
     flow.pan = [
         -(min[0] + max[0]) * 0.5 * zoom,
-        (rect.height - 42.0 - span[1] * zoom) * 0.5 - min[1] * zoom,
+        rect.height * 0.5 - top_inset - (min[1] + max[1]) * 0.5 * zoom,
     ];
 }
 fn control_click(flow: &mut EvaLogicFlow, rect: ClipRect, point: [f32; 2]) -> bool {
@@ -475,6 +572,91 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn packets_leave_the_retained_graph_unchanged() {
+        let graph = FlowGraph::new(
+            vec![
+                FlowNode::Stack(FlowStack::new(
+                    "a",
+                    "A",
+                    [0.0, 0.0],
+                    vec![FlowCell::new("a0", "read")],
+                )),
+                FlowNode::Stack(FlowStack::new(
+                    "b",
+                    "B",
+                    [260.0, 0.0],
+                    vec![FlowCell::new("b0", "write")],
+                )),
+            ],
+            vec![crate::eva::flow::FlowLink::new(
+                "a-b",
+                crate::eva::flow::FlowEndpoint::new("a", "a0"),
+                crate::eva::flow::FlowEndpoint::new("b", "b0"),
+            )],
+        )
+        .expect("valid graph");
+        let mut world = World::new();
+        let owner = world
+            .spawn((
+                UiNode,
+                EvaLogicFlow::new(
+                    EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+                    Arc::new(graph),
+                ),
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: Rect::new(0.0, 0.0, 800.0, 400.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [800.0, 400.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        sync_flow_base_views(&mut world);
+        let child = world.resource::<FlowBaseItems>().0[&owner].child;
+        let first_tick = entity_component_changed_tick::<FlowBasePaint>(&world, child);
+        world.increment_change_tick();
+        world
+            .get_mut::<EvaLogicFlow>(owner)
+            .expect("flow")
+            .pulses
+            .insert("a-b".into(), 0.5);
+        sync_flow_base_views(&mut world);
+        assert_eq!(
+            entity_component_changed_tick::<FlowBasePaint>(&world, child),
+            first_tick
+        );
+        assert!(
+            world
+                .get::<FlowBasePaint>(child)
+                .expect("base")
+                .0
+                .pulses
+                .is_empty()
+        );
+        world.increment_change_tick();
+        world
+            .get_mut::<EvaLogicFlow>(owner)
+            .expect("flow")
+            .breached
+            .insert("a0".into());
+        sync_flow_base_views(&mut world);
+        assert_ne!(
+            entity_component_changed_tick::<FlowBasePaint>(&world, child),
+            first_tick
+        );
+        assert!(
+            world
+                .get::<FlowBasePaint>(child)
+                .expect("base")
+                .0
+                .breached
+                .contains("a0")
+        );
+    }
+
+    #[test]
     fn cells_toggle_and_graph_pans_without_moving_nodes() {
         let Ok(graph) = FlowGraph::new(
             vec![FlowNode::Stack(FlowStack::new(
@@ -509,13 +691,16 @@ mod tests {
             .id();
         let window = Entity::PLACEHOLDER;
         let mut emitted = Vec::new();
-        assert!(begin(
-            &mut world,
-            window,
-            target,
-            [450.0, 48.0],
-            &mut emitted
-        ));
+        let cell_click = {
+            let flow = world.get::<EvaLogicFlow>(target).expect("flow");
+            let frame = flow_frame(
+                flow,
+                ClipRect::from(world.get::<UiLayoutResult>(target).expect("layout").rect),
+            );
+            let rect = flow_element_rect(flow, frame, "a0").expect("cell");
+            [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5]
+        };
+        assert!(begin(&mut world, window, target, cell_click, &mut emitted));
         assert!(end(&mut world, window, target, false, &mut emitted));
         assert!(
             world

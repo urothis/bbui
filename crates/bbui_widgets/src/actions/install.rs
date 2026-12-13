@@ -71,6 +71,7 @@ pub fn install_widget_systems(app: &mut App) {
                     sync_control_option_views,
                     sync_connector_wiring_views,
                     sync_connector_link_views,
+                    sync_flow_base_views,
                     sync_system_map_node_views,
                     sync_flow_cell_views,
                 )
@@ -141,6 +142,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvaConnectors,
         ConnectorWiringPaint,
         EvaLogicFlow,
+        FlowBasePaint,
         EvaSystemMap,
         SystemMapNodeControl,
         SevenSegmentReadout,
