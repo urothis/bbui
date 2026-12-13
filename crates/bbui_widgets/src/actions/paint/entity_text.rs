@@ -193,9 +193,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             {
                 if let Some(natural_width) = natural_hex_width {
                     let source_width = (natural_width + 2.0).max(1.0);
-                    origin[0] = rect.x + (rect.width - source_width) * 0.5;
                     *max_width = source_width;
                     style.horizontal_scale = (rect.width * 0.82 / source_width).clamp(0.1, 20.0);
+                    origin[0] = rect.x + (rect.width - source_width * style.horizontal_scale) * 0.5;
                 }
                 if wrapped_label {
                     *max_width = rect.width.max(1.0);
