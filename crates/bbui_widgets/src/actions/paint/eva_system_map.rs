@@ -58,7 +58,7 @@ pub(in crate::actions) fn map_hit(
         })
         .map(|placed| placed.node)
 }
-fn link_exit(node: &MapPlaced, to: [f32; 2]) -> [f32; 2] {
+fn link_exit(node: &MapPlaced, to: [f32; 2], cut_ratio: f32) -> [f32; 2] {
     let dx = to[0] - node.center[0];
     let dy = to[1] - node.center[1];
     let tx = if dx.abs() > 0.0001 {
@@ -71,7 +71,25 @@ fn link_exit(node: &MapPlaced, to: [f32; 2]) -> [f32; 2] {
     } else {
         f32::INFINITY
     };
-    let t = tx.min(ty).min(1.0);
+    let mut t = tx.min(ty).min(1.0);
+    // Match the cut planes in cut_corner_rect_fragment. An AABB exit falls
+    // outside a chamber's diagonal face and leaves a visible gap in the tube.
+    let cut_limit =
+        (node.size[0] + node.size[1]) * 0.5 - node.size[0].min(node.size[1]) * cut_ratio;
+    for (corner, normal) in [
+        (1, [-1.0, -1.0]),
+        (2, [1.0, -1.0]),
+        (4, [1.0, 1.0]),
+        (8, [-1.0, 1.0]),
+    ] {
+        if node.cuts & corner == 0 {
+            continue;
+        }
+        let along = dx * normal[0] + dy * normal[1];
+        if along > 0.0 {
+            t = t.min(cut_limit / along);
+        }
+    }
     [node.center[0] + dx * t, node.center[1] + dy * t]
 }
 struct MapPaint<'a> {
@@ -185,10 +203,11 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         else {
             continue;
         };
-        let from = frame.point(link_exit(a, b.center));
-        let to = frame.point(link_exit(b, a.center));
-        let status = map.state.link_status(&map.topology, at);
         let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
+        let cut_ratio = if triad { 0.42 } else { 0.4 };
+        let from = frame.point(link_exit(a, b.center, cut_ratio));
+        let to = frame.point(link_exit(b, a.center, cut_ratio));
+        let status = map.state.link_status(&map.topology, at);
         let color = map.colors.status(status);
         let half_width = link.weight as f32
             * if triad {
@@ -746,4 +765,32 @@ pub(super) fn paint_eva_system_map(paint: &mut PaintEntityContext<'_>) {
     draw_links(&mut ctx, map, geometry);
     draw_nodes(&mut ctx, map, geometry);
     draw_plate(&mut ctx, map, geometry);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn triad_link_exit_meets_the_cut_face() {
+        let mut chamber = MapPlaced {
+            node: 0,
+            center: [0.0, 0.0],
+            size: [200.0, 100.0],
+            core: false,
+            verdict_side: 0,
+            cuts: 2,
+        };
+        let right = link_exit(&chamber, [200.0, -100.0], 0.42);
+        assert!((right[0] - right[1] - 108.0).abs() < 0.001);
+        assert!(right[0] < 100.0);
+
+        chamber.cuts = 1;
+        let left = link_exit(&chamber, [-200.0, -100.0], 0.42);
+        assert!((-left[0] - left[1] - 108.0).abs() < 0.001);
+        assert!(left[0] > -100.0);
+
+        chamber.cuts = 0;
+        assert_eq!(link_exit(&chamber, [200.0, -100.0], 0.42), [100.0, -50.0]);
+    }
 }
