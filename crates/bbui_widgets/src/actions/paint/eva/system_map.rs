@@ -58,16 +58,21 @@ pub(in crate::actions) fn map_hit(
         })
         .map(|placed| placed.node)
 }
-fn link_exit(node: &MapPlaced, to: [f32; 2], cut_ratio: f32) -> [f32; 2] {
-    let dx = to[0] - node.center[0];
-    let dy = to[1] - node.center[1];
-    let tx = if dx.abs() > 0.0001 {
-        node.size[0] * 0.5 / dx.abs()
+fn link_exit(node: &MapPlaced, inside: [f32; 2], to: [f32; 2], cut_ratio: f32) -> [f32; 2] {
+    let dx = to[0] - inside[0];
+    let dy = to[1] - inside[1];
+    let local = [inside[0] - node.center[0], inside[1] - node.center[1]];
+    let tx = if dx > 0.0001 {
+        (node.size[0] * 0.5 - local[0]) / dx
+    } else if dx < -0.0001 {
+        (-node.size[0] * 0.5 - local[0]) / dx
     } else {
         f32::INFINITY
     };
-    let ty = if dy.abs() > 0.0001 {
-        node.size[1] * 0.5 / dy.abs()
+    let ty = if dy > 0.0001 {
+        (node.size[1] * 0.5 - local[1]) / dy
+    } else if dy < -0.0001 {
+        (-node.size[1] * 0.5 - local[1]) / dy
     } else {
         f32::INFINITY
     };
@@ -87,10 +92,26 @@ fn link_exit(node: &MapPlaced, to: [f32; 2], cut_ratio: f32) -> [f32; 2] {
         }
         let along = dx * normal[0] + dy * normal[1];
         if along > 0.0 {
-            t = t.min(cut_limit / along);
+            let remaining = cut_limit - local[0] * normal[0] - local[1] * normal[1];
+            t = t.min(remaining / along);
         }
     }
-    [node.center[0] + dx * t, node.center[1] + dy * t]
+    [inside[0] + dx * t, inside[1] + dy * t]
+}
+fn triad_tube_anchor(node: &MapPlaced, other: [f32; 2]) -> [f32; 2] {
+    if node.core {
+        // Keep each side tube behind its own half of the hub. Sending both
+        // through the center leaves a visible V-shaped seam below the box.
+        let dx = other[0] - node.center[0];
+        let side = if dx.abs() > node.size[0] * 0.1 {
+            dx.signum()
+        } else {
+            0.0
+        };
+        [node.center[0] + side * node.size[0] * 0.25, node.center[1]]
+    } else {
+        node.center
+    }
 }
 struct MapPaint<'a> {
     out: &'a mut Vec<DrawItem>,
@@ -205,8 +226,27 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         };
         let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
         let cut_ratio = if triad { 0.42 } else { 0.4 };
-        let from = frame.point(link_exit(a, b.center, cut_ratio));
-        let to = frame.point(link_exit(b, a.center, cut_ratio));
+        let from_anchor = if triad {
+            triad_tube_anchor(a, b.center)
+        } else {
+            a.center
+        };
+        let to_anchor = if triad {
+            triad_tube_anchor(b, a.center)
+        } else {
+            b.center
+        };
+        let from = frame.point(link_exit(a, from_anchor, to_anchor, cut_ratio));
+        let to = frame.point(link_exit(b, to_anchor, from_anchor, cut_ratio));
+        // The slab covers the tube at a higher paint level. Run the Triad
+        // tube beneath both slabs so its flat caps cannot show beside their
+        // borders. Packet positions use that same line's visible segment.
+        let tube_from = if triad {
+            frame.point(from_anchor)
+        } else {
+            from
+        };
+        let tube_to = if triad { frame.point(to_anchor) } else { to };
         let status = map.state.link_status(&map.topology, at);
         let color = map.colors.status(status);
         let half_width = link.weight as f32
@@ -264,9 +304,9 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 let offset = half_width.min(6.0) * 0.5 * frame.scale / len;
                 let shift = [-dy * offset, dx * offset];
                 let far_shifted = [far[0] + shift[0], far[1] + shift[1]];
-                let to_shifted = [to[0] + shift[0], to[1] + shift[1]];
-                draw_bar(ctx, from, near, color);
-                draw_bar(ctx, far_shifted, to_shifted, color);
+                let tube_to_shifted = [tube_to[0] + shift[0], tube_to[1] + shift[1]];
+                draw_bar(ctx, tube_from, near, color);
+                draw_bar(ctx, far_shifted, tube_to_shifted, color);
                 let normal = [
                     -dy / len * half_width * frame.scale,
                     dx / len * half_width * frame.scale,
@@ -298,7 +338,7 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             }
             MapStatus::Offline => ctx.dashed(2, from, to, 1.0, color),
             _ => {
-                draw_bar(ctx, from, to, color);
+                draw_bar(ctx, tube_from, tube_to, color);
                 if let Some(t) = map
                     .state
                     .packet_phase
@@ -781,16 +821,65 @@ mod tests {
             verdict_side: 0,
             cuts: 2,
         };
-        let right = link_exit(&chamber, [200.0, -100.0], 0.42);
+        let right = link_exit(&chamber, chamber.center, [200.0, -100.0], 0.42);
         assert!((right[0] - right[1] - 108.0).abs() < 0.001);
         assert!(right[0] < 100.0);
 
         chamber.cuts = 1;
-        let left = link_exit(&chamber, [-200.0, -100.0], 0.42);
+        let left = link_exit(&chamber, chamber.center, [-200.0, -100.0], 0.42);
         assert!((-left[0] - left[1] - 108.0).abs() < 0.001);
         assert!(left[0] > -100.0);
 
         chamber.cuts = 0;
-        assert_eq!(link_exit(&chamber, [200.0, -100.0], 0.42), [100.0, -50.0]);
+        assert_eq!(
+            link_exit(&chamber, chamber.center, [200.0, -100.0], 0.42),
+            [100.0, -50.0]
+        );
+    }
+
+    #[test]
+    fn triad_tube_anchors_stay_inside_their_hub_half() {
+        let hub = MapPlaced {
+            node: 0,
+            center: [360.0, 220.0],
+            size: [120.0, 38.0],
+            core: true,
+            verdict_side: 0,
+            cuts: 0,
+        };
+        assert_eq!(triad_tube_anchor(&hub, [360.0, 80.0]), [360.0, 220.0]);
+        assert_eq!(triad_tube_anchor(&hub, [150.0, 300.0]), [330.0, 220.0]);
+        assert_eq!(triad_tube_anchor(&hub, [570.0, 300.0]), [390.0, 220.0]);
+    }
+
+    #[test]
+    fn triad_packet_route_follows_the_painted_tube() {
+        let chamber = MapPlaced {
+            node: 0,
+            center: [570.0, 300.0],
+            size: [200.0, 130.0],
+            core: false,
+            verdict_side: 0,
+            cuts: 1,
+        };
+        let hub = MapPlaced {
+            node: 1,
+            center: [360.0, 220.0],
+            size: [120.0, 38.0],
+            core: true,
+            verdict_side: 0,
+            cuts: 0,
+        };
+        let start = triad_tube_anchor(&chamber, hub.center);
+        let end = triad_tube_anchor(&hub, chamber.center);
+        let visible = [
+            link_exit(&chamber, start, end, 0.42),
+            link_exit(&hub, end, start, 0.42),
+        ];
+        for point in visible {
+            let cross = (point[0] - start[0]) * (end[1] - start[1])
+                - (point[1] - start[1]) * (end[0] - start[0]);
+            assert!(cross.abs() < 0.001);
+        }
     }
 }
