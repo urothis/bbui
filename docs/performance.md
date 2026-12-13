@@ -64,6 +64,8 @@ The Evangelion gallery throughput test runs a release build on this machine's NV
 
 Before batching, the same Connectors workload measured 30.991 ms/frame with 1,509 UI nodes, and System Map measured 13.630 ms/frame with 803 UI nodes. All 22 final-shader 120-frame results are below the 8.33 ms average frame budget; Connectors is the slowest at 7.185 ms/frame. Three isolated 240-frame Connectors repeats measured 5.099, 6.100, and 6.091 ms/frame (164–196 frames/s). An isolated 240-frame System Map run measured 2.933 ms/frame. These are throughput comparisons under offscreen load, not presented monitor refresh measurements.
 
+The Waveform row above captured four moving panels and two stationary reference panels. After giving all six panels the same host clock, an isolated 240-frame run on the NVIDIA GB10 measured **2.266 ms/frame** with 279 display items and 138 UI nodes. This newer measurement uses a longer isolated run, so it is not a like-for-like replacement for the sequential sweep row.
+
 Functional performance gates are the workspace tests and GPU readbacks:
 
 ```sh

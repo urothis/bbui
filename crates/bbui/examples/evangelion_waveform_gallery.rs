@@ -27,7 +27,7 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
 
 fn variant(theme: EvangelionTheme, name: &str, second: bool) -> EvangelionWaveform {
     let mut wave = EvangelionWaveform::new(theme.clone());
-    wave.speed = 0.5;
+    wave.speed = 2.0;
     match (name, second) {
         ("original", false) => {
             wave.title = Some("KESTREL-04".into());
@@ -105,7 +105,7 @@ fn column(name: &str, preset: EvangelionPreset, kind: ThemeKind) -> WidgetNode {
             .with_height(UiLength::Px(280.0)),
         WidgetNode::label(match name {
             "original" => "BARE / NO GRID OR RAILS",
-            "modern" => "STILL REFERENCE",
+            "modern" => "REFERENCE CARRIER / MOTION",
             _ => "ALERT OFFSET",
         })
         .with_style(text_style(theme.palette.muted, 11.0))
@@ -182,6 +182,21 @@ fn setup(world: &mut World) {
     }
 }
 
+fn animate_waveforms(world: &mut World, elapsed_seconds: f32) {
+    let mut waves = world.query::<&mut EvangelionWaveform>();
+    for mut wave in waves.iter_mut(world) {
+        if !wave.paused {
+            wave.scroll_cycles =
+                (elapsed_seconds * wave.speed * 1.55 / std::f32::consts::TAU).rem_euclid(1.0);
+        }
+    }
+}
+
+fn tick(world: &mut World) {
+    let elapsed_seconds = world.resource::<Time>().elapsed_secs();
+    animate_waveforms(world, elapsed_seconds);
+}
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -194,22 +209,39 @@ fn main() {
         }))
         .add_plugins(BbuiPlugin)
         .add_systems(Startup, setup)
+        .add_systems(Update, tick)
         .run();
 }
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
-    let position = frame as f32 / 120.0;
-    for name in ["original", "modern", "mono"] {
-        for key in [format!("wave-first-{name}"), format!("wave-second-{name}")] {
-            if let Some(entity) = capture::keyed(world, &key)
-                && let Some(mut wave) = world.get_mut::<EvangelionWaveform>(entity)
-                && !wave.reference
-            {
-                wave.scroll_cycles = position;
-            }
+    animate_waveforms(world, frame as f32 / 60.0);
+}
+
+#[cfg(test)]
+#[test]
+fn gallery_clock_advances_live_and_reference_waveforms() {
+    let mut world = World::new();
+    for (name, preset) in [
+        ("original", EvangelionPreset::Original),
+        ("modern", EvangelionPreset::Modern),
+        ("mono", EvangelionPreset::Mono),
+    ] {
+        let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+        for second in [false, true] {
+            world.spawn(variant(theme.clone(), name, second));
         }
     }
+    animate_waveforms(&mut world, 0.5);
+    let mut total = 0;
+    let mut references = 0;
+    for wave in world.query::<&EvangelionWaveform>().iter(&world) {
+        assert!(wave.scroll_cycles > 0.0);
+        total += 1;
+        references += usize::from(wave.reference);
+    }
+    assert_eq!(total, 6);
+    assert_eq!(references, 2);
 }
 
 #[cfg(test)]

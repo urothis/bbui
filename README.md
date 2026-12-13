@@ -72,7 +72,7 @@ The [Sync Block gallery](crates/bbui/examples/evangelion_sync_block_gallery.rs) 
 
 ![Original, Modern, and Mono host-clocked Waveform variants completing one full 60 fps tube cycle](docs/visuals/animations/evangelion-waveform-gallery.webp)
 
-The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) shows a labelled dual-phase card, bare tubes, custom colors, a still reference, and an alert offset. BBUI retains the curve geometry until the host publishes a new clock position or reading; `EvangelionWaveform::advance` is an optional pure clock helper that respects speed and pause. Compare [dark](docs/visuals/examples/evangelion-waveform-gallery-dark.png) and [light](docs/visuals/examples/evangelion-waveform-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --waveform` to regenerate and verify the two-second 60 fps cycle.
+The [Waveform gallery](crates/bbui/examples/evangelion_waveform_gallery.rs) shows a labelled dual-phase card, bare tubes, custom colors, moving reference traces, and an alert offset. All six panels move in the live gallery and the clip. BBUI retains the curve geometry until the host publishes a new clock position or reading; `EvangelionWaveform::advance` is an optional pure clock helper that respects speed and pause. Compare [dark](docs/visuals/examples/evangelion-waveform-gallery-dark.png) and [light](docs/visuals/examples/evangelion-waveform-gallery-light.png) screenshots. Run `python3 scripts/capture_evangelion_animations.py --waveform` to regenerate and verify the two-second 60 fps cycle.
 
 ![Original, Modern, and Mono Hex Field operation, breach, and spread modes advancing across 120 frames at 60 fps](docs/visuals/animations/evangelion-hex-field-gallery.webp)
 
