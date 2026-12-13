@@ -297,17 +297,13 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     / len;
                 let near = p(0.5 - gap * 0.5);
                 let far = p(0.5 + gap * 0.5);
-                let offset = half_width.min(6.0) * 0.5 * frame.scale / len;
-                let shift = [-dy * offset, dx * offset];
-                let far_shifted = [far[0] + shift[0], far[1] + shift[1]];
-                let tube_to_shifted = [tube_to[0] + shift[0], tube_to[1] + shift[1]];
                 draw_bar(ctx, tube_from, near, color);
-                draw_bar(ctx, far_shifted, tube_to_shifted, color);
+                draw_bar(ctx, far, tube_to, color);
                 let normal = [
                     -dy / len * half_width * frame.scale,
                     dx / len * half_width * frame.scale,
                 ];
-                for end in [near, far_shifted] {
+                for end in [near, far] {
                     ctx.line(
                         3,
                         [end[0] - normal[0], end[1] - normal[1]],
@@ -937,6 +933,68 @@ mod tests {
                 checked += 1;
             }
             assert!(checked > 0, "fixture must contain an active tube");
+        }
+    }
+
+    #[test]
+    fn failed_cluster_and_fleet_links_keep_their_centerline() {
+        for (topology, state) in [
+            system_map_kubernetes(&[]).expect("kubernetes fixture"),
+            system_map_fleet(&[], None).expect("fleet fixture"),
+        ] {
+            let mut map = EvaSystemMap::new(
+                EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+                topology,
+                MapLayout::Clusters,
+                false,
+            );
+            map.state = state;
+            map.state.link_statuses.fill(MapStatus::Offline);
+            map.state.link_statuses[0] = MapStatus::Fail;
+            let (from, to) = map.topology.link_endpoints()[0];
+            let a = map
+                .geometry()
+                .placed_node(from)
+                .expect("placed start")
+                .center;
+            let b = map.geometry().placed_node(to).expect("placed end").center;
+            let rect = ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: map.geometry().size[0],
+                height: map.geometry().size[1],
+            };
+            let mut output = Vec::new();
+            draw_links(
+                &mut MapPaint {
+                    out: &mut output,
+                    clip: rect,
+                    z: 0,
+                    frame: MapFrame {
+                        rect,
+                        origin: [0.0, 0.0],
+                        scale: 1.0,
+                    },
+                },
+                &map,
+                map.geometry(),
+            );
+            let solid: Vec<_> = output
+                .iter()
+                .filter_map(|item| match item.primitive {
+                    Primitive::Line {
+                        from, to, width, ..
+                    } if width > 1.0 => Some((from, to)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(solid.len(), 2, "failure keeps two channel halves");
+            assert_eq!(solid[0].0, a);
+            assert_eq!(solid[1].1, b);
+            for point in [solid[0].1, solid[1].0] {
+                let cross = (point[0] - a[0]) * (b[1] - a[1]) - (point[1] - a[1]) * (b[0] - a[0]);
+                assert!(cross.abs() < 0.01, "failure gap moved off the channel axis");
+            }
         }
     }
 }
