@@ -281,6 +281,16 @@ fn label_style(theme: &EvangelionTheme, color: Rgba, size: f32, opacity: f32) ->
     style
 }
 
+fn plate_padding(height: f32, border: f32) -> UiEdges {
+    // The source's 1.4/0.6/0.8 cqh padding includes space for its inset border.
+    UiEdges {
+        left: height * (0.014 + border),
+        right: height * (0.014 + border),
+        top: height * (0.006 + border),
+        bottom: height * (0.008 + border),
+    }
+}
+
 fn centered(children: impl IntoIterator<Item = WidgetNode>, width: f32, height: f32) -> WidgetNode {
     let mut layout = UiLayoutNode::row(0.0);
     layout.align_items = UiAlign::Center;
@@ -433,12 +443,13 @@ fn emergency(
         colors.ink
     };
     let make_row = |mode| {
+        let plate_font_size = height * 0.06 * theme.font_scale;
         let mut plate_layout = UiLayoutNode::row(height * 0.032);
         plate_layout.align_items = UiAlign::Center;
         plate_layout.justify_content = UiJustify::Center;
         plate_layout.translation[0] = -width * 0.25 * frame.drift;
         let plates = (0..8).map(|index| {
-            let mut style = label_style(theme, colors.red, height * 0.06 * theme.font_scale, 1.0);
+            let mut style = label_style(theme, colors.red, plate_font_size, 1.0);
             style.set(
                 UiStyleProperty::Background,
                 UiStyleValue::Color(plate_ground),
@@ -453,14 +464,13 @@ fn emergency(
             );
             WidgetNode::column([WidgetNode::label(jp)
                 .with_font_face(theme.typography.mincho.clone())
-                .with_style(label_style(
-                    theme,
-                    colors.red,
-                    height * 0.06 * theme.font_scale,
-                    1.0,
-                ))])
+                .with_label_horizontal_scale(0.76)
+                .with_role("centered-label")
+                .with_height(UiLength::Px(plate_font_size))
+                .with_style(label_style(theme, colors.red, plate_font_size, 1.0))])
             .with_key(format!("flash:plate:{index}"))
             .with_style(style)
+            .with_padding(plate_padding(height, 0.0045))
             .with_role("box")
         });
         WidgetNode::overlay([
@@ -546,15 +556,14 @@ fn danger(
         colors.ink
     };
     let plate = || {
+        let plate_font_size = height * 0.08 * theme.font_scale;
         centered(
             [WidgetNode::column([WidgetNode::label(jp)
-                .with_style(label_style(
-                    theme,
-                    ink,
-                    height * 0.08 * theme.font_scale,
-                    1.0,
-                ))
-                .with_font_face(theme.typography.mincho.clone())])
+                .with_style(label_style(theme, ink, plate_font_size, 1.0))
+                .with_font_face(theme.typography.mincho.clone())
+                .with_label_horizontal_scale(0.76)
+                .with_height(UiLength::Px(plate_font_size))
+                .with_role("centered-label")])
             .with_style({
                 let mut style = colored_style(theme, ink, Rgba::TRANSPARENT, ink);
                 style.set(
@@ -563,6 +572,7 @@ fn danger(
                 );
                 style
             })
+            .with_padding(plate_padding(height, 0.006))
             .with_role("box")],
             width,
             side_height,

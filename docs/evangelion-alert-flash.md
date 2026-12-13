@@ -10,6 +10,10 @@ For 60 Hz motion, mount the card once and bind `AlertFlashHandle` to its entity 
 
 The source caps blinking at three cycles per second. Reduced motion makes tapes, words, and plates still and fully visible; the inverse caution surface stays hidden. A zero speed or center alignment stops the marquee while allowing the variant's blink or fade behavior.
 
+The Japanese plate labels use the registered Shippori Mincho face. Their layout reserves the full source font height and the published plate padding, then centers BBUI's 0.76-width glyph treatment within the plate. This keeps the glyphs fully visible in both contained cards and full-window takeovers.
+
 The [variant gallery](../crates/bbui/examples/evangelion_alert_flash_gallery.rs) lays out all three variants across Original, Modern, and Mono. The [full-window gallery](../crates/bbui/examples/evangelion_alert_flash_takeover_gallery.rs) exercises the native modal mount and host clock. Their ignored capture tests write dark and light GPU screenshots. The contained and full-window 60 Hz captures are indexed in [visual coverage](evangelion-visual-coverage.md).
 
 Release benchmark on this branch, three 390×240 cards on one 1280×240 root: first paint **5.51 ms**, idle update **28.19 µs**, full tree rebuild at 60 Hz **883 µs**. The retained update now compares scroll, drift, blink, and fade separately; a scrolling frame leaves unchanged words and tags untouched. Repeated short release runs measured **728–733 µs** per three-card 60 Hz update, with no statistically significant speed difference after the state-diff change. Active motion still uses CPU layout and paint work; these figures exclude GPU presentation. The completed 60 Hz media verifies changing frames, not hardware presentation time.
+
+After the plate geometry correction, a 240-frame release run of the full-window gallery on the NVIDIA GB10 Vulkan adapter measured **2.097 ms per offscreen frame** with 89 UI nodes. It includes BBUI and Bevy updates, GPU submission, and final readback; window presentation and WebP encoding are excluded.

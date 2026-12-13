@@ -122,6 +122,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     "centered-label" | "centered-ellipsis-label"
                 )
             });
+            let label_horizontal_scale = world
+                .get::<UiTextLayout>(entity)
+                .map_or(1.0, |layout| layout.horizontal_scale);
             let wrapped_label = world
                 .get::<UiTextLayout>(entity)
                 .is_some_and(|layout| layout.multiline && layout.wrap);
@@ -147,7 +150,11 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             } else if property_label {
                 rect.x + rect.width - measured_text_width(world, entity, &label_text, theme) - 2.0
             } else if centered_label {
-                rect.x + (rect.width - measured_text_width(world, entity, &label_text, theme)) * 0.5
+                rect.x
+                    + (rect.width
+                        - measured_text_width(world, entity, &label_text, theme)
+                            * label_horizontal_scale)
+                        * 0.5
             } else if sidebar_label {
                 rect.x + 8.0
             } else {
