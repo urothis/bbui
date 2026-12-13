@@ -238,15 +238,11 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         };
         let from = frame.point(link_exit(a, from_anchor, to_anchor, cut_ratio));
         let to = frame.point(link_exit(b, to_anchor, from_anchor, cut_ratio));
-        // The slab covers the tube at a higher paint level. Run the Triad
-        // tube beneath both slabs so its flat caps cannot show beside their
-        // borders. Packet positions use that same line's visible segment.
-        let tube_from = if triad {
-            frame.point(from_anchor)
-        } else {
-            from
-        };
-        let tube_to = if triad { frame.point(to_anchor) } else { to };
+        // Every filled node slab covers its tube at a higher paint level.
+        // Extend solid tubes beneath both slabs to avoid flat-cap gaps at
+        // cut corners. Packets and failure breaks use the visible segment.
+        let tube_from = frame.point(from_anchor);
+        let tube_to = frame.point(to_anchor);
         let status = map.state.link_status(&map.topology, at);
         let color = map.colors.status(status);
         let half_width = link.weight as f32
@@ -810,6 +806,9 @@ pub(super) fn paint_eva_system_map(paint: &mut PaintEntityContext<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eva::system_map::{MapLayout, system_map_fleet, system_map_kubernetes};
+    use crate::eva::{EvaPreset, EvaTheme};
+    use bbui_style::ThemeKind;
 
     #[test]
     fn triad_link_exit_meets_the_cut_face() {
@@ -880,6 +879,64 @@ mod tests {
             let cross = (point[0] - start[0]) * (end[1] - start[1])
                 - (point[1] - start[1]) * (end[0] - start[0]);
             assert!(cross.abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn cluster_and_fleet_tubes_extend_beneath_both_node_slabs() {
+        for (topology, state) in [
+            system_map_kubernetes(&[]).expect("kubernetes fixture"),
+            system_map_fleet(&[], None).expect("fleet fixture"),
+        ] {
+            let mut map = EvaSystemMap::new(
+                EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+                topology,
+                MapLayout::Clusters,
+                false,
+            );
+            map.state = state;
+            let rect = ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: map.geometry().size[0],
+                height: map.geometry().size[1],
+            };
+            let mut output = Vec::new();
+            let mut ctx = MapPaint {
+                out: &mut output,
+                clip: rect,
+                z: 0,
+                frame: MapFrame {
+                    rect,
+                    origin: [0.0, 0.0],
+                    scale: 1.0,
+                },
+            };
+            draw_links(&mut ctx, &map, map.geometry());
+
+            let mut checked = 0;
+            for (at, &(from, to)) in map.topology.link_endpoints().iter().enumerate() {
+                if matches!(
+                    map.state.link_status(&map.topology, at),
+                    MapStatus::Fail | MapStatus::Offline
+                ) {
+                    continue;
+                }
+                let a = map.geometry().placed_node(from).expect("placed start");
+                let b = map.geometry().placed_node(to).expect("placed end");
+                assert!(
+                    output.iter().any(|item| {
+                        matches!(
+                            item.primitive,
+                            Primitive::Line { from, to, .. }
+                                if from == a.center && to == b.center
+                        )
+                    }),
+                    "active tube must continue beneath both node slabs"
+                );
+                checked += 1;
+            }
+            assert!(checked > 0, "fixture must contain an active tube");
         }
     }
 }
