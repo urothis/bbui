@@ -6,11 +6,11 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         .get::<ConnectorWiringPaint>(paint.entity)
         .is_some()
     {
-        paint_evangelion_connector_wiring(paint);
+        paint_eva_connector_wiring(paint);
         return true;
     }
     if paint.world.get::<LevelBarsPaint>(paint.entity).is_some() {
-        paint_evangelion_level_bars(paint);
+        paint_eva_level_bars(paint);
         return true;
     }
     if paint
@@ -18,59 +18,35 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         .get::<SevenSegmentReadout>(paint.entity)
         .is_some()
     {
-        paint_evangelion_seven_segment(paint);
+        paint_eva_seven_segment(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionSystemMap>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_system_map(paint);
+    if paint.world.get::<EvaSystemMap>(paint.entity).is_some() {
+        paint_eva_system_map(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionLogicFlow>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_logic_flow(paint);
+    if paint.world.get::<EvaLogicFlow>(paint.entity).is_some() {
+        paint_eva_logic_flow(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionConnectors>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_connectors(paint);
+    if paint.world.get::<EvaConnectors>(paint.entity).is_some() {
+        paint_eva_connectors(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionHexField>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_hex_field(paint);
+    if paint.world.get::<EvaHexField>(paint.entity).is_some() {
+        paint_eva_hex_field(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionWaveform>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_waveform(paint);
+    if paint.world.get::<EvaWaveform>(paint.entity).is_some() {
+        paint_eva_waveform(paint);
         return true;
     }
-    if paint
-        .world
-        .get::<EvangelionSyncView>(paint.entity)
-        .is_some()
-    {
-        paint_evangelion_sync_view(paint);
+    if paint.world.get::<EvaSyncView>(paint.entity).is_some() {
+        paint_eva_sync_view(paint);
         return true;
     }
-    if paint.world.get::<EvangelionChart>(paint.entity).is_some() {
-        paint_evangelion_chart(paint);
+    if paint.world.get::<EvaChart>(paint.entity).is_some() {
+        paint_eva_chart(paint);
         return true;
     }
     if let Some(image) = paint
@@ -107,7 +83,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         }
         if world
             .get::<UiRole>(entity)
-            .is_some_and(|role| role.0 == "evangelion-countdown-tempo")
+            .is_some_and(|role| role.0 == "eva-countdown-tempo")
         {
             let scale = (rect.height / 43.0).max(0.0);
             let inset = 5.0 * scale;
@@ -186,8 +162,8 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let source_segmented = world
             .get::<UiRole>(entity)
             .and_then(|role| match role.0.as_str() {
-                "evangelion-segmented" => Some(false),
-                "evangelion-segmented-fui" => Some(true),
+                "eva-segmented" => Some(false),
+                "eva-segmented-fui" => Some(true),
                 _ => None,
             });
         if let Some(fui) = source_segmented {
@@ -335,11 +311,8 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             return true;
         }
         let source_tab_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(
-            source_tab_role,
-            Some("evangelion-tabs" | "evangelion-tabs-fui")
-        ) {
-            let fui = source_tab_role == Some("evangelion-tabs-fui");
+        if matches!(source_tab_role, Some("eva-tabs" | "eva-tabs-fui")) {
+            let fui = source_tab_role == Some("eva-tabs-fui");
             camera_items.push(item(
                 clip,
                 z,
@@ -670,11 +643,8 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let select_role = world
             .get::<UiRole>(option.owner)
             .map(|role| role.0.as_str());
-        if matches!(
-            select_role,
-            Some("evangelion-select" | "evangelion-select-fui")
-        ) {
-            let fui = select_role == Some("evangelion-select-fui");
+        if matches!(select_role, Some("eva-select" | "eva-select-fui")) {
+            let fui = select_role == Some("eva-select-fui");
             let owner_theme = styled_theme(world, option.owner, base_theme);
             let color = if !option.enabled {
                 owner_theme.disabled_surface
@@ -950,11 +920,8 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
     if let Some(dropdown) = world.get::<Dropdown>(entity) {
         let dropdown_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(
-            dropdown_role,
-            Some("evangelion-select" | "evangelion-select-fui")
-        ) {
-            let fui = dropdown_role == Some("evangelion-select-fui");
+        if matches!(dropdown_role, Some("eva-select" | "eva-select-fui")) {
+            let fui = dropdown_role == Some("eva-select-fui");
             camera_items.push(item(
                 clip,
                 z,
@@ -1199,9 +1166,9 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(panel) = world.get::<Panel>(entity) {
-        if let Some(disclosure) = world.get::<EvangelionDisclosure>(entity).cloned() {
+        if let Some(disclosure) = world.get::<EvaDisclosure>(entity).cloned() {
             let panel = panel.clone();
-            paint_evangelion_disclosure(
+            paint_eva_disclosure(
                 world,
                 &panel,
                 &disclosure,

@@ -243,8 +243,8 @@ pub(super) fn panel_reveal_rect(
     let panel_layout = world.get::<UiLayoutResult>(panel).copied()?;
     let header_height = panel_layout.rect.height.min(
         world
-            .get::<EvangelionDisclosure>(panel)
-            .map_or(header_spacing, EvangelionDisclosure::header_height),
+            .get::<EvaDisclosure>(panel)
+            .map_or(header_spacing, EvaDisclosure::header_height),
     );
     let natural_content_height = (panel_layout.content_size[1] - header_height).max(0.0);
     let allocated_content_height = (panel_layout.rect.height - header_height).max(0.0);

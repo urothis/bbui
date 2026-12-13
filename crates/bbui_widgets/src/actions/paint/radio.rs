@@ -160,7 +160,7 @@ fn paint_source_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawIte
         ),
     ));
     for (index, option) in group.options.iter().enumerate() {
-        let row = crate::evangelion::controls::source_radio_row(rect, index, count);
+        let row = crate::eva::controls::source_radio_row(rect, index, count);
         if row.y >= rect.y + rect.height {
             break;
         }

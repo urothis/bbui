@@ -246,8 +246,8 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let source_fui = world
             .get::<UiRole>(entity)
             .and_then(|role| match role.0.as_str() {
-                "evangelion-slider" => Some(false),
-                "evangelion-slider-fui" => Some(true),
+                "eva-slider" => Some(false),
+                "eva-slider-fui" => Some(true),
                 _ => None,
             });
         let value_text = (filled || source_fui.is_some()).then(|| {
@@ -454,11 +454,8 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         && let Some(field) = world.get::<TextField>(entity)
     {
         let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let source_field = matches!(
-            field_role,
-            Some("evangelion-field" | "evangelion-field-fui")
-        );
-        let fui = field_role == Some("evangelion-field-fui");
+        let source_field = matches!(field_role, Some("eva-field" | "eva-field-fui"));
+        let fui = field_role == Some("eva-field-fui");
         let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
@@ -665,11 +662,8 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "assistant-composer-input");
         let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let source_field = matches!(
-            field_role,
-            Some("evangelion-field" | "evangelion-field-fui")
-        );
-        let fui = field_role == Some("evangelion-field-fui");
+        let source_field = matches!(field_role, Some("eva-field" | "eva-field-fui"));
+        let fui = field_role == Some("eva-field-fui");
         if !composer_input {
             camera_items.push(item(
                 clip,

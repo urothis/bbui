@@ -1,5 +1,5 @@
 use super::*;
-use crate::actions::table_sync::evangelion_table_role;
+use crate::actions::table_sync::eva_table_role;
 
 pub(in crate::actions) struct TablePaintGeometry {
     pub rect: Rect,
@@ -17,7 +17,7 @@ pub(in crate::actions) fn paint_data_table_root(
     output: &mut Vec<DrawItem>,
 ) {
     let TablePaintGeometry { rect, clip, z } = geometry;
-    if let Some(fui) = evangelion_table_role(world, owner) {
+    if let Some(fui) = eva_table_role(world, owner) {
         let style = world.get::<UiComputedStyle>(owner);
         let background = style
             .and_then(|style| style.color(UiStyleProperty::Background))
@@ -126,7 +126,7 @@ pub(in crate::actions) fn paint_data_table_header(
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
-    if let Some(fui) = evangelion_table_role(world, header.owner) {
+    if let Some(fui) = eva_table_role(world, header.owner) {
         let density = rect.height / 30.0;
         let style = world.get::<UiComputedStyle>(header.owner);
         let accent = style
@@ -270,7 +270,7 @@ pub(in crate::actions) fn paint_data_table_cell(
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
-    if evangelion_table_role(world, cell.owner).is_some() {
+    if eva_table_role(world, cell.owner).is_some() {
         let density = rect.height / 36.0;
         let style = world.get::<UiComputedStyle>(cell.owner);
         let background = style

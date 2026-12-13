@@ -1,12 +1,12 @@
 use super::*;
 
 #[test]
-pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_owned() {
-    use crate::evangelion::{EvangelionTheme, EvangelionVisuals, controls};
+pub(super) fn eva_toggle_group_keyboard_activation_keeps_selection_host_owned() {
+    use crate::eva::{EvaTheme, EvaVisuals, controls};
 
     let mut world = World::new();
     world.init_resource::<Theme>();
-    let theme = EvangelionTheme::default();
+    let theme = EvaTheme::default();
     let options = || {
         [
             ("01".into(), "AMYGDALA".into(), true),
@@ -16,7 +16,7 @@ pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_o
     let root = WidgetTree::new(controls::toggle_group(
         &theme,
         options(),
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .spawn(&mut world, None)
     .unwrap();
@@ -46,7 +46,7 @@ pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_o
             ("01".into(), "AMYGDALA".into(), false),
             ("02".into(), "HIPPOCAMPUS".into(), true),
         ],
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .reconcile(&mut world, root)
     .unwrap();
@@ -58,9 +58,9 @@ pub(super) fn evangelion_toggle_group_keyboard_activation_keeps_selection_host_o
 }
 
 #[test]
-pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
-    use crate::evangelion::{
-        EvangelionTheme, EvangelionVisuals,
+pub(super) fn eva_countdown_console_controls_emit_keyed_host_requests() {
+    use crate::eva::{
+        EvaTheme, EvaVisuals,
         telemetry::{
             self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
         },
@@ -68,7 +68,7 @@ pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
 
     let mut world = World::new();
     world.init_resource::<Theme>();
-    let theme = EvangelionTheme::default();
+    let theme = EvaTheme::default();
     let reading = CountdownReading {
         remaining_centiseconds: 9_500,
         power: CountdownPower::Internal,
@@ -77,7 +77,7 @@ pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
     let root = WidgetTree::new(telemetry::countdown_console(
         &theme,
         &options,
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .spawn(&mut world, None)
     .unwrap();
@@ -128,7 +128,7 @@ pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
     WidgetTree::new(telemetry::countdown_console(
         &theme,
         &changed,
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .reconcile(&mut world, root)
     .unwrap();
@@ -143,16 +143,16 @@ pub(super) fn evangelion_countdown_console_controls_emit_keyed_host_requests() {
 }
 
 #[test]
-pub(super) fn evangelion_tabs_reuse_choice_navigation_with_tab_semantics() {
+pub(super) fn eva_tabs_reuse_choice_navigation_with_tab_semantics() {
     let mut world = World::new();
     world.init_resource::<Theme>();
     let window = world.spawn_empty().id();
-    let theme = crate::evangelion::EvangelionTheme::default();
-    let owner = WidgetTree::new(crate::evangelion::controls::tabs(
+    let theme = crate::eva::EvaTheme::default();
+    let owner = WidgetTree::new(crate::eva::controls::tabs(
         &theme,
         ["SYSTEM", "MISSION", "LOG"],
         0,
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(&mut world, None)
     .unwrap();
@@ -366,7 +366,7 @@ pub(super) fn dropdown_popup_clamps_to_viewport_keeps_trigger_hitbox_and_routes_
 }
 
 #[test]
-pub(super) fn evangelion_select_keeps_native_popup_with_source_trigger_text() {
+pub(super) fn eva_select_keeps_native_popup_with_source_trigger_text() {
     let mut app = App::new();
     app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
     let window = app.world_mut().spawn_empty().id();
@@ -375,12 +375,12 @@ pub(super) fn evangelion_select_keeps_native_popup_with_source_trigger_text() {
         Rect::new(0.0, 0.0, 500.0, 320.0),
         1.0,
     ));
-    let owner = WidgetTree::new(crate::evangelion::controls::select(
-        &crate::evangelion::EvangelionTheme::default(),
+    let owner = WidgetTree::new(crate::eva::controls::select(
+        &crate::eva::EvaTheme::default(),
         "UNIT",
         ["KESTREL-04", "KESTREL-05"],
         Some(0),
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -428,7 +428,7 @@ pub(super) fn evangelion_select_keeps_native_popup_with_source_trigger_text() {
 }
 
 #[test]
-pub(super) fn evangelion_fui_select_uses_underlined_trigger_and_scoped_popup() {
+pub(super) fn eva_fui_select_uses_underlined_trigger_and_scoped_popup() {
     let mut app = App::new();
     app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
     let window = app.world_mut().spawn_empty().id();
@@ -437,16 +437,14 @@ pub(super) fn evangelion_fui_select_uses_underlined_trigger_and_scoped_popup() {
         Rect::new(0.0, 0.0, 500.0, 320.0),
         1.0,
     ));
-    let theme = crate::evangelion::EvangelionTheme::new(
-        crate::evangelion::EvangelionPreset::Modern,
-        bbui_style::ThemeKind::Dark,
-    );
-    let owner = WidgetTree::new(crate::evangelion::controls::select(
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Modern, bbui_style::ThemeKind::Dark);
+    let owner = WidgetTree::new(crate::eva::controls::select(
         &theme,
         "UNIT",
         ["KESTREL-04", "KESTREL-05"],
         Some(0),
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -562,17 +560,16 @@ pub(super) fn radio_group_materializes_stable_option_controls_for_pointer_and_ac
 }
 
 #[test]
-pub(super) fn evangelion_radio_options_hit_the_painted_source_rows() {
+pub(super) fn eva_radio_options_hit_the_painted_source_rows() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
     let mut group = RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0));
     group.options[1].trailing_label = Some("外部".into());
-    let owner = WidgetTree::new(
-        WidgetNode::radio_group("POWER", group).with_role("evangelion-radio-group"),
-    )
-    .spawn(app.world_mut(), None)
-    .unwrap();
+    let owner =
+        WidgetTree::new(WidgetNode::radio_group("POWER", group).with_role("eva-radio-group"))
+            .spawn(app.world_mut(), None)
+            .unwrap();
     let rect = Rect::new(10.0, 20.0, 240.0, 110.0);
     app.world_mut().entity_mut(owner).insert(UiLayoutResult {
         window,
@@ -593,7 +590,7 @@ pub(super) fn evangelion_radio_options_hit_the_painted_source_rows() {
     assert_eq!(rows[1].1.label, "EXTERNAL 外部");
     for (index, (entity, _)) in rows.iter().enumerate() {
         let hit = app.world().get::<UiHitBox>(*entity).unwrap();
-        let expected = crate::evangelion::controls::source_radio_row(rect, index, 2);
+        let expected = crate::eva::controls::source_radio_row(rect, index, 2);
         assert_eq!(
             hit.rect,
             UiRect::new(expected.x, expected.y, expected.width, expected.height)

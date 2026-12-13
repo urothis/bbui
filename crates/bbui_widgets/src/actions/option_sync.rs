@@ -347,12 +347,9 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         dropdown_views
     {
-        let source_select = world.get::<UiRole>(owner).is_some_and(|role| {
-            matches!(
-                role.0.as_str(),
-                "evangelion-select" | "evangelion-select-fui"
-            )
-        });
+        let source_select = world
+            .get::<UiRole>(owner)
+            .is_some_and(|role| matches!(role.0.as_str(), "eva-select" | "eva-select-fui"));
         let row_height = if source_select { 30.0 } else { row_height };
         let row_gap = if source_select { 2.0 } else { 0.0 };
         let list_padding = if source_select { 4.0 } else { 0.0 };
@@ -531,7 +528,7 @@ pub fn sync_control_option_views(world: &mut World) {
     {
         let source_rows = world
             .get::<UiRole>(owner)
-            .is_some_and(|role| role.0 == "evangelion-radio-group");
+            .is_some_and(|role| role.0 == "eva-radio-group");
         let entities = items.radios.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, group.options.len());
         let clip = layout
@@ -553,11 +550,7 @@ pub fn sync_control_option_views(world: &mut World) {
             };
             set_radio_option_control(world, entity, control);
             let row = if source_rows {
-                crate::evangelion::controls::source_radio_row(
-                    layout.rect,
-                    index,
-                    group.options.len(),
-                )
+                crate::eva::controls::source_radio_row(layout.rect, index, group.options.len())
             } else {
                 Rect {
                     x: layout.rect.x,
@@ -609,9 +602,9 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
-        let source_tabs = world.get::<UiRole>(owner).is_some_and(|role| {
-            matches!(role.0.as_str(), "evangelion-tabs" | "evangelion-tabs-fui")
-        });
+        let source_tabs = world
+            .get::<UiRole>(owner)
+            .is_some_and(|role| matches!(role.0.as_str(), "eva-tabs" | "eva-tabs-fui"));
         let theme = styled_theme(
             world,
             owner,

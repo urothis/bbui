@@ -1,20 +1,20 @@
 use super::*;
 
 #[test]
-fn evangelion_accordion_uses_keyed_exclusive_state_and_source_header_hit_area() {
-    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, display};
+fn eva_accordion_uses_keyed_exclusive_state_and_source_header_hit_area() {
+    use crate::eva::{EvaPreset, EvaTheme, EvaVisuals, display};
     use bbui_style::ThemeKind;
 
     let mut app = App::new();
     app.add_plugins((CorePlugin, bbui_layout::LayoutPlugin, WidgetPlugin));
-    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let root = WidgetTree::new(display::accordion(
         &theme,
         [
             ("at-field".into(), "A.T. Field".into(), true, vec![]),
             ("entry-plug".into(), "Entry Plug".into(), false, vec![]),
         ],
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -64,20 +64,20 @@ fn evangelion_accordion_uses_keyed_exclusive_state_and_source_header_hit_area() 
 }
 
 #[test]
-fn evangelion_collapsible_only_activates_its_separate_button() {
-    use crate::evangelion::{EvangelionPreset, EvangelionTheme, EvangelionVisuals, display};
+fn eva_collapsible_only_activates_its_separate_button() {
+    use crate::eva::{EvaPreset, EvaTheme, EvaVisuals, display};
     use bbui_style::ThemeKind;
 
     let mut app = App::new();
     app.add_plugins((CorePlugin, bbui_layout::LayoutPlugin, WidgetPlugin));
-    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let panel = WidgetTree::new(display::collapsible(
         &theme,
         "biometrics",
         "ENTRY PLUG BIO-METRICS",
         false,
         [WidgetNode::label("LCL Purity")],
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();

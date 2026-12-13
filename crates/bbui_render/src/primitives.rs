@@ -272,7 +272,7 @@ pub enum Primitive {
         radii: [f32; 2],
         fade_at: f32,
     },
-    /// Source-proportioned Evangelion countdown digits painted by one GPU node.
+    /// Source-proportioned Eva countdown digits painted by one GPU node.
     SevenSegmentDisplay {
         rect: ClipRect,
         masks: [u8; 5],

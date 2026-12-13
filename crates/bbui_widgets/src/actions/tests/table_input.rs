@@ -1,23 +1,21 @@
 use super::*;
 
 #[test]
-pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row() {
-    use crate::evangelion::{
-        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls,
-    };
+pub(super) fn eva_table_uses_source_header_geometry_without_a_title_row() {
+    use crate::eva::{EvaFontRole, EvaPreset, EvaTheme, EvaVisuals, controls};
     use bbui_style::ThemeKind;
     use bevy_text::{FontSize, FontSource, LetterSpacing};
 
-    for preset in [EvangelionPreset::Original, EvangelionPreset::Modern] {
+    for preset in [EvaPreset::Original, EvaPreset::Modern] {
         let mut app = App::new();
         app.add_plugins(WidgetPlugin);
         let window = app.world_mut().spawn_empty().id();
-        let theme = EvangelionTheme::new(preset, ThemeKind::Dark);
+        let theme = EvaTheme::new(preset, ThemeKind::Dark);
         let owner = WidgetTree::new(controls::table(
             &theme,
             "Inventory",
             sample_table(3),
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         ))
         .spawn(app.world_mut(), None)
         .unwrap();
@@ -84,7 +82,7 @@ pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row()
                 _ => None,
             })
             .unwrap();
-        let face = theme.typography.face(EvangelionFontRole::Action);
+        let face = theme.typography.face(EvaFontRole::Action);
         let font = heading.font.as_ref().unwrap();
         assert_eq!(
             font.font,
@@ -109,7 +107,7 @@ pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row()
             .unwrap();
         let cell_font = cell.font.as_ref().unwrap();
         let mono_font = cell_font.font.clone();
-        let mono = theme.typography.face(EvangelionFontRole::Mono);
+        let mono = theme.typography.face(EvaFontRole::Mono);
         assert_eq!(
             cell_font.font,
             FontSource::list([
@@ -125,7 +123,7 @@ pub(super) fn evangelion_table_uses_source_header_geometry_without_a_title_row()
             &adjusted,
             "Inventory",
             sample_table(3),
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         ))
         .reconcile(app.world_mut(), owner)
         .unwrap();

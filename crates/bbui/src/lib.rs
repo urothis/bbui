@@ -7,7 +7,7 @@ pub mod chrome;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
 mod cursor_bridge;
-pub mod evangelion;
+pub mod eva;
 mod input_bridge;
 pub mod modal;
 pub mod toasts;
@@ -35,9 +35,9 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);
-        app.init_resource::<bbui_widgets::evangelion::connectors::ConnectorLinkAccessibility>();
-        app.init_resource::<bbui_widgets::evangelion::system_map::SystemMapNodeAccessibility>();
-        app.init_resource::<bbui_widgets::evangelion::flow::FlowCellAccessibility>();
+        app.init_resource::<bbui_widgets::eva::connectors::ConnectorLinkAccessibility>();
+        app.init_resource::<bbui_widgets::eva::system_map::SystemMapNodeAccessibility>();
+        app.init_resource::<bbui_widgets::eva::flow::FlowCellAccessibility>();
         #[cfg(feature = "terminal")]
         app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);

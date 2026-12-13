@@ -18,9 +18,9 @@ use bbui_render::UiWorldSurface;
 use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
-use bbui_widgets::evangelion::connectors::ConnectorLinkControl;
-use bbui_widgets::evangelion::flow::FlowCellControl;
-use bbui_widgets::evangelion::system_map::SystemMapNodeControl;
+use bbui_widgets::eva::connectors::ConnectorLinkControl;
+use bbui_widgets::eva::flow::FlowCellControl;
+use bbui_widgets::eva::system_map::SystemMapNodeControl;
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,

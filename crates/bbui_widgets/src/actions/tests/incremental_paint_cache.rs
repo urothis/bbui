@@ -1,10 +1,10 @@
 use super::*;
 
 #[test]
-fn evangelion_sync_block_source_typography_does_not_repaint_when_settled() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionTone,
-        signals::{EvangelionSyncBlock, SyncChannel, SyncModel},
+fn eva_sync_block_source_typography_does_not_repaint_when_settled() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaTone,
+        signals::{EvaSyncBlock, SyncChannel, SyncModel},
     };
     use bbui_core::CorePlugin;
     use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot, UiLength};
@@ -38,7 +38,7 @@ fn evangelion_sync_block_source_typography_does_not_repaint_when_settled() {
                 "LINK 01",
                 0.0,
                 vec![0.0, 0.0],
-                EvangelionTone::Live,
+                EvaTone::Live,
             )],
             30.0,
             90.0,
@@ -47,14 +47,11 @@ fn evangelion_sync_block_source_typography_does_not_repaint_when_settled() {
         )
         .expect("valid model"),
     );
-    let view = EvangelionSyncBlock::new(
-        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
-        model,
-    )
-    .expect("valid block")
-    .view()
-    .expect("valid view")
-    .with_width(UiLength::Px(830.0));
+    let view = EvaSyncBlock::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark), model)
+        .expect("valid block")
+        .view()
+        .expect("valid view")
+        .with_width(UiLength::Px(830.0));
     WidgetTree::new(view)
         .spawn(app.world_mut(), Some(root))
         .expect("mounted block");
@@ -71,8 +68,8 @@ fn evangelion_sync_block_source_typography_does_not_repaint_when_settled() {
 }
 
 #[test]
-fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
-    use crate::evangelion::{EvangelionPreset, EvangelionTheme, waveform::EvangelionWaveform};
+fn eva_waveform_multi_strand_tubes_are_retained_per_view() {
+    use crate::eva::{EvaPreset, EvaTheme, waveform::EvaWaveform};
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_style::{StylePlugin, ThemeKind};
@@ -88,10 +85,7 @@ fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
         WidgetPlugin,
     ));
     app.insert_resource(Time::<()>::default());
-    let wave = EvangelionWaveform::new(EvangelionTheme::new(
-        EvangelionPreset::Original,
-        ThemeKind::Dark,
-    ));
+    let wave = EvaWaveform::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
     let entity = app
         .world_mut()
         .spawn((
@@ -123,7 +117,7 @@ fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
         rebuilt
     );
     app.world_mut()
-        .get_mut::<EvangelionWaveform>(entity)
+        .get_mut::<EvaWaveform>(entity)
         .unwrap()
         .advance(1.0 / 60.0)
         .unwrap();
@@ -136,13 +130,13 @@ fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
         1
     );
     app.world_mut()
-        .get_mut::<EvangelionWaveform>(entity)
+        .get_mut::<EvaWaveform>(entity)
         .unwrap()
         .reference = true;
     app.update();
     assert_eq!(tubes(&app), 2);
     app.world_mut()
-        .get_mut::<EvangelionWaveform>(entity)
+        .get_mut::<EvaWaveform>(entity)
         .unwrap()
         .readout = true;
     app.update();
@@ -160,10 +154,10 @@ fn evangelion_waveform_multi_strand_tubes_are_retained_per_view() {
 }
 
 #[test]
-fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme,
-        hex_field::{EvangelionHexField, HexFieldTag},
+fn eva_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
+    use crate::eva::{
+        EvaPreset, EvaTheme,
+        hex_field::{EvaHexField, HexFieldTag},
     };
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
@@ -180,10 +174,7 @@ fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
         WidgetPlugin,
     ));
     app.insert_resource(Time::<()>::default());
-    let mut field = EvangelionHexField::new(EvangelionTheme::new(
-        EvangelionPreset::Original,
-        ThemeKind::Dark,
-    ));
+    let mut field = EvaHexField::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
     field.nameplate = Some("TOP BAND".into());
     field.tags.push(HexFieldTag {
         code: "SYN".into(),
@@ -235,7 +226,7 @@ fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
         rebuilt
     );
     app.world_mut()
-        .get_mut::<EvangelionHexField>(entity)
+        .get_mut::<EvaHexField>(entity)
         .unwrap()
         .label = false;
     app.update();
@@ -255,8 +246,8 @@ fn evangelion_hex_field_source_overlays_keep_their_regions_and_idle_fragment() {
 }
 
 #[test]
-fn evangelion_level_bars_idle_and_one_channel_change_are_local() {
-    use crate::evangelion::telemetry::LevelBarsPaint;
+fn eva_level_bars_idle_and_one_channel_change_are_local() {
+    use crate::eva::telemetry::LevelBarsPaint;
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_style::StylePlugin;
@@ -327,8 +318,8 @@ fn evangelion_level_bars_idle_and_one_channel_change_are_local() {
 }
 
 #[test]
-fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
-    use crate::evangelion::telemetry::{SevenSegmentReadout, seven_segment_mask};
+fn eva_countdown_idle_and_one_centisecond_change_are_local() {
+    use crate::eva::telemetry::{SevenSegmentReadout, seven_segment_mask};
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_style::StylePlugin;
@@ -395,9 +386,9 @@ fn evangelion_countdown_idle_and_one_centisecond_change_are_local() {
 }
 
 #[test]
-fn evangelion_countdown_console_direct_tick_repaints_only_digits() {
-    use crate::evangelion::{
-        EvangelionTheme, EvangelionVisuals,
+fn eva_countdown_console_direct_tick_repaints_only_digits() {
+    use crate::eva::{
+        EvaTheme, EvaVisuals,
         telemetry::{
             self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
             SevenSegmentReadout,
@@ -432,9 +423,9 @@ fn evangelion_countdown_console_direct_tick_repaints_only_digits() {
         power: CountdownPower::Internal,
     };
     let node = telemetry::countdown_console(
-        &EvangelionTheme::default(),
+        &EvaTheme::default(),
         &CountdownConsoleOptions::new(reading, CountdownTempo::Normal),
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     );
     WidgetTree::new(node)
         .spawn(app.world_mut(), Some(root))
@@ -481,10 +472,10 @@ fn evangelion_countdown_console_direct_tick_repaints_only_digits() {
 }
 
 #[test]
-fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartSeries, ChartValueFormatter, EvangelionChart},
+fn eva_chart_idle_and_one_snapshot_change_are_local() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, ChartValueFormatter, EvaChart},
     };
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
@@ -513,15 +504,11 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     });
     let mut charts = Vec::new();
     for index in 0..48 {
-        let mut chart = EvangelionChart::new(
+        let mut chart = EvaChart::new(
             ChartKind::Line,
-            EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
             (0..24).map(|value| value.to_string()).collect(),
-            vec![ChartSeries::new(
-                "LINK",
-                vec![50.0; 24],
-                EvangelionTone::Live,
-            )],
+            vec![ChartSeries::new("LINK", vec![50.0; 24], EvaTone::Live)],
         )
         .expect("valid chart");
         if index == 24 {
@@ -565,7 +552,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     );
     let changed = charts[24];
     app.world_mut()
-        .get_mut::<EvangelionChart>(changed)
+        .get_mut::<EvaChart>(changed)
         .unwrap()
         .set_values(0, vec![75.0; 24])
         .expect("valid update");
@@ -582,7 +569,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
         48
     );
     app.world_mut()
-        .get_mut::<EvangelionChart>(changed)
+        .get_mut::<EvaChart>(changed)
         .unwrap()
         .set_hovered_sample(Some(4))
         .expect("valid hover");
@@ -592,7 +579,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
         matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "LINK 75.0 units")
     }));
     {
-        let mut chart = app.world_mut().get_mut::<EvangelionChart>(changed).unwrap();
+        let mut chart = app.world_mut().get_mut::<EvaChart>(changed).unwrap();
         chart.dots = true;
         chart.limit = Some(70.0);
     }
@@ -609,10 +596,7 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
     assert!(fragment.items.iter().any(|item| {
         matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "NEAR LIMIT")
     }));
-    app.world_mut()
-        .get_mut::<EvangelionChart>(changed)
-        .unwrap()
-        .kind = ChartKind::Area;
+    app.world_mut().get_mut::<EvaChart>(changed).unwrap().kind = ChartKind::Area;
     app.update();
     let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
     assert_eq!(
@@ -632,10 +616,10 @@ fn evangelion_chart_idle_and_one_snapshot_change_are_local() {
 }
 
 #[test]
-fn evangelion_original_bar_highlights_use_capsules_and_settle_without_repaint() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartSeries, EvangelionChart},
+fn eva_original_bar_highlights_use_capsules_and_settle_without_repaint() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, EvaChart},
     };
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
@@ -652,9 +636,9 @@ fn evangelion_original_bar_highlights_use_capsules_and_settle_without_repaint() 
         WidgetPlugin,
     ));
     app.insert_resource(Time::<()>::default());
-    let mut chart = EvangelionChart::new(
+    let mut chart = EvaChart::new(
         ChartKind::Bar,
-        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
         ["A", "B", "C", "D"]
             .into_iter()
             .map(str::to_owned)
@@ -662,7 +646,7 @@ fn evangelion_original_bar_highlights_use_capsules_and_settle_without_repaint() 
         vec![ChartSeries::new(
             "CORE",
             vec![45.0, 65.0, 48.0, 54.0],
-            EvangelionTone::Live,
+            EvaTone::Live,
         )],
     )
     .unwrap();

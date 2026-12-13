@@ -9,23 +9,19 @@ use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
 
 #[test]
-fn evangelion_chart_hover_changes_only_on_sample_edges() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+fn eva_chart_hover_changes_only_on_sample_edges() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartRangeOption, ChartSeries, EvaChart},
     };
     use bbui_style::ThemeKind;
 
     let mut world = World::new();
-    let chart = EvangelionChart::new(
+    let chart = EvaChart::new(
         ChartKind::Line,
-        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
         (0..8).map(|index| index.to_string()).collect(),
-        vec![ChartSeries::new(
-            "LINK",
-            vec![50.0; 8],
-            EvangelionTone::Live,
-        )],
+        vec![ChartSeries::new("LINK", vec![50.0; 8], EvaTone::Live)],
     )
     .expect("valid chart");
     let entity = world
@@ -44,7 +40,7 @@ fn evangelion_chart_hover_changes_only_on_sample_edges() {
     world.clear_trackers();
     update_chart_hover(&mut world, entity, [43.0, 50.0]);
     assert_eq!(
-        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
+        world.get::<EvaChart>(entity).unwrap().hovered_sample,
         Some(0)
     );
     world.clear_trackers();
@@ -52,24 +48,18 @@ fn evangelion_chart_hover_changes_only_on_sample_edges() {
     assert!(
         !world
             .entity(entity)
-            .get_ref::<EvangelionChart>()
+            .get_ref::<EvaChart>()
             .unwrap()
             .is_changed()
     );
     update_chart_hover(&mut world, entity, [344.0, 51.0]);
     assert_eq!(
-        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
+        world.get::<EvaChart>(entity).unwrap().hovered_sample,
         Some(7)
     );
     clear_chart_hover(&mut world, entity);
-    assert_eq!(
-        world.get::<EvangelionChart>(entity).unwrap().hovered_sample,
-        None
-    );
-    world
-        .get_mut::<EvangelionChart>(entity)
-        .unwrap()
-        .range_options = vec![
+    assert_eq!(world.get::<EvaChart>(entity).unwrap().hovered_sample, None);
+    world.get_mut::<EvaChart>(entity).unwrap().range_options = vec![
         ChartRangeOption::new("ALL", 8),
         ChartRangeOption::new("4", 4),
     ];
@@ -80,10 +70,7 @@ fn evangelion_chart_hover_changes_only_on_sample_edges() {
         [320.0, 12.0],
         &mut emitted
     ));
-    assert_eq!(
-        world.get::<EvangelionChart>(entity).unwrap().range_points,
-        Some(4)
-    );
+    assert_eq!(world.get::<EvaChart>(entity).unwrap().range_points, Some(4));
     assert!(matches!(
         emitted.as_slice(),
         [WidgetEvent::ChartRangeChanged {
@@ -105,33 +92,26 @@ fn evangelion_chart_hover_changes_only_on_sample_edges() {
         UiKeyCode::Home,
         &mut emitted
     ));
-    assert_eq!(
-        world.get::<EvangelionChart>(entity).unwrap().range_points,
-        Some(8)
-    );
+    assert_eq!(world.get::<EvaChart>(entity).unwrap().range_points, Some(8));
     assert_eq!(emitted.len(), 2);
 }
 
 #[test]
-fn evangelion_chart_range_controls_route_pointer_and_keyboard_events() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartRangeOption, ChartSeries, EvangelionChart},
+fn eva_chart_range_controls_route_pointer_and_keyboard_events() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartRangeOption, ChartSeries, EvaChart},
     };
     use bbui_style::ThemeKind;
 
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
-    let mut chart = EvangelionChart::new(
+    let mut chart = EvaChart::new(
         ChartKind::Line,
-        EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark),
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
         (0..8).map(|index| index.to_string()).collect(),
-        vec![ChartSeries::new(
-            "LINK",
-            vec![50.0; 8],
-            EvangelionTone::Live,
-        )],
+        vec![ChartSeries::new("LINK", vec![50.0; 8], EvaTone::Live)],
     )
     .expect("valid chart");
     chart.range_options = vec![
@@ -171,17 +151,11 @@ fn evangelion_chart_range_controls_route_pointer_and_keyboard_events() {
     ];
     app.update();
     assert_eq!(
-        app.world()
-            .get::<EvangelionChart>(target)
-            .unwrap()
-            .range_points,
+        app.world().get::<EvaChart>(target).unwrap().range_points,
         Some(4)
     );
     assert_eq!(
-        app.world()
-            .get::<EvangelionChart>(target)
-            .unwrap()
-            .hovered_sample,
+        app.world().get::<EvaChart>(target).unwrap().hovered_sample,
         None
     );
     assert!(matches!(
@@ -202,10 +176,7 @@ fn evangelion_chart_range_controls_route_pointer_and_keyboard_events() {
     }];
     app.update();
     assert_eq!(
-        app.world()
-            .get::<EvangelionChart>(target)
-            .unwrap()
-            .range_points,
+        app.world().get::<EvaChart>(target).unwrap().range_points,
         Some(8)
     );
     assert!(

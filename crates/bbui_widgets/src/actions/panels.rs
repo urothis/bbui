@@ -479,10 +479,10 @@ pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f3
         height: layout.rect.height.min(header_height),
         ..layout.rect
     };
-    if let Some(disclosure) = world.get::<EvangelionDisclosure>(target)
+    if let Some(disclosure) = world.get::<EvaDisclosure>(target)
         && matches!(
             disclosure.kind,
-            crate::evangelion::disclosures::DisclosureKind::Collapsible { .. }
+            crate::eva::disclosures::DisclosureKind::Collapsible { .. }
         )
     {
         let scale = disclosure.theme.density;
@@ -498,9 +498,9 @@ pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f3
 }
 
 pub(super) fn panel_header_height(world: &World, target: Entity, theme: &Theme) -> f32 {
-    world.get::<EvangelionDisclosure>(target).map_or(
+    world.get::<EvaDisclosure>(target).map_or(
         theme.spacing.panel.header_height,
-        EvangelionDisclosure::header_height,
+        EvaDisclosure::header_height,
     )
 }
 

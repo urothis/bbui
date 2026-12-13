@@ -118,7 +118,7 @@ pub(super) fn reconcile_node(
                 }
             }
             insert_control(world, entity, &node.spec)?;
-            if let WidgetSpec::EvangelionShowCard { card } = &node.spec {
+            if let WidgetSpec::EvaShowCard { card } = &node.spec {
                 if card.interactive() {
                     world
                         .entity_mut(entity)
@@ -128,7 +128,7 @@ pub(super) fn reconcile_node(
                     world.entity_mut(entity).remove::<UiTabIndex>();
                 }
             }
-            if let WidgetSpec::EvangelionConnectors { wall } = &node.spec {
+            if let WidgetSpec::EvaConnectors { wall } = &node.spec {
                 if wall.interactive {
                     world
                         .entity_mut(entity)
@@ -233,7 +233,7 @@ pub(super) fn reconcile_node(
         {
             match &props.font_face {
                 Some(face) => {
-                    crate::evangelion::fonts::register_if_used(world, face);
+                    crate::eva::fonts::register_if_used(world, face);
                     world.entity_mut(entity).insert(face.clone());
                 }
                 None => {
@@ -247,7 +247,7 @@ pub(super) fn reconcile_node(
         {
             match &props.table_header_face {
                 Some(face) => {
-                    crate::evangelion::fonts::register_if_used(world, face);
+                    crate::eva::fonts::register_if_used(world, face);
                     world
                         .entity_mut(entity)
                         .insert(TableHeaderFace(face.clone()));
@@ -519,9 +519,9 @@ pub(super) fn reconcile_node(
         || previous.key != node.key
         || old_props
             .as_ref()
-            .is_none_or(|old| old.evangelion_disclosure != props.evangelion_disclosure)
+            .is_none_or(|old| old.eva_disclosure != props.eva_disclosure)
     {
-        sync_evangelion_disclosure(world, entity, node);
+        sync_eva_disclosure(world, entity, node);
     }
 
     let old_children = world

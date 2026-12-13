@@ -1,0 +1,483 @@
+//! A retained hex field with host-owned progress and pointer state.
+
+use super::EvaTheme;
+use crate::{WidgetNode, WidgetSpec};
+use bbui_motion::MotionCurve;
+use bbui_style::Rgba;
+use bevy_ecs::prelude::Component;
+
+pub(crate) const TOP_BAND_HEIGHT: f32 = 32.0;
+pub(crate) const BOTTOM_BAND_HEIGHT: f32 = 28.0;
+pub const HEX_SPREAD_HOLD_SECONDS: f32 = 1.6;
+
+/// Geometry-only source spread thresholds. Build once per rendered size;
+/// sampling a host-owned progress value is constant time.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub(crate) struct HexSpreadTable {
+    pub size: [u32; 2],
+    sorted: Vec<f32>,
+}
+
+impl HexSpreadTable {
+    pub fn new(size: [u32; 2]) -> Self {
+        let [width, height] = size;
+        let w = width.max(1) as f32;
+        let h = height.max(1) as f32;
+        let cols = (w / 10.0).round().clamp(26.0, 64.0) as usize;
+        let dx = w / cols as f32;
+        let dy = dx / 3.0_f32.sqrt() * 1.5;
+        let last_row = (h / dy).floor() as usize;
+        // Source-exact for normal views; sample rows for pathological aspect
+        // ratios so a huge host layout cannot allocate an unbounded table.
+        let rows = last_row.saturating_add(1);
+        let stride = rows.saturating_mul(cols + 1).div_ceil(16_384).max(1);
+        let mut sorted = Vec::with_capacity((rows / stride + 1) * (cols + 1));
+        for row in (0..=last_row).step_by(stride) {
+            let x_offset = if row % 2 == 0 { 0.0 } else { dx * 0.5 };
+            for col in 0..=((w - x_offset) / dx).floor() as usize {
+                let nx = (col as f32 * dx + x_offset) / w;
+                let ny = row as f32 * dy / h;
+                let distance = ((nx - 0.62) * 1.2).hypot((ny - 0.34) * 0.9);
+                sorted.push(distance * 1.35 - (source_fbm(nx * 5.0, ny * 4.0) - 0.5) * 0.9);
+            }
+        }
+        sorted.sort_by(f32::total_cmp);
+        Self { size, sorted }
+    }
+
+    pub fn reach(&self, progress: f32) -> f32 {
+        let progress = progress.clamp(0.0, 1.0);
+        let last = self.sorted.len().saturating_sub(1);
+        let cover = 0.006 + 0.994 * progress;
+        let index = ((cover * last as f32).floor() as usize).min(last);
+        self.sorted.get(index).copied().unwrap_or(0.0) + 0.0001 + 0.3 * progress.powi(4)
+    }
+}
+
+fn source_hash2(x: i32, y: i32) -> f32 {
+    let mut hash = (x as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((y as u32).wrapping_mul(668_265_263));
+    hash = (hash ^ (hash >> 13)).wrapping_mul(1_274_126_177);
+    (hash ^ (hash >> 16)) as f32 / u32::MAX as f32
+}
+
+fn source_vnoise(x: f32, y: f32) -> f32 {
+    let xi = x.floor() as i32;
+    let yi = y.floor() as i32;
+    let xf = x - xi as f32;
+    let yf = y - yi as f32;
+    let u = xf * xf * (3.0 - 2.0 * xf);
+    let v = yf * yf * (3.0 - 2.0 * yf);
+    let a = source_hash2(xi, yi);
+    let b = source_hash2(xi + 1, yi);
+    let c = source_hash2(xi, yi + 1);
+    let d = source_hash2(xi + 1, yi + 1);
+    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+fn source_fbm(x: f32, y: f32) -> f32 {
+    0.55 * source_vnoise(x, y)
+        + 0.3 * source_vnoise(x * 2.1 + 7.3, y * 2.1 - 3.1)
+        + 0.15 * source_vnoise(x * 4.3 - 1.7, y * 4.3 + 5.9)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HexFieldMode {
+    Operation,
+    Breach,
+    Spread,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HexSpreadCurve {
+    Linear,
+    Exponential,
+    Logistic,
+    EaseOut,
+    Motion(MotionCurve),
+}
+
+impl HexSpreadCurve {
+    pub fn sample(self, fraction: f32) -> Result<f32, HexFieldError> {
+        if !fraction.is_finite() || !(0.0..=1.0).contains(&fraction) {
+            return Err(HexFieldError::InvalidProgress);
+        }
+        let value = match self {
+            Self::Linear => fraction,
+            Self::Exponential => (2.0_f32.powf(6.0 * fraction) - 1.0) / 63.0,
+            Self::Logistic => {
+                let logistic = |x: f32| 1.0 / (1.0 + (-10.0 * (x - 0.5)).exp());
+                (logistic(fraction) - logistic(0.0)) / (logistic(1.0) - logistic(0.0))
+            }
+            Self::EaseOut => 1.0 - (1.0 - fraction).powi(3),
+            Self::Motion(curve) => curve.sample(fraction),
+        };
+        Ok(value)
+    }
+}
+
+/// Pure host-clock helper. A looping spread holds fully covered for the
+/// published 1.6 seconds before restarting. The host only updates the widget
+/// when it chooses to sample this clock.
+pub fn spread_progress(
+    elapsed_seconds: f32,
+    duration_seconds: f32,
+    looped: bool,
+    curve: HexSpreadCurve,
+) -> Result<f32, HexFieldError> {
+    if !elapsed_seconds.is_finite()
+        || elapsed_seconds < 0.0
+        || !duration_seconds.is_finite()
+        || duration_seconds <= 0.0
+    {
+        return Err(HexFieldError::InvalidProgress);
+    }
+    let fraction = if looped {
+        let elapsed = elapsed_seconds.rem_euclid(duration_seconds + HEX_SPREAD_HOLD_SECONDS);
+        (elapsed / duration_seconds).min(1.0)
+    } else {
+        (elapsed_seconds / duration_seconds).min(1.0)
+    };
+    curve.sample(fraction)
+}
+
+impl HexFieldMode {
+    pub const fn shader_code(self) -> f32 {
+        match self {
+            Self::Operation => 0.0,
+            Self::Breach => 1.0,
+            Self::Spread => 2.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HexFieldBands {
+    None,
+    Top,
+    Bottom,
+    Both,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HexFieldColors {
+    pub background: Rgba,
+    pub grid: Rgba,
+    pub active: Rgba,
+    pub accent: Rgba,
+    pub frame: Rgba,
+    pub text: Rgba,
+    pub muted: Rgba,
+    /// Source phosphor grille strengths for vertical and horizontal lines.
+    pub grille: [f32; 2],
+}
+
+impl HexFieldColors {
+    pub fn from_theme(theme: &EvaTheme) -> Self {
+        let palette = theme.palette;
+        Self {
+            background: palette.surface,
+            grid: palette.grid,
+            active: palette.caution,
+            accent: palette.caution,
+            frame: palette.border,
+            text: palette.text,
+            muted: palette.muted,
+            grille: if theme.preset == super::EvaPreset::Original {
+                [0.2, 0.1]
+            } else {
+                [0.0, 0.0]
+            },
+        }
+    }
+
+    fn valid(self) -> bool {
+        [
+            self.background,
+            self.grid,
+            self.active,
+            self.accent,
+            self.frame,
+            self.text,
+            self.muted,
+        ]
+        .into_iter()
+        .all(|color| color.is_finite())
+            && self
+                .grille
+                .into_iter()
+                .all(|value| (0.0..=1.0).contains(&value))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HexFieldError {
+    InvalidProgress,
+    InvalidGeometry,
+    InvalidPointer,
+    InvalidText,
+    InvalidColors,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HexFieldTag {
+    pub code: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HexRipple {
+    pub origin: [f32; 2],
+    /// Host-clocked ring position, 0..=1. Set to `None` when complete.
+    pub progress: f32,
+}
+
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub struct EvaHexField {
+    pub theme: EvaTheme,
+    pub mode: HexFieldMode,
+    /// Operation density, or the host-supplied breach/spread front, in 0..=1.
+    pub progress: f32,
+    pub cell_radius: f32,
+    pub line_width: f32,
+    /// Pointer position normalized to the hex surface. `None` disables the glow.
+    pub pointer: Option<[f32; 2]>,
+    pub ripple: Option<HexRipple>,
+    /// Host-sampled visual time in seconds; no internal clock.
+    pub animation_seconds: f32,
+    pub interactive: bool,
+    /// Optional horizontal active-cell fill gradient. The outline uses `colors.accent`.
+    pub active_gradient: Option<[Rgba; 2]>,
+    pub eyebrow: Option<String>,
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
+    pub nameplate: Option<String>,
+    pub tags: Vec<HexFieldTag>,
+    pub alarm_line: Option<String>,
+    pub alarm_word: Option<String>,
+    pub bands: HexFieldBands,
+    pub frame: bool,
+    pub label: bool,
+    pub accessible_name: Option<String>,
+    pub colors: HexFieldColors,
+}
+
+impl EvaHexField {
+    pub(crate) fn bottom_band_height(&self) -> f32 {
+        BOTTOM_BAND_HEIGHT
+    }
+
+    pub(crate) fn band_heights(&self, height: f32) -> (f32, f32) {
+        let mut top = if matches!(self.bands, HexFieldBands::Top | HexFieldBands::Both) {
+            if self.nameplate.is_some() {
+                TOP_BAND_HEIGHT
+            } else {
+                BOTTOM_BAND_HEIGHT
+            }
+        } else {
+            0.0
+        };
+        let mut bottom = if matches!(self.bands, HexFieldBands::Bottom | HexFieldBands::Both) {
+            self.bottom_band_height()
+        } else {
+            0.0
+        };
+        if height < top + bottom + 24.0 {
+            bottom = 0.0;
+        }
+        if height < top + 24.0 {
+            top = 0.0;
+        }
+        (top, bottom)
+    }
+
+    pub fn new(theme: EvaTheme) -> Self {
+        let colors = HexFieldColors::from_theme(&theme);
+        Self {
+            theme,
+            mode: HexFieldMode::Operation,
+            progress: 0.74,
+            cell_radius: 13.0,
+            line_width: 1.2,
+            pointer: None,
+            ripple: None,
+            animation_seconds: 0.0,
+            interactive: true,
+            active_gradient: None,
+            eyebrow: None,
+            title: Some("FIELD ACTIVE".into()),
+            subtitle: None,
+            nameplate: None,
+            tags: Vec::new(),
+            alarm_line: None,
+            alarm_word: None,
+            bands: HexFieldBands::Both,
+            frame: true,
+            label: true,
+            accessible_name: None,
+            colors,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), HexFieldError> {
+        if !self.animation_seconds.is_finite() || self.animation_seconds < 0.0 {
+            return Err(HexFieldError::InvalidProgress);
+        }
+        if !self.progress.is_finite() || !(0.0..=1.0).contains(&self.progress) {
+            return Err(HexFieldError::InvalidProgress);
+        }
+        if !self.cell_radius.is_finite()
+            || !(4.0..=64.0).contains(&self.cell_radius)
+            || !self.line_width.is_finite()
+            || !(0.25..=8.0).contains(&self.line_width)
+        {
+            return Err(HexFieldError::InvalidGeometry);
+        }
+        if self.pointer.is_some_and(|point| {
+            point
+                .into_iter()
+                .any(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
+        }) {
+            return Err(HexFieldError::InvalidPointer);
+        }
+        if self.ripple.is_some_and(|ripple| {
+            ripple
+                .origin
+                .into_iter()
+                .any(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
+                || !ripple.progress.is_finite()
+                || !(0.0..=1.0).contains(&ripple.progress)
+        }) {
+            return Err(HexFieldError::InvalidPointer);
+        }
+        if self
+            .active_gradient
+            .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
+        {
+            return Err(HexFieldError::InvalidColors);
+        }
+        if [
+            (self.eyebrow.as_deref(), 28),
+            (self.title.as_deref(), 24),
+            (self.subtitle.as_deref(), 16),
+            (self.nameplate.as_deref(), 20),
+            (self.alarm_line.as_deref(), 40),
+            (self.alarm_word.as_deref(), 24),
+            (self.accessible_name.as_deref(), 64),
+        ]
+        .into_iter()
+        .any(|(text, limit)| text.is_some_and(|text| text.chars().count() > limit))
+            || self.tags.len() > 6
+            || self.tags.iter().any(|tag| {
+                tag.code.is_empty()
+                    || tag.label.is_empty()
+                    || tag.code.chars().count() > 8
+                    || tag.label.chars().count() > 12
+            })
+        {
+            return Err(HexFieldError::InvalidText);
+        }
+        if !self.colors.valid() {
+            return Err(HexFieldError::InvalidColors);
+        }
+        Ok(())
+    }
+
+    /// Applies a host-provided spread fraction without scheduling idle work.
+    pub fn set_progress(&mut self, progress: f32) -> Result<bool, HexFieldError> {
+        if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
+            return Err(HexFieldError::InvalidProgress);
+        }
+        if self.progress == progress {
+            return Ok(false);
+        }
+        self.progress = progress;
+        Ok(true)
+    }
+
+    pub fn view(self) -> WidgetNode {
+        let name = self
+            .accessible_name
+            .clone()
+            .or_else(|| self.title.clone())
+            .unwrap_or_else(|| "Hex field".into());
+        WidgetNode::new(WidgetSpec::EvaHexField {
+            field: Box::new(self),
+        })
+        .with_role("img")
+        .with_accessible_name(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spread_reach_matches_published_sorted_noise_fixture() {
+        let table = HexSpreadTable::new([320, 180]);
+        assert_eq!(table.sorted.len(), 683);
+        for (progress, expected) in [(0.0, -0.135_439_25), (0.4, 0.523_157_06), (1.0, 1.684_258)] {
+            assert!((table.reach(progress) - expected).abs() < 0.0002);
+        }
+        assert!(table.reach(0.2) < table.reach(0.8));
+        let huge = HexSpreadTable::new([320, 1_000_000]);
+        assert!(huge.sorted.len() <= 16_384 + 65);
+        assert!(huge.reach(0.4).is_finite());
+    }
+
+    #[test]
+    fn source_grille_is_scoped_to_original_preset() {
+        for (preset, expected) in [
+            (super::super::EvaPreset::Original, [0.2, 0.1]),
+            (super::super::EvaPreset::Modern, [0.0, 0.0]),
+            (super::super::EvaPreset::Mono, [0.0, 0.0]),
+        ] {
+            let theme = EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+            assert_eq!(HexFieldColors::from_theme(&theme).grille, expected);
+        }
+    }
+
+    #[test]
+    fn progress_is_bounded_and_host_owned() {
+        let theme = EvaTheme::new(
+            super::super::EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        );
+        let mut field = EvaHexField::new(theme);
+        assert_eq!(field.band_heights(240.0), (28.0, 28.0));
+        assert_eq!(field.band_heights(65.0), (28.0, 0.0));
+        assert_eq!(field.set_progress(0.7), Ok(true));
+        assert_eq!(field.set_progress(0.7), Ok(false));
+        assert_eq!(
+            field.set_progress(f32::NAN),
+            Err(HexFieldError::InvalidProgress)
+        );
+        field.pointer = Some([1.2, 0.0]);
+        assert_eq!(field.validate(), Err(HexFieldError::InvalidPointer));
+        assert_eq!(
+            spread_progress(1.0, 2.0, false, HexSpreadCurve::Linear),
+            Ok(0.5)
+        );
+        assert_eq!(
+            spread_progress(2.5, 2.0, true, HexSpreadCurve::Linear),
+            Ok(1.0)
+        );
+        assert!(
+            (spread_progress(3.8, 2.0, true, HexSpreadCurve::Linear).unwrap() - 0.1).abs() < 1e-5
+        );
+        assert!((HexSpreadCurve::Exponential.sample(0.5).unwrap() - 7.0 / 63.0).abs() < 1e-5);
+        assert_eq!(HexSpreadCurve::EaseOut.sample(0.5), Ok(0.875));
+        for curve in [
+            HexSpreadCurve::Exponential,
+            HexSpreadCurve::Logistic,
+            HexSpreadCurve::EaseOut,
+            HexSpreadCurve::Motion(MotionCurve::EaseIn),
+        ] {
+            assert_eq!(curve.sample(0.0), Ok(0.0));
+            assert!((curve.sample(1.0).unwrap_or_default() - 1.0).abs() < 1e-5);
+        }
+    }
+}

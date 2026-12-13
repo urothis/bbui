@@ -1,7 +1,7 @@
 use super::*;
-use crate::evangelion::{
-    EvangelionFontRole, EvangelionPreset,
-    disclosures::{DisclosureKind, EvangelionDisclosure},
+use crate::eva::{
+    EvaFontRole, EvaPreset,
+    disclosures::{DisclosureKind, EvaDisclosure},
 };
 
 pub(in crate::actions) struct DisclosureGeometry {
@@ -10,10 +10,10 @@ pub(in crate::actions) struct DisclosureGeometry {
     pub z: i32,
 }
 
-pub(in crate::actions) fn paint_evangelion_disclosure(
+pub(in crate::actions) fn paint_eva_disclosure(
     world: &mut World,
     panel: &Panel,
-    disclosure: &EvangelionDisclosure,
+    disclosure: &EvaDisclosure,
     geometry: DisclosureGeometry,
     theme: &Theme,
     output: &mut Vec<DrawItem>,
@@ -21,7 +21,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
     let DisclosureGeometry { rect, clip, z } = geometry;
     let palette = disclosure.theme.palette;
     let scale = disclosure.theme.density;
-    let fui = disclosure.theme.preset != EvangelionPreset::Original;
+    let fui = disclosure.theme.preset != EvaPreset::Original;
     let accent = disclosure.visuals.accent.unwrap_or(palette.live);
     let ink = disclosure.visuals.foreground.unwrap_or(palette.text);
     let background = disclosure.visuals.background.unwrap_or(palette.surface);
@@ -91,7 +91,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                     width: 28.0 * scale,
                     size: 12.0 * disclosure.theme.font_scale,
                     color: accent,
-                    face: disclosure.theme.typography.face(EvangelionFontRole::Mono),
+                    face: disclosure.theme.typography.face(EvaFontRole::Mono),
                     centered: false,
                     scale_x: 1.0,
                     spacing: 0.0,
@@ -111,7 +111,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                     width: (rect.width - 214.0 * scale).max(50.0),
                     size: 16.0 * disclosure.theme.font_scale,
                     color: title_color,
-                    face: disclosure.theme.typography.face(EvangelionFontRole::Action),
+                    face: disclosure.theme.typography.face(EvaFontRole::Action),
                     centered: false,
                     scale_x: 1.0,
                     spacing: 0.8,
@@ -132,7 +132,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                         width: 112.0 * scale,
                         size: 15.0 * disclosure.theme.font_scale,
                         color: accent,
-                        face: disclosure.theme.typography.face(EvangelionFontRole::Mincho),
+                        face: disclosure.theme.typography.face(EvaFontRole::Mincho),
                         centered: true,
                         scale_x: 0.78,
                         spacing: 0.0,
@@ -157,7 +157,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                     width: 16.0 * scale,
                     size: 13.0 * disclosure.theme.font_scale,
                     color: accent,
-                    face: disclosure.theme.typography.face(EvangelionFontRole::Action),
+                    face: disclosure.theme.typography.face(EvaFontRole::Action),
                     centered: true,
                     scale_x: 1.0,
                     spacing: 0.0,
@@ -221,7 +221,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                         width: rect.width - 132.0 * scale,
                         size: 12.0 * disclosure.theme.font_scale,
                         color: accent,
-                        face: disclosure.theme.typography.face(EvangelionFontRole::Mincho),
+                        face: disclosure.theme.typography.face(EvaFontRole::Mincho),
                         centered: false,
                         scale_x: 1.0,
                         spacing: 0.0,
@@ -242,7 +242,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                     width: rect.width - 160.0 * scale,
                     size: 17.0 * disclosure.theme.font_scale,
                     color: ink,
-                    face: disclosure.theme.typography.face(EvangelionFontRole::Action),
+                    face: disclosure.theme.typography.face(EvaFontRole::Action),
                     centered: false,
                     scale_x: 1.0,
                     spacing: 1.0,
@@ -282,7 +282,7 @@ pub(in crate::actions) fn paint_evangelion_disclosure(
                     width: action.width - 8.0 * scale,
                     size: 12.0 * disclosure.theme.font_scale,
                     color: accent,
-                    face: disclosure.theme.typography.face(EvangelionFontRole::Action),
+                    face: disclosure.theme.typography.face(EvaFontRole::Action),
                     centered: true,
                     scale_x: 1.0,
                     spacing: 0.6,

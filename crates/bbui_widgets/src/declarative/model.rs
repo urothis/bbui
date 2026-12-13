@@ -135,29 +135,29 @@ pub enum WidgetSpec {
     Progress {
         progress: Progress,
     },
-    EvangelionChart {
-        chart: Box<EvangelionChart>,
+    EvaChart {
+        chart: Box<EvaChart>,
     },
-    EvangelionShowCard {
-        card: Box<EvangelionShowCard>,
+    EvaShowCard {
+        card: Box<EvaShowCard>,
     },
-    EvangelionSyncView {
-        view: Box<crate::evangelion::signals::EvangelionSyncView>,
+    EvaSyncView {
+        view: Box<crate::eva::signals::EvaSyncView>,
     },
-    EvangelionWaveform {
-        waveform: Box<crate::evangelion::waveform::EvangelionWaveform>,
+    EvaWaveform {
+        waveform: Box<crate::eva::waveform::EvaWaveform>,
     },
-    EvangelionHexField {
-        field: Box<crate::evangelion::hex_field::EvangelionHexField>,
+    EvaHexField {
+        field: Box<crate::eva::hex_field::EvaHexField>,
     },
-    EvangelionConnectors {
-        wall: Box<crate::evangelion::connectors::EvangelionConnectors>,
+    EvaConnectors {
+        wall: Box<crate::eva::connectors::EvaConnectors>,
     },
-    EvangelionLogicFlow {
-        flow: Box<crate::evangelion::flow::EvangelionLogicFlow>,
+    EvaLogicFlow {
+        flow: Box<crate::eva::flow::EvaLogicFlow>,
     },
-    EvangelionSystemMap {
-        map: Box<crate::evangelion::system_map::EvangelionSystemMap>,
+    EvaSystemMap {
+        map: Box<crate::eva::system_map::EvaSystemMap>,
     },
     FileBrowser {
         directory: PathBuf,
@@ -253,7 +253,7 @@ pub struct WidgetNode {
     pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
-    pub evangelion_disclosure: Option<EvangelionDisclosure>,
+    pub eva_disclosure: Option<EvaDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -284,7 +284,7 @@ pub(crate) struct WidgetProps {
     pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
-    pub evangelion_disclosure: Option<EvangelionDisclosure>,
+    pub eva_disclosure: Option<EvaDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -320,7 +320,7 @@ impl From<&WidgetNode> for WidgetProps {
             meter_value: node.meter_value,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
-            evangelion_disclosure: node.evangelion_disclosure.clone(),
+            eva_disclosure: node.eva_disclosure.clone(),
         }
     }
 }
@@ -357,7 +357,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
-            evangelion_disclosure: None,
+            eva_disclosure: None,
         }
     }
     pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
@@ -660,7 +660,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
-            evangelion_disclosure: None,
+            eva_disclosure: None,
         }
     }
     pub fn container(kind: WidgetContainer, children: impl IntoIterator<Item = Self>) -> Self {
@@ -708,7 +708,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
-            evangelion_disclosure: None,
+            eva_disclosure: None,
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
@@ -877,7 +877,7 @@ impl WidgetNode {
             meter_value: None,
             tab_list: false,
             palette_action_text: None,
-            evangelion_disclosure: None,
+            eva_disclosure: None,
         }
     }
     pub fn text_field(label: impl Into<String>, value: impl Into<String>) -> Self {
@@ -1096,10 +1096,10 @@ impl WidgetNode {
             },
         )
     }
-    pub fn evangelion_show_card(card: EvangelionShowCard) -> Self {
+    pub fn eva_show_card(card: EvaShowCard) -> Self {
         let interactive = card.interactive();
         let name = card.accessible_label();
-        Self::new(WidgetSpec::EvangelionShowCard {
+        Self::new(WidgetSpec::EvaShowCard {
             card: Box::new(card),
         })
         .with_role(if interactive { "button" } else { "group" })
@@ -1256,8 +1256,8 @@ impl WidgetNode {
         self.palette_action_text = Some(text);
         self
     }
-    pub fn with_evangelion_disclosure(mut self, disclosure: EvangelionDisclosure) -> Self {
-        self.evangelion_disclosure = Some(disclosure);
+    pub fn with_eva_disclosure(mut self, disclosure: EvaDisclosure) -> Self {
+        self.eva_disclosure = Some(disclosure);
         self
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {

@@ -1,10 +1,10 @@
 use super::*;
 
 #[test]
-fn evangelion_chart_headings_use_source_faces_and_measured_spacing() {
-    use crate::evangelion::{
-        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionTone,
-        charts::{ChartKind, ChartSeries, EvangelionChart},
+fn eva_chart_headings_use_source_faces_and_measured_spacing() {
+    use crate::eva::{
+        EvaFontRole, EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, EvaChart},
     };
     use bbui_style::ThemeKind;
     use bevy_text::FontSource;
@@ -12,16 +12,12 @@ fn evangelion_chart_headings_use_source_faces_and_measured_spacing() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
-    let theme = EvangelionTheme::new(EvangelionPreset::Modern, ThemeKind::Dark);
-    let Ok(mut chart) = EvangelionChart::new(
+    let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
+    let Ok(mut chart) = EvaChart::new(
         ChartKind::Line,
         theme.clone(),
         vec!["A".into(), "B".into()],
-        vec![ChartSeries::new(
-            "CORE",
-            vec![40.0, 60.0],
-            EvangelionTone::Live,
-        )],
+        vec![ChartSeries::new("CORE", vec![40.0, 60.0], EvaTone::Live)],
     ) else {
         panic!("fixed chart fixture must be valid");
     };
@@ -73,7 +69,7 @@ fn evangelion_chart_headings_use_source_faces_and_measured_spacing() {
             FontSource::Family(
                 theme
                     .typography
-                    .face(EvangelionFontRole::Wide)
+                    .face(EvaFontRole::Wide)
                     .family
                     .clone()
                     .into()
@@ -87,7 +83,7 @@ fn evangelion_chart_headings_use_source_faces_and_measured_spacing() {
             FontSource::Family(
                 theme
                     .typography
-                    .face(EvangelionFontRole::Mincho)
+                    .face(EvaFontRole::Mincho)
                     .family
                     .clone()
                     .into()
@@ -107,17 +103,15 @@ fn evangelion_chart_headings_use_source_faces_and_measured_spacing() {
 }
 
 #[test]
-fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
-    use crate::evangelion::{
-        EvangelionFontRole, EvangelionPreset, EvangelionTheme, EvangelionVisuals, controls,
-    };
+fn eva_slider_value_uses_its_mono_face_and_measured_alignment() {
+    use crate::eva::{EvaFontRole, EvaPreset, EvaTheme, EvaVisuals, controls};
     use bbui_style::ThemeKind;
     use bevy_text::FontSource;
 
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
-    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let owner = WidgetTree::new(controls::slider(
         &theme,
         "A.T. FIELD",
@@ -125,7 +119,7 @@ fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
         0.0,
         100.0,
         1.0,
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -140,7 +134,7 @@ fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
     });
     app.update();
     let slider = app.world().get::<Slider>(owner).unwrap().clone();
-    let mono = theme.typography.face(EvangelionFontRole::Mono);
+    let mono = theme.typography.face(EvaFontRole::Mono);
     assert_eq!(slider.value_face.as_ref(), Some(mono));
     let (origin, font, text) = app.world().resource::<DisplayList>().widget_fragments()[&owner]
         .items
@@ -174,28 +168,28 @@ fn evangelion_slider_value_uses_its_mono_face_and_measured_alignment() {
 }
 
 #[test]
-pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
-    use crate::evangelion::{
-        EvangelionPreset, EvangelionTheme, EvangelionVisuals,
-        cards::{ChamberVote, EvangelionShowCard},
+pub(super) fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
+    use crate::eva::{
+        EvaPreset, EvaTheme, EvaVisuals,
+        cards::{ChamberVote, EvaShowCard},
     };
     use bbui_style::ThemeKind;
 
     let mut app = App::new();
     app.add_plugins(WidgetPlugin).init_resource::<UiFocus>();
     let window = app.world_mut().spawn_empty().id();
-    let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
-    let visuals = EvangelionVisuals::default();
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    let visuals = EvaVisuals::default();
     let cards = [
-        EvangelionShowCard::episode(
+        EvaShowCard::episode(
             &theme,
             "EPISODE: 01",
             "使\n徒、襲来",
             "ANGEL ATTACK",
             &visuals,
         ),
-        EvangelionShowCard::monolith(&theme, "COUNCIL // 01", "01", "SOUND ONLY", &visuals),
-        EvangelionShowCard::chamber(
+        EvaShowCard::monolith(&theme, "COUNCIL // 01", "01", "SOUND ONLY", &visuals),
+        EvaShowCard::chamber(
             &theme,
             "NODE-02",
             "CORTEX·2",
@@ -299,17 +293,14 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
             })
     );
     assert!(matches!(
-        &app.world()
-            .get::<EvangelionShowCard>(owners[2])
-            .unwrap()
-            .content,
-        crate::evangelion::cards::ShowCardContent::Chamber {
+        &app.world().get::<EvaShowCard>(owners[2]).unwrap().content,
+        crate::eva::cards::ShowCardContent::Chamber {
             vote: ChamberVote::Approved,
             ..
         }
     ));
 
-    let gradient = EvangelionVisuals {
+    let gradient = EvaVisuals {
         gradient: vec![
             theme.palette.live.with_alpha(0.6),
             theme.palette.danger,
@@ -317,7 +308,7 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
         ],
         ..Default::default()
     };
-    let updated = EvangelionShowCard::chamber(
+    let updated = EvaShowCard::chamber(
         &theme,
         "NODE-02",
         "CORTEX·2",
@@ -360,20 +351,20 @@ pub(super) fn evangelion_show_cards_paint_source_archetypes_and_keep_vote_host_o
 }
 
 #[test]
-pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
+pub(super) fn eva_fields_keep_native_editing_with_preset_frames() {
     for (preset, underline) in [
-        (crate::evangelion::EvangelionPreset::Original, false),
-        (crate::evangelion::EvangelionPreset::Modern, true),
+        (crate::eva::EvaPreset::Original, false),
+        (crate::eva::EvaPreset::Modern, true),
     ] {
         let mut app = App::new();
         app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
         let window = app.world_mut().spawn_empty().id();
-        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
-        let owner = WidgetTree::new(crate::evangelion::controls::input(
+        let theme = crate::eva::EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::eva::controls::input(
             &theme,
             "REPORT",
             "READY",
-            &crate::evangelion::EvangelionVisuals::default(),
+            &crate::eva::EvaVisuals::default(),
         ))
         .spawn(app.world_mut(), None)
         .unwrap();
@@ -429,19 +420,17 @@ pub(super) fn evangelion_fields_keep_native_editing_with_preset_frames() {
 }
 
 #[test]
-pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
+pub(super) fn eva_fui_segmented_selection_is_a_subtle_tinted_surface() {
     let mut app = App::new();
     app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
     let window = app.world_mut().spawn_empty().id();
-    let theme = crate::evangelion::EvangelionTheme::new(
-        crate::evangelion::EvangelionPreset::Modern,
-        bbui_style::ThemeKind::Dark,
-    );
-    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Modern, bbui_style::ThemeKind::Dark);
+    let owner = WidgetTree::new(crate::eva::controls::segmented_control(
         &theme,
         ["STANDBY", "SYNC", "CRITICAL"],
         1,
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -467,23 +456,21 @@ pub(super) fn evangelion_fui_segmented_selection_is_a_subtle_tinted_surface() {
 }
 
 #[test]
-pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers() {
+pub(super) fn eva_original_segmented_uses_full_cells_and_source_dividers() {
     let mut app = App::new();
     app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
     let window = app.world_mut().spawn_empty().id();
-    let theme = crate::evangelion::EvangelionTheme::new(
-        crate::evangelion::EvangelionPreset::Original,
-        bbui_style::ThemeKind::Dark,
-    );
-    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control_with_tones(
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+    let owner = WidgetTree::new(crate::eva::controls::segmented_control_with_tones(
         &theme,
         [
-            ("STANDBY".into(), crate::evangelion::EvangelionTone::Live),
-            ("SYNC".into(), crate::evangelion::EvangelionTone::Nominal),
-            ("CRITICAL".into(), crate::evangelion::EvangelionTone::Danger),
+            ("STANDBY".into(), crate::eva::EvaTone::Live),
+            ("SYNC".into(), crate::eva::EvaTone::Nominal),
+            ("CRITICAL".into(), crate::eva::EvaTone::Danger),
         ],
         1,
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -533,11 +520,11 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
                 if from[0] == x && to[0] == x && from[1] == 20.0 && to[1] == 56.0
         )));
     }
-    let default_owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+    let default_owner = WidgetTree::new(crate::eva::controls::segmented_control(
         &theme,
         ["STANDBY", "SYNC", "CRITICAL"],
         1,
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -600,19 +587,17 @@ pub(super) fn evangelion_original_segmented_uses_full_cells_and_source_dividers(
 }
 
 #[test]
-fn evangelion_segmented_fits_labels_inside_narrow_cells() {
+fn eva_segmented_fits_labels_inside_narrow_cells() {
     let mut app = App::new();
     app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
     let window = app.world_mut().spawn_empty().id();
-    let theme = crate::evangelion::EvangelionTheme::new(
-        crate::evangelion::EvangelionPreset::Original,
-        bbui_style::ThemeKind::Dark,
-    );
-    let owner = WidgetTree::new(crate::evangelion::controls::segmented_control(
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+    let owner = WidgetTree::new(crate::eva::controls::segmented_control(
         &theme,
         ["STANDBY", "SYNC", "CRITICAL"],
         0,
-        &crate::evangelion::EvangelionVisuals::default(),
+        &crate::eva::EvaVisuals::default(),
     ))
     .spawn(app.world_mut(), None)
     .expect("segmented control");
@@ -659,7 +644,7 @@ fn countdown_tempo_lamp_bars_scale_with_density() {
             ["STOP", "SLOW", "NORMAL", "RACING", "DANGER"],
             2,
         ))
-        .with_role("evangelion-countdown-tempo"),
+        .with_role("eva-countdown-tempo"),
     )
     .spawn(app.world_mut(), None)
     .unwrap();
@@ -686,23 +671,23 @@ fn countdown_tempo_lamp_bars_scale_with_density() {
 }
 
 #[test]
-pub(super) fn evangelion_slider_uses_source_track_and_rectangular_thumb() {
+pub(super) fn eva_slider_uses_source_track_and_rectangular_thumb() {
     for (preset, track_height, thumb_width) in [
-        (crate::evangelion::EvangelionPreset::Original, 5.0, 11.0),
-        (crate::evangelion::EvangelionPreset::Modern, 1.0, 6.0),
+        (crate::eva::EvaPreset::Original, 5.0, 11.0),
+        (crate::eva::EvaPreset::Modern, 1.0, 6.0),
     ] {
         let mut app = App::new();
         app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
         let window = app.world_mut().spawn_empty().id();
-        let theme = crate::evangelion::EvangelionTheme::new(preset, bbui_style::ThemeKind::Dark);
-        let owner = WidgetTree::new(crate::evangelion::controls::slider(
+        let theme = crate::eva::EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::eva::controls::slider(
             &theme,
             "SYNC RATIO",
             68.0,
             0.0,
             100.0,
             1.0,
-            &crate::evangelion::EvangelionVisuals::default(),
+            &crate::eva::EvaVisuals::default(),
         ))
         .spawn(app.world_mut(), None)
         .unwrap();
@@ -899,7 +884,7 @@ pub(super) fn switch_row_paints_one_surface_label_and_right_aligned_track() {
 }
 
 #[test]
-pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
+pub(super) fn eva_checkbox_row_paints_full_surface_and_source_box() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
@@ -907,7 +892,7 @@ pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
         .world_mut()
         .spawn((
             UiNode,
-            UiRole("evangelion-checkbox-row".into()),
+            UiRole("eva-checkbox-row".into()),
             Checkbox::new("ENGINE", true),
             UiLayoutResult {
                 window,
@@ -949,7 +934,7 @@ pub(super) fn evangelion_checkbox_row_paints_full_surface_and_source_box() {
 }
 
 #[test]
-pub(super) fn evangelion_radio_rows_paint_at_virtual_option_bounds() {
+pub(super) fn eva_radio_rows_paint_at_virtual_option_bounds() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
@@ -957,7 +942,7 @@ pub(super) fn evangelion_radio_rows_paint_at_virtual_option_bounds() {
         .world_mut()
         .spawn((
             UiNode,
-            UiRole("evangelion-radio-group".into()),
+            UiRole("eva-radio-group".into()),
             RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0)),
             UiLayoutResult {
                 window,

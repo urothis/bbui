@@ -82,7 +82,7 @@ pub struct ProgressStyle {
     pub marker_color: Option<UiEffectColor>,
     /// Optional fill height within the track, in logical pixels.
     pub fill_height: Option<f32>,
-    /// Sweep an indeterminate block through the track using the Evangelion curve.
+    /// Sweep an indeterminate block through the track using the Eva curve.
     pub sweep_through: bool,
 }
 

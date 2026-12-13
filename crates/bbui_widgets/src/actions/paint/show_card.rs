@@ -1,6 +1,6 @@
 use super::*;
-use crate::evangelion::{
-    EvangelionFontRole, EvangelionPreset,
+use crate::eva::{
+    EvaFontRole, EvaPreset,
     cards::{ChamberVote, ShowCardContent},
 };
 use bbui_style::ThemeKind;
@@ -11,7 +11,7 @@ struct CardText<'a> {
     width: f32,
     size: f32,
     color: Rgba,
-    role: EvangelionFontRole,
+    role: EvaFontRole,
     centered: bool,
     scale_x: f32,
     spacing: f32,
@@ -28,7 +28,7 @@ pub(super) struct ShowCardPaintState {
 }
 
 fn framed_border(
-    card: &EvangelionShowCard,
+    card: &EvaShowCard,
     rect: Rect,
     clip: ClipRect,
     z: i32,
@@ -55,7 +55,7 @@ fn framed_border(
 
 fn card_text(
     world: &mut World,
-    card: &EvangelionShowCard,
+    card: &EvaShowCard,
     clip: ClipRect,
     z: i32,
     text: CardText<'_>,
@@ -84,9 +84,9 @@ fn card_text(
     );
 }
 
-pub(in crate::actions) fn paint_evangelion_show_card(
+pub(in crate::actions) fn paint_eva_show_card(
     world: &mut World,
-    card: &EvangelionShowCard,
+    card: &EvaShowCard,
     state: ShowCardPaintState,
     theme: &Theme,
     output: &mut Vec<DrawItem>,
@@ -98,7 +98,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
         enabled,
         focused,
     } = state;
-    let original = card.theme.preset == EvangelionPreset::Original;
+    let original = card.theme.preset == EvaPreset::Original;
     let dark = card.theme.kind == ThemeKind::Dark;
     let scale = card.theme.density;
     let inset = 18.0 * scale;
@@ -152,7 +152,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 16.0,
                     color: ink,
-                    role: EvangelionFontRole::Serif,
+                    role: EvaFontRole::Serif,
                     centered: false,
                     scale_x: 0.84,
                     spacing: 0.0,
@@ -173,7 +173,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: (rect.width - 2.0 * inset) / 0.76,
                     size: 40.0,
                     color: ink,
-                    role: EvangelionFontRole::Mincho,
+                    role: EvaFontRole::Mincho,
                     centered: false,
                     scale_x: 0.76,
                     spacing: 0.0,
@@ -205,7 +205,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 11.0,
                     color: ink.with_alpha(if dark { 0.7 } else { 0.9 }),
-                    role: EvangelionFontRole::Action,
+                    role: EvaFontRole::Action,
                     centered: false,
                     scale_x: 1.0,
                     spacing: 1.1,
@@ -261,7 +261,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 11.0,
                     color: ink.with_alpha(if dark { 0.6 } else { 0.9 }),
-                    role: EvangelionFontRole::Mono,
+                    role: EvaFontRole::Mono,
                     centered: true,
                     scale_x: 1.0,
                     spacing: 1.3,
@@ -282,7 +282,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 84.0,
                     color: ink,
-                    role: EvangelionFontRole::Display,
+                    role: EvaFontRole::Display,
                     centered: true,
                     scale_x: 1.0,
                     spacing: 3.3,
@@ -314,7 +314,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 17.0,
                     color: ink,
-                    role: EvangelionFontRole::Action,
+                    role: EvaFontRole::Action,
                     centered: true,
                     scale_x: 1.0,
                     spacing: 3.1,
@@ -369,7 +369,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 11.0,
                     color: ink.with_alpha(ink.3 * 0.78),
-                    role: EvangelionFontRole::Mono,
+                    role: EvaFontRole::Mono,
                     centered: false,
                     scale_x: 1.0,
                     spacing: 0.0,
@@ -390,7 +390,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 32.0,
                     color: ink,
-                    role: EvangelionFontRole::Action,
+                    role: EvaFontRole::Action,
                     centered: true,
                     scale_x: 1.0,
                     spacing: 1.3,
@@ -411,7 +411,7 @@ pub(in crate::actions) fn paint_evangelion_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 13.0,
                     color: ink,
-                    role: EvangelionFontRole::Mono,
+                    role: EvaFontRole::Mono,
                     centered: true,
                     scale_x: 1.0,
                     spacing: 0.0,

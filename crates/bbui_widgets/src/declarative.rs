@@ -29,10 +29,10 @@ use crate::{
     PopoverPanelOptions, PreviewGrid, Progress, RadioGroup, Slider, SwitchVisuals, Tag, TextArea,
     TextField, Tooltip as TooltipControl, TooltipOptions, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
-    evangelion::cards::EvangelionShowCard,
-    evangelion::charts::EvangelionChart,
-    evangelion::disclosures::EvangelionDisclosure,
-    evangelion::telemetry::{LevelBarsPaint, SevenSegmentReadout},
+    eva::cards::EvaShowCard,
+    eva::charts::EvaChart,
+    eva::disclosures::EvaDisclosure,
+    eva::telemetry::{LevelBarsPaint, SevenSegmentReadout},
     menus::{MenuEntry, PopupState},
 };
 

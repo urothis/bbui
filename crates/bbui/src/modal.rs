@@ -640,8 +640,8 @@ mod tests {
 
     #[test]
     fn emergency_takeover_ignites_retained_tiles_and_routes_acknowledgement() {
-        use crate::evangelion::{
-            EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+        use crate::eva::{
+            EvaPreset, EvaTheme, EvaVisuals,
             overlays::{
                 EmergencyPulse, EmergencyTakeoverHandle, EmergencyTakeoverOptions,
                 emergency_wall_layout, show_emergency_takeover,
@@ -657,14 +657,14 @@ mod tests {
             .resource_mut::<UiFocus>()
             .state_mut(window)
             .focused = Some(base);
-        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let mut options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
         show_emergency_takeover(
             app.world_mut(),
             window,
             &theme,
             &options,
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         )
         .unwrap();
         app.update();
@@ -678,7 +678,7 @@ mod tests {
             window,
             &theme,
             &options,
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         )
         .unwrap();
         let layout = emergency_wall_layout(&options.wall);
@@ -802,7 +802,7 @@ mod tests {
             window,
             &theme,
             &options,
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         )
         .unwrap();
         app.update();
@@ -825,7 +825,7 @@ mod tests {
             window,
             &theme,
             &options,
-            &EvangelionVisuals::default(),
+            &EvaVisuals::default(),
         )
         .unwrap();
         app.update();
@@ -850,8 +850,8 @@ mod tests {
 
     #[test]
     fn alert_flash_uses_full_window_focus_scope_and_escape_completion() {
-        use crate::evangelion::{
-            EvangelionPreset, EvangelionTheme, EvangelionVisuals,
+        use crate::eva::{
+            EvaPreset, EvaTheme, EvaVisuals,
             overlays::{AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, show_alert_flash},
         };
         use bbui_style::ThemeKind;
@@ -860,7 +860,7 @@ mod tests {
             .resource_mut::<UiFocus>()
             .state_mut(window)
             .focused = Some(base);
-        let theme = EvangelionTheme::new(EvangelionPreset::Original, ThemeKind::Dark);
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let options = AlertFlashOptions::new(AlertFlashVariant::Emergency, [1280.0, 720.0]);
         assert!(
             show_alert_flash(
@@ -868,7 +868,7 @@ mod tests {
                 window,
                 &theme,
                 &options,
-                &EvangelionVisuals::default()
+                &EvaVisuals::default()
             )
             .is_ok()
         );

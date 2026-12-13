@@ -1,16 +1,16 @@
 use super::*;
 use bevy_ecs::query::QueryState;
 
-pub(super) fn evangelion_table_role(world: &World, owner: Entity) -> Option<bool> {
+pub(super) fn eva_table_role(world: &World, owner: Entity) -> Option<bool> {
     match world.get::<UiRole>(owner).map(|role| role.0.as_str()) {
-        Some("evangelion-table") => Some(false),
-        Some("evangelion-table-fui") => Some(true),
+        Some("eva-table") => Some(false),
+        Some("eva-table-fui") => Some(true),
         _ => None,
     }
 }
 
 pub(super) fn table_header_heights(world: &World, owner: Entity, theme: &Theme) -> (f32, f32) {
-    if evangelion_table_role(world, owner).is_some() {
+    if eva_table_role(world, owner).is_some() {
         let density = world
             .get::<DataTable>(owner)
             .map_or(1.0, |table| table.row_height as f32 / 36.0);

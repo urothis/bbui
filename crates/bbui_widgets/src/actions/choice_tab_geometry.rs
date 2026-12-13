@@ -46,12 +46,9 @@ pub(super) fn source_segmented_geometry(
     rect: Rect,
     theme: &Theme,
 ) -> Option<ChoiceTabGeometry> {
-    let source = world.get::<UiRole>(owner).is_some_and(|role| {
-        matches!(
-            role.0.as_str(),
-            "evangelion-segmented" | "evangelion-segmented-fui"
-        )
-    });
+    let source = world
+        .get::<UiRole>(owner)
+        .is_some_and(|role| matches!(role.0.as_str(), "eva-segmented" | "eva-segmented-fui"));
     if !source || tabs.options.is_empty() || rect.width <= 0.0 || rect.height <= 0.0 {
         return None;
     }

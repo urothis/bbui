@@ -22,17 +22,17 @@ use crate::{
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
         NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
-    evangelion::{
-        cards::EvangelionShowCard,
-        charts::EvangelionChart,
-        connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvangelionConnectors},
-        disclosures::EvangelionDisclosure,
-        flow::{EvangelionLogicFlow, FlowCellControl},
-        hex_field::{EvangelionHexField, HexSpreadTable},
-        signals::EvangelionSyncView,
-        system_map::{EvangelionSystemMap, SystemMapNodeControl},
+    eva::{
+        cards::EvaShowCard,
+        charts::EvaChart,
+        connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
+        disclosures::EvaDisclosure,
+        flow::{EvaLogicFlow, FlowCellControl},
+        hex_field::{EvaHexField, HexSpreadTable},
+        signals::EvaSyncView,
+        system_map::{EvaSystemMap, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
-        waveform::EvangelionWaveform,
+        waveform::EvaWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
@@ -791,18 +791,18 @@ mod events;
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
 
-mod evangelion_chart;
-use evangelion_chart::*;
-mod evangelion_hex_field;
-use evangelion_hex_field::*;
-mod evangelion_connectors;
-use evangelion_connectors::*;
-mod evangelion_logic_flow;
-use evangelion_logic_flow::*;
-mod evangelion_flow_accessibility;
-use evangelion_flow_accessibility::*;
-mod evangelion_system_map;
-use evangelion_system_map::*;
+mod eva_chart;
+use eva_chart::*;
+mod eva_hex_field;
+use eva_hex_field::*;
+mod eva_connectors;
+use eva_connectors::*;
+mod eva_logic_flow;
+use eva_logic_flow::*;
+mod eva_flow_accessibility;
+use eva_flow_accessibility::*;
+mod eva_system_map;
+use eva_system_map::*;
 
 mod color_ramp;
 use color_ramp::*;

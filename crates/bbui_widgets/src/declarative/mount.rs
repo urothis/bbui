@@ -26,54 +26,54 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
-    if let WidgetSpec::EvangelionChart { chart } = &node.spec {
+    if let WidgetSpec::EvaChart { chart } = &node.spec {
         chart
             .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionChart {
+            .map_err(|error| WidgetTreeError::InvalidEvaChart {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionSyncView { view } = &node.spec {
+    if let WidgetSpec::EvaSyncView { view } = &node.spec {
         view.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionSyncView {
+            .map_err(|error| WidgetTreeError::InvalidEvaSyncView {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionWaveform { waveform } = &node.spec {
+    if let WidgetSpec::EvaWaveform { waveform } = &node.spec {
         waveform
             .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionWaveform {
+            .map_err(|error| WidgetTreeError::InvalidEvaWaveform {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionHexField { field } = &node.spec {
+    if let WidgetSpec::EvaHexField { field } = &node.spec {
         field
             .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionHexField {
+            .map_err(|error| WidgetTreeError::InvalidEvaHexField {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionConnectors { wall } = &node.spec {
+    if let WidgetSpec::EvaConnectors { wall } = &node.spec {
         wall.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionConnectors {
+            .map_err(|error| WidgetTreeError::InvalidEvaConnectors {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionLogicFlow { flow } = &node.spec {
+    if let WidgetSpec::EvaLogicFlow { flow } = &node.spec {
         flow.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionLogicFlow {
+            .map_err(|error| WidgetTreeError::InvalidEvaLogicFlow {
                 key: node.key.clone(),
                 error,
             })?;
     }
-    if let WidgetSpec::EvangelionSystemMap { map } = &node.spec {
+    if let WidgetSpec::EvaSystemMap { map } = &node.spec {
         map.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvangelionSystemMap {
+            .map_err(|error| WidgetTreeError::InvalidEvaSystemMap {
                 key: node.key.clone(),
                 error,
             })?;
@@ -243,10 +243,10 @@ pub(super) fn spawn_node(
     parent: Option<Entity>,
 ) -> Result<Entity, WidgetTreeError> {
     if let Some(face) = &node.font_face {
-        crate::evangelion::fonts::register_if_used(world, face);
+        crate::eva::fonts::register_if_used(world, face);
     }
     if let Some(face) = &node.table_header_face {
-        crate::evangelion::fonts::register_if_used(world, face);
+        crate::eva::fonts::register_if_used(world, face);
     }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
@@ -367,11 +367,11 @@ pub(super) fn spawn_node(
             | WidgetSpec::DataTable { .. }
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
-    ) || matches!(&node.spec, WidgetSpec::EvangelionChart { chart } if !chart.range_options.is_empty())
-        || matches!(&node.spec, WidgetSpec::EvangelionShowCard { card } if card.interactive())
-        || matches!(&node.spec, WidgetSpec::EvangelionConnectors { wall } if wall.interactive)
-        || matches!(&node.spec, WidgetSpec::EvangelionLogicFlow { flow } if flow.interactive)
-        || matches!(&node.spec, WidgetSpec::EvangelionSystemMap { map } if map.interactive)
+    ) || matches!(&node.spec, WidgetSpec::EvaChart { chart } if !chart.range_options.is_empty())
+        || matches!(&node.spec, WidgetSpec::EvaShowCard { card } if card.interactive())
+        || matches!(&node.spec, WidgetSpec::EvaConnectors { wall } if wall.interactive)
+        || matches!(&node.spec, WidgetSpec::EvaLogicFlow { flow } if flow.interactive)
+        || matches!(&node.spec, WidgetSpec::EvaSystemMap { map } if map.interactive)
     {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
@@ -380,7 +380,7 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
-    sync_evangelion_disclosure(world, id, node);
+    sync_eva_disclosure(world, id, node);
     if let Some(pixels) = node.letter_spacing {
         if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
             layout.letter_spacing = LetterSpacing::Px(pixels);
@@ -430,9 +430,9 @@ pub(super) fn spawn_node(
     Ok(id)
 }
 
-pub(super) fn sync_evangelion_disclosure(world: &mut World, entity: Entity, node: &WidgetNode) {
-    let Some(disclosure) = &node.evangelion_disclosure else {
-        world.entity_mut(entity).remove::<EvangelionDisclosure>();
+pub(super) fn sync_eva_disclosure(world: &mut World, entity: Entity, node: &WidgetNode) {
+    let Some(disclosure) = &node.eva_disclosure else {
+        world.entity_mut(entity).remove::<EvaDisclosure>();
         return;
     };
     for face in [
@@ -440,9 +440,9 @@ pub(super) fn sync_evangelion_disclosure(world: &mut World, entity: Entity, node
         &disclosure.theme.typography.mono,
         &disclosure.theme.typography.mincho,
     ] {
-        crate::evangelion::fonts::register_if_used(world, face);
+        crate::eva::fonts::register_if_used(world, face);
     }
-    if world.get::<EvangelionDisclosure>(entity) != Some(disclosure) {
+    if world.get::<EvaDisclosure>(entity) != Some(disclosure) {
         world.entity_mut(entity).insert(disclosure.clone());
     }
     if let Some(mut panel) = world.get_mut::<Panel>(entity) {
@@ -557,28 +557,26 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::ChoiceTabs { .. } => {
             UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
         }
-        WidgetSpec::EvangelionChart { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-        }
-        WidgetSpec::EvangelionShowCard { .. } => {
+        WidgetSpec::EvaChart { .. } => UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0)),
+        WidgetSpec::EvaShowCard { .. } => {
             UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
         }
-        WidgetSpec::EvangelionSyncView { .. } => {
+        WidgetSpec::EvaSyncView { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
-        WidgetSpec::EvangelionWaveform { .. } => {
+        WidgetSpec::EvaWaveform { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
-        WidgetSpec::EvangelionHexField { .. } => {
+        WidgetSpec::EvaHexField { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
-        WidgetSpec::EvangelionConnectors { .. } => {
+        WidgetSpec::EvaConnectors { .. } => {
             UiLayoutNode::leaf(UiLength::Px(1060.0), UiLength::Px(520.0))
         }
-        WidgetSpec::EvangelionLogicFlow { .. } => {
+        WidgetSpec::EvaLogicFlow { .. } => {
             UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
         }
-        WidgetSpec::EvangelionSystemMap { .. } => {
+        WidgetSpec::EvaSystemMap { .. } => {
             UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
         }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
@@ -754,7 +752,7 @@ pub(super) fn insert_control(
         }
         WidgetSpec::Slider { label, slider } => {
             if let Some(face) = &slider.value_face {
-                crate::evangelion::fonts::register_if_used(world, face);
+                crate::eva::fonts::register_if_used(world, face);
             }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
@@ -774,7 +772,7 @@ pub(super) fn insert_control(
             let mut slider = Slider::with_kind(*value, *min, *max, *step, *kind)
                 .map_err(|message| WidgetTreeError::InvalidSlider { key: None, message })?;
             if let Some(face) = value_face {
-                crate::evangelion::fonts::register_if_used(world, face);
+                crate::eva::fonts::register_if_used(world, face);
                 slider.value_face = Some(face.clone());
             }
             world.entity_mut(entity).insert((
@@ -886,18 +884,18 @@ pub(super) fn insert_control(
         WidgetSpec::Progress { progress } => {
             world.entity_mut(entity).insert(progress.clone());
         }
-        WidgetSpec::EvangelionChart { chart } => {
+        WidgetSpec::EvaChart { chart } => {
             for face in [
                 &chart.theme.typography.action,
                 &chart.theme.typography.mincho,
                 &chart.theme.typography.mono,
                 &chart.theme.typography.wide,
             ] {
-                crate::evangelion::fonts::register_if_used(world, face);
+                crate::eva::fonts::register_if_used(world, face);
             }
             world.entity_mut(entity).insert(chart.as_ref().clone());
         }
-        WidgetSpec::EvangelionShowCard { card } => {
+        WidgetSpec::EvaShowCard { card } => {
             for face in [
                 &card.theme.typography.action,
                 &card.theme.typography.display,
@@ -905,7 +903,7 @@ pub(super) fn insert_control(
                 &card.theme.typography.mono,
                 &card.theme.typography.serif,
             ] {
-                crate::evangelion::fonts::register_if_used(world, face);
+                crate::eva::fonts::register_if_used(world, face);
             }
             if card.interactive() {
                 world
@@ -916,22 +914,22 @@ pub(super) fn insert_control(
             }
             world.entity_mut(entity).insert(card.as_ref().clone());
         }
-        WidgetSpec::EvangelionSyncView { view } => {
+        WidgetSpec::EvaSyncView { view } => {
             world.entity_mut(entity).insert(view.as_ref().clone());
         }
-        WidgetSpec::EvangelionWaveform { waveform } => {
+        WidgetSpec::EvaWaveform { waveform } => {
             world.entity_mut(entity).insert(waveform.as_ref().clone());
         }
-        WidgetSpec::EvangelionHexField { field } => {
+        WidgetSpec::EvaHexField { field } => {
             world.entity_mut(entity).insert(field.as_ref().clone());
         }
-        WidgetSpec::EvangelionConnectors { wall } => {
+        WidgetSpec::EvaConnectors { wall } => {
             world.entity_mut(entity).insert(wall.as_ref().clone());
         }
-        WidgetSpec::EvangelionLogicFlow { flow } => {
+        WidgetSpec::EvaLogicFlow { flow } => {
             world.entity_mut(entity).insert(flow.as_ref().clone());
         }
-        WidgetSpec::EvangelionSystemMap { map } => {
+        WidgetSpec::EvaSystemMap { map } => {
             world.entity_mut(entity).insert(map.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {

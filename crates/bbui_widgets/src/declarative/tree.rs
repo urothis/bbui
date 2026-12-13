@@ -99,32 +99,32 @@ pub enum WidgetTreeError {
         key: Option<String>,
         message: String,
     },
-    InvalidEvangelionChart {
+    InvalidEvaChart {
         key: Option<String>,
-        error: crate::evangelion::charts::ChartError,
+        error: crate::eva::charts::ChartError,
     },
-    InvalidEvangelionSyncView {
+    InvalidEvaSyncView {
         key: Option<String>,
-        error: crate::evangelion::signals::SyncError,
+        error: crate::eva::signals::SyncError,
     },
-    InvalidEvangelionWaveform {
+    InvalidEvaWaveform {
         key: Option<String>,
-        error: crate::evangelion::waveform::WaveformError,
+        error: crate::eva::waveform::WaveformError,
     },
-    InvalidEvangelionHexField {
+    InvalidEvaHexField {
         key: Option<String>,
-        error: crate::evangelion::hex_field::HexFieldError,
+        error: crate::eva::hex_field::HexFieldError,
     },
-    InvalidEvangelionConnectors {
+    InvalidEvaConnectors {
         key: Option<String>,
-        error: crate::evangelion::connectors::ConnectorError,
+        error: crate::eva::connectors::ConnectorError,
     },
-    InvalidEvangelionLogicFlow {
+    InvalidEvaLogicFlow {
         key: Option<String>,
-        error: crate::evangelion::flow::FlowError,
+        error: crate::eva::flow::FlowError,
     },
-    InvalidEvangelionSystemMap {
+    InvalidEvaSystemMap {
         key: Option<String>,
-        error: crate::evangelion::system_map::SystemMapError,
+        error: crate::eva::system_map::SystemMapError,
     },
 }

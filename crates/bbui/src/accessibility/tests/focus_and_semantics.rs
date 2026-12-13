@@ -40,14 +40,14 @@ fn virtual_choice_tab_and_panel_expose_tab_roles() {
 
 #[test]
 fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
-    use crate::evangelion::overlays::{EmergencyHexOptions, emergency_hex_with};
+    use crate::eva::overlays::{EmergencyHexOptions, emergency_hex_with};
     use bbui_widgets::{
         WidgetTree,
-        evangelion::{EvangelionTheme, EvangelionVisuals},
+        eva::{EvaTheme, EvaVisuals},
     };
 
-    let theme = EvangelionTheme::default();
-    let visuals = EvangelionVisuals::default();
+    let theme = EvaTheme::default();
+    let visuals = EvaVisuals::default();
     let mut world = World::new();
     let tile = WidgetTree::new(emergency_hex_with(
         &theme,
@@ -107,13 +107,13 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
     use bbui_widgets::{
         WidgetTree,
-        evangelion::{
-            EvangelionTheme, EvangelionVisuals,
+        eva::{
+            EvaTheme, EvaVisuals,
             telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with},
         },
     };
 
-    let theme = EvangelionTheme::default();
+    let theme = EvaTheme::default();
     let columns = [
         LevelBarColumn {
             id: "one".into(),
@@ -137,7 +137,7 @@ fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
         &theme,
         &columns,
         &LevelBarsOptions::default(),
-        &EvangelionVisuals::default(),
+        &EvaVisuals::default(),
     )
     .unwrap();
     WidgetTree::new(node).spawn(&mut world, None).unwrap();
@@ -921,9 +921,9 @@ pub(super) fn radio_and_dropdown_options_expose_and_route_individual_actions() {
 
 #[test]
 fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
-    use bbui_widgets::evangelion::{
-        EvangelionTheme,
-        connectors::{ConnectorLinkControl, EvangelionConnectors},
+    use bbui_widgets::eva::{
+        EvaTheme,
+        connectors::{ConnectorLinkControl, EvaConnectors},
     };
 
     let mut app = App::new();
@@ -944,7 +944,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
         .world_mut()
         .spawn((
             UiNode,
-            EvangelionConnectors::new(EvangelionTheme::default()),
+            EvaConnectors::new(EvaTheme::default()),
             UiLayoutResult {
                 window,
                 rect: bbui_layout::Rect::new(0.0, 0.0, 1060.0, 520.0),
@@ -957,7 +957,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
         .id();
     let initially_seated = app
         .world()
-        .get::<EvangelionConnectors>(owner)
+        .get::<EvaConnectors>(owner)
         .is_some_and(|wall| wall.seating.is_seated(13));
     let link = app
         .world_mut()
@@ -1015,13 +1015,13 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
     assert_eq!(app.world().resource::<UiFocus>().focused, Some(owner));
     assert_eq!(
         app.world()
-            .get::<EvangelionConnectors>(owner)
+            .get::<EvaConnectors>(owner)
             .map(|wall| wall.focused_index),
         Some(13)
     );
     assert_eq!(
         app.world()
-            .get::<EvangelionConnectors>(owner)
+            .get::<EvaConnectors>(owner)
             .map(|wall| wall.seating.is_seated(13)),
         Some(!initially_seated)
     );
@@ -1074,10 +1074,10 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
 
 #[test]
 fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
-    use crate::evangelion::system_map::{
-        EvangelionSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
+    use crate::eva::system_map::{
+        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
     };
-    use bbui_widgets::evangelion::EvangelionTheme;
+    use bbui_widgets::eva::EvaTheme;
 
     let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
     let mut app = App::new();
@@ -1094,8 +1094,8 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
                 .chain(),
         );
     let window = app.world_mut().spawn_empty().id();
-    let mut map = EvangelionSystemMap::new(
-        EvangelionTheme::default(),
+    let mut map = EvaSystemMap::new(
+        EvaTheme::default(),
         topology.clone(),
         MapLayout::Triad,
         false,
@@ -1159,7 +1159,7 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
     }
     assert!(
         app.world()
-            .get::<EvangelionSystemMap>(owner)
+            .get::<EvaSystemMap>(owner)
             .unwrap()
             .state
             .selected
@@ -1205,12 +1205,11 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
 fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
     use crate::{
         BbuiPlugin,
-        evangelion::system_map::{
-            EvangelionSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl,
-            system_map_triad,
+        eva::system_map::{
+            EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
         },
     };
-    use bbui_widgets::{WidgetTree, evangelion::EvangelionTheme};
+    use bbui_widgets::{WidgetTree, eva::EvaTheme};
     use bevy::{
         asset::AssetPlugin,
         clipboard::ClipboardPlugin,
@@ -1242,8 +1241,8 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
             bbui_layout::UiLayoutNode::column(0.0),
         ))
         .id();
-    let mut map = EvangelionSystemMap::new(
-        EvangelionTheme::default(),
+    let mut map = EvaSystemMap::new(
+        EvaTheme::default(),
         topology.clone(),
         MapLayout::Triad,
         false,
@@ -1285,7 +1284,7 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
     );
     assert!(app.world().get::<AccessibilityNode>(other).is_some());
     app.world_mut()
-        .get_mut::<EvangelionSystemMap>(owner)
+        .get_mut::<EvaSystemMap>(owner)
         .unwrap()
         .state
         .set_status(0, MapStatus::Fail);
@@ -1311,11 +1310,9 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
 fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
     use crate::{
         BbuiPlugin,
-        evangelion::flow::{
-            EvangelionLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack,
-        },
+        eva::flow::{EvaLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack},
     };
-    use bbui_widgets::{WidgetTree, evangelion::EvangelionTheme};
+    use bbui_widgets::{WidgetTree, eva::EvaTheme};
     use bevy::{
         asset::AssetPlugin,
         clipboard::ClipboardPlugin,
@@ -1360,7 +1357,7 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
         ))
         .id();
     let owner = WidgetTree::new(
-        EvangelionLogicFlow::new(EvangelionTheme::default(), graph)
+        EvaLogicFlow::new(EvaTheme::default(), graph)
             .view()
             .with_height(bbui_layout::UiLength::Px(400.0)),
     )
@@ -1397,7 +1394,7 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
     app.update();
     assert!(
         app.world()
-            .get::<EvangelionLogicFlow>(owner)
+            .get::<EvaLogicFlow>(owner)
             .unwrap()
             .is_breached("a")
     );
@@ -1422,14 +1419,14 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
         |event| matches!(event, bbui_widgets::actions::WidgetEvent::LogicFlowBreached { target, id, breached: true } if *target == owner && id == "a")
     ));
     app.world_mut()
-        .get_mut::<EvangelionLogicFlow>(owner)
+        .get_mut::<EvaLogicFlow>(owner)
         .unwrap()
         .pulses
         .insert("packet".into(), 0.4);
     app.update();
     assert_eq!(app.world().get::<FlowCellControl>(cell).unwrap().id, "a");
     app.world_mut()
-        .get_mut::<EvangelionLogicFlow>(owner)
+        .get_mut::<EvaLogicFlow>(owner)
         .unwrap()
         .interactive = false;
     app.update();
@@ -1450,7 +1447,7 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
     app.update();
     assert!(
         app.world()
-            .get::<EvangelionLogicFlow>(owner)
+            .get::<EvaLogicFlow>(owner)
             .unwrap()
             .is_breached("a")
     );
