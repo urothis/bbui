@@ -698,7 +698,6 @@ pub(super) fn sync_widget_fragments(
                 (
                     Primitive::Bezier { .. }
                     | Primitive::BezierGradient { .. }
-                    | Primitive::Line { .. }
                     | Primitive::SlantedBar { .. }
                     | Primitive::BezierArea { .. },
                     Some(_),

@@ -419,7 +419,6 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             (
                 Primitive::Bezier { .. }
                 | Primitive::BezierGradient { .. }
-                | Primitive::Line { .. }
                 | Primitive::SlantedBar { .. }
                 | Primitive::BezierArea { .. },
                 Some(_),
