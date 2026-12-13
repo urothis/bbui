@@ -23,23 +23,23 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::modal::bench(c);
     suite::assistant::bench(c);
     suite::eva::bench(c);
-    suite::eva_readouts::bench(c);
-    suite::eva_badges::bench(c);
-    suite::eva_cards::bench(c);
-    suite::eva_disclosures::bench(c);
-    suite::eva_catalog::bench(c);
-    suite::eva_overlays::bench(c);
-    suite::eva_telemetry::bench(c);
-    suite::eva_charts::bench(c);
-    suite::eva_signals::bench(c);
-    suite::eva_sync_block::bench(c);
-    suite::eva_waveform::bench(c);
-    suite::eva_hex_field::bench(c);
-    suite::eva_connectors::bench(c);
-    suite::eva_logic_flow::bench(c);
-    suite::eva_system_map::bench(c);
-    suite::eva_core_controls::bench(c);
-    suite::eva_gauges::bench(c);
+    suite::eva::readouts::bench(c);
+    suite::eva::badges::bench(c);
+    suite::eva::cards::bench(c);
+    suite::eva::disclosures::bench(c);
+    suite::eva::catalog::bench(c);
+    suite::eva::overlays::bench(c);
+    suite::eva::telemetry::bench(c);
+    suite::eva::charts::bench(c);
+    suite::eva::signals::bench(c);
+    suite::eva::sync_block::bench(c);
+    suite::eva::waveform::bench(c);
+    suite::eva::hex_field::bench(c);
+    suite::eva::connectors::bench(c);
+    suite::eva::logic_flow::bench(c);
+    suite::eva::system_map::bench(c);
+    suite::eva::core_controls::bench(c);
+    suite::eva::gauges::bench(c);
 }
 
 criterion_group! {

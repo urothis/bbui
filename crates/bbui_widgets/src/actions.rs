@@ -791,16 +791,22 @@ mod events;
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
 
+#[path = "actions/eva/chart.rs"]
 mod eva_chart;
 use eva_chart::*;
+#[path = "actions/eva/hex_field.rs"]
 mod eva_hex_field;
 use eva_hex_field::*;
+#[path = "actions/eva/connectors.rs"]
 mod eva_connectors;
 use eva_connectors::*;
+#[path = "actions/eva/logic_flow.rs"]
 mod eva_logic_flow;
 use eva_logic_flow::*;
+#[path = "actions/eva/flow_accessibility.rs"]
 mod eva_flow_accessibility;
 use eva_flow_accessibility::*;
+#[path = "actions/eva/system_map.rs"]
 mod eva_system_map;
 use eva_system_map::*;
 

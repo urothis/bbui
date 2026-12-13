@@ -44,17 +44,26 @@ use entity_indicators::*;
 mod progress;
 use progress::*;
 
+#[path = "eva/chart.rs"]
 mod eva_chart;
 use eva_chart::*;
 
+#[path = "eva/sync.rs"]
 mod eva_sync;
 use eva_sync::*;
+#[path = "eva/connectors.rs"]
 mod eva_connectors;
+#[path = "eva/hex_field.rs"]
 mod eva_hex_field;
+#[path = "eva/level_bars.rs"]
 mod eva_level_bars;
+#[path = "eva/logic_flow.rs"]
 pub(in crate::actions) mod eva_logic_flow;
+#[path = "eva/seven_segment.rs"]
 mod eva_seven_segment;
+#[path = "eva/system_map.rs"]
 pub(in crate::actions) mod eva_system_map;
+#[path = "eva/waveform.rs"]
 mod eva_waveform;
 use eva_connectors::*;
 use eva_hex_field::*;

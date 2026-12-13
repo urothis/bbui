@@ -33,18 +33,18 @@ These are captures from runnable Bevy examples and BBUI's offscreen GPU tests. O
 | Skeletons | [Dark](examples/skeleton-gallery-dark.png) · [Light](examples/skeleton-gallery-light.png) |
 | Attachments | [Dark](examples/attachments-dark.png) · [Light](examples/attachments-light.png) |
 | Assistant conversation | [Full mock conversation at 60 Hz](animations/assistant-conversation.webp) · [Empty state](examples/assistant-empty.png) · [Active thread](examples/assistant-showcase.png) · [focused stream](animations/assistant-stream.webp) |
-| Eva System Map | [120-frame cascade at 60 fps](animations/eva-system-map-gallery.webp) · [Dark](examples/eva-system-map-gallery-dark.png) · [Light](examples/eva-system-map-gallery-light.png) |
-| Eva core controls | [120-frame circuit and gradient cycle at 60 fps](animations/eva-core-controls-gallery.webp) · [Dark](examples/eva-core-controls-gallery-dark.png) · [Light](examples/eva-core-controls-gallery-light.png) |
-| Eva Stat Tile and Status Plate | [120-frame host-owned update cycle at 60 fps](animations/eva-readouts-gallery.webp) · [Dark](examples/eva-readouts-gallery-dark.png) · [Light](examples/eva-readouts-gallery-light.png) |
-| Eva source Badges | [Six source treatments and an optional 120-frame border cycle](animations/eva-badges-gallery.webp) · [Dark](examples/eva-badges-gallery-dark.png) · [Light](examples/eva-badges-gallery-light.png) |
-| Eva display and data | [Accordion, Alert, Collapsible, Tabs, and Table at 60 fps](animations/eva-catalog-gallery.webp) · [Dark](examples/eva-catalog-gallery-dark.png) · [Light](examples/eva-catalog-gallery-light.png) |
-| Eva modal and emergency | [Dialog and Alert Dialog over an Emergency wall at 60 fps](animations/eva-modal-gallery.webp) · [Dark](examples/eva-modal-gallery-dark.png) · [Light](examples/eva-modal-gallery-light.png) |
-| Eva countdown and telemetry | [120-frame countdown and Level Bars cycle at 60 fps](animations/eva-telemetry-gallery.webp) · [Dark and Level Bars variants](examples/eva-telemetry-gallery-dark.png) · [Light](examples/eva-telemetry-gallery-light.png) |
-| Eva Progress and Meter | [120-frame sweep and gradient cycle at 60 fps](animations/eva-gauges-gallery.webp) · [Dark](examples/eva-gauges-gallery-dark.png) · [Light](examples/eva-gauges-gallery-light.png) |
-| Eva Cards | [Episode, Monolith, and Chamber at 60 fps](animations/eva-cards-gallery.webp) · [Dark](examples/eva-cards-gallery-dark.png) · [Light](examples/eva-cards-gallery-light.png) |
-| Eva disclosures | [Accordion and Collapsible at 60 fps](animations/eva-disclosures-gallery.webp) · [Dark](examples/eva-disclosures-gallery-dark.png) · [Light](examples/eva-disclosures-gallery-light.png) |
-| Eva Alert Flash | [Contained variants](animations/eva-alert-flash-gallery.webp) · [Full-window takeover](animations/eva-alert-flash-takeover-gallery.webp) · [Dark](examples/eva-alert-flash-gallery-dark.png) · [Light](examples/eva-alert-flash-gallery-light.png) |
-| Eva Emergency takeover | [240-frame ignition and pulse at 60 fps](animations/eva-emergency-takeover-gallery.webp) · [Dark](examples/eva-emergency-takeover-gallery-dark.png) · [Light](examples/eva-emergency-takeover-gallery-light.png) · [Settled](examples/eva-emergency-takeover-gallery-settled.png) |
+| Eva System Map | [120-frame cascade at 60 fps](eva/animations/system-map-gallery.webp) · [Dark](eva/examples/system-map-gallery-dark.png) · [Light](eva/examples/system-map-gallery-light.png) |
+| Eva core controls | [120-frame circuit and gradient cycle at 60 fps](eva/animations/core-controls-gallery.webp) · [Dark](eva/examples/core-controls-gallery-dark.png) · [Light](eva/examples/core-controls-gallery-light.png) |
+| Eva Stat Tile and Status Plate | [120-frame host-owned update cycle at 60 fps](eva/animations/readouts-gallery.webp) · [Dark](eva/examples/readouts-gallery-dark.png) · [Light](eva/examples/readouts-gallery-light.png) |
+| Eva source Badges | [Six source treatments and an optional 120-frame border cycle](eva/animations/badges-gallery.webp) · [Dark](eva/examples/badges-gallery-dark.png) · [Light](eva/examples/badges-gallery-light.png) |
+| Eva display and data | [Accordion, Alert, Collapsible, Tabs, and Table at 60 fps](eva/animations/catalog-gallery.webp) · [Dark](eva/examples/catalog-gallery-dark.png) · [Light](eva/examples/catalog-gallery-light.png) |
+| Eva modal and emergency | [Dialog and Alert Dialog over an Emergency wall at 60 fps](eva/animations/modal-gallery.webp) · [Dark](eva/examples/modal-gallery-dark.png) · [Light](eva/examples/modal-gallery-light.png) |
+| Eva countdown and telemetry | [120-frame countdown and Level Bars cycle at 60 fps](eva/animations/telemetry-gallery.webp) · [Dark and Level Bars variants](eva/examples/telemetry-gallery-dark.png) · [Light](eva/examples/telemetry-gallery-light.png) |
+| Eva Progress and Meter | [120-frame sweep and gradient cycle at 60 fps](eva/animations/gauges-gallery.webp) · [Dark](eva/examples/gauges-gallery-dark.png) · [Light](eva/examples/gauges-gallery-light.png) |
+| Eva Cards | [Episode, Monolith, and Chamber at 60 fps](eva/animations/cards-gallery.webp) · [Dark](eva/examples/cards-gallery-dark.png) · [Light](eva/examples/cards-gallery-light.png) |
+| Eva disclosures | [Accordion and Collapsible at 60 fps](eva/animations/disclosures-gallery.webp) · [Dark](eva/examples/disclosures-gallery-dark.png) · [Light](eva/examples/disclosures-gallery-light.png) |
+| Eva Alert Flash | [Contained variants](eva/animations/alert-flash-gallery.webp) · [Full-window takeover](eva/animations/alert-flash-takeover-gallery.webp) · [Dark](eva/examples/alert-flash-gallery-dark.png) · [Light](eva/examples/alert-flash-gallery-light.png) |
+| Eva Emergency takeover | [240-frame ignition and pulse at 60 fps](eva/animations/emergency-takeover-gallery.webp) · [Dark](eva/examples/emergency-takeover-gallery-dark.png) · [Light](eva/examples/emergency-takeover-gallery-light.png) · [Settled](eva/examples/emergency-takeover-gallery-settled.png) |
 
 The [properties editor source map](properties-editor-reference.md) records the composition and visual reference. The desktop and FPS examples use the same shared widget tree.
 
@@ -80,17 +80,17 @@ Open menu and choice states are captured separately: [Render menu](examples/prop
 | [Assistant stream](animations/assistant-stream.webp) | Thinking dots yielding to a deterministic reply, sampled from the offscreen renderer at 60 fps |
 | [Mock conversation](animations/assistant-conversation.webp) | Compose, send, show thinking dots, stream, approve, and render a diagram across four seconds at 60 Hz |
 | [Letter-shaped gradient](animations/text-effects.webp) | Four palette colors traverse fill, hollow outline, glow, and wrapped labels over 120 GPU samples |
-| [Eva presets](animations/eva-gallery.webp) | Original, Modern, and Mono with a complete two-second gradient cycle at 60 fps; [dark](examples/eva-gallery-dark.png) and [light](examples/eva-gallery-light.png) captures |
-| [Eva overlays](animations/eva-overlay-gallery.webp) | Alert, Emergency Hex, toast, an opened content Popover, and a Tooltip after pointer dwell over a complete two-second cycle at 60 fps; [dark](examples/eva-overlay-gallery-dark.png), [light](examples/eva-overlay-gallery-light.png), and [alert dialog](examples/eva-alert-dialog-dark.png) |
-| [Eva System Map](animations/eva-system-map-gallery.webp) | Triad, Kubernetes, and fleet status with a host-clocked failure cascade over 120 changing samples at 60 fps; [dark](examples/eva-system-map-gallery-dark.png) and [light](examples/eva-system-map-gallery-light.png) captures |
-| [Eva core controls](animations/eva-core-controls-gallery.webp) | Five button treatments, controlled circuit toggles, and a complete host-clocked gradient cycle over 120 samples at 60 fps; [dark](examples/eva-core-controls-gallery-dark.png) and [light](examples/eva-core-controls-gallery-light.png) captures |
-| [Eva source Badges](animations/eva-badges-gallery.webp) | Boxed Original and bare Modern/Mono variants with a host-clocked optional border cycle; [dark](examples/eva-badges-gallery-dark.png) and [light](examples/eva-badges-gallery-light.png) captures |
-| [Eva display and data](animations/eva-catalog-gallery.webp) | Accordion, Collapsible, Alert, Tabs, and Table with host-owned state changes; [dark](examples/eva-catalog-gallery-dark.png) and [light](examples/eva-catalog-gallery-light.png) captures |
-| [Eva modal and emergency](animations/eva-modal-gallery.webp) | Native Dialog and Alert Dialog transitions over a changing Emergency wall; [dark](examples/eva-modal-gallery-dark.png) and [light](examples/eva-modal-gallery-light.png) captures |
-| [Eva Cards](animations/eva-cards-gallery.webp) | Episode, Monolith, and Chamber archetypes with a host-clocked gradient border; [dark](examples/eva-cards-gallery-dark.png) and [light](examples/eva-cards-gallery-light.png) captures |
-| [Eva disclosures](animations/eva-disclosures-gallery.webp) | Accordion and Collapsible reveal and close; [dark](examples/eva-disclosures-gallery-dark.png) and [light](examples/eva-disclosures-gallery-light.png) captures |
-| [Eva Alert Flash](animations/eva-alert-flash-gallery.webp) | Contained source variants, plus the [full-window takeover](animations/eva-alert-flash-takeover-gallery.webp); [dark](examples/eva-alert-flash-gallery-dark.png) and [light](examples/eva-alert-flash-gallery-light.png) captures |
-| [Eva Emergency takeover](animations/eva-emergency-takeover-gallery.webp) | Seeded wall ignition and pulse over 240 frames at 60 fps; [dark](examples/eva-emergency-takeover-gallery-dark.png), [light](examples/eva-emergency-takeover-gallery-light.png), and [settled](examples/eva-emergency-takeover-gallery-settled.png) captures |
+| [Eva presets](eva/animations/overview.webp) | Original, Modern, and Mono with a complete two-second gradient cycle at 60 fps; [dark](eva/examples/overview-dark.png) and [light](eva/examples/overview-light.png) captures |
+| [Eva overlays](eva/animations/overlay-gallery.webp) | Alert, Emergency Hex, toast, an opened content Popover, and a Tooltip after pointer dwell over a complete two-second cycle at 60 fps; [dark](eva/examples/overlay-gallery-dark.png), [light](eva/examples/overlay-gallery-light.png), and [alert dialog](eva/examples/alert-dialog-dark.png) |
+| [Eva System Map](eva/animations/system-map-gallery.webp) | Triad, Kubernetes, and fleet status with a host-clocked failure cascade over 120 changing samples at 60 fps; [dark](eva/examples/system-map-gallery-dark.png) and [light](eva/examples/system-map-gallery-light.png) captures |
+| [Eva core controls](eva/animations/core-controls-gallery.webp) | Five button treatments, controlled circuit toggles, and a complete host-clocked gradient cycle over 120 samples at 60 fps; [dark](eva/examples/core-controls-gallery-dark.png) and [light](eva/examples/core-controls-gallery-light.png) captures |
+| [Eva source Badges](eva/animations/badges-gallery.webp) | Boxed Original and bare Modern/Mono variants with a host-clocked optional border cycle; [dark](eva/examples/badges-gallery-dark.png) and [light](eva/examples/badges-gallery-light.png) captures |
+| [Eva display and data](eva/animations/catalog-gallery.webp) | Accordion, Collapsible, Alert, Tabs, and Table with host-owned state changes; [dark](eva/examples/catalog-gallery-dark.png) and [light](eva/examples/catalog-gallery-light.png) captures |
+| [Eva modal and emergency](eva/animations/modal-gallery.webp) | Native Dialog and Alert Dialog transitions over a changing Emergency wall; [dark](eva/examples/modal-gallery-dark.png) and [light](eva/examples/modal-gallery-light.png) captures |
+| [Eva Cards](eva/animations/cards-gallery.webp) | Episode, Monolith, and Chamber archetypes with a host-clocked gradient border; [dark](eva/examples/cards-gallery-dark.png) and [light](eva/examples/cards-gallery-light.png) captures |
+| [Eva disclosures](eva/animations/disclosures-gallery.webp) | Accordion and Collapsible reveal and close; [dark](eva/examples/disclosures-gallery-dark.png) and [light](eva/examples/disclosures-gallery-light.png) captures |
+| [Eva Alert Flash](eva/animations/alert-flash-gallery.webp) | Contained source variants, plus the [full-window takeover](eva/animations/alert-flash-takeover-gallery.webp); [dark](eva/examples/alert-flash-gallery-dark.png) and [light](eva/examples/alert-flash-gallery-light.png) captures |
+| [Eva Emergency takeover](eva/animations/emergency-takeover-gallery.webp) | Seeded wall ignition and pulse over 240 frames at 60 fps; [dark](eva/examples/emergency-takeover-gallery-dark.png), [light](eva/examples/emergency-takeover-gallery-light.png), and [settled](eva/examples/emergency-takeover-gallery-settled.png) captures |
 
 The animation capture scripts sample the real examples at 60 Hz. Short UI transitions use a motion scale of 4; the theme gallery uses its own 1.1-second transition in each direction. Workspace clips capture scripted pointer input through the offscreen Bevy renderer at the same 60 Hz cadence.
 
@@ -146,13 +146,13 @@ The toast captures come from `cargo test -p bbui --example toasts --locked -- --
 
 `capture_visual_effect_variants.py` writes the eight-case overview and one WebP per variant. Animated variants sample 120 frames over two seconds; static variants are single-frame WebPs. Set `BBUI_VISUAL_VARIANTS=1` when running the `visual_effects` example to inspect the gallery live.
 
-`python3 scripts/capture_eva_animations.py --system-map` runs the native System Map gallery in three 40-frame batches, refreshes the dark and light screenshots, and verifies the 120-frame WebP duration and changing transitions.
+`python3 scripts/eva/capture_animations.py --system-map` runs the native System Map gallery in three 40-frame batches, refreshes the dark and light screenshots, and verifies the 120-frame WebP duration and changing transitions.
 
-`python3 scripts/capture_eva_animations.py --core-controls` does the same for the Original, Modern, and Mono native control gallery, including the controlled circuit selection and full gradient cycle.
+`python3 scripts/eva/capture_animations.py --core-controls` does the same for the Original, Modern, and Mono native control gallery, including the controlled circuit selection and full gradient cycle.
 
-`python3 scripts/capture_eva_animations.py --telemetry` recaptures the seven-segment countdown power and final-seconds states, meter, and Level Bars source variants, plus the 120-frame 60 fps WebP.
+`python3 scripts/eva/capture_animations.py --telemetry` recaptures the seven-segment countdown power and final-seconds states, meter, and Level Bars source variants, plus the 120-frame 60 fps WebP.
 
-`python3 scripts/capture_eva_animations.py --gauges` recaptures the Progress and Meter source variants in dark and light contexts, plus a full indeterminate sweep and gradient cycle in a 120-frame 60 fps WebP.
+`python3 scripts/eva/capture_animations.py --gauges` recaptures the Progress and Meter source variants in dark and light contexts, plus a full indeterminate sweep and gradient cycle in a 120-frame 60 fps WebP.
 
 The indicator gallery captures come from `cargo test -p bbui --example indicators capture_indicators_dark_and_light -- --ignored` and write both themes directly to `docs/visuals/examples/`.
 
