@@ -2,7 +2,7 @@
 
 use bbui::eva::{
     EvaPreset, EvaTheme,
-    waveform::{EvaWaveform, WaveformLegendItem},
+    waveform::{EvaWaveform, WaveformLegendItem, WaveformOrientation},
 };
 use bbui::prelude::*;
 use bbui_layout::Rect;
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 800.0;
+const HEIGHT: f32 = 1580.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "waveform-gallery";
 #[cfg(test)]
@@ -120,6 +120,43 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
     .with_gap(8.0)
 }
 
+fn source_panel(wave: EvaWaveform, object: &str, key: &str, amber: Rgba) -> WidgetNode {
+    WidgetNode::column([
+        WidgetNode::label("SOLENOID GRAPH PATTERN A+")
+            .with_style(text_style(amber, 21.0))
+            .with_height(UiLength::Px(36.0)),
+        WidgetNode::label(object)
+            .with_style(text_style(amber, 14.0))
+            .with_height(UiLength::Px(24.0)),
+        wave.view()
+            .with_key(key)
+            .with_width(UiLength::Px(500.0))
+            .with_height(UiLength::Px(650.0)),
+    ])
+    .with_width(UiLength::Px(500.0))
+    .with_gap(5.0)
+}
+
+fn field_scale(amber: Rgba) -> WidgetNode {
+    WidgetNode::column(
+        [
+            ("−100   ┼   +100", 17.0, 55.0),
+            ("FIELD", 18.0, 30.0),
+            ("NEGATIVE", 18.0, 205.0),
+            ("±0   ┼   ±0", 17.0, 155.0),
+            ("FIELD", 18.0, 30.0),
+            ("POSITIVE", 18.0, 185.0),
+            ("+100   ┼   −100", 17.0, 55.0),
+        ]
+        .map(|(label, size, height)| {
+            WidgetNode::label(label)
+                .with_style(text_style(amber, size))
+                .with_height(UiLength::Px(height))
+        }),
+    )
+    .with_width(UiLength::Px(176.0))
+}
+
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     let background = if kind == ThemeKind::Dark {
         Rgba(0.035, 0.04, 0.04, 1.0)
@@ -151,13 +188,73 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }),
         ))
         .id();
+    let mut pilot = EvaWaveform::new(EvaTheme::new(EvaPreset::Original, kind));
+    pilot.orientation = WaveformOrientation::Vertical;
+    pilot.mirrored = true;
+    pilot.header = false;
+    pilot.axis = false;
+    pilot.rails = false;
+    pilot.show_carrier = false;
+    pilot.show_offset = false;
+    pilot.amplitude = 0.4;
+    pilot.cycles = 0.5;
+    pilot.colors.signal = if kind == ThemeKind::Dark {
+        [
+            Rgba(0.2, 0.95, 0.55, 1.0),
+            Rgba(0.08, 0.68, 0.32, 1.0),
+            Rgba(0.45, 1.0, 0.72, 1.0),
+        ]
+    } else {
+        [
+            Rgba(0.03, 0.48, 0.26, 1.0),
+            Rgba(0.02, 0.36, 0.16, 1.0),
+            Rgba(0.10, 0.55, 0.38, 1.0),
+        ]
+    };
+    let amber = if kind == ThemeKind::Dark {
+        Rgba(1.0, 0.53, 0.18, 1.0)
+    } else {
+        Rgba(0.58, 0.25, 0.04, 1.0)
+    };
+    pilot.colors.grid = amber;
+    let mut entry = pilot.clone();
+    entry.mirrored = false;
+    entry.colors.signal = if kind == ThemeKind::Dark {
+        [
+            Rgba(1.0, 0.25, 0.18, 1.0),
+            Rgba(0.82, 0.11, 0.08, 1.0),
+            Rgba(1.0, 0.42, 0.25, 1.0),
+        ]
+    } else {
+        [
+            Rgba(0.65, 0.12, 0.08, 1.0),
+            Rgba(0.48, 0.06, 0.04, 1.0),
+            Rgba(0.73, 0.25, 0.13, 1.0),
+        ]
+    };
+    entry.colors.grid = amber;
     let gallery = WidgetNode::column([
         WidgetNode::label("EVA  /  WAVEFORM")
             .with_style(text_style(heading, 28.0))
             .with_height(UiLength::Px(44.0)),
-        WidgetNode::label("Dual-phase tubes / host-clocked cycle / retained GPU curves")
+        WidgetNode::label("Solenoid graph / host-clocked cycle / retained GPU mesh")
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(30.0)),
+        WidgetNode::label("SOURCE SCREEN  /  SOLENOID GRAPH")
+            .with_style(text_style(heading, 12.0))
+            .with_height(UiLength::Px(20.0)),
+        WidgetNode::row([
+            source_panel(pilot, "OBJECT: EVA-M PILOT", "wave-source-pilot", amber),
+            field_scale(amber),
+            source_panel(
+                entry,
+                "OBJECT: EVA-M ENTRY PLUG",
+                "wave-source-entry",
+                amber,
+            ),
+        ])
+        .with_gap(14.0)
+        .with_height(UiLength::Px(720.0)),
         WidgetNode::row([
             column("original", EvaPreset::Original, kind),
             column("modern", EvaPreset::Modern, kind),

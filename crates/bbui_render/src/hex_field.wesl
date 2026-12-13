@@ -333,20 +333,100 @@ fn cut_corner_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
+fn waveform_solenoid_envelope(u: f32, height: f32, amplitude: f32, phase: f32) -> vec2<f32> {
+    let bend = (u - 0.58) / 0.22;
+    let axial_swell = exp(-bend * bend);
+    let center = 0.42 + 0.55 * axial_swell + 0.012 * sin(phase + u * 6.2831853);
+    let radius = 0.22 + amplitude * 0.27 + 0.06 * sin(u * 3.14159265) + 0.1 * u;
+    return vec2<f32>(center * height, radius * height);
+}
+
 fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
     let point = input.uv * input.size;
-    let u = input.uv.x;
-    let center = input.size.y * 0.5;
-    let amplitude = input.size.y * parameters.z;
-    let angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
+    let vertical = active_end.y > 0.5;
+    let axial_u = select(input.uv.x, input.uv.y, vertical);
+    let axial_size = select(input.size.x, input.size.y, vertical);
+    let across_unflipped = select(point.y, point.x, vertical);
+    let across_size = select(input.size.y, input.size.x, vertical);
+    let across = select(across_unflipped, across_size - across_unflipped, active_end.z > 0.5);
+    let center = across_size * 0.5;
+    let amplitude = across_size * parameters.z;
+    let angle = axial_u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
     let strands = i32(pointer_state.y);
+    let solenoid = active_end.x > 0.5;
+    if solenoid {
+        // Project winding paths over a rounded solenoid envelope, along
+        // either the horizontal or vertical graph axis.
+        let phase = 6.2831853 * parameters.y + pointer_state.x;
+        let envelope = waveform_solenoid_envelope(axial_u, across_size, parameters.z, phase);
+        let radius = envelope.y;
+        let center_across = envelope.x;
+        let normalized_y = (across - center_across) / radius;
+        var coverage = 0.0;
+        var ink = background;
+        if abs(normalized_y) <= 1.0 {
+            let theta = asin(clamp(normalized_y, -1.0, 1.0));
+            let fraction = theta / 3.14159265 + 0.5;
+            // The reference has a diffuse phosphor body under the wires,
+            // strongest where the projected tube turns toward the viewer.
+            coverage = select(0.12 + 0.16 * fraction, 0.025 + 0.045 * fraction, vertical);
+            ink = mix(grid_color, active_color, fraction);
+            // An analytic nearest-strand test keeps a dense mesh at constant
+            // cost instead of looping once per line for every fragment.
+            let strand = round(fraction * f32(strands - 1));
+            let strand_theta = (strand / f32(strands - 1) - 0.5) * 3.14159265;
+            let strand_position = center_across + sin(strand_theta) * radius;
+            let distance = abs(across - strand_position);
+            let aa = clamp(fwidth(distance), 0.65, 1.25);
+            let thread = 0.18 * (1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance));
+            if thread > coverage { coverage = thread; ink = grid_color; }
+            if pointer_state.z > 0.5 {
+                // These are the front and rear projections of the same
+                // helical turns, driven by the widget's cycles and clock.
+                let turns = parameters.x * f32(strands) * 1.4;
+                let pitch = select(axial_size / turns, 18.0, vertical);
+                let angular = theta / 6.2831853 * f32(strands);
+                let axial = axial_u * turns + parameters.y * 3.0 + pointer_state.x / 6.2831853;
+                // In the portrait source screen the winding is seen as long,
+                // nearly straight diagonal tape runs. Keep a small cylindrical
+                // deflection while the envelope supplies the rounded edges.
+                let tape_bend = theta * radius * 0.08;
+                let tape_scroll = parameters.y * 3.0 + pointer_state.x / 6.2831853;
+                let forward = select(axial - angular, (axial_u * axial_size + across * 1.1 + tape_bend) / 18.0 + tape_scroll, vertical);
+                let backward = select(axial + angular, (axial_u * axial_size - across * 1.15 - tape_bend) / 25.0 + tape_scroll, vertical);
+                let distance_a = abs(fract(forward + 0.5) - 0.5) * pitch;
+                let distance_b = abs(fract(backward + 0.5) - 0.5) * select(pitch, 25.0, vertical);
+                let aa_a = clamp(fwidth(distance_a), 0.65, 1.25);
+                let aa_b = clamp(fwidth(distance_b), 0.65, 1.25);
+                let line_a = 1.0 - smoothstep(1.0 - aa_a, 1.0 + aa_a, distance_a);
+                let line_b = 1.0 - smoothstep(0.75 - aa_b, 0.75 + aa_b, distance_b);
+                let glow_a = 0.4 * (1.0 - smoothstep(1.0, 8.0, distance_a));
+                let glow_b = 0.2 * (1.0 - smoothstep(1.0, 7.0, distance_b));
+                let winding = max(line_a * select(0.72, 0.65, vertical), glow_a * select(1.0, 0.7, vertical));
+                let cross = max(line_b * select(0.38, 0.18, vertical), glow_b * select(1.0, 0.6, vertical));
+                if winding > coverage {
+                    coverage = winding;
+                    let wire_index = i32(round(forward));
+                    if wire_index % 3 == 0 { ink = background; }
+                    else if wire_index % 3 == 1 { ink = grid_color; }
+                    else { ink = active_color; }
+                }
+                if cross > coverage { coverage = cross; ink = background; }
+                if line_a > 0.4 && line_b > 0.4 { coverage = max(coverage, select(0.82, 0.58, vertical)); ink = grid_color; }
+            }
+            let depth = 0.6 + 0.4 * cos(theta);
+            ink = vec4<f32>(ink.rgb * depth, ink.a);
+            coverage *= select(0.92, 1.0, fract(point.y * 0.5) > 0.5);
+        }
+        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
+    }
     var coverage = 0.0;
     var ink = background;
     for (var k = 0; k < 16; k += 1) {
         if k >= strands { break; }
         let fraction = f32(k) / max(1.0, f32(strands - 1));
         let y = center + sin(angle + fraction * 1.25) * amplitude;
-        let distance = abs(point.y - y);
+        let distance = abs(across - y);
         let aa = clamp(fwidth(distance), 0.65, 1.25);
         let hit = 1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance);
         if hit > coverage {
@@ -356,13 +436,14 @@ fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
     }
     if pointer_state.z > 0.5 {
         let step = pointer_state.z / 96.0;
-        let ring_u = clamp(round(u / step) * step, 0.0, 1.0);
+        let ring_u = clamp(round(axial_u / step) * step, 0.0, 1.0);
         let ring_angle = ring_u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
         let y0 = center + sin(ring_angle) * amplitude;
         let y1 = center + sin(ring_angle + 1.25) * amplitude;
         let radii = vec2<f32>(6.0, max(3.0, abs(y1 - y0) * 0.5));
-        let ring_center = vec2<f32>(ring_u * input.size.x, (y0 + y1) * 0.5);
-        let ring_distance = abs(length((point - ring_center) / radii) - 1.0) * min(radii.x, radii.y);
+        let ring_center = vec2<f32>(ring_u * axial_size, (y0 + y1) * 0.5);
+        let ring_point = vec2<f32>(select(point.x, point.y, vertical), across);
+        let ring_distance = abs(length((ring_point - ring_center) / radii) - 1.0) * min(radii.x, radii.y);
         let aa = clamp(fwidth(ring_distance), 0.65, 1.25);
         let ring_hit = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, ring_distance);
         if ring_hit > coverage { coverage = ring_hit; ink = grid_color; }

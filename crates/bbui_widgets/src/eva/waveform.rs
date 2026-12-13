@@ -1,9 +1,21 @@
 //! Retained, host-clocked dual-phase waveform.
 
-use super::EvaTheme;
+use super::{EvaPreset, EvaTheme};
 use crate::{WidgetNode, WidgetSpec};
-use bbui_style::Rgba;
+use bbui_style::{Rgba, ThemeKind};
 use bevy_ecs::prelude::Component;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveformShape {
+    Solenoid,
+    Smooth,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveformOrientation {
+    Horizontal,
+    Vertical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WaveformColors {
@@ -16,21 +28,50 @@ pub struct WaveformColors {
     pub reference: [Rgba; 2],
     pub rail: Rgba,
     pub scale: Rgba,
+    pub header: Rgba,
+    pub subhead: Rgba,
 }
 
 impl WaveformColors {
     pub fn from_theme(theme: &EvaTheme) -> Self {
         let p = theme.palette;
+        let (carrier, signal, offset_ok) = if theme.preset == EvaPreset::Original {
+            if theme.kind == ThemeKind::Dark {
+                (
+                    Rgba(0.55, 0.08, 0.22, 0.9),
+                    [
+                        Rgba(0.15, 0.77, 0.98, 1.0),
+                        Rgba(1.0, 0.26, 0.08, 1.0),
+                        Rgba(1.0, 0.18, 0.50, 1.0),
+                    ],
+                    Rgba(0.32, 0.65, 0.98, 1.0),
+                )
+            } else {
+                (
+                    Rgba(0.52, 0.08, 0.20, 1.0),
+                    [
+                        Rgba(0.04, 0.40, 0.72, 1.0),
+                        Rgba(0.78, 0.18, 0.05, 1.0),
+                        Rgba(0.65, 0.08, 0.32, 1.0),
+                    ],
+                    Rgba(0.08, 0.37, 0.72, 1.0),
+                )
+            }
+        } else {
+            (p.muted, [p.live, p.nominal, p.live], p.secondary)
+        };
         Self {
             background: p.surface,
             grid: p.grid,
-            carrier: p.muted,
-            signal: [p.live, p.nominal, p.live],
-            offset_ok: p.secondary,
+            carrier,
+            signal,
+            offset_ok,
             offset_alert: p.danger,
             reference: [p.muted, p.nominal],
             rail: p.border,
             scale: p.muted,
+            header: p.text,
+            subhead: p.muted,
         }
     }
 
@@ -48,6 +89,8 @@ impl WaveformColors {
             self.reference[1],
             self.rail,
             self.scale,
+            self.header,
+            self.subhead,
         ]
         .into_iter()
         .flat_map(|color| [color.0, color.1, color.2, color.3])
@@ -103,9 +146,15 @@ pub struct WaveformLegendItem {
 #[component(summary_tick)]
 pub struct EvaWaveform {
     pub theme: EvaTheme,
+    /// Screen-inspired cylindrical mesh or the smoother sinusoidal tube.
+    pub shape: WaveformShape,
+    pub orientation: WaveformOrientation,
+    pub mirrored: bool,
     pub phase: f32,
     pub tolerance: f32,
     pub reference: bool,
+    pub show_carrier: bool,
+    pub show_offset: bool,
     pub amplitude: f32,
     pub cycles: f32,
     /// Host-supplied horizontal position in cycles. Set this from a clock or stream.
@@ -134,11 +183,16 @@ impl EvaWaveform {
         let colors = WaveformColors::from_theme(&theme);
         Self {
             theme,
+            shape: WaveformShape::Solenoid,
+            orientation: WaveformOrientation::Horizontal,
+            mirrored: false,
             phase: 12.0,
             tolerance: 22.0,
             reference: false,
+            show_carrier: true,
+            show_offset: true,
             amplitude: 0.36,
-            cycles: 1.25,
+            cycles: 0.85,
             scroll_cycles: 0.0,
             speed: 1.0,
             paused: false,
@@ -280,6 +334,9 @@ mod tests {
             bbui_style::ThemeKind::Dark,
         );
         let mut waveform = EvaWaveform::new(theme);
+        assert_eq!(waveform.shape, WaveformShape::Solenoid);
+        assert_eq!(waveform.orientation, WaveformOrientation::Horizontal);
+        assert!(!waveform.mirrored);
         assert!(waveform.advance(0.5).is_ok());
         let first = waveform.scroll_cycles;
         assert!((first - 0.5 * 1.55 / std::f32::consts::TAU).abs() < 1e-6);
@@ -300,5 +357,13 @@ mod tests {
         waveform.ticks.max = 3;
         waveform.ticks.labels = Some(vec!["left".into()]);
         assert_eq!(waveform.validate(), Err(WaveformError::InvalidGeometry));
+    }
+
+    #[test]
+    fn smooth_shape_preserves_the_source_option() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let mut waveform = EvaWaveform::new(theme);
+        waveform.shape = WaveformShape::Smooth;
+        assert!(waveform.validate().is_ok());
     }
 }

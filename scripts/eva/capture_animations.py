@@ -50,38 +50,42 @@ def _u24(value: int) -> bytes:
     return value.to_bytes(3, "little")
 
 
-def _lossless_frame_chunk(frame: Image.Image) -> bytes:
+def _webp_frame_chunk(frame: Image.Image, *, lossless: bool, quality: int) -> bytes:
     buffer = BytesIO()
-    frame.save(buffer, format="WEBP", lossless=True, method=4)
+    frame.save(buffer, format="WEBP", lossless=lossless, quality=quality, method=4)
     data = buffer.getvalue()
     offset = 12
     while offset + 8 <= len(data):
         kind = data[offset:offset + 4]
         size = int.from_bytes(data[offset + 4:offset + 8], "little")
-        if kind == b"VP8L":
+        if kind == (b"VP8L" if lossless else b"VP8 "):
             return _webp_chunk(kind, data[offset + 8:offset + 8 + size])
         offset += 8 + size + (size & 1)
-    raise RuntimeError("lossless WebP frame has no VP8L image chunk")
+    raise RuntimeError("WebP frame has no image chunk")
 
 
-def encode_preserving_samples(frames: list[Image.Image], durations: list[int], output: Path) -> None:
-    """Mux full lossless frames when libwebp collapses identical 60 Hz samples."""
+def encode_preserving_samples(
+    frames: list[Image.Image], durations: list[int], output: Path,
+    *, lossless: bool = True, quality: int = 75,
+) -> None:
+    """Mux independent full frames to preserve every 60 Hz sample."""
     width, height = frames[0].size
-    canvas = _webp_chunk(b"VP8X", bytes([0x12, 0, 0, 0]) + _u24(width - 1) + _u24(height - 1))
+    canvas = _webp_chunk(b"VP8X", bytes([0x12 if lossless else 0x02, 0, 0, 0]) + _u24(width - 1) + _u24(height - 1))
     animation = _webp_chunk(b"ANIM", bytes(6))
     samples = []
     for frame, duration in zip(frames, durations, strict=True):
         header = _u24(0) + _u24(0) + _u24(width - 1) + _u24(height - 1) + _u24(duration) + bytes([2])
-        samples.append(_webp_chunk(b"ANMF", header + _lossless_frame_chunk(frame)))
+        samples.append(_webp_chunk(b"ANMF", header + _webp_frame_chunk(frame, lossless=lossless, quality=quality)))
     body = canvas + animation + b"".join(samples)
     output.write_bytes(b"RIFF" + (4 + len(body)).to_bytes(4, "little") + b"WEBP" + body)
     with Image.open(output) as encoded:
         if encoded.n_frames != len(frames):
             raise RuntimeError(f"{output}: decoded {encoded.n_frames} frames, expected {len(frames)}")
-        for index, frame in enumerate(frames):
-            encoded.seek(index)
-            if ImageChops.difference(encoded.convert("RGB"), frame).getbbox() is not None:
-                raise RuntimeError(f"{output}: lossless frame {index} differs from renderer output")
+        if lossless:
+            for index, frame in enumerate(frames):
+                encoded.seek(index)
+                if ImageChops.difference(encoded.convert("RGB"), frame).getbbox() is not None:
+                    raise RuntimeError(f"{output}: lossless frame {index} differs from renderer output")
 
 
 def main() -> None:
@@ -142,7 +146,7 @@ def main() -> None:
     elif args.hex_field:
         example, size, prefix = "eva_hex_field_gallery", (1280, 800), "hex-field-gallery"
     elif args.waveform:
-        example, size, prefix = "eva_waveform_gallery", (1280, 800), "waveform-gallery"
+        example, size, prefix = "eva_waveform_gallery", (1280, 1580), "waveform-gallery"
     elif args.sync_block:
         example, size, prefix = "eva_sync_block_gallery", (1320, 1120), "sync-block-gallery"
     elif args.signals:
@@ -254,10 +258,13 @@ def main() -> None:
             raise RuntimeError(f"only {changes} of {frame_count - 1} frame transitions changed (minimum {minimum_changes})")
         durations = [(17, 17, 16)[index % 3] for index in range(frame_count)]
         output.parent.mkdir(parents=True, exist_ok=True)
-        frames[0].save(
-            output, format="WEBP", save_all=True, append_images=frames[1:],
-            duration=durations, loop=0, lossless=True, method=4,
-        )
+        if args.waveform:
+            encode_preserving_samples(frames, durations, output, lossless=False, quality=86)
+        else:
+            frames[0].save(
+                output, format="WEBP", save_all=True, append_images=frames[1:],
+                duration=durations, loop=0, lossless=True, method=4,
+            )
         stored = encoded_durations(output)
         expected_millis = frame_count * 1000 // 60
         if len(stored) != frame_count:

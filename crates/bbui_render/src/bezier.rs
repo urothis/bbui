@@ -50,6 +50,9 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
     if let Primitive::WaveformTube {
         rect,
+        solenoid,
+        vertical,
+        mirrored,
         cycles,
         scroll_cycles,
         phase_radians,
@@ -67,7 +70,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             || !(0.25..=8.0).contains(cycles)
             || !(0.0..=0.5).contains(amplitude)
             || *strands == 0
-            || *strands > 16
+            || *strands > 48
             || *ring_every > 96
             || *width <= 0.0
             || colors.iter().any(|color| !color.is_finite())
@@ -87,7 +90,12 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             background: color(colors[0]),
             grid: color(colors[1]),
             active: color(colors[2]),
-            active_end: Vec4::ZERO,
+            active_end: Vec4::new(
+                if *solenoid { 1.0 } else { 0.0 },
+                if *vertical { 1.0 } else { 0.0 },
+                if *mirrored { 1.0 } else { 0.0 },
+                0.0,
+            ),
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
         });
@@ -1066,6 +1074,9 @@ mod overlay_tests {
                 width: 360.0,
                 height: 180.0,
             },
+            solenoid: true,
+            vertical: false,
+            mirrored: false,
             cycles: 1.25,
             scroll_cycles: 0.25,
             phase_radians: 0.35,
@@ -1079,6 +1090,25 @@ mod overlay_tests {
         assert_eq!(values.parameters.w, 11.0);
         assert_eq!(values.pointer.y, 11.0);
         assert_eq!(values.pointer.z, 5.0);
+        assert_eq!(values.active_end.x, 1.0);
+        assert_eq!(values.active_end.y, 0.0);
+        assert_eq!(values.active_end.z, 0.0);
+        let mut portrait = primitive.clone();
+        if let Primitive::WaveformTube {
+            vertical, mirrored, ..
+        } = &mut portrait
+        {
+            *vertical = true;
+            *mirrored = true;
+        }
+        let portrait_values = hex_field_values(&portrait).unwrap();
+        assert_eq!(portrait_values.active_end.y, 1.0);
+        assert_eq!(portrait_values.active_end.z, 1.0);
+        let mut smooth = primitive.clone();
+        if let Primitive::WaveformTube { solenoid, .. } = &mut smooth {
+            *solenoid = false;
+        }
+        assert_eq!(hex_field_values(&smooth).unwrap().active_end.x, 0.0);
         let mut invalid = primitive.clone();
         if let Primitive::WaveformTube { strands, .. } = &mut invalid {
             *strands = 0;

@@ -228,9 +228,12 @@ pub enum Primitive {
         accent: Rgba,
         ripple: [f32; 3],
     },
-    /// A host-clocked multi-strand sinusoidal tube rendered by one GPU node.
+    /// A host-clocked multi-strand tube rendered by one GPU node.
     WaveformTube {
         rect: ClipRect,
+        solenoid: bool,
+        vertical: bool,
+        mirrored: bool,
         cycles: f32,
         scroll_cycles: f32,
         phase_radians: f32,
@@ -562,6 +565,9 @@ impl UiPaint {
                 ripple: *ripple,
             },
             Primitive::WaveformTube {
+                solenoid,
+                vertical,
+                mirrored,
                 cycles,
                 scroll_cycles,
                 phase_radians,
@@ -573,6 +579,9 @@ impl UiPaint {
                 ..
             } => Primitive::WaveformTube {
                 rect,
+                solenoid: *solenoid,
+                vertical: *vertical,
+                mirrored: *mirrored,
                 cycles: *cycles,
                 scroll_cycles: *scroll_cycles,
                 phase_radians: *phase_radians,
