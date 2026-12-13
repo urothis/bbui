@@ -28,19 +28,24 @@ def frame_count_for(prefix: str) -> int:
 
 
 def verify_solenoid_silhouette(prefix: str, frame: Image.Image) -> None:
-    """Catch a return to the rectangular mesh or symmetric hourglass shapes."""
+    """Check the occupied tube and local neck over regions, not single line pixels."""
+    from PIL import ImageStat
+
+    def mean(box: tuple[int, int, int, int], channel: int) -> float:
+        return ImageStat.Stat(frame.crop(box)).mean[channel]
+
     if prefix == "solenoid-gallery":
-        green_void = frame.getpixel((100, 100))[1]
-        green_tube = frame.getpixel((300, 100))[1]
-        red_notch = frame.getpixel((800, 500))[0]
-        red_tube = frame.getpixel((1100, 500))[0]
-        if green_tube - green_void < 45 or red_tube - red_notch < 25:
+        green_neck = mean((420, 475, 450, 505), 1)
+        green_body = mean((185, 475, 215, 505), 1)
+        red_neck = mean((795, 475, 825, 505), 0)
+        red_body = mean((1090, 475, 1120, 505), 0)
+        if green_body - green_neck < 35 or red_body - red_neck < 30:
             raise RuntimeError("paired solenoid tube silhouette regressed")
     elif prefix == "solenoid-closeup":
-        upper_void = frame.getpixel((960, 200))[0]
-        left_tube = frame.getpixel((400, 200))[0]
-        lower_tube = frame.getpixel((960, 700))[0]
-        if left_tube - upper_void < 40 or lower_tube - upper_void < 40:
+        upper_void = mean((945, 190, 975, 220), 0)
+        left_tube = mean((385, 190, 415, 220), 0)
+        lower_tube = mean((945, 685, 975, 715), 0)
+        if left_tube - upper_void < 25 or lower_tube - upper_void < 35:
             raise RuntimeError("closeup directional fold regressed")
 
 

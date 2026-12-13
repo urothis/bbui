@@ -21,14 +21,20 @@ const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 fn graph(kind: ThemeKind) -> EvaSolenoidGraph {
     let mut graph = EvaSolenoidGraph::new(EvaTheme::new(EvaPreset::Original, kind));
     graph.orientation = SolenoidOrientation::Horizontal;
-    graph.radius = 0.46;
-    graph.bend_center = 0.75;
-    graph.bend_width = 0.16;
-    graph.bend_strength = 0.30;
-    graph.bend_radius = 0.10;
-    graph.turns = 0.40;
-    graph.strands = 72;
-    graph.body_opacity = 0.12;
+    graph.cycles = 0.30;
+    graph.amplitude = 0.47;
+    graph.phase_bias = -1.1;
+    graph.strands = 96;
+    graph.strand_span = std::f32::consts::TAU;
+    graph.fold_center = 0.75;
+    graph.fold_width = 0.12;
+    graph.fold_shift = 0.5;
+    graph.fold_scale = 0.5;
+    graph.rib_spacing = 2;
+    graph.rib_strength = 24.0;
+    graph.width = 3.2;
+    graph.carrier = false;
+    graph.offset = false;
     graph.frame = false;
     graph.markers = true;
     graph.crt_strength = if kind == ThemeKind::Dark { 0.8 } else { 0.35 };
@@ -43,7 +49,7 @@ fn graph(kind: ThemeKind) -> EvaSolenoidGraph {
         Rgba(0.69, 0.04, 0.35, 1.0)
     };
     graph.colors.rear = if kind == ThemeKind::Dark {
-        Rgba(0.08, 0.57, 1.0, 0.18)
+        Rgba(0.08, 0.57, 1.0, 0.8)
     } else {
         Rgba(0.01, 0.35, 0.69, 0.8)
     };
@@ -53,6 +59,8 @@ fn graph(kind: ThemeKind) -> EvaSolenoidGraph {
         Rgba(0.72, 0.10, 0.08, 1.0)
     };
     graph.colors.marker = Rgba(1.0, 0.58, 0.23, 0.8);
+    graph.colors.carrier = Rgba(0.7, 0.16, 0.62, 0.5);
+    graph.colors.offset = Rgba(0.08, 0.57, 1.0, 0.6);
     graph.accessible_name = "Horizontal solenoid graph".into();
     graph
 }
@@ -139,3 +147,11 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+fn source_graph_configs_valid() {
+    for kind in [ThemeKind::Dark, ThemeKind::Light] {
+        assert!(graph(kind).validate().is_ok());
+    }
+}

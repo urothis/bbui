@@ -333,35 +333,90 @@ fn cut_corner_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
-fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
-    let point = input.uv * input.size;
-    let u = input.uv.x;
-    let center = input.size.y * 0.5;
-    let amplitude = input.size.y * parameters.z;
-    let angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
+fn tube_fragment(input: UiVertexOutput, noodle: bool) -> vec4<f32> {
+    let vertical = noodle && active_end.y > 0.5;
+    let axis_size = select(input.size.x, input.size.y, vertical);
+    let across_size = select(input.size.y, input.size.x, vertical);
+    let u = select(input.uv.x, input.uv.y, vertical);
+    let across_uv = select(input.uv.y, input.uv.x, vertical);
+    let across = select(across_uv, 1.0 - across_uv, noodle && active_end.x > 0.5) * across_size;
+    let point = vec2<f32>(u * axis_size, across);
+    let center = across_size * 0.5;
+    let amplitude = across_size * parameters.z;
+    let span = select(1.25, pointer_state.x, noodle);
+    let phase_offset = select(pointer_state.x, active_end.w, noodle);
+    let angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + phase_offset;
     let strands = i32(pointer_state.y);
     var coverage = 0.0;
     var ink = background;
-    for (var k = 0; k < 16; k += 1) {
-        if k >= strands { break; }
-        let fraction = f32(k) / max(1.0, f32(strands - 1));
-        let y = center + sin(angle + fraction * 1.25) * amplitude;
-        let distance = abs(point.y - y);
-        let aa = clamp(fwidth(distance), 0.65, 1.25);
-        let hit = 1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance);
-        if hit > coverage {
-            coverage = hit;
-            ink = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+    let wrap_phase = u * 96.0 / max(pointer_state.z, 1.0);
+    let wrap_strength = active_end.z / 24.0;
+    if noodle {
+        // Bend the existing strand family in a local patch. The same map is
+        // used for the inverse lookup, strand position, and tangent so the
+        // tube shading follows the actual curve instead of a screen mask.
+        let fold_x = (u - accent.x) / max(accent.y, 0.05);
+        let fold = exp(-fold_x * fold_x);
+        let fold_derivative = -2.0 * fold_x * fold / max(accent.y, 0.05);
+        let fold_scale = 1.0 - accent.w * fold;
+        let fold_shift = accent.z * across_size * fold;
+        // Invert the same sine family used by Waveform. A phase span at most 2pi
+        // has two unique roots for a given transverse pixel. Evaluate each
+        // root's nearest strand and its neighbors, independent of density.
+        let wave_value = clamp(((across - fold_shift) / fold_scale - center) / amplitude, -1.0, 1.0);
+        let first_root = asin(wave_value);
+        for (var branch = 0; branch < 2; branch += 1) {
+            let raw_root = select(first_root, 3.14159265 - first_root, branch == 1);
+            let root = raw_root + 6.2831853 * round((angle + span * 0.5 - raw_root) / 6.2831853);
+            let nearest = round(clamp((root - angle) / span, 0.0, 1.0) * f32(strands - 1));
+            for (var neighbor = -1; neighbor <= 1; neighbor += 1) {
+                let k = clamp(i32(nearest) + neighbor, 0, strands - 1);
+                let fraction = f32(k) / f32(strands - 1);
+                let strand_angle = angle + fraction * span;
+                let wave_y = center + sin(strand_angle) * amplitude;
+                let y = fold_shift + fold_scale * wave_y;
+                let slope = ((accent.z * across_size - accent.w * wave_y) * fold_derivative
+                    + fold_scale * cos(strand_angle) * amplitude * 6.2831853 * parameters.x) / axis_size;
+                let normal_distance = (across - y) / sqrt(1.0 + slope * slope);
+                let wrap = cos(6.2831853 * (wrap_phase + fraction * 0.35));
+                let ridge = max(wrap, 0.0);
+                let radius = pointer_state.w * 0.5 * (1.0 + wrap_strength * 0.22 * ridge * ridge);
+                let transverse = clamp(normal_distance / radius, -1.0, 1.0);
+                let depth = sqrt(max(0.0, 1.0 - transverse * transverse));
+                let diffuse = max(0.0, transverse * 0.35 + depth * 0.94);
+                let light = 0.25 + 0.75 * diffuse + wrap_strength * 0.10 * ridge;
+                let distance = abs(normal_distance);
+                let aa = clamp(fwidth(distance), 0.65, 1.25);
+                let hit = 1.0 - smoothstep(radius - aa, radius + aa, distance);
+                if hit > coverage {
+                    coverage = hit;
+                    let base = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+                    ink = vec4<f32>(base.rgb * light, base.a);
+                }
+            }
+        }
+    } else {
+        for (var k = 0; k < 16; k += 1) {
+            if k >= strands { break; }
+            let fraction = f32(k) / max(1.0, f32(strands - 1));
+            let y = center + sin(angle + fraction * span) * amplitude;
+            let distance = abs(across - y);
+            let aa = clamp(fwidth(distance), 0.65, 1.25);
+            let hit = 1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance);
+            if hit > coverage {
+                coverage = hit;
+                ink = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+            }
         }
     }
-    if pointer_state.z > 0.5 {
+    if !noodle && pointer_state.z > 0.5 {
         let step = pointer_state.z / 96.0;
         let ring_u = clamp(round(u / step) * step, 0.0, 1.0);
-        let ring_angle = ring_u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + pointer_state.x;
+        let ring_angle = ring_u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + phase_offset;
         let y0 = center + sin(ring_angle) * amplitude;
-        let y1 = center + sin(ring_angle + 1.25) * amplitude;
+        let y1 = center + sin(ring_angle + span) * amplitude;
         let radii = vec2<f32>(6.0, max(3.0, abs(y1 - y0) * 0.5));
-        let ring_center = vec2<f32>(ring_u * input.size.x, (y0 + y1) * 0.5);
+        let ring_center = vec2<f32>(ring_u * axis_size, (y0 + y1) * 0.5);
         let ring_distance = abs(length((point - ring_center) / radii) - 1.0) * min(radii.x, radii.y);
         let aa = clamp(fwidth(ring_distance), 0.65, 1.25);
         let ring_hit = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, ring_distance);
@@ -370,52 +425,12 @@ fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
+fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
+    return tube_fragment(input, false);
+}
+
 fn solenoid_graph_fragment(input: UiVertexOutput) -> vec4<f32> {
-    let vertical = active_end.y > 0.5;
-    let axis_u = select(input.uv.x, input.uv.y, vertical);
-    let across_size = select(input.size.y, input.size.x, vertical);
-    let across_px = select(input.uv.y * across_size, input.uv.x * across_size, vertical);
-    let across = select(across_px, across_size - across_px, active_end.x > 0.5);
-    // A tube approaching the camera's crop is narrower and displaced at its
-    // upper end. This changes the projected cylinder, not merely its mask.
-    let end_profile = 1.0 - smoothstep(0.0, 0.38, axis_u);
-    let bend = (axis_u - pointer_state.y) / pointer_state.z;
-    let bend_profile = exp(-bend * bend);
-    let center = (0.5 + pointer_state.w * bend_profile + accent.x * end_profile) * across_size;
-    let radius = (parameters.z - active_end.w * end_profile - accent.y * bend_profile) * across_size;
-    let normalized_x = (across - center) / radius;
-    let theta = acos(clamp(normalized_x, -1.0, 1.0));
-    let wind = active_end.z * parameters.y * axis_u;
-    let strand_count = pointer_state.x;
-    // The two angle roots are the front and rear intersections of an
-    // orthographic camera ray with the same cylindrical cross-section.
-    let front_phase = (theta / 6.2831853 + wind) * strand_count + parameters.x;
-    let rear_phase = (-theta / 6.2831853 + wind) * strand_count + parameters.x;
-    let front_grad = max(length(vec2<f32>(dpdx(front_phase), dpdy(front_phase))), 0.001);
-    let rear_grad = max(length(vec2<f32>(dpdx(rear_phase), dpdy(rear_phase))), 0.001);
-    let front_distance = abs(fract(front_phase + 0.5) - 0.5) / front_grad;
-    let rear_distance = abs(fract(rear_phase + 0.5) - 0.5) / rear_grad;
-    let front_line = 1.0 - smoothstep(0.45, 1.55, front_distance);
-    let rear_line = 1.0 - smoothstep(0.45, 1.55, rear_distance);
-    let front_glow = 1.0 - smoothstep(1.0, 7.0, front_distance);
-    let rear_glow = 1.0 - smoothstep(1.0, 6.0, rear_distance);
-    let front_depth = 0.62 + 0.38 * sin(theta);
-    let front_weight = (0.65 * front_line + 0.18 * front_glow) * front_depth * background.a;
-    let rear_weight = (0.44 * rear_line + 0.14 * rear_glow) * grid_color.a;
-    let accent_distance = abs(fract(front_phase + 0.59) - 0.5) / front_grad;
-    let accent_line = 1.0 - smoothstep(0.3, 1.25, accent_distance);
-    let accent_weight = 0.15 * accent_line * active_color.a;
-    let body_weight = accent.z;
-    let weight = front_weight + rear_weight + accent_weight + body_weight;
-    let rgb = (
-        background.rgb * front_weight
-        + grid_color.rgb * rear_weight
-        + active_color.rgb * accent_weight
-        + active_color.rgb * body_weight
-    ) / max(weight, 0.0001);
-    let edge_px = (1.0 - abs(normalized_x)) * radius;
-    let edge_alpha = smoothstep(0.0, 1.5, edge_px);
-    return vec4<f32>(srgb_to_linear(rgb), clamp(weight, 0.0, 1.0) * edge_alpha);
+    return tube_fragment(input, true);
 }
 
 @fragment

@@ -1,4 +1,4 @@
-//! A host-clocked, projected cylindrical lattice inspired by the supplied screen references.
+//! A host-clocked Waveform-derived noodle graph for the supplied screen references.
 
 use super::EvaTheme;
 use crate::{WidgetNode, WidgetSpec};
@@ -11,27 +11,14 @@ pub enum SolenoidOrientation {
     Horizontal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SolenoidHandedness {
-    Right,
-    Left,
-}
-
-impl SolenoidHandedness {
-    pub(crate) fn sign(self) -> f32 {
-        match self {
-            Self::Right => 1.0,
-            Self::Left => -1.0,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolenoidColors {
     pub background: Rgba,
+    pub carrier: Rgba,
     pub front: Rgba,
     pub rear: Rgba,
     pub accent: Rgba,
+    pub offset: Rgba,
     pub marker: Rgba,
     pub frame: Rgba,
     pub callout_background: Rgba,
@@ -43,9 +30,11 @@ impl SolenoidColors {
         if theme.kind == ThemeKind::Dark {
             Self {
                 background: Rgba(0.012, 0.016, 0.016, 1.0),
+                carrier: Rgba(0.30, 0.70, 0.45, 0.55),
                 front: Rgba(0.27, 1.0, 0.55, 1.0),
                 rear: Rgba(0.04, 0.49, 0.24, 1.0),
                 accent: Rgba(0.56, 1.0, 0.72, 1.0),
+                offset: Rgba(0.12, 0.78, 0.36, 0.75),
                 marker: p.secondary,
                 frame: p.border,
                 callout_background: Rgba(0.01, 0.035, 0.025, 0.86),
@@ -53,9 +42,11 @@ impl SolenoidColors {
         } else {
             Self {
                 background: p.surface,
+                carrier: Rgba(0.10, 0.36, 0.20, 0.55),
                 front: Rgba(0.03, 0.48, 0.24, 1.0),
                 rear: Rgba(0.08, 0.29, 0.16, 1.0),
                 accent: Rgba(0.08, 0.56, 0.35, 1.0),
+                offset: Rgba(0.06, 0.38, 0.20, 0.75),
                 marker: p.secondary,
                 frame: p.border,
                 callout_background: Rgba(0.97, 0.98, 0.95, 0.9),
@@ -66,9 +57,11 @@ impl SolenoidColors {
     fn valid(self) -> bool {
         [
             self.background,
+            self.carrier,
             self.front,
             self.rear,
             self.accent,
+            self.offset,
             self.marker,
             self.frame,
             self.callout_background,
@@ -100,25 +93,25 @@ pub struct EvaSolenoidGraph {
     pub theme: EvaTheme,
     pub orientation: SolenoidOrientation,
     pub mirrored: bool,
-    pub handedness: SolenoidHandedness,
-    /// Host-owned winding position in strand spacings, wrapped to [0, 1).
+    /// Host-owned animation cycle, wrapped to [0, 1).
     pub phase: f32,
-    /// Physical helix turns along the graph axis.
-    pub turns: f32,
+    pub cycles: f32,
+    pub amplitude: f32,
+    /// Strand density; GPU work stays bounded by nearest-strand lookup.
     pub strands: u8,
-    /// Tube radius as a fraction of the transverse plot size.
-    pub radius: f32,
-    pub bend_center: f32,
-    pub bend_width: f32,
-    pub bend_strength: f32,
-    /// Radius reduction at the bend center, making a rounded neck.
-    pub bend_radius: f32,
-    /// Radius reduction near the beginning of the tube axis, in plot widths.
-    pub end_taper: f32,
-    /// Centerline displacement near the beginning of the tube axis.
-    pub end_offset: f32,
-    /// Translucent interior tint between strands.
-    pub body_opacity: f32,
+    pub strand_span: f32,
+    pub phase_bias: f32,
+    pub fold_center: f32,
+    pub fold_width: f32,
+    pub fold_shift: f32,
+    pub fold_scale: f32,
+    /// Spacing of the optional light ribs, in 96ths of the graph axis.
+    pub rib_spacing: u8,
+    /// Light-rib strength. Zero disables the ribs.
+    pub rib_strength: f32,
+    pub width: f32,
+    pub carrier: bool,
+    pub offset: bool,
     pub speed: f32,
     pub paused: bool,
     pub frame: bool,
@@ -136,21 +129,24 @@ impl EvaSolenoidGraph {
             theme,
             orientation: SolenoidOrientation::Vertical,
             mirrored: false,
-            handedness: SolenoidHandedness::Right,
             phase: 0.0,
-            turns: 0.58,
-            strands: 38,
-            radius: 0.515,
-            bend_center: 0.55,
-            bend_width: 0.20,
-            bend_strength: 0.35,
-            bend_radius: 0.0,
-            end_taper: 0.0,
-            end_offset: 0.0,
-            body_opacity: 0.015,
+            cycles: 1.25,
+            amplitude: 0.36,
+            strands: 80,
+            strand_span: std::f32::consts::TAU,
+            phase_bias: 0.0,
+            fold_center: 0.5,
+            fold_width: 0.2,
+            fold_shift: 0.0,
+            fold_scale: 0.0,
+            rib_spacing: 5,
+            rib_strength: 8.0,
+            width: 1.5,
+            carrier: false,
+            offset: false,
             speed: 0.5,
             paused: false,
-            frame: true,
+            frame: false,
             markers: true,
             crt_strength: 0.0,
             callouts: Vec::new(),
@@ -161,30 +157,32 @@ impl EvaSolenoidGraph {
 
     pub fn validate(&self) -> Result<(), SolenoidError> {
         if ![
-            self.turns,
-            self.radius,
-            self.bend_center,
-            self.bend_width,
-            self.bend_strength,
-            self.bend_radius,
-            self.end_taper,
-            self.end_offset,
-            self.body_opacity,
+            self.cycles,
+            self.amplitude,
+            self.strand_span,
+            self.phase_bias,
+            self.fold_center,
+            self.fold_width,
+            self.fold_shift,
+            self.fold_scale,
+            self.rib_strength,
+            self.width,
             self.crt_strength,
         ]
         .into_iter()
         .all(f32::is_finite)
-            || !(0.05..=3.0).contains(&self.turns)
-            || !(4..=128).contains(&self.strands)
-            || !(0.05..=0.8).contains(&self.radius)
-            || !(0.0..=1.0).contains(&self.bend_center)
-            || !(0.05..=1.0).contains(&self.bend_width)
-            || !(0.0..=0.75).contains(&self.bend_strength)
-            || !(0.0..=0.5).contains(&self.bend_radius)
-            || self.radius - self.end_taper - self.bend_radius < 0.04
-            || !(0.0..=0.4).contains(&self.end_taper)
-            || !(-0.4..=0.4).contains(&self.end_offset)
-            || !(0.0..=0.3).contains(&self.body_opacity)
+            || !(0.01..=8.0).contains(&self.cycles)
+            || !(0.01..=0.5).contains(&self.amplitude)
+            || !(2..=128).contains(&self.strands)
+            || !(0.1..=6.2831855).contains(&self.strand_span)
+            || !(-6.2831855..=6.2831855).contains(&self.phase_bias)
+            || !(0.0..=1.0).contains(&self.fold_center)
+            || !(0.05..=1.0).contains(&self.fold_width)
+            || !(-0.5..=0.5).contains(&self.fold_shift)
+            || !(0.0..=0.8).contains(&self.fold_scale)
+            || !(1..=96).contains(&self.rib_spacing)
+            || !(0.0..=24.0).contains(&self.rib_strength)
+            || !(0.5..=4.0).contains(&self.width)
             || !(0.0..=1.0).contains(&self.crt_strength)
         {
             return Err(SolenoidError::InvalidGeometry);
@@ -251,13 +249,14 @@ mod tests {
     fn clock_and_geometry_are_bounded() {
         let mut graph = EvaSolenoidGraph::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
         assert!(graph.validate().is_ok());
+        assert!(!graph.carrier && !graph.offset);
         assert_eq!(graph.advance(0.5), Ok(true));
         assert!((graph.phase - 0.25).abs() < 1e-6);
         graph.paused = true;
         assert_eq!(graph.advance(0.5), Ok(false));
-        graph.radius = f32::NAN;
+        graph.amplitude = f32::NAN;
         assert_eq!(graph.validate(), Err(SolenoidError::InvalidGeometry));
-        graph.radius = 0.515;
+        graph.amplitude = 0.36;
         graph.phase = 1.0;
         assert_eq!(graph.validate(), Err(SolenoidError::InvalidMotion));
         graph.phase = 0.25;

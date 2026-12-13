@@ -48,30 +48,54 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         width: rect.width - inset * 2.0,
         height: rect.height - inset * 2.0,
     };
-    output.push(item(
-        clip,
-        z + 2,
-        Primitive::SolenoidGraph {
-            rect: plot,
-            phase: graph.phase,
-            turns: graph.turns,
-            strands: graph.strands,
-            radius: graph.radius,
-            bend_center: graph.bend_center,
-            bend_width: graph.bend_width,
-            bend_strength: graph.bend_strength,
-            bend_radius: graph.bend_radius,
-            end_taper: graph.end_taper,
-            end_offset: graph.end_offset,
-            body_opacity: graph.body_opacity,
-            mirrored: graph.mirrored,
-            vertical: graph.orientation == crate::eva::solenoid::SolenoidOrientation::Vertical,
-            handedness: graph.handedness.sign(),
-            front: colors.front,
-            rear: colors.rear,
-            accent: colors.accent,
-        },
-    ));
+    let mut tube = |layer: i32,
+                    phase: f32,
+                    strands: u8,
+                    rib_spacing: u8,
+                    rib_strength: f32,
+                    width: f32,
+                    inks: [Rgba; 3]| {
+        output.push(item(
+            clip,
+            z + layer,
+            Primitive::SolenoidGraph {
+                rect: plot,
+                phase: phase.rem_euclid(1.0),
+                cycles: graph.cycles,
+                amplitude: graph.amplitude,
+                strands,
+                strand_span: graph.strand_span,
+                phase_bias: graph.phase_bias,
+                fold_center: graph.fold_center,
+                fold_width: graph.fold_width,
+                fold_shift: graph.fold_shift,
+                fold_scale: graph.fold_scale,
+                rib_spacing,
+                rib_strength,
+                width,
+                mirrored: graph.mirrored,
+                vertical: graph.orientation == crate::eva::solenoid::SolenoidOrientation::Vertical,
+                front: inks[0],
+                rear: inks[1],
+                accent: inks[2],
+            },
+        ));
+    };
+    if graph.carrier {
+        tube(2, graph.phase + 0.31, 12, 1, 0.0, 1.8, [colors.carrier; 3]);
+    }
+    tube(
+        3,
+        graph.phase,
+        graph.strands,
+        graph.rib_spacing,
+        graph.rib_strength,
+        graph.width,
+        [colors.front, colors.rear, colors.accent],
+    );
+    if graph.offset {
+        tube(4, graph.phase + 0.66, 24, 1, 0.0, 2.0, [colors.offset; 3]);
+    }
     if graph.markers {
         for column in 1..=4 {
             for row in 1..=3 {
@@ -80,7 +104,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
                 for (from, to) in [([x - 6.0, y], [x + 6.0, y]), ([x, y - 6.0], [x, y + 6.0])] {
                     output.push(item(
                         clip,
-                        z + 3,
+                        z + 5,
                         Primitive::Line {
                             from,
                             to,
@@ -102,7 +126,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         };
         output.push(item(
             clip,
-            z + 4,
+            z + 6,
             Primitive::RoundedRect {
                 rect: plate,
                 radius: 0.0,
@@ -111,7 +135,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         ));
         output.push(item(
             clip,
-            z + 5,
+            z + 7,
             Primitive::RoundedBorder {
                 rect: plate,
                 radius: 0.0,
@@ -121,7 +145,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         ));
         output.push(item(
             clip,
-            z + 6,
+            z + 8,
             Primitive::Text {
                 origin: [plate.x + 6.0, plate.y + 6.0],
                 text: callout.label.clone(),
@@ -132,7 +156,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
     if graph.crt_strength > 0.0 {
         output.push(item(
             clip,
-            z + 7,
+            z + 9,
             Primitive::CrtOverlay {
                 rect: plot,
                 scanline_alpha: 0.10 * graph.crt_strength,

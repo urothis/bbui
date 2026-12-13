@@ -51,19 +51,20 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
     if let Primitive::SolenoidGraph {
         rect,
         phase,
-        turns,
+        cycles,
+        amplitude,
         strands,
-        radius,
-        bend_center,
-        bend_width,
-        bend_strength,
-        bend_radius,
-        end_taper,
-        end_offset,
-        body_opacity,
+        strand_span,
+        phase_bias,
+        fold_center,
+        fold_width,
+        fold_shift,
+        fold_scale,
+        rib_spacing,
+        rib_strength,
+        width,
         mirrored,
         vertical,
-        handedness,
         front,
         rear,
         accent,
@@ -72,32 +73,32 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         if !valid_clip(*rect)
             || ![
                 phase,
-                turns,
-                radius,
-                bend_center,
-                bend_width,
-                bend_strength,
-                bend_radius,
-                end_taper,
-                end_offset,
-                body_opacity,
-                handedness,
+                cycles,
+                amplitude,
+                strand_span,
+                phase_bias,
+                fold_center,
+                fold_width,
+                fold_shift,
+                fold_scale,
+                rib_strength,
+                width,
             ]
             .into_iter()
             .all(|value| value.is_finite())
             || !(0.0..1.0).contains(phase)
-            || !(0.05..=3.0).contains(turns)
-            || !(4..=128).contains(strands)
-            || !(0.05..=0.8).contains(radius)
-            || !(0.0..=1.0).contains(bend_center)
-            || !(0.05..=1.0).contains(bend_width)
-            || !(0.0..=0.75).contains(bend_strength)
-            || !(0.0..=0.5).contains(bend_radius)
-            || !(0.0..=0.4).contains(end_taper)
-            || *radius - *end_taper - *bend_radius < 0.04
-            || !(-0.4..=0.4).contains(end_offset)
-            || !(0.0..=0.3).contains(body_opacity)
-            || (*handedness != -1.0 && *handedness != 1.0)
+            || !(0.01..=8.0).contains(cycles)
+            || !(0.01..=0.5).contains(amplitude)
+            || !(2..=128).contains(strands)
+            || !(0.1..=6.2831855).contains(strand_span)
+            || !(-6.2831855..=6.2831855).contains(phase_bias)
+            || !(0.0..=1.0).contains(fold_center)
+            || !(0.05..=1.0).contains(fold_width)
+            || !(-0.5..=0.5).contains(fold_shift)
+            || !(0.0..=0.8).contains(fold_scale)
+            || !(1..=96).contains(rib_spacing)
+            || !(0.0..=24.0).contains(rib_strength)
+            || !(0.5..=4.0).contains(width)
             || ![front, rear, accent]
                 .into_iter()
                 .all(|color| color.is_finite())
@@ -107,12 +108,12 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         let color = |value: Rgba| Vec4::new(value.0, value.1, value.2, value.3);
         return Some(HexFieldValues {
             rect: *rect,
-            parameters: Vec4::new(*phase, *turns, *radius, 12.0),
+            parameters: Vec4::new(*cycles, *phase, *amplitude, 12.0),
             pointer: Vec4::new(
+                *strand_span,
                 f32::from(*strands),
-                *bend_center,
-                *bend_width,
-                *bend_strength,
+                f32::from(*rib_spacing),
+                *width,
             ),
             background: color(*front),
             grid: color(*rear),
@@ -120,10 +121,10 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             active_end: Vec4::new(
                 if *mirrored { 1.0 } else { 0.0 },
                 if *vertical { 1.0 } else { 0.0 },
-                *handedness,
-                *end_taper,
+                *rib_strength,
+                *phase_bias,
             ),
-            accent: Vec4::new(*end_offset, *bend_radius, *body_opacity, 0.0),
+            accent: Vec4::new(*fold_center, *fold_width, *fold_shift, *fold_scale),
             ripple: Vec4::ZERO,
         });
     }
@@ -1166,7 +1167,7 @@ mod overlay_tests {
     }
 
     #[test]
-    fn solenoid_graph_keeps_handedness_and_bend_in_one_gpu_material() {
+    fn solenoid_graph_packs_wave_strands_and_tube_ribs() {
         let primitive = Primitive::SolenoidGraph {
             rect: ClipRect {
                 x: 0.0,
@@ -1175,37 +1176,79 @@ mod overlay_tests {
                 height: 790.0,
             },
             phase: 0.25,
-            turns: 0.58,
-            strands: 84,
-            radius: 0.515,
-            bend_center: 0.68,
-            bend_width: 0.20,
-            bend_strength: 0.25,
-            bend_radius: 0.0,
-            end_taper: 0.11,
-            end_offset: 0.16,
-            body_opacity: 0.015,
+            cycles: 1.25,
+            amplitude: 0.36,
+            strands: 11,
+            strand_span: std::f32::consts::TAU,
+            phase_bias: 0.0,
+            fold_center: 0.5,
+            fold_width: 0.2,
+            fold_shift: 0.3,
+            fold_scale: 0.3,
+            rib_spacing: 5,
+            rib_strength: 8.0,
+            width: 1.5,
             mirrored: true,
             vertical: true,
-            handedness: 1.0,
             front: Rgba(0.2, 1.0, 0.5, 1.0),
             rear: Rgba(0.0, 0.4, 0.2, 1.0),
             accent: Rgba(0.5, 1.0, 0.7, 1.0),
         };
-        let values = hex_field_values(&primitive).expect("valid projected solenoid");
+        let values = hex_field_values(&primitive).expect("valid noodle strands");
         assert_eq!(values.parameters.w, 12.0);
-        assert_eq!(values.pointer.x, 84.0);
-        assert_eq!(values.pointer.y, 0.68);
+        assert_eq!(values.pointer.x, std::f32::consts::TAU);
+        assert_eq!(values.pointer.y, 11.0);
+        assert_eq!(values.pointer.z, 5.0);
         assert_eq!(values.active_end.x, 1.0);
         assert_eq!(values.active_end.y, 1.0);
-        assert_eq!(values.active_end.z, 1.0);
-        assert_eq!(values.active_end.w, 0.11);
-        assert_eq!(values.accent.x, 0.16);
+        assert_eq!(values.active_end.z, 8.0);
+        assert_eq!(values.accent.z, 0.3);
+        assert_eq!(values.accent.w, 0.3);
         let mut invalid = primitive.clone();
-        if let Primitive::SolenoidGraph { handedness, .. } = &mut invalid {
-            *handedness = 0.0;
+        if let Primitive::SolenoidGraph { strands, .. } = &mut invalid {
+            *strands = 129;
         }
         assert!(hex_field_values(&invalid).is_none());
+    }
+
+    #[test]
+    fn inverse_wave_lookup_finds_the_nearest_dense_strand() {
+        use std::f32::consts::{PI, TAU};
+
+        for strands in [2, 3, 11, 64, 128] {
+            for span in [0.1, 1.25, 2.5, 3.5, 4.0, TAU] {
+                for angle_step in -12..=12 {
+                    let angle = angle_step as f32 * 0.31;
+                    for sample in -12..=12 {
+                        let y = sample as f32 * 0.1;
+                        let first = y.clamp(-1.0, 1.0).asin();
+                        let mut candidates = [0usize; 6];
+                        for (branch, root) in [first, PI - first].into_iter().enumerate() {
+                            let root = root + TAU * ((angle + span * 0.5 - root) / TAU).round();
+                            let nearest = (((root - angle) / span).clamp(0.0, 1.0)
+                                * (strands - 1) as f32)
+                                .round() as i32;
+                            for (slot, neighbor) in [-1, 0, 1].into_iter().enumerate() {
+                                candidates[branch * 3 + slot] =
+                                    (nearest + neighbor).clamp(0, strands - 1) as usize;
+                            }
+                        }
+                        let distance = |index: usize| {
+                            let wave = angle + index as f32 * span / (strands - 1) as f32;
+                            (y - wave.sin()).abs() / (1.0 + 0.64 * wave.cos().powi(2)).sqrt()
+                        };
+                        let found = candidates
+                            .into_iter()
+                            .map(distance)
+                            .fold(f32::INFINITY, f32::min);
+                        let exhaustive = (0..strands as usize)
+                            .map(distance)
+                            .fold(f32::INFINITY, f32::min);
+                        assert!((found - exhaustive).abs() < 1e-5);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

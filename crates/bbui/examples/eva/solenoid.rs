@@ -29,16 +29,25 @@ fn graph(kind: ThemeKind, green: bool) -> EvaSolenoidGraph {
     let mut graph = EvaSolenoidGraph::new(EvaTheme::new(EvaPreset::Original, kind));
     graph.orientation = SolenoidOrientation::Vertical;
     graph.mirrored = green;
-    graph.bend_center = if green { 0.68 } else { 0.55 };
-    graph.bend_strength = if green { 0.25 } else { 0.35 };
-    graph.end_taper = if green { 0.11 } else { 0.0 };
-    graph.end_offset = if green { -0.16 } else { 0.0 };
+    graph.cycles = if green { 0.6 } else { 0.47 };
+    graph.amplitude = 0.47;
+    graph.phase_bias = if green { -2.17 } else { -1.7 };
+    graph.strand_span = std::f32::consts::TAU;
+    graph.fold_center = if green { 0.52 } else { 0.53 };
+    graph.fold_width = if green { 0.18 } else { 0.14 };
+    graph.fold_shift = if green { 0.31 } else { 0.39 };
+    graph.fold_scale = if green { 0.31 } else { 0.39 };
+    graph.rib_spacing = 3;
+    graph.rib_strength = 20.0;
+    graph.width = 2.7;
     graph.frame = false;
-    graph.strands = if green { 84 } else { 38 };
-    graph.turns = if green { 0.58 } else { 0.50 };
+    graph.strands = if green { 88 } else { 68 };
+    graph.carrier = false;
+    graph.offset = false;
     graph.crt_strength = if kind == ThemeKind::Dark { 1.0 } else { 0.4 };
     if green {
         graph.colors.rear.3 = 0.78;
+        graph.colors.carrier.3 = 0.45;
     }
     graph.accessible_name = if green {
         "Pilot solenoid graph".into()
@@ -50,10 +59,14 @@ fn graph(kind: ThemeKind, green: bool) -> EvaSolenoidGraph {
             graph.colors.front = Rgba(1.0, 0.24, 0.13, 1.0);
             graph.colors.rear = Rgba(0.55, 0.07, 0.06, 0.35);
             graph.colors.accent = Rgba(1.0, 0.43, 0.21, 1.0);
+            graph.colors.carrier = Rgba(0.80, 0.10, 0.07, 0.45);
+            graph.colors.offset = Rgba(1.0, 0.35, 0.16, 0.70);
         } else {
             graph.colors.front = Rgba(0.68, 0.12, 0.07, 1.0);
             graph.colors.rear = Rgba(0.42, 0.05, 0.05, 0.35);
             graph.colors.accent = Rgba(0.77, 0.28, 0.14, 1.0);
+            graph.colors.carrier = Rgba(0.50, 0.08, 0.05, 0.45);
+            graph.colors.offset = Rgba(0.70, 0.20, 0.10, 0.70);
         }
     }
     graph.colors.marker = if kind == ThemeKind::Dark {
@@ -242,3 +255,12 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+fn source_graph_configs_valid() {
+    for kind in [ThemeKind::Dark, ThemeKind::Light] {
+        assert!(graph(kind, true).validate().is_ok());
+        assert!(graph(kind, false).validate().is_ok());
+    }
+}

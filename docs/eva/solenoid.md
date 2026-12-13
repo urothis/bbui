@@ -1,23 +1,23 @@
 # Solenoid Graph visual study
 
-The two film screenshots supplied for this work are the reference for this widget. They show a wrapped solenoid lattice, not the oval marks and sinusoidal traces in the published ff.bio Waveform. `EvaWaveform` therefore keeps its source behavior, while `EvaSolenoidGraph` is a separate component.
+The two supplied film screenshots guide this separate reference study. `EvaWaveform` retains the published ff.bio waveform behavior, including its oval ring marks. `EvaSolenoidGraph` reuses its sine-strand basis and extends the phase range to one full turn, creating two visible winding directions across a circular section.
 
 ## Geometry
 
-The shader treats each pixel as a camera ray through a cylindrical cross-section. The two angular intersections produce front and rear winding coordinates. A changing centerline and radius bend the entire surface, so the strands turn with the tube rather than ending at a flat silhouette. One GPU material computes both layers without per-strand CPU geometry or a texture upload on each clock sample.
+For each fragment, the GPU inverts the sine strand equation to find the nearest discrete strands on both sides of the circular section. It evaluates three neighboring strands per side, so shader work stays bounded as strand density grows. The signed distance is measured perpendicular to each strand's tangent; a circular cross-section shades its line width. Optional light ribs modulate this shading along the axis.
 
-The [paired capture](../visuals/eva/examples/solenoid-gallery-dark.png) uses independent profiles. The green tube narrows and moves toward the upper right, then develops a lower right notch. The red tube retains a broad upper field and turns inward on the left around mid-height. The [horizontal capture](../visuals/eva/examples/solenoid-closeup-dark.png) uses a shifted, narrowed section to bend the upper edge while keeping the lower field occupied. Front and rear colors and alpha differ so the winding directions need not read as an equally bright mesh.
+A Gaussian fold changes both the section's position and scale. The inverse lookup, strand position, and tangent use the same transform, so windings continue through the bend. In the [paired view](../visuals/eva/examples/solenoid-gallery-dark.png), the green tube keeps its left edge while its right edge narrows; the red tube does the reverse. In the [horizontal close-up](../visuals/eva/examples/solenoid-closeup-dark.png), the upper edge bends down while the lower field stays occupied. The examples use separate density, phase, fold, color, and callout settings.
 
-The source images have film-era optical softness, irregular line weights, and layered color registration. The current BBUI output is a clean native rendering; the close-up fold and line overlap remain an interpretation, not a frame match. In particular, the close-up's blue layer is more regular and the neck has less depth variation than the supplied image. These are visual gaps to assess before treating the reference study as final art direction.
+This is a clean projected interpretation of the supplied raster images. The film screenshots have softer optics, irregular line weight, and color registration that the current shader does not reproduce. The close-up's crossing lines and neck are still more regular than the reference.
 
 ## Host API
 
-`EvaSolenoidGraph` owns bounded settings for orientation, handedness, phase, speed/pause, strand count, turns, radius, bend center/width/strength, bend radius, end taper/offset, body opacity, frame, markers, CRT strength, callouts, and colors. The host publishes `phase` when it wants motion; an unchanged graph schedules no animation itself. `advance` is a pure helper for a host clock. The front, rear, accent, marker, frame, background, and callout inks are independent and work in light or dark contexts.
+`EvaSolenoidGraph` exposes orientation, mirroring, phase, speed and pause, strand count and span, amplitude, fold center/width/shift/scale, rib spacing/strength, line width, optional carrier and offset layers, frame, markers, CRT strength, callouts, and per-part colors. The host publishes `phase` when it wants motion; an unchanged graph has no internal animation clock. `advance` is a pure helper for a host clock. Dark and light examples use the same geometry.
 
 ## Evidence
 
 - [Paired 60 fps clip](../visuals/eva/animations/solenoid-gallery.webp) and [horizontal 60 fps clip](../visuals/eva/animations/solenoid-closeup.webp): 120 distinct native GPU samples over two seconds, with encoded 16/17 ms frame delays.
 - [Paired dark](../visuals/eva/examples/solenoid-gallery-dark.png), [paired light](../visuals/eva/examples/solenoid-gallery-light.png), [close-up dark](../visuals/eva/examples/solenoid-closeup-dark.png), and [close-up light](../visuals/eva/examples/solenoid-closeup-light.png) stills.
-- Release offscreen benchmark on the NVIDIA GB10 Vulkan adapter, 120 animated frames: paired gallery **0.861 ms/frame** and close-up **0.721 ms/frame**. This includes app updates, render submission, GPU completion, and one final readback amortized over the run. It excludes window presentation, PNG encoding, and WebP encoding.
+- Release offscreen benchmark on the NVIDIA GB10 Vulkan adapter, 120 animated frames: paired gallery **0.876 ms/frame** and close-up **0.679 ms/frame**. The measured wall time includes app updates, render submission, GPU completion, and one final readback amortized over the run. It excludes window presentation and media encoding.
 
-Regenerate the media with `python3 scripts/eva/capture_animations.py --solenoid` and `python3 scripts/eva/capture_animations.py --solenoid-closeup`. The capture script checks the paired upper taper and red notch, the close-up's asymmetric fold, and all 120 frame durations.
+Regenerate the media with `python3 scripts/eva/capture_animations.py --solenoid` and `python3 scripts/eva/capture_animations.py --solenoid-closeup`. The capture script checks occupied tube and neck regions over image areas, all 120 changing frames, and the encoded 60 fps timing.
