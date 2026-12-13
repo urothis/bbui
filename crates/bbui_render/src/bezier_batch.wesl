@@ -41,9 +41,12 @@ fn composite_curve(
     end_color: vec4<f32>,
     fraction: f32,
     width: f32,
+    cap_style: f32,
 ) -> vec4<f32> {
     let half_width = width * 0.5;
-    let antialias = clamp(fwidth(distance), 0.65, 1.25);
+    // Flat-cap Line matches the crisp geometric stroke used by the standalone
+    // line renderer. The wider curve filter weakens one-pixel UI borders.
+    let antialias = select(clamp(fwidth(distance), 0.65, 1.25), 0.25, cap_style > 1.5);
     let coverage = 1.0 - smoothstep(half_width - antialias, half_width + antialias, distance);
     let source_alpha = clamp(mix(start_color.a, end_color.a, fraction) * coverage, 0.0, 1.0);
     if source_alpha <= 0.0 {
@@ -90,6 +93,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
                     current_end_color,
                     current_fraction,
                     current_width,
+                    current_cap_style,
                 );
             }
             current_curve = curve_index;
@@ -144,7 +148,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     if current_curve != 0xffffffffu {
         accumulated = composite_curve(accumulated, current_distance, current_start_color,
-            current_end_color, current_fraction, current_width);
+            current_end_color, current_fraction, current_width, current_cap_style);
     }
 
     return accumulated;
