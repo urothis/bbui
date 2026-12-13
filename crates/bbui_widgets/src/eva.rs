@@ -25,6 +25,7 @@ pub mod flow;
 pub(crate) mod fonts;
 pub mod hex_field;
 pub mod signals;
+pub mod solenoid;
 pub mod system_map;
 pub mod telemetry;
 pub mod waveform;

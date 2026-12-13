@@ -30,6 +30,7 @@ use crate::{
         flow::{EvaLogicFlow, FlowCellControl},
         hex_field::{EvaHexField, HexSpreadTable},
         signals::EvaSyncView,
+        solenoid::EvaSolenoidGraph,
         system_map::{EvaSystemMap, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
         waveform::EvaWaveform,

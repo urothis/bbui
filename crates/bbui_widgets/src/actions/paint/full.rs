@@ -157,6 +157,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<EvaShowCard>(entity).is_none()
             && world.get::<EvaSyncView>(entity).is_none()
             && world.get::<EvaWaveform>(entity).is_none()
+            && world.get::<EvaSolenoidGraph>(entity).is_none()
             && world.get::<EvaHexField>(entity).is_none()
             && world.get::<EvaConnectors>(entity).is_none()
             && world.get::<ConnectorWiringPaint>(entity).is_none()

@@ -139,5 +139,13 @@ path = "examples/eva/telemetry.rs"
 name = "eva_waveform_gallery"
 path = "examples/eva/waveform.rs"
 
+[[example]]
+name = "eva_solenoid_gallery"
+path = "examples/eva/solenoid.rs"
+
+[[example]]
+name = "eva_solenoid_closeup"
+path = "examples/eva/solenoid_closeup.rs"
+
 [lints]
 workspace = true

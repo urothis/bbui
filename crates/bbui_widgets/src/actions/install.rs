@@ -136,6 +136,7 @@ pub fn install_widget_systems(app: &mut App) {
         EvaChart,
         EvaSyncView,
         EvaWaveform,
+        EvaSolenoidGraph,
         EvaHexField,
         EvaConnectors,
         ConnectorWiringPaint,

@@ -48,11 +48,87 @@ pub(super) fn hsv_wheel_parameters(primitive: &Primitive) -> Option<(f32, f32, f
 }
 
 pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> {
+    if let Primitive::SolenoidGraph {
+        rect,
+        phase,
+        turns,
+        strands,
+        radius,
+        bend_center,
+        bend_width,
+        bend_strength,
+        bend_radius,
+        end_taper,
+        end_offset,
+        body_opacity,
+        mirrored,
+        vertical,
+        handedness,
+        front,
+        rear,
+        accent,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || ![
+                phase,
+                turns,
+                radius,
+                bend_center,
+                bend_width,
+                bend_strength,
+                bend_radius,
+                end_taper,
+                end_offset,
+                body_opacity,
+                handedness,
+            ]
+            .into_iter()
+            .all(|value| value.is_finite())
+            || !(0.0..1.0).contains(phase)
+            || !(0.05..=3.0).contains(turns)
+            || !(4..=128).contains(strands)
+            || !(0.05..=0.8).contains(radius)
+            || !(0.0..=1.0).contains(bend_center)
+            || !(0.05..=1.0).contains(bend_width)
+            || !(0.0..=0.75).contains(bend_strength)
+            || !(0.0..=0.5).contains(bend_radius)
+            || !(0.0..=0.4).contains(end_taper)
+            || *radius - *end_taper - *bend_radius < 0.04
+            || !(-0.4..=0.4).contains(end_offset)
+            || !(0.0..=0.3).contains(body_opacity)
+            || (*handedness != -1.0 && *handedness != 1.0)
+            || ![front, rear, accent]
+                .into_iter()
+                .all(|color| color.is_finite())
+        {
+            return None;
+        }
+        let color = |value: Rgba| Vec4::new(value.0, value.1, value.2, value.3);
+        return Some(HexFieldValues {
+            rect: *rect,
+            parameters: Vec4::new(*phase, *turns, *radius, 12.0),
+            pointer: Vec4::new(
+                f32::from(*strands),
+                *bend_center,
+                *bend_width,
+                *bend_strength,
+            ),
+            background: color(*front),
+            grid: color(*rear),
+            active: color(*accent),
+            active_end: Vec4::new(
+                if *mirrored { 1.0 } else { 0.0 },
+                if *vertical { 1.0 } else { 0.0 },
+                *handedness,
+                *end_taper,
+            ),
+            accent: Vec4::new(*end_offset, *bend_radius, *body_opacity, 0.0),
+            ripple: Vec4::ZERO,
+        });
+    }
     if let Primitive::WaveformTube {
         rect,
-        solenoid,
-        vertical,
-        mirrored,
         cycles,
         scroll_cycles,
         phase_radians,
@@ -70,7 +146,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             || !(0.25..=8.0).contains(cycles)
             || !(0.0..=0.5).contains(amplitude)
             || *strands == 0
-            || *strands > 48
+            || *strands > 16
             || *ring_every > 96
             || *width <= 0.0
             || colors.iter().any(|color| !color.is_finite())
@@ -90,12 +166,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             background: color(colors[0]),
             grid: color(colors[1]),
             active: color(colors[2]),
-            active_end: Vec4::new(
-                if *solenoid { 1.0 } else { 0.0 },
-                if *vertical { 1.0 } else { 0.0 },
-                if *mirrored { 1.0 } else { 0.0 },
-                0.0,
-            ),
+            active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
         });
@@ -1074,9 +1145,6 @@ mod overlay_tests {
                 width: 360.0,
                 height: 180.0,
             },
-            solenoid: true,
-            vertical: false,
-            mirrored: false,
             cycles: 1.25,
             scroll_cycles: 0.25,
             phase_radians: 0.35,
@@ -1090,28 +1158,52 @@ mod overlay_tests {
         assert_eq!(values.parameters.w, 11.0);
         assert_eq!(values.pointer.y, 11.0);
         assert_eq!(values.pointer.z, 5.0);
-        assert_eq!(values.active_end.x, 1.0);
-        assert_eq!(values.active_end.y, 0.0);
-        assert_eq!(values.active_end.z, 0.0);
-        let mut portrait = primitive.clone();
-        if let Primitive::WaveformTube {
-            vertical, mirrored, ..
-        } = &mut portrait
-        {
-            *vertical = true;
-            *mirrored = true;
-        }
-        let portrait_values = hex_field_values(&portrait).unwrap();
-        assert_eq!(portrait_values.active_end.y, 1.0);
-        assert_eq!(portrait_values.active_end.z, 1.0);
-        let mut smooth = primitive.clone();
-        if let Primitive::WaveformTube { solenoid, .. } = &mut smooth {
-            *solenoid = false;
-        }
-        assert_eq!(hex_field_values(&smooth).unwrap().active_end.x, 0.0);
         let mut invalid = primitive.clone();
         if let Primitive::WaveformTube { strands, .. } = &mut invalid {
             *strands = 0;
+        }
+        assert!(hex_field_values(&invalid).is_none());
+    }
+
+    #[test]
+    fn solenoid_graph_keeps_handedness_and_bend_in_one_gpu_material() {
+        let primitive = Primitive::SolenoidGraph {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 470.0,
+                height: 790.0,
+            },
+            phase: 0.25,
+            turns: 0.58,
+            strands: 84,
+            radius: 0.515,
+            bend_center: 0.68,
+            bend_width: 0.20,
+            bend_strength: 0.25,
+            bend_radius: 0.0,
+            end_taper: 0.11,
+            end_offset: 0.16,
+            body_opacity: 0.015,
+            mirrored: true,
+            vertical: true,
+            handedness: 1.0,
+            front: Rgba(0.2, 1.0, 0.5, 1.0),
+            rear: Rgba(0.0, 0.4, 0.2, 1.0),
+            accent: Rgba(0.5, 1.0, 0.7, 1.0),
+        };
+        let values = hex_field_values(&primitive).expect("valid projected solenoid");
+        assert_eq!(values.parameters.w, 12.0);
+        assert_eq!(values.pointer.x, 84.0);
+        assert_eq!(values.pointer.y, 0.68);
+        assert_eq!(values.active_end.x, 1.0);
+        assert_eq!(values.active_end.y, 1.0);
+        assert_eq!(values.active_end.z, 1.0);
+        assert_eq!(values.active_end.w, 0.11);
+        assert_eq!(values.accent.x, 0.16);
+        let mut invalid = primitive.clone();
+        if let Primitive::SolenoidGraph { handedness, .. } = &mut invalid {
+            *handedness = 0.0;
         }
         assert!(hex_field_values(&invalid).is_none());
     }

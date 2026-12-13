@@ -147,6 +147,9 @@ pub enum WidgetSpec {
     EvaWaveform {
         waveform: Box<crate::eva::waveform::EvaWaveform>,
     },
+    EvaSolenoidGraph {
+        graph: Box<crate::eva::solenoid::EvaSolenoidGraph>,
+    },
     EvaHexField {
         field: Box<crate::eva::hex_field::EvaHexField>,
     },

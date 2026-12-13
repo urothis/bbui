@@ -61,6 +61,8 @@ mod eva_level_bars;
 pub(in crate::actions) mod eva_logic_flow;
 #[path = "eva/seven_segment.rs"]
 mod eva_seven_segment;
+#[path = "eva/solenoid.rs"]
+mod eva_solenoid;
 #[path = "eva/system_map.rs"]
 pub(in crate::actions) mod eva_system_map;
 #[path = "eva/waveform.rs"]
@@ -70,6 +72,7 @@ use eva_hex_field::*;
 use eva_level_bars::*;
 use eva_logic_flow::*;
 use eva_seven_segment::*;
+use eva_solenoid::*;
 use eva_system_map::*;
 use eva_waveform::*;
 

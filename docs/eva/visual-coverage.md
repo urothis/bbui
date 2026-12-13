@@ -52,3 +52,5 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Sync Block | [sync-block](../visuals/eva/animations/sync-block-gallery.webp) |
 
 Dark and light screenshots for each clip are indexed in [the visuals catalog](../visuals/README.md). Regenerate a clip with `python3 scripts/eva/capture_animations.py --<gallery>` using the gallery name shown in the animation link; use no flag for the overview.
+
+Outside the 42-component inventory, the film-reference [Solenoid Graph study](solenoid.md) has separate [paired](../visuals/eva/animations/solenoid-gallery.webp) and [horizontal close-up](../visuals/eva/animations/solenoid-closeup.webp) 120-frame clips, each sampled at 60 fps. The capture script checks a few silhouette landmarks as well as frame count, duration, and motion.

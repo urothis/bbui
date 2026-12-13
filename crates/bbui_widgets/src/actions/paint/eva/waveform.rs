@@ -1,5 +1,5 @@
 use super::*;
-use crate::eva::waveform::{EvaWaveform, WaveformOrientation, WaveformShape};
+use crate::eva::waveform::EvaWaveform;
 
 fn wave_line(
     output: &mut Vec<DrawItem>,
@@ -42,9 +42,6 @@ fn wave_text(
 }
 
 struct WaveTubeSpec {
-    solenoid: bool,
-    vertical: bool,
-    mirrored: bool,
     cycles: f32,
     scroll: f32,
     phase: f32,
@@ -67,9 +64,6 @@ fn wave_tube(
         z,
         Primitive::WaveformTube {
             rect: plot,
-            solenoid: spec.solenoid,
-            vertical: spec.vertical,
-            mirrored: spec.mirrored,
             cycles: spec.cycles,
             scroll_cycles: spec.scroll,
             phase_radians: spec.phase,
@@ -135,7 +129,7 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 z + 5,
                 [rect.x + 12.0, rect.y + 10.0],
                 title.clone(),
-                colors.header,
+                palette.text,
             );
         }
         if let Some(subtitle) = &wave.subtitle {
@@ -145,7 +139,7 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 z + 5,
                 [rect.x + 12.0, rect.y + 31.0],
                 subtitle.clone(),
-                colors.subhead,
+                palette.muted,
             );
         }
         if wave.readout || wave.readout_label.is_some() || wave.readout_value.is_some() {
@@ -233,30 +227,22 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
     } else {
         wave.phase / 50.0 * 1.15
     };
-    let solenoid = wave.shape == WaveformShape::Solenoid;
-    let vertical = wave.orientation == WaveformOrientation::Vertical;
-    let mirrored = wave.mirrored;
-    if wave.show_carrier {
-        wave_tube(
-            output,
-            clip,
-            z + 4,
-            plot,
-            WaveTubeSpec {
-                solenoid,
-                vertical,
-                mirrored,
-                cycles: wave.cycles,
-                scroll: wave.scroll_cycles,
-                phase: 1.9 + drift * 0.7,
-                amplitude: wave.amplitude,
-                colors: [colors.carrier; 3],
-                width: 1.6,
-                strands: 5,
-                ring_every: 0,
-            },
-        );
-    }
+    wave_tube(
+        output,
+        clip,
+        z + 4,
+        plot,
+        WaveTubeSpec {
+            cycles: wave.cycles,
+            scroll: wave.scroll_cycles,
+            phase: 1.9 + drift * 0.7,
+            amplitude: wave.amplitude,
+            colors: [colors.carrier; 3],
+            width: 1.6,
+            strands: 5,
+            ring_every: 0,
+        },
+    );
     if wave.reference {
         wave_tube(
             output,
@@ -264,9 +250,6 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
             z + 4,
             plot,
             WaveTubeSpec {
-                solenoid,
-                vertical,
-                mirrored,
                 cycles: wave.cycles,
                 scroll: wave.scroll_cycles,
                 phase: 0.0,
@@ -288,45 +271,37 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
             z + 5,
             plot,
             WaveTubeSpec {
-                solenoid,
-                vertical,
-                mirrored,
                 cycles: wave.cycles,
                 scroll: wave.scroll_cycles,
                 phase: 0.0,
                 amplitude: wave.amplitude,
                 colors: colors.signal,
                 width: 1.5,
-                strands: if solenoid { 40 } else { 11 },
+                strands: 11,
                 ring_every: 5,
             },
         );
-        if wave.show_offset {
-            let offset = if wave.phase.abs() > wave.tolerance {
-                colors.offset_alert
-            } else {
-                colors.offset_ok
-            };
-            wave_tube(
-                output,
-                clip,
-                z + 6,
-                plot,
-                WaveTubeSpec {
-                    solenoid,
-                    vertical,
-                    mirrored,
-                    cycles: wave.cycles,
-                    scroll: wave.scroll_cycles,
-                    phase: drift + 0.35,
-                    amplitude: wave.amplitude,
-                    colors: [offset; 3],
-                    width: 1.3,
-                    strands: 6,
-                    ring_every: 0,
-                },
-            );
-        }
+        let offset = if wave.phase.abs() > wave.tolerance {
+            colors.offset_alert
+        } else {
+            colors.offset_ok
+        };
+        wave_tube(
+            output,
+            clip,
+            z + 6,
+            plot,
+            WaveTubeSpec {
+                cycles: wave.cycles,
+                scroll: wave.scroll_cycles,
+                phase: drift + 0.35,
+                amplitude: wave.amplitude,
+                colors: [offset; 3],
+                width: 1.3,
+                strands: 6,
+                ring_every: 0,
+            },
+        );
     }
     if wave.axis {
         for index in 0..wave.ticks.count() {
@@ -383,15 +358,8 @@ pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
             wave_text(output, clip, z + 5, [x + 16.0, y], label, palette.muted);
         };
         if wave.legend_items.is_empty() {
-            let mut index = 0;
-            for &(label, color) in entries {
-                if (label == "CARRIER" && !wave.show_carrier)
-                    || (label == "OFFSET" && !wave.show_offset)
-                {
-                    continue;
-                }
+            for (index, &(label, color)) in entries.iter().enumerate() {
                 draw_entry(index, label, color);
-                index += 1;
             }
         } else {
             for (index, entry) in wave.legend_items.iter().enumerate() {

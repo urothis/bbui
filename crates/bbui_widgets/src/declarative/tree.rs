@@ -111,6 +111,10 @@ pub enum WidgetTreeError {
         key: Option<String>,
         error: crate::eva::waveform::WaveformError,
     },
+    InvalidEvaSolenoidGraph {
+        key: Option<String>,
+        error: crate::eva::solenoid::SolenoidError,
+    },
     InvalidEvaHexField {
         key: Option<String>,
         error: crate::eva::hex_field::HexFieldError,

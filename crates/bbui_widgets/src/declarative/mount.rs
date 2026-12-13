@@ -49,6 +49,14 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 error,
             })?;
     }
+    if let WidgetSpec::EvaSolenoidGraph { graph } = &node.spec {
+        graph
+            .validate()
+            .map_err(|error| WidgetTreeError::InvalidEvaSolenoidGraph {
+                key: node.key.clone(),
+                error,
+            })?;
+    }
     if let WidgetSpec::EvaHexField { field } = &node.spec {
         field
             .validate()
@@ -567,6 +575,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::EvaWaveform { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
+        WidgetSpec::EvaSolenoidGraph { .. } => {
+            UiLayoutNode::leaf(UiLength::Px(440.0), UiLength::Px(720.0))
+        }
         WidgetSpec::EvaHexField { .. } => {
             UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
         }
@@ -919,6 +930,9 @@ pub(super) fn insert_control(
         }
         WidgetSpec::EvaWaveform { waveform } => {
             world.entity_mut(entity).insert(waveform.as_ref().clone());
+        }
+        WidgetSpec::EvaSolenoidGraph { graph } => {
+            world.entity_mut(entity).insert(graph.as_ref().clone());
         }
         WidgetSpec::EvaHexField { field } => {
             world.entity_mut(entity).insert(field.as_ref().clone());

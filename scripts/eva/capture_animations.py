@@ -27,6 +27,23 @@ def frame_count_for(prefix: str) -> int:
     return FRAME_COUNT
 
 
+def verify_solenoid_silhouette(prefix: str, frame: Image.Image) -> None:
+    """Catch a return to the rectangular mesh or symmetric hourglass shapes."""
+    if prefix == "solenoid-gallery":
+        green_void = frame.getpixel((100, 100))[1]
+        green_tube = frame.getpixel((300, 100))[1]
+        red_notch = frame.getpixel((800, 500))[0]
+        red_tube = frame.getpixel((1100, 500))[0]
+        if green_tube - green_void < 45 or red_tube - red_notch < 25:
+            raise RuntimeError("paired solenoid tube silhouette regressed")
+    elif prefix == "solenoid-closeup":
+        upper_void = frame.getpixel((960, 200))[0]
+        left_tube = frame.getpixel((400, 200))[0]
+        lower_tube = frame.getpixel((960, 700))[0]
+        if left_tube - upper_void < 40 or lower_tube - upper_void < 40:
+            raise RuntimeError("closeup directional fold regressed")
+
+
 def encoded_durations(path: Path) -> list[int]:
     data = path.read_bytes()
     if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
@@ -97,6 +114,8 @@ def main() -> None:
     parser.add_argument("--signals", action="store_true", help="capture the signal gallery")
     parser.add_argument("--sync-block", action="store_true", help="capture the sync block gallery")
     parser.add_argument("--waveform", action="store_true", help="capture the waveform gallery")
+    parser.add_argument("--solenoid", action="store_true", help="capture the projected solenoid graph gallery")
+    parser.add_argument("--solenoid-closeup", action="store_true", help="capture the horizontal solenoid closeup")
     parser.add_argument("--hex-field", action="store_true", help="capture the hex field gallery")
     parser.add_argument("--connectors", action="store_true", help="capture the connectors gallery")
     parser.add_argument("--logic-flow", action="store_true", help="capture the logic flow gallery")
@@ -113,7 +132,7 @@ def main() -> None:
     parser.add_argument("--emergency-takeover", action="store_true", help="capture full-window Emergency")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
     args = parser.parse_args()
-    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
+    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
         parser.error("choose one gallery")
     if args.emergency_takeover:
         example, size, prefix = "eva_emergency_takeover_gallery", (1280, 900), "emergency-takeover-gallery"
@@ -146,7 +165,11 @@ def main() -> None:
     elif args.hex_field:
         example, size, prefix = "eva_hex_field_gallery", (1280, 800), "hex-field-gallery"
     elif args.waveform:
-        example, size, prefix = "eva_waveform_gallery", (1280, 1580), "waveform-gallery"
+        example, size, prefix = "eva_waveform_gallery", (1280, 800), "waveform-gallery"
+    elif args.solenoid:
+        example, size, prefix = "eva_solenoid_gallery", (1280, 900), "solenoid-gallery"
+    elif args.solenoid_closeup:
+        example, size, prefix = "eva_solenoid_closeup", (1280, 960), "solenoid-closeup"
     elif args.sync_block:
         example, size, prefix = "eva_sync_block_gallery", (1320, 1120), "sync-block-gallery"
     elif args.signals:
@@ -169,7 +192,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
+            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.solenoid or args.solenoid_closeup or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
             batches = ([(start, min(start + 40, frame_count)) for start in range(0, frame_count, 40)] if batched else [(0, frame_count)])
             for start, end in batches:
                 subprocess.run(
@@ -256,9 +279,11 @@ def main() -> None:
         minimum_changes = 12 if args.disclosures else 140 if args.emergency_takeover else 110
         if changes < minimum_changes:
             raise RuntimeError(f"only {changes} of {frame_count - 1} frame transitions changed (minimum {minimum_changes})")
+        if args.solenoid or args.solenoid_closeup:
+            verify_solenoid_silhouette(prefix, frames[0])
         durations = [(17, 17, 16)[index % 3] for index in range(frame_count)]
         output.parent.mkdir(parents=True, exist_ok=True)
-        if args.waveform:
+        if args.waveform or args.solenoid or args.solenoid_closeup:
             encode_preserving_samples(frames, durations, output, lossless=False, quality=86)
         else:
             frames[0].save(

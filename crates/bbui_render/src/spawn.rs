@@ -436,6 +436,7 @@ pub(super) fn spawn_primitive(
         }
         Primitive::HexField { rect, .. }
         | Primitive::WaveformTube { rect, .. }
+        | Primitive::SolenoidGraph { rect, .. }
         | Primitive::HexTile { rect, .. }
         | Primitive::ChamferedRect { rect, .. }
         | Primitive::CutCornerRect { rect, .. }
