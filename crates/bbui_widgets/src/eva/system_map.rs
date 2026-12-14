@@ -905,6 +905,35 @@ pub struct EvaSystemMap {
     geometry: Arc<MapGeometry>,
     layout: MapLayout,
 }
+
+/// Retained map artwork. Moving packets are painted by the owner fragment.
+#[derive(Component, Debug, Clone)]
+#[component(summary_tick)]
+pub(crate) struct MapBasePaint(pub EvaSystemMap);
+
+impl MapBasePaint {
+    pub(crate) fn matches(&self, other: &EvaSystemMap) -> bool {
+        let a = &self.0;
+        Arc::ptr_eq(&a.topology, &other.topology)
+            && Arc::ptr_eq(&a.geometry, &other.geometry)
+            && a.theme == other.theme
+            && a.colors == other.colors
+            && a.compact == other.compact
+            && a.min_scale == other.min_scale
+            && a.layout == other.layout
+            && a.state.statuses == other.state.statuses
+            && a.state.verdicts == other.state.verdicts
+            && a.state.link_statuses == other.state.link_statuses
+            && a.state.selected == other.state.selected
+            && a.state.flicker == other.state.flicker
+    }
+}
+
+impl PartialEq for MapBasePaint {
+    fn eq(&self, other: &Self) -> bool {
+        self.matches(&other.0)
+    }
+}
 impl EvaSystemMap {
     pub fn new(
         theme: EvaTheme,

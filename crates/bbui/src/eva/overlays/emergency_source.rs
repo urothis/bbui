@@ -43,6 +43,8 @@ pub struct EmergencyWallOptions {
     pub reduced_motion: bool,
     /// Optional retained GPU grain on each tile. Zero disables it.
     pub grain: f32,
+    /// Optional shape-following GPU bloom on the wall tiles.
+    pub bloom_strength: f32,
 }
 
 impl EmergencyWallOptions {
@@ -56,6 +58,7 @@ impl EmergencyWallOptions {
             elapsed: Duration::ZERO,
             reduced_motion: false,
             grain: 0.0,
+            bloom_strength: 0.0,
         }
     }
 
@@ -385,6 +388,7 @@ pub fn emergency_takeover_source(
                 lit: tile.lit,
                 strike_progress: Some(tile_frame.strike_progress),
                 grain: options.wall.grain,
+                bloom_strength: options.wall.bloom_strength,
                 decorative: true,
                 ..Default::default()
             },
@@ -839,6 +843,7 @@ impl EmergencyTakeoverHandle {
                     size: layout.tile_size / theme.density.max(0.01),
                     lit: tile.lit,
                     strike_progress: Some(1.0),
+                    bloom_strength: options.wall.bloom_strength,
                     decorative: true,
                     ..Default::default()
                 },
@@ -1106,23 +1111,29 @@ mod tests {
         fn contains_crt(node: &WidgetNode) -> bool {
             node.key.as_deref() == Some("emg:crt") || node.children.iter().any(contains_crt)
         }
-        fn tile_grain(node: &WidgetNode) -> Option<f32> {
-            if let Some(bbui_render::UiPaint(Primitive::HexTile { grain, .. })) = &node.paint {
-                return Some(*grain);
+        fn tile_effects(node: &WidgetNode) -> Option<(f32, f32)> {
+            if let Some(bbui_render::UiPaint(Primitive::HexTile {
+                grain,
+                bloom_strength,
+                ..
+            })) = &node.paint
+            {
+                return Some((*grain, *bloom_strength));
             }
-            node.children.iter().find_map(tile_grain)
+            node.children.iter().find_map(tile_effects)
         }
         let theme = EvaTheme::default();
         let visuals = EvaVisuals::default();
         let mut options = EmergencyTakeoverOptions::new([640.0, 480.0]);
         let plain = emergency_takeover_source(&theme, &options, &visuals);
         assert!(!contains_crt(&plain));
-        assert_eq!(tile_grain(&plain), Some(0.0));
+        assert_eq!(tile_effects(&plain), Some((0.0, 0.0)));
         options.crt_strength = 1.0;
         options.wall.grain = 0.26;
+        options.wall.bloom_strength = 0.55;
         let textured = emergency_takeover_source(&theme, &options, &visuals);
         assert!(contains_crt(&textured));
-        assert_eq!(tile_grain(&textured), Some(0.26));
+        assert_eq!(tile_effects(&textured), Some((0.26, 0.55)));
     }
 
     #[test]

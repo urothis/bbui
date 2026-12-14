@@ -447,10 +447,15 @@ pub(super) fn spawn_primitive(
             if valid_clip(*rect) =>
         {
             if let Some(material) = context.hex_material {
+                let paint_rect = if matches!(item.primitive, Primitive::HexTile { .. }) {
+                    hex_field_values(&item.primitive).map_or(*rect, |values| values.rect)
+                } else {
+                    *rect
+                };
                 output.push(spawn_item_node(
                     parent,
                     (
-                        positioned_node(*rect, item.clip),
+                        positioned_node(paint_rect, item.clip),
                         MaterialNode(material.clone()),
                     ),
                     item.z,

@@ -275,6 +275,7 @@ pub enum Primitive {
         strike: Rgba,
         border_width: f32,
         grain: f32,
+        bloom_strength: f32,
         strike_progress: f32,
     },
     /// One GPU-shaded CRT scanline and elliptical vignette overlay.
@@ -655,6 +656,7 @@ impl UiPaint {
                 strike,
                 border_width,
                 grain,
+                bloom_strength,
                 strike_progress,
                 ..
             } => Primitive::HexTile {
@@ -668,6 +670,7 @@ impl UiPaint {
                 strike: *strike,
                 border_width: *border_width,
                 grain: *grain,
+                bloom_strength: *bloom_strength,
                 strike_progress: *strike_progress,
             },
             Primitive::CrtOverlay {

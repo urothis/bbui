@@ -3,7 +3,7 @@ use bbui_core::{UiKey, UiModalScopes};
 use bbui_layout::UiLayoutResult;
 use bbui_render::{AlarmTapeMode, UiPaint};
 use bevy::ecs::world::World;
-use bevy::prelude::{Children, Window};
+use bevy::prelude::{Children, Component, Entity, Window};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -271,9 +271,7 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
     }
     if let Some(color) = visuals.background {
         colors.ground = color;
-        if theme.preset != EvaPreset::Original {
-            colors.field_alert = color;
-        }
+        colors.field_alert = color;
     }
     if let Some(color) = visuals.accent {
         colors.red = color;
@@ -878,17 +876,39 @@ pub fn show_alert_flash(
         .as_deref()
         .unwrap_or(options.variant.defaults().word);
     ModalDialog::new(word, "", Vec::new())
-        .with_content(alert_flash_source(theme, &options, visuals))
+        .with_content(alert_flash_source(theme, &options, visuals).with_key("flash:scene"))
         .with_escape_dismissal(true)
         .full_screen()
-        .show(world, window)
+        .show(world, window)?;
+    if let Some(&root) = world
+        .get_resource::<UiModalScopes>()
+        .and_then(|scopes| scopes.0.get(&window))
+    {
+        world.entity_mut(root).insert(AlertFlashMount {
+            theme: theme.clone(),
+            visuals: visuals.clone(),
+        });
+    }
+    Ok(())
+}
+
+#[derive(Component, Debug, Clone)]
+struct AlertFlashMount {
+    theme: EvaTheme,
+    visuals: EvaVisuals,
 }
 
 /// Bound motion targets for an already mounted card. Bind once after layout,
 /// then update only retained components on each host clock tick. Rebuild the
-/// card when its variant, wording, theme, or viewport changes.
+/// card when its variant, wording, or theme changes. Window-bound cards
+/// reconcile their content when the window viewport changes.
 #[derive(Debug, Default)]
 pub struct AlertFlashHandle {
+    root: Option<Entity>,
+    scene: Option<Entity>,
+    window: Option<Entity>,
+    mount: Option<AlertFlashMount>,
+    viewport: Option<[f32; 2]>,
     track: Option<Entity>,
     words: [Option<Entity>; 6],
     plates: [Option<Entity>; 2],
@@ -904,15 +924,25 @@ impl AlertFlashHandle {
     /// Bind a flash mounted by `show_alert_flash` in the window modal scope.
     pub fn bind_window(world: &World, window: Entity) -> Option<Self> {
         let root = *world.get_resource::<UiModalScopes>()?.0.get(&window)?;
-        Some(Self::bind(world, root))
+        let mut handle = Self::bind(world, root);
+        handle.window = Some(window);
+        handle.mount = world.get::<AlertFlashMount>(root).cloned();
+        handle.viewport = world
+            .get::<Window>(window)
+            .map(|state| [state.resolution.width(), state.resolution.height()]);
+        Some(handle)
     }
 
     pub fn bind(world: &World, root: Entity) -> Self {
-        let mut handle = Self::default();
+        let mut handle = Self {
+            root: Some(root),
+            ..Default::default()
+        };
         let mut stack = vec![root];
         while let Some(entity) = stack.pop() {
             if let Some(key) = world.get::<UiKey>(entity) {
                 match key.0.as_str() {
+                    "flash:scene" => handle.scene = Some(entity),
                     "flash:track" => handle.track = Some(entity),
                     "flash:plates:top" => handle.plates[0] = Some(entity),
                     "flash:plates:bottom" => handle.plates[1] = Some(entity),
@@ -943,6 +973,18 @@ impl AlertFlashHandle {
         if !options.open {
             return;
         }
+        let mut resized = options.clone();
+        if let Some(window) = self.window.and_then(|entity| world.get::<Window>(entity)) {
+            resized.viewport = [window.resolution.width(), window.resolution.height()];
+        }
+        if self
+            .viewport
+            .is_some_and(|viewport| viewport != resized.viewport)
+            && !self.rebuild_for_viewport(world, &resized)
+        {
+            return;
+        }
+        let options = &resized;
         let frame = options.frame();
         let previous = self.last_frame;
         if previous == Some(frame) {
@@ -1023,6 +1065,25 @@ impl AlertFlashHandle {
             }
         }
     }
+
+    fn rebuild_for_viewport(&mut self, world: &mut World, options: &AlertFlashOptions) -> bool {
+        let (Some(root), Some(scene), Some(mount)) = (self.root, self.scene, self.mount.as_ref())
+        else {
+            return false;
+        };
+        let tree = bbui_widgets::WidgetTree::new(
+            alert_flash_source(&mount.theme, options, &mount.visuals).with_key("flash:scene"),
+        );
+        if tree.reconcile(world, scene).is_err() {
+            return false;
+        }
+        let mut rebound = Self::bind(world, root);
+        rebound.window = self.window;
+        rebound.mount = self.mount.clone();
+        rebound.viewport = Some(options.viewport);
+        *self = rebound;
+        true
+    }
 }
 
 fn move_x(world: &mut World, entity: Entity, x: f32) {
@@ -1079,6 +1140,21 @@ mod tests {
         assert_eq!(
             overridden.red_deep,
             overridden.red.mix(override_background, 0.45)
+        );
+    }
+
+    #[test]
+    fn original_alert_uses_the_visual_background_override() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let background = source_rgb(0x241122);
+        let visuals = EvaVisuals {
+            background: Some(background),
+            ..Default::default()
+        };
+        let options = AlertFlashOptions::new(AlertFlashVariant::Alert, [800.0, 450.0]);
+        let node = alert_flash_source(&theme, &options, &visuals);
+        assert!(
+            matches!(node.paint, Some(UiPaint(Primitive::RoundedRect { color, .. })) if color == background)
         );
     }
 

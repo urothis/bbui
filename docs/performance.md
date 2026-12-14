@@ -77,3 +77,5 @@ cargo test --workspace --all-targets --locked
 ```
 
 See [visual captures](visuals/README.md) when a rendering optimization changes layout, clipping, text, or animation timing.
+
+The retained System Map paint split keeps node slabs, labels, and channels cached while packet markers move. A 20-sample release full-plugin benchmark of one animated 200-node map among four with semantic nodes measured **226.61 µs** per packet update, versus **1.0600 ms** in the prior run. The status-change target measured **845.35 µs** after the split, versus **877.42 µs** before in a separate run. These CPU app-update measurements exclude GPU presentation.

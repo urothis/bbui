@@ -216,41 +216,80 @@ fn draw_group_frames(ctx: &mut MapPaint<'_>, map: &EvaSystemMap) {
         );
     }
 }
+#[derive(Clone, Copy)]
+struct LinkRoute {
+    from: [f32; 2],
+    to: [f32; 2],
+    tube_from: [f32; 2],
+    tube_to: [f32; 2],
+    triad: bool,
+    status: MapStatus,
+    half_width: f32,
+}
+
+fn link_route(
+    map: &EvaSystemMap,
+    geometry: &MapGeometry,
+    frame: MapFrame,
+    at: usize,
+) -> Option<LinkRoute> {
+    let link = map.topology.links().get(at)?;
+    let (from_at, to_at) = *map.topology.link_endpoints().get(at)?;
+    let (Some(a), Some(b)) = (geometry.placed_node(from_at), geometry.placed_node(to_at)) else {
+        return None;
+    };
+    let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
+    let cut_ratio = if triad { 0.42 } else { 0.4 };
+    let from_anchor = if triad {
+        triad_tube_anchor(a, b.center)
+    } else {
+        a.center
+    };
+    let to_anchor = if triad {
+        triad_tube_anchor(b, a.center)
+    } else {
+        b.center
+    };
+    let from = frame.point(link_exit(a, from_anchor, to_anchor, cut_ratio));
+    let to = frame.point(link_exit(b, to_anchor, from_anchor, cut_ratio));
+    // Every filled node slab covers its tube at a higher paint level.
+    // Extend solid tubes beneath both slabs to avoid flat-cap gaps at
+    // cut corners. Packets and failure breaks use the visible segment.
+    let tube_from = frame.point(from_anchor);
+    let tube_to = frame.point(to_anchor);
+    let half_width = link.weight as f32
+        * if triad {
+            if map.compact { 3.6 } else { 4.2 }
+        } else {
+            2.2
+        };
+    Some(LinkRoute {
+        from,
+        to,
+        tube_from,
+        tube_to,
+        triad,
+        status: map.state.link_status(&map.topology, at),
+        half_width,
+    })
+}
+
 fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry) {
     let frame = ctx.frame;
     for (at, link) in map.topology.links().iter().enumerate() {
-        let (from_at, to_at) = map.topology.link_endpoints()[at];
-        let (Some(a), Some(b)) = (geometry.placed_node(from_at), geometry.placed_node(to_at))
+        let Some(LinkRoute {
+            from,
+            to,
+            tube_from,
+            tube_to,
+            triad,
+            status,
+            half_width,
+        }) = link_route(map, geometry, frame, at)
         else {
             continue;
         };
-        let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
-        let cut_ratio = if triad { 0.42 } else { 0.4 };
-        let from_anchor = if triad {
-            triad_tube_anchor(a, b.center)
-        } else {
-            a.center
-        };
-        let to_anchor = if triad {
-            triad_tube_anchor(b, a.center)
-        } else {
-            b.center
-        };
-        let from = frame.point(link_exit(a, from_anchor, to_anchor, cut_ratio));
-        let to = frame.point(link_exit(b, to_anchor, from_anchor, cut_ratio));
-        // Every filled node slab covers its tube at a higher paint level.
-        // Extend solid tubes beneath both slabs to avoid flat-cap gaps at
-        // cut corners. Packets and failure breaks use the visible segment.
-        let tube_from = frame.point(from_anchor);
-        let tube_to = frame.point(to_anchor);
-        let status = map.state.link_status(&map.topology, at);
         let color = map.colors.status(status);
-        let half_width = link.weight as f32
-            * if triad {
-                if map.compact { 3.6 } else { 4.2 }
-            } else {
-                2.2
-            };
         let width = half_width * 2.0;
         let draw_bar = |ctx: &mut MapPaint<'_>, start, end, color| {
             if triad && matches!(status, MapStatus::Ok | MapStatus::Warn) {
@@ -312,51 +351,10 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                         color,
                     );
                 }
-                if let Some(phase) = map.state.packet_phase {
-                    let scan =
-                        p((0.5 - gap * 0.5) + (phase * 8.0 + at as f32 * 0.13).fract() * gap);
-                    let size = (2.0 * frame.scale).max(1.0);
-                    ctx.rect(
-                        4,
-                        ClipRect {
-                            x: scan[0] - size,
-                            y: scan[1] - size,
-                            width: size * 2.0,
-                            height: size * 2.0,
-                        },
-                        color,
-                    );
-                }
             }
             MapStatus::Offline => ctx.dashed(2, from, to, 1.0, color),
             _ => {
                 draw_bar(ctx, tube_from, tube_to, color);
-                if let Some(t) = map
-                    .state
-                    .packet_phase
-                    .map(|phase| (phase + at as f32 * 0.27).fract())
-                    .or_else(|| {
-                        map.state
-                            .packet_step
-                            .map(|step| ((step as usize + at * 3) % 9) as f32 / 9.0)
-                    })
-                {
-                    let p = [
-                        from[0] + (to[0] - from[0]) * t,
-                        from[1] + (to[1] - from[1]) * t,
-                    ];
-                    let r = (3.0 * frame.scale).max(2.0);
-                    ctx.rect(
-                        4,
-                        ClipRect {
-                            x: p[0] - r,
-                            y: p[1] - r,
-                            width: r * 2.0,
-                            height: r * 2.0,
-                        },
-                        map.colors.text,
-                    );
-                }
             }
         }
         if let Some(label) = &link.label {
@@ -414,6 +412,67 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 9.0,
                 width / frame.scale - 8.0,
             );
+        }
+    }
+}
+fn draw_packets(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry) {
+    let frame = ctx.frame;
+    for at in 0..map.topology.links().len() {
+        let Some(LinkRoute {
+            from,
+            to,
+            triad,
+            status,
+            ..
+        }) = link_route(map, geometry, frame, at)
+        else {
+            continue;
+        };
+        if status == MapStatus::Fail {
+            if let Some(phase) = map.state.packet_phase {
+                let dx = to[0] - from[0];
+                let dy = to[1] - from[1];
+                let len = dx.hypot(dy).max(1.0);
+                let gap = (18.0 * frame.scale)
+                    .max(len * if triad { 0.46 } else { 0.3 })
+                    .min((len - 10.0 * frame.scale).max(6.0 * frame.scale))
+                    / len;
+                let t = (0.5 - gap * 0.5) + (phase * 8.0 + at as f32 * 0.13).fract() * gap;
+                let size = (2.0 * frame.scale).max(1.0);
+                ctx.rect(
+                    4,
+                    ClipRect {
+                        x: from[0] + dx * t - size,
+                        y: from[1] + dy * t - size,
+                        width: size * 2.0,
+                        height: size * 2.0,
+                    },
+                    map.colors.status(status),
+                );
+            }
+        } else if status != MapStatus::Offline {
+            let phase = map
+                .state
+                .packet_phase
+                .map(|phase| (phase + at as f32 * 0.27).fract())
+                .or_else(|| {
+                    map.state
+                        .packet_step
+                        .map(|step| ((step as usize + at * 3) % 9) as f32 / 9.0)
+                });
+            if let Some(t) = phase {
+                let size = (3.0 * frame.scale).max(2.0);
+                ctx.rect(
+                    4,
+                    ClipRect {
+                        x: from[0] + (to[0] - from[0]) * t - size,
+                        y: from[1] + (to[1] - from[1]) * t - size,
+                        width: size * 2.0,
+                        height: size * 2.0,
+                    },
+                    map.colors.text,
+                );
+            }
         }
     }
 }
@@ -773,8 +832,12 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         );
     }
 }
-pub(super) fn paint_eva_system_map(paint: &mut PaintEntityContext<'_>) {
-    let Some(map) = paint.world.get::<EvaSystemMap>(paint.entity) else {
+pub(super) fn paint_eva_system_map_base(paint: &mut PaintEntityContext<'_>) {
+    let Some(crate::eva::system_map::MapBasePaint(map)) =
+        paint
+            .world
+            .get::<crate::eva::system_map::MapBasePaint>(paint.entity)
+    else {
         return;
     };
     if map.validate().is_err() {
@@ -797,6 +860,29 @@ pub(super) fn paint_eva_system_map(paint: &mut PaintEntityContext<'_>) {
     draw_links(&mut ctx, map, geometry);
     draw_nodes(&mut ctx, map, geometry);
     draw_plate(&mut ctx, map, geometry);
+}
+
+pub(super) fn paint_eva_system_map_packets(paint: &mut PaintEntityContext<'_>) {
+    let Some(map) = paint.world.get::<EvaSystemMap>(paint.entity) else {
+        return;
+    };
+    if map.state.packet_phase.is_none() && map.state.packet_step.is_none() {
+        return;
+    }
+    if map.validate().is_err() {
+        return;
+    }
+    let rect = ClipRect::from(paint.rect);
+    if rect.width < 180.0 || rect.height < 140.0 {
+        return;
+    }
+    let mut ctx = MapPaint {
+        out: &mut *paint.output,
+        clip: paint.clip,
+        z: paint.z,
+        frame: map_frame(map, rect),
+    };
+    draw_packets(&mut ctx, map, map.geometry());
 }
 
 #[cfg(test)]

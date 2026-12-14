@@ -1,9 +1,162 @@
 use super::*;
 use crate::actions::paint::eva_system_map::{map_frame, map_hit};
 use crate::eva::system_map::{
-    MapStatus, MapTopology, SystemMapNodeAccessibility, SystemMapNodeControl,
+    MapBasePaint, MapStatus, MapTopology, SystemMapNodeAccessibility, SystemMapNodeControl,
 };
 use std::sync::Arc;
+
+#[derive(Resource, Default)]
+struct MapBaseItems(HashMap<Entity, MapBaseOwner>);
+
+struct MapBaseOwner {
+    child: Entity,
+    model_changed: Option<u32>,
+    layout_changed: Option<u32>,
+}
+
+#[cfg(test)]
+mod retained_tests {
+    use super::*;
+    use crate::eva::system_map::{MapLayout, system_map_fleet};
+    use crate::eva::{EvaPreset, EvaTheme};
+    use bbui_layout::Rect;
+    use bbui_style::ThemeKind;
+
+    #[test]
+    fn packet_motion_keeps_static_map_fragment() {
+        let (topology, _) = system_map_fleet(&[], None).expect("fleet fixture");
+        let mut world = World::new();
+        let owner = world
+            .spawn((
+                UiNode,
+                EvaSystemMap::new(
+                    EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+                    topology,
+                    MapLayout::Clusters,
+                    false,
+                ),
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: Rect::new(0.0, 0.0, 1200.0, 800.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [1200.0, 800.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        sync_map_base_views(&mut world);
+        let child = world.resource::<MapBaseItems>().0[&owner].child;
+        let first = entity_component_changed_tick::<MapBasePaint>(&world, child);
+        world.increment_change_tick();
+        world
+            .get_mut::<EvaSystemMap>(owner)
+            .unwrap()
+            .state
+            .packet_phase = Some(0.4);
+        sync_map_base_views(&mut world);
+        assert_eq!(
+            entity_component_changed_tick::<MapBasePaint>(&world, child),
+            first
+        );
+        assert!(
+            world
+                .get::<MapBasePaint>(child)
+                .unwrap()
+                .0
+                .state
+                .packet_phase
+                .is_none()
+        );
+        world.increment_change_tick();
+        world.get_mut::<EvaSystemMap>(owner).unwrap().state.statuses[0] = MapStatus::Fail;
+        sync_map_base_views(&mut world);
+        assert_ne!(
+            entity_component_changed_tick::<MapBasePaint>(&world, child),
+            first
+        );
+    }
+}
+
+/// Packet-only changes leave nodes, links, labels, and frames in a retained fragment.
+pub(super) fn sync_map_base_views(world: &mut World) {
+    world.init_resource::<MapBaseItems>();
+    let mut query = world.query::<(Entity, &EvaSystemMap, &UiLayoutResult)>();
+    let pending: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, map, layout)| {
+            let model_changed = entity_component_changed_tick::<EvaSystemMap>(world, owner);
+            let layout_changed = entity_component_changed_tick::<UiLayoutResult>(world, owner);
+            let previous = world.resource::<MapBaseItems>().0.get(&owner);
+            if previous.is_some_and(|previous| {
+                previous.model_changed == model_changed
+                    && previous.layout_changed == layout_changed
+                    && world.get_entity(previous.child).is_ok()
+            }) {
+                return None;
+            }
+            let snapshot = if previous
+                .and_then(|previous| world.get::<MapBasePaint>(previous.child))
+                .is_some_and(|base| base.matches(map))
+            {
+                None
+            } else {
+                let mut base = map.clone();
+                base.state.packet_phase = None;
+                base.state.packet_step = None;
+                Some(MapBasePaint(base))
+            };
+            Some((owner, snapshot, *layout, model_changed, layout_changed))
+        })
+        .collect();
+    let removed: Vec<_> = world
+        .resource::<MapBaseItems>()
+        .0
+        .keys()
+        .copied()
+        .filter(|owner| {
+            world.get::<EvaSystemMap>(*owner).is_none()
+                || world.get::<UiLayoutResult>(*owner).is_none()
+        })
+        .collect();
+    if pending.is_empty() && removed.is_empty() {
+        return;
+    }
+    let mut items = world.remove_resource::<MapBaseItems>().unwrap_or_default();
+    for owner in removed {
+        if let Some(previous) = items.0.remove(&owner)
+            && world.get_entity(previous.child).is_ok()
+        {
+            detach_from_parent(world, previous.child);
+            world.despawn(previous.child);
+        }
+    }
+    for (owner, snapshot, layout, model_changed, layout_changed) in pending {
+        let child = match items.0.get(&owner).map(|previous| previous.child) {
+            Some(child) if world.get_entity(child).is_ok() => child,
+            _ => {
+                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let _ = set_parent(world, child, owner);
+                child
+            }
+        };
+        if let Some(snapshot) = snapshot {
+            world.entity_mut(child).insert(snapshot);
+        }
+        if world.get::<UiLayoutResult>(child) != Some(&layout) {
+            set_layout_result(world, child, layout);
+        }
+        items.0.insert(
+            owner,
+            MapBaseOwner {
+                child,
+                model_changed,
+                layout_changed,
+            },
+        );
+    }
+    world.insert_resource(items);
+}
 
 #[derive(Default)]
 struct SystemMapNodeOwner {

@@ -945,7 +945,21 @@ mod tests {
             )
             .is_ok()
         );
-        assert!(AlertFlashHandle::bind_window(app.world(), window).is_some());
+        let mut handle = AlertFlashHandle::bind_window(app.world(), window).expect("bound flash");
+        app.update();
+        let root = app.world().resource::<UiModalScopes>().0[&window];
+        let scene = find_key(app.world(), root, "flash:scene").expect("keyed flash scene");
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution
+            .set(960.0, 540.0);
+        handle.advance(app.world_mut(), &options);
+        let resized = find_key(app.world(), root, "flash:scene").expect("reconciled scene");
+        assert_eq!(scene, resized);
+        assert!(matches!(app.world().get::<bbui_render::UiPaint>(scene),
+            Some(bbui_render::UiPaint(Primitive::RoundedRect { rect, .. }))
+                if rect.width == 960.0 && rect.height == 540.0));
         app.update();
         let active = &app.world().resource::<ModalDialogs>().active[&window];
         assert_eq!(

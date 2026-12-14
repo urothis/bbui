@@ -199,6 +199,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
         Entity,
         Or<(
             Changed<EvaSystemMap>,
+            Changed<MapBasePaint>,
             Changed<EvaLogicFlow>,
             Changed<FlowBasePaint>,
         )>,

@@ -84,8 +84,9 @@ fn triangle_edge(uv: vec2<f32>, size: vec2<f32>, up: bool) -> f32 {
 }
 
 fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
-    let size = input.size;
-    let uv = input.uv;
+    let padding = pointer_state.z;
+    let size = input.size - vec2<f32>(padding * 2.0);
+    let uv = (input.uv * input.size - vec2<f32>(padding)) / size;
     let aa = max(fwidth(uv.x) * size.x, 0.8);
     let edge = tile_edge(uv, size);
     let plate = smoothstep(-aa, aa, edge);
@@ -101,6 +102,13 @@ fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
     let plate_alpha = mix(background.a, plate_target.a, settle) * plate;
     var premul = plate_rgb * plate_alpha;
     var alpha = plate_alpha;
+
+    // Shape-following diffuse halo outside the tile, in the same GPU draw.
+    let halo_radius = max(padding * 0.6, 0.001);
+    let halo = (1.0 - plate) * exp(-2.0 * pow(max(-edge, 0.0) / halo_radius, 2.0))
+        * pointer_state.w * plate_target.a * 0.56;
+    premul = plate_target.rgb * halo + premul * (1.0 - halo);
+    alpha = halo + alpha * (1.0 - halo);
 
     let outline_alpha = grid_color.a * border;
     premul = grid_color.rgb * outline_alpha + premul * (1.0 - outline_alpha);

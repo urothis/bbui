@@ -171,6 +171,7 @@ pub fn bench(c: &mut Criterion) {
     let mut emergency_options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
     emergency_options.crt_strength = 1.0;
     emergency_options.wall.grain = 0.26;
+    emergency_options.wall.bloom_strength = 0.55;
     c.bench_function("eva_overlays/emergency_takeover_layout", |b| {
         b.iter(|| black_box(overlays::emergency_wall_layout(&emergency_options.wall)))
     });
@@ -482,6 +483,7 @@ fn emergency_scene(paint: bool) -> (App, Entity) {
     let mut options = EmergencyTakeoverOptions::new([1280.0, 900.0]);
     options.crt_strength = 1.0;
     options.wall.grain = 0.26;
+    options.wall.bloom_strength = 0.55;
     let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let spawned = WidgetTree::new(overlays::emergency_takeover_source(
         &theme,

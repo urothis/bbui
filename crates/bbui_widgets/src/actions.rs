@@ -31,7 +31,7 @@ use crate::{
         hex_field::{EvaHexField, HexSpreadTable},
         signals::EvaSyncView,
         solenoid::EvaSolenoidGraph,
-        system_map::{EvaSystemMap, SystemMapNodeControl},
+        system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
         waveform::EvaWaveform,
     },

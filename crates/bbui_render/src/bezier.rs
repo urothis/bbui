@@ -399,6 +399,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
         strike,
         border_width,
         grain,
+        bloom_strength,
         strike_progress,
     } = primitive
     {
@@ -407,6 +408,7 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             || !border_width.is_finite()
             || !(0.0..=12.0).contains(border_width)
             || !grain.is_finite()
+            || !bloom_strength.is_finite()
             || !strike_progress.is_finite()
             || !colors.iter().all(|color| color.is_finite())
             || fill_gradient.is_some_and(|pair| !pair.iter().all(|color| color.is_finite()))
@@ -415,8 +417,19 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
             return None;
         }
         let color = |c: &Rgba| Vec4::new(c.0, c.1, c.2, c.3);
+        let bloom = bloom_strength.clamp(0.0, 1.0);
+        let padding = if bloom > 0.0 {
+            (rect.width.min(rect.height) * 0.12).clamp(6.0, 32.0)
+        } else {
+            0.0
+        };
         return Some(HexFieldValues {
-            rect: *rect,
+            rect: ClipRect {
+                x: rect.x - padding,
+                y: rect.y - padding,
+                width: rect.width + padding * 2.0,
+                height: rect.height + padding * 2.0,
+            },
             parameters: Vec4::new(
                 strike_progress.clamp(0.0, 1.0),
                 *border_width,
@@ -430,8 +443,8 @@ pub(super) fn hex_field_values(primitive: &Primitive) -> Option<HexFieldValues> 
                     0.0
                 },
                 gradient_phase.unwrap_or(0.0).rem_euclid(1.0),
-                0.0,
-                0.0,
+                padding,
+                bloom,
             ),
             background: color(strike),
             grid: color(outline),

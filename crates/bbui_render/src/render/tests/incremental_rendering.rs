@@ -146,6 +146,7 @@ fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
             strike: Rgba(1.0, 0.95, 0.93, 1.0),
             border_width: 0.0,
             grain: 0.26,
+            bloom_strength: 0.0,
             strike_progress,
         },
     };
@@ -210,6 +211,46 @@ fn emergency_hex_tile_reuses_material_and_does_no_idle_render_work() {
         .unwrap();
     assert_eq!((material.pointer.x, material.pointer.y), (2.0, 0.25));
     assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+
+    let mut bloom_tile = tile(1.0);
+    if let Primitive::HexTile { bloom_strength, .. } = &mut bloom_tile.primitive {
+        *bloom_strength = 0.6;
+    }
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![bloom_tile]);
+    app.update();
+    let (bloom_entity, material_node) = query.single(app.world()).unwrap();
+    assert_eq!(bloom_entity, entity);
+    assert_eq!(material_node.0, handle);
+    let material = app
+        .world()
+        .resource::<Assets<HexFieldMaterial>>()
+        .get(&handle)
+        .unwrap();
+    assert_eq!(material.pointer.w, 0.6);
+    assert!(material.pointer.z > 0.0);
+    assert_eq!(app.world().resource::<Assets<HexFieldMaterial>>().len(), 1);
+
+    // A newly spawned quad needs the expanded halo bounds too; otherwise the
+    // tile itself shrinks into the old rectangle on the first painted frame.
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![]);
+    app.update();
+    let mut fresh_bloom = tile(1.0);
+    if let Primitive::HexTile { bloom_strength, .. } = &mut fresh_bloom.primitive {
+        *bloom_strength = 0.6;
+    }
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![fresh_bloom]);
+    app.update();
+    let mut quads = app
+        .world_mut()
+        .query_filtered::<&Node, With<RenderedItem>>();
+    let quad = quads.single(app.world()).unwrap();
+    assert!(matches!(quad.width, Val::Px(width) if width > clip.width));
 }
 
 #[test]

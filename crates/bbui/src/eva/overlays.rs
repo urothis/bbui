@@ -901,6 +901,8 @@ pub struct EmergencyHexOptions {
     pub lit: bool,
     pub strike_progress: Option<f32>,
     pub grain: f32,
+    /// Optional shape-following GPU bloom, from 0 (off) to 1.
+    pub bloom_strength: f32,
     pub decorative: bool,
     /// Host-provided 0..1 phase for an opt-in looping plate gradient.
     pub gradient_phase: Option<f32>,
@@ -914,6 +916,7 @@ impl Default for EmergencyHexOptions {
             lit: false,
             strike_progress: None,
             grain: 0.0,
+            bloom_strength: 0.0,
             decorative: false,
             gradient_phase: None,
         }
@@ -946,6 +949,11 @@ pub fn emergency_hex_with(
         .map(|value| value.clamp(0.0, 1.0));
     let grain = if options.grain.is_finite() {
         options.grain.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let bloom_strength = if options.bloom_strength.is_finite() {
+        options.bloom_strength.clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -1088,6 +1096,7 @@ pub fn emergency_hex_with(
         strike,
         border_width: if fui { 1.0 } else { 0.0 },
         grain: if fui { grain * 0.6 } else { grain },
+        bloom_strength,
         strike_progress: strike_progress.unwrap_or(1.0),
     })
     .with_role(if options.decorative {
