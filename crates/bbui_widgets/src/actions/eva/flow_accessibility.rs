@@ -14,6 +14,7 @@ struct FlowCellOwner {
     zoom: f32,
     fit_view: bool,
     phone_fit: bool,
+    banner_scale: f32,
     interactive: bool,
     model_changed: Option<u32>,
     layout_changed: Option<u32>,
@@ -29,6 +30,7 @@ impl FlowCellOwner {
             && self.zoom == flow.zoom
             && self.fit_view == flow.fit_view
             && self.phone_fit == flow.phone_fit
+            && self.banner_scale == flow.style.banner_scale
             && self.interactive == flow.interactive
     }
 
@@ -238,6 +240,7 @@ pub(super) fn sync_flow_cell_views(world: &mut World) {
                 previous.zoom = flow.zoom;
                 previous.fit_view = flow.fit_view;
                 previous.phone_fit = flow.phone_fit;
+                previous.banner_scale = flow.style.banner_scale;
                 previous.interactive = flow.interactive;
             }
         }
@@ -252,8 +255,57 @@ mod tests {
     use super::*;
     use crate::eva::{
         EvaTheme,
-        flow::{FlowCell, FlowListing, FlowNode, FlowPort, FlowStack},
+        flow::{FlowBanner, FlowCell, FlowListing, FlowNode, FlowPort, FlowStack},
     };
+
+    #[test]
+    fn banner_scale_repositions_semantic_cells_with_the_fitted_camera() {
+        let mut stack = FlowStack::new("stack", "STACK", [0.0, 0.0], vec![FlowCell::new("a", "A")]);
+        stack.banner = Some(FlowBanner {
+            text: "EVA".into(),
+            sub: Vec::new(),
+        });
+        let graph = Arc::new(FlowGraph::new(vec![FlowNode::Stack(stack)], vec![]).unwrap());
+        let mut world = World::new();
+        world.init_resource::<FlowCellAccessibility>();
+        let owner = world
+            .spawn((
+                UiNode,
+                EvaLogicFlow::new(EvaTheme::default(), graph),
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: Rect::new(0.0, 0.0, 700.0, 300.0),
+                    clip: None,
+                    z: 0,
+                    content_size: [700.0, 300.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        sync_flow_cell_views(&mut world);
+        let cell = world.resource::<FlowCellItems>().0[&owner].entities["a"];
+        let before = world.get::<UiLayoutResult>(cell).unwrap().rect;
+
+        world.increment_change_tick();
+        world
+            .get_mut::<EvaLogicFlow>(owner)
+            .unwrap()
+            .style
+            .banner_scale = 1.5;
+        sync_flow_cell_views(&mut world);
+        let after = world.get::<UiLayoutResult>(cell).unwrap().rect;
+        assert_ne!(before, after);
+        let flow = world.get::<EvaLogicFlow>(owner).unwrap();
+        let frame = flow_frame(
+            flow,
+            ClipRect::from(world.get::<UiLayoutResult>(owner).unwrap().rect),
+        );
+        let expected = flow_element_rect(flow, frame, "a").unwrap();
+        assert_eq!(
+            after,
+            Rect::new(expected.x, expected.y, expected.width, expected.height)
+        );
+    }
 
     #[test]
     fn cells_keep_stable_semantics_through_packets_pan_and_graph_replacement() {

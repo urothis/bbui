@@ -357,6 +357,7 @@ impl ModalDialog {
                 previous_focus,
                 dismiss_on_escape: self.dismiss_on_escape,
                 full_screen: self.full_screen,
+                max_width,
             },
         );
         Ok(())
@@ -392,6 +393,7 @@ struct ActiveModal {
     previous_focus: Option<Entity>,
     dismiss_on_escape: bool,
     full_screen: bool,
+    max_width: f32,
 }
 
 /// Read this resource to suspend application input, such as a 3D viewport,
@@ -519,7 +521,7 @@ fn sync_modal_width(
         let width = UiStyleValue::Length(UiLength::Px(if active.full_screen {
             window.resolution.width()
         } else {
-            (window.resolution.width() * 0.9).min(520.0)
+            (window.resolution.width() * 0.9).min(active.max_width)
         }));
         if style.0.get(&UiStyleProperty::Width) != Some(&width) {
             style.set(UiStyleProperty::Width, width);
@@ -635,6 +637,59 @@ mod tests {
                 .unwrap()
                 .focused,
             Some(base)
+        );
+    }
+
+    #[test]
+    fn custom_modal_max_width_survives_updates_and_window_resize() {
+        let (mut app, window, _) = app();
+        let appearance = ModalDialogAppearance {
+            max_width: 800.0,
+            ..Default::default()
+        };
+        ModalDialog::new("Title", "Message", vec![ModalAction::new("ok", "OK")])
+            .with_appearance(appearance)
+            .show(app.world_mut(), window)
+            .unwrap();
+        app.update();
+        let dialog = app.world().resource::<ModalDialogs>().active[&window].dialog;
+        assert_eq!(
+            app.world()
+                .get::<UiLayoutResult>(dialog)
+                .unwrap()
+                .rect
+                .width,
+            800.0
+        );
+
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution
+            .set(700.0, 720.0);
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<UiLayoutResult>(dialog)
+                .unwrap()
+                .rect
+                .width,
+            630.0
+        );
+
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution
+            .set(1280.0, 720.0);
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<UiLayoutResult>(dialog)
+                .unwrap()
+                .rect
+                .width,
+            800.0
         );
     }
 
@@ -776,6 +831,24 @@ mod tests {
             &label_style
         );
         let ack = find_key(app.world(), root, "modal:action:0").unwrap();
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution
+            .set(960.0, 720.0);
+        app.update();
+        handle.advance(app.world_mut(), &options.wall);
+        app.update();
+        let scene = find_key(app.world(), root, "emg:root").unwrap();
+        assert!(matches!(
+            &app.world().get::<bbui_render::UiPaint>(scene).unwrap().0,
+            Primitive::RoundedRect { rect, .. } if [rect.width, rect.height] == [960.0, 720.0]
+        ));
+        assert_eq!(
+            app.world().get::<UiLayoutResult>(scene).unwrap().rect.width,
+            960.0
+        );
+        assert_eq!(find_key(app.world(), root, "modal:action:0"), Some(ack));
         app.world_mut()
             .resource_mut::<WidgetEventQueue>()
             .0

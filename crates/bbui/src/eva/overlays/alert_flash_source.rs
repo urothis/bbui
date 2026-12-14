@@ -225,7 +225,7 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
             field_alert: source_rgb(0x0a0a0a),
             ink: source_rgb(0x0a0a0a),
         },
-        (_, ThemeKind::Light) => FlashColors {
+        _ => FlashColors {
             ground: theme.palette.background,
             red: theme.palette.danger,
             red_deep: theme.palette.danger.mix(theme.palette.background, 0.45),
@@ -239,8 +239,41 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
     if theme.preset != EvaPreset::Original {
         colors.field_alert = colors.ground;
     }
+    if theme.kind == ThemeKind::Dark {
+        let stock = EvaPalette::preset(theme.preset, theme.kind);
+        if theme.palette.background != stock.background {
+            colors.ground = theme.palette.background;
+            colors.ink = theme.palette.background;
+            if theme.preset != EvaPreset::Original {
+                colors.field_alert = theme.palette.background;
+            }
+        }
+        if theme.palette.danger != stock.danger {
+            colors.red = theme.palette.danger;
+            colors.field = theme.palette.danger;
+            if theme.preset == EvaPreset::Original {
+                colors.field_alert = theme.palette.danger.mix(theme.palette.caution, 0.2);
+            }
+        }
+        if theme.palette.background != stock.background || theme.palette.danger != stock.danger {
+            colors.red_deep = colors.red.mix(colors.ground, 0.45);
+        }
+        if theme.palette.caution != stock.caution {
+            colors.word = theme.palette.caution;
+            colors.rule = theme.palette.caution;
+        }
+        if theme.palette.border != stock.border {
+            colors.rule = theme.palette.border;
+        }
+        if theme.palette.text != stock.text {
+            colors.ink = theme.palette.text;
+        }
+    }
     if let Some(color) = visuals.background {
         colors.ground = color;
+        if theme.preset != EvaPreset::Original {
+            colors.field_alert = color;
+        }
     }
     if let Some(color) = visuals.accent {
         colors.red = color;
@@ -252,6 +285,12 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
     }
     if let Some(color) = visuals.border {
         colors.rule = color;
+    }
+    if visuals.background.is_some() || visuals.accent.is_some() {
+        colors.red_deep = colors.red.mix(colors.ground, 0.45);
+    }
+    if theme.preset == EvaPreset::Original && visuals.accent.is_some() {
+        colors.field_alert = colors.red.mix(colors.word, 0.2);
     }
     colors
 }
@@ -1007,6 +1046,41 @@ fn set_opacity(world: &mut World, entity: Entity, opacity: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dark_flash_uses_custom_palette_and_keeps_background_override_consistent() {
+        let mut theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
+        let stock = flash_colors(&theme, &EvaVisuals::default());
+        assert_eq!(stock.ground, source_rgb(0x09090b));
+        theme.palette.focus = source_rgb(0xabcdef);
+        assert_eq!(
+            flash_colors(&theme, &EvaVisuals::default()).ground,
+            stock.ground
+        );
+        theme.palette.background = source_rgb(0x123456);
+        theme.palette.danger = source_rgb(0xab1234);
+        theme.palette.caution = source_rgb(0xcda532);
+        let custom = flash_colors(&theme, &EvaVisuals::default());
+        assert_eq!(custom.ground, theme.palette.background);
+        assert_eq!(custom.red, theme.palette.danger);
+        assert_eq!(custom.word, theme.palette.caution);
+        assert_eq!(custom.field_alert, theme.palette.background);
+
+        let override_background = source_rgb(0x231234);
+        let overridden = flash_colors(
+            &theme,
+            &EvaVisuals {
+                background: Some(override_background),
+                ..Default::default()
+            },
+        );
+        assert_eq!(overridden.ground, override_background);
+        assert_eq!(overridden.field_alert, override_background);
+        assert_eq!(
+            overridden.red_deep,
+            overridden.red.mix(override_background, 0.45)
+        );
+    }
 
     #[test]
     fn host_completion_and_escape_follow_the_published_contract() {

@@ -960,11 +960,15 @@ pub fn emergency_hex_with(
         EmergencyHexTone::Amber => theme.palette.caution,
         EmergencyHexTone::Grey => theme.palette.muted.with_alpha(1.0),
     };
-    // The published Original tile uses brighter independent SVG colors than the
-    // shell's danger/caution tokens. A custom palette still owns all three tones.
-    let source_original = theme.preset == EvaPreset::Original
-        && theme.kind == ThemeKind::Dark
-        && theme.palette == EvaPalette::preset(theme.preset, theme.kind);
+    // Each unchanged source role keeps its published color. Overriding another
+    // palette role must not reset the tile's tone, ink, or strike color.
+    let source_original = theme.preset == EvaPreset::Original && theme.kind == ThemeKind::Dark;
+    let stock = EvaPalette::preset(theme.preset, theme.kind);
+    let stock_tone = match options.tone {
+        EmergencyHexTone::Red => theme.palette.danger == stock.danger,
+        EmergencyHexTone::Amber => theme.palette.caution == stock.caution,
+        EmergencyHexTone::Grey => theme.palette.muted == stock.muted,
+    };
     let source_color = |hex: u32| {
         Rgba(
             ((hex >> 16) & 255) as f32 / 255.0,
@@ -973,7 +977,7 @@ pub fn emergency_hex_with(
             1.0,
         )
     };
-    let tone = if source_original {
+    let tone = if source_original && stock_tone {
         source_color(match options.tone {
             EmergencyHexTone::Red => 0xff2214,
             EmergencyHexTone::Amber => 0xff9a1a,
@@ -1008,7 +1012,7 @@ pub fn emergency_hex_with(
     } else {
         Rgba::TRANSPARENT
     });
-    let ink = if source_original {
+    let ink = if source_original && theme.palette.background == stock.background {
         source_color(0x120100)
     } else {
         theme.palette.background.with_alpha(1.0)
@@ -1030,7 +1034,7 @@ pub fn emergency_hex_with(
     let strike = if fui || strike_progress.is_none() {
         fill
     } else {
-        if source_original {
+        if source_original && theme.palette.text == stock.text {
             source_color(match options.tone {
                 EmergencyHexTone::Red => 0xfff3ee,
                 EmergencyHexTone::Amber => 0xffe0b0,
@@ -1358,6 +1362,35 @@ mod tests {
             matches!(recolored.paint, Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
             if fill == palette.danger)
         );
+    }
+
+    #[test]
+    fn emergency_hex_palette_roles_override_independently() {
+        let mut theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        theme.palette.focus = Rgba(0.1, 0.2, 0.3, 1.0);
+        let stock = emergency_hex_with(
+            &theme,
+            "EMERGENCY",
+            EmergencyHexOptions::default(),
+            &EvaVisuals::default(),
+        );
+        assert!(matches!(
+            stock.paint,
+            Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+                if fill == Rgba(1.0, 34.0 / 255.0, 20.0 / 255.0, 1.0)
+        ));
+        theme.palette.danger = Rgba(0.2, 0.7, 0.8, 1.0);
+        let custom = emergency_hex_with(
+            &theme,
+            "EMERGENCY",
+            EmergencyHexOptions::default(),
+            &EvaVisuals::default(),
+        );
+        assert!(matches!(
+            custom.paint,
+            Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+                if fill == theme.palette.danger
+        ));
     }
 
     #[test]

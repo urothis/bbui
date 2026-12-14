@@ -1,6 +1,6 @@
 # Alert Flash source adapter
 
-`overlays::alert_flash_source` renders the published Emergency, Danger, and Alert compositions. `AlertFlashOptions` supplies the host-owned open state, viewport, variant, wording, alignment, speed, blink rate, duration, and reduced-motion preference. The three preset palettes are available in both dark and BBUI light contexts. `EvaVisuals` overrides the semantic background, foreground, accent, and rule colors.
+`overlays::alert_flash_source` renders the published Emergency, Danger, and Alert compositions. `AlertFlashOptions` supplies the host-owned open state, viewport, variant, wording, alignment, speed, blink rate, duration, and reduced-motion preference. The three preset palettes are available in both dark and BBUI light contexts. A changed dark semantic palette role replaces its corresponding source color without changing the other roles. `EvaVisuals` overrides the semantic background, foreground, accent, and rule colors.
 
 Set `EvaVisuals.gradient` to two to four colors to fill the large word with BBUI's GPU glyph-shaped gradient. This override is static by default; `AlertFlashOptions.gradient_cycle_seconds` opts into a GPU cycle. `EvaVisuals.glow_strength` adds optional glyph glow. These styling options apply to the word in all three variants and leave the source palette defaults intact when omitted.
 

@@ -341,24 +341,33 @@ pub fn emergency_takeover_source(
     let dock_height = dock_size([width, height])[1];
     let original = theme.preset == EvaPreset::Original;
     let source_original = original && theme.kind == ThemeKind::Dark;
-    let ground = visuals
-        .background
-        .unwrap_or(if theme.kind == ThemeKind::Light {
+    let stock = EvaPalette::preset(theme.preset, theme.kind);
+    let ground = visuals.background.unwrap_or(
+        if theme.kind == ThemeKind::Light || theme.palette.background != stock.background {
             theme.palette.background
         } else {
             source_color(0x000000)
-        });
-    let accent = visuals.accent.unwrap_or(if source_original {
-        source_color(0xff6a55)
-    } else {
-        theme.palette.danger
-    });
-    let ink = visuals.foreground.unwrap_or(if source_original {
-        source_color(0xffe3dc)
-    } else {
-        theme.palette.text
-    });
-    let gutter = if source_original {
+        },
+    );
+    let accent =
+        visuals
+            .accent
+            .unwrap_or(if source_original && theme.palette.danger == stock.danger {
+                source_color(0xff6a55)
+            } else {
+                theme.palette.danger
+            });
+    let ink =
+        visuals
+            .foreground
+            .unwrap_or(if source_original && theme.palette.text == stock.text {
+                source_color(0xffe3dc)
+            } else {
+                theme.palette.text
+            });
+    let gutter = if let Some(accent) = visuals.accent {
+        accent.with_alpha(0.12)
+    } else if source_original && theme.palette.danger == stock.danger {
         source_color(0x5e0905)
     } else {
         theme.palette.danger.with_alpha(0.12)
@@ -428,7 +437,7 @@ pub fn emergency_takeover_source(
             .with_key(format!("emg:tile:{}:{}", tile.column, tile.row))
             .with_style(position)
     });
-    let haze_spec = radial_haze_spec(theme, frame.haze);
+    let haze_spec = radial_haze_spec(theme, visuals, frame.haze);
     let mut wall_layers = vec![
         WidgetNode::overlay([])
             .with_key("emg:haze")
@@ -647,8 +656,18 @@ struct RadialHazeSpec {
     fade_at: f32,
 }
 
-fn radial_haze_spec(theme: &EvaTheme, opacity: f32) -> RadialHazeSpec {
-    if theme.preset == EvaPreset::Original && theme.kind == ThemeKind::Dark {
+fn radial_haze_spec(theme: &EvaTheme, visuals: &EvaVisuals, opacity: f32) -> RadialHazeSpec {
+    if let Some(accent) = visuals.accent {
+        RadialHazeSpec {
+            color: accent.with_alpha(0.22 * opacity),
+            center: [0.5, 0.48],
+            radii: [0.325, 0.35],
+            fade_at: 0.75,
+        }
+    } else if theme.preset == EvaPreset::Original
+        && theme.kind == ThemeKind::Dark
+        && theme.palette.danger == EvaPalette::preset(theme.preset, theme.kind).danger
+    {
         RadialHazeSpec {
             color: source_color(0x78100a).with_alpha(0.6 * opacity),
             center: [0.6, 0.5],
@@ -725,9 +744,15 @@ struct MountedEmergencyTile {
     last_frame: Option<EmergencyTileFrame>,
 }
 
-/// Retained motion handle. Bind once after mounting, then advance only when
-/// the host clock changes. Seed/layout work stays out of the frame path.
+/// Retained motion handle. Bind once after mounting, then advance when the
+/// host clock or viewport changes. Seed/layout work stays out of the frame path.
 pub struct EmergencyTakeoverHandle {
+    root: bevy::prelude::Entity,
+    scene: bevy::prelude::Entity,
+    window: Option<bevy::prelude::Entity>,
+    theme: EvaTheme,
+    visuals: EvaVisuals,
+    takeover: EmergencyTakeoverOptions,
     wall: bevy::prelude::Entity,
     haze: bevy::prelude::Entity,
     brightness: bevy::prelude::Entity,
@@ -763,7 +788,9 @@ impl EmergencyTakeoverHandle {
             window_state.resolution.width(),
             window_state.resolution.height(),
         ];
-        Self::bind(world, root, theme, &options, visuals)
+        let mut handle = Self::bind(world, root, theme, &options, visuals)?;
+        handle.window = Some(window);
+        Some(handle)
     }
 
     /// Bind a takeover that was mounted as an ordinary widget tree.
@@ -785,6 +812,7 @@ impl EmergencyTakeoverHandle {
             }
         }
         let wall = *keys.get("emg:wall")?;
+        let scene = *keys.get("emg:root")?;
         let haze = *keys.get("emg:haze")?;
         let brightness = *keys.get("emg:brightness")?;
         let dock = *keys.get("emg:dock")?;
@@ -837,14 +865,21 @@ impl EmergencyTakeoverHandle {
         }
         let original = theme.preset == EvaPreset::Original;
         let source_original = original && theme.kind == ThemeKind::Dark;
-        let dock_ground = visuals
-            .background
-            .unwrap_or(if theme.kind == ThemeKind::Light {
+        let stock = EvaPalette::preset(theme.preset, theme.kind);
+        let dock_ground = visuals.background.unwrap_or(
+            if theme.kind == ThemeKind::Light || theme.palette.background != stock.background {
                 theme.palette.background
             } else {
                 source_color(0x000000)
-            });
+            },
+        );
         Some(Self {
+            root,
+            scene,
+            window: None,
+            theme: theme.clone(),
+            visuals: visuals.clone(),
+            takeover: options.clone(),
             wall,
             haze,
             brightness,
@@ -852,19 +887,23 @@ impl EmergencyTakeoverHandle {
             dock_controls,
             dock_ground,
             dock_size: dock_size(options.wall.viewport),
-            gutter: if source_original {
+            gutter: if let Some(accent) = visuals.accent {
+                accent.with_alpha(0.12)
+            } else if source_original && theme.palette.danger == stock.danger {
                 source_color(0x5e0905)
             } else {
                 theme.palette.danger.with_alpha(0.12)
             },
-            haze_spec: radial_haze_spec(theme, 1.0),
+            haze_spec: radial_haze_spec(theme, visuals, 1.0),
             viewport: options.wall.viewport,
             tiles,
-            accent: visuals.accent.unwrap_or(if source_original {
-                source_color(0xff6a55)
-            } else {
-                theme.palette.danger
-            }),
+            accent: visuals.accent.unwrap_or(
+                if source_original && theme.palette.danger == stock.danger {
+                    source_color(0xff6a55)
+                } else {
+                    theme.palette.danger
+                },
+            ),
             original,
             last_motion: None,
             last_strobe_dark: None,
@@ -875,6 +914,14 @@ impl EmergencyTakeoverHandle {
     }
 
     pub fn advance(&mut self, world: &mut World, options: &EmergencyWallOptions) {
+        let mut options = *options;
+        if let Some(window) = self.window.and_then(|window| world.get::<Window>(window)) {
+            options.viewport = [window.resolution.width(), window.resolution.height()];
+        }
+        if options.viewport != self.viewport && !self.rebuild_for_viewport(world, &options) {
+            return;
+        }
+        let options = &options;
         let motion = (options.elapsed, options.pulse, options.reduced_motion);
         if self.last_motion == Some(motion) {
             return;
@@ -988,6 +1035,26 @@ impl EmergencyTakeoverHandle {
             }
         }
     }
+
+    fn rebuild_for_viewport(&mut self, world: &mut World, wall: &EmergencyWallOptions) -> bool {
+        let mut takeover = self.takeover.clone();
+        takeover.wall = *wall;
+        let tree = bbui_widgets::WidgetTree::new(emergency_takeover_source(
+            &self.theme,
+            &takeover,
+            &self.visuals,
+        ));
+        if tree.reconcile(world, self.scene).is_err() {
+            return false;
+        }
+        let Some(mut rebound) = Self::bind(world, self.root, &self.theme, &takeover, &self.visuals)
+        else {
+            return false;
+        };
+        rebound.window = self.window;
+        *self = rebound;
+        true
+    }
 }
 
 fn set_opacity(world: &mut World, entity: bevy::prelude::Entity, opacity: f32) {
@@ -1002,6 +1069,37 @@ fn set_opacity(world: &mut World, entity: bevy::prelude::Entity, opacity: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn original_dark_takeover_uses_custom_palette_and_accent() {
+        let mut theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let options = EmergencyTakeoverOptions::new([640.0, 480.0]);
+        let stock = emergency_takeover_source(&theme, &options, &EvaVisuals::default());
+        assert!(
+            matches!(stock.paint, Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == source_color(0x000000))
+        );
+
+        theme.palette.background = source_color(0x123456);
+        theme.palette.danger = source_color(0xab1234);
+        let custom = emergency_takeover_source(&theme, &options, &EvaVisuals::default());
+        assert!(
+            matches!(custom.paint, Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == theme.palette.background)
+        );
+        assert_eq!(
+            radial_haze_spec(&theme, &EvaVisuals::default(), 1.0).color,
+            theme.palette.danger.with_alpha(0.22)
+        );
+
+        let accent = source_color(0x32aabb);
+        let visuals = EvaVisuals {
+            accent: Some(accent),
+            ..Default::default()
+        };
+        assert_eq!(
+            radial_haze_spec(&theme, &visuals, 1.0).color,
+            accent.with_alpha(0.22)
+        );
+    }
 
     #[test]
     fn crt_layer_is_opt_in() {
