@@ -1,9 +1,9 @@
 use bbui::eva::{
     EvaPreset, EvaTheme,
     connectors::{
-        ConnectorAutoplay, ConnectorCouplingMotion, ConnectorCouplingSample,
-        ConnectorLabels, ConnectorLinkAccessibility, ConnectorLinkControl, ConnectorPreset,
-        ConnectorSeating, ConnectorVariant, EvaConnectors, connector_order,
+        ConnectorAutoplay, ConnectorCouplingMotion, ConnectorCouplingSample, ConnectorLabels,
+        ConnectorLinkAccessibility, ConnectorLinkControl, ConnectorPreset, ConnectorSeating,
+        ConnectorVariant, EvaConnectors, connector_order,
     },
 };
 use bbui_core::{CorePlugin, UiChildren, UiKey, UiNode};
