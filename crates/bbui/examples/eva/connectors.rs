@@ -100,7 +100,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(28.0)),
         WidgetNode::label("ORIGINAL   /   CRITICAL   /   SLAB + TRACES")
-            .with_style(text_style(original.theme.palette.live, 16.0))
+            .with_style(text_style(original.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         original
             .view()
@@ -108,7 +108,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_width(UiLength::Px(1264.0))
             .with_height(UiLength::Px(600.0)),
         WidgetNode::label("MODERN   /   COUPLING + CODES + GLOW")
-            .with_style(text_style(modern.theme.palette.live, 16.0))
+            .with_style(text_style(modern.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         modern
             .view()
@@ -116,7 +116,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_width(UiLength::Px(1264.0))
             .with_height(UiLength::Px(600.0)),
         WidgetNode::label("MONO   /   BERSERK + NO TEXT")
-            .with_style(text_style(mono.theme.palette.live, 16.0))
+            .with_style(text_style(mono.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         mono.view()
             .with_key("connectors-mono")

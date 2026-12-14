@@ -894,7 +894,7 @@ impl MapColors {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaSystemMap {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub topology: Arc<MapTopology>,
     pub state: MapState,
     pub colors: MapColors,
@@ -935,6 +935,22 @@ impl PartialEq for MapBasePaint {
     }
 }
 impl EvaSystemMap {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, MapColors::from_theme(&self.theme), MapColors::from_theme(&theme);
+            background, ok, warn, fail, offline, idle, text, muted, frame, selected,
+            ok_gradient, fail_gradient
+        );
+        self.theme = theme;
+    }
+
     pub fn new(
         theme: EvaTheme,
         topology: Arc<MapTopology>,

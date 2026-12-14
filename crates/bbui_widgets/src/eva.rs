@@ -15,6 +15,126 @@ use crate::{
     WidgetSpec,
 };
 
+// Keep explicitly changed color roles when a host swaps a scoped preset.
+// Unmodified roles follow the new theme. This runs only in set_theme, never
+// during a host-clocked paint or animation frame.
+macro_rules! rebase_theme_colors {
+    ($current:expr, $old:expr, $new:expr; $($field:ident),+ $(,)?) => {{
+        let current = $current;
+        let old = $old;
+        let mut next = $new;
+        $(if current.$field != old.$field { next.$field = current.$field; })+
+        next
+    }};
+}
+pub(crate) use rebase_theme_colors;
+
+#[cfg(test)]
+mod theme_swap_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn cached_colors_follow_theme_changes_and_keep_overrides() {
+        let old = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let new = EvaTheme::new(EvaPreset::Modern, ThemeKind::Light);
+        let custom = Rgba(0.17, 0.31, 0.53, 1.0);
+
+        let (topology, _) =
+            system_map::system_map_triad(system_map::MapAlert::Standby, &[]).expect("valid map");
+        let mut map = system_map::EvaSystemMap::new(
+            old.clone(),
+            topology,
+            system_map::MapLayout::Auto,
+            false,
+        );
+        map.colors.text = custom;
+        map.set_theme(new.clone());
+        assert_eq!(map.theme(), &new);
+        assert_eq!(map.colors.text, custom);
+        assert_eq!(
+            map.colors.background,
+            system_map::MapColors::from_theme(&new).background
+        );
+
+        let graph = Arc::new(flow::FlowGraph::new(vec![], vec![]).expect("valid graph"));
+        let mut flow = flow::EvaLogicFlow::new(old.clone(), graph);
+        flow.colors.text = custom;
+        flow.set_theme(new.clone());
+        assert_eq!(flow.theme(), &new);
+        assert_eq!(flow.colors.text, custom);
+        assert_eq!(
+            flow.colors.background,
+            flow::FlowColors::from_theme(&new).background
+        );
+
+        let mut connectors = connectors::EvaConnectors::new(old.clone());
+        connectors.colors.text = custom;
+        connectors.set_theme(new.clone());
+        assert_eq!(connectors.theme(), &new);
+        assert_eq!(connectors.colors.text, custom);
+        assert_eq!(
+            connectors.colors.background,
+            connectors::ConnectorColors::from_theme(&new).background
+        );
+
+        let mut hex = hex_field::EvaHexField::new(old.clone());
+        hex.colors.text = custom;
+        hex.set_theme(new.clone());
+        assert_eq!(hex.theme(), &new);
+        assert_eq!(hex.colors.text, custom);
+        assert_eq!(
+            hex.colors.background,
+            hex_field::HexFieldColors::from_theme(&new).background
+        );
+
+        let mut waveform = waveform::EvaWaveform::new(old.clone());
+        waveform.colors.scale = custom;
+        waveform.set_theme(new.clone());
+        assert_eq!(waveform.theme(), &new);
+        assert_eq!(waveform.colors.scale, custom);
+        assert_eq!(
+            waveform.colors.background,
+            waveform::WaveformColors::from_theme(&new).background
+        );
+
+        let mut solenoid = solenoid::EvaSolenoidGraph::new(old);
+        solenoid.colors.marker = custom;
+        solenoid.set_theme(new.clone());
+        assert_eq!(solenoid.theme(), &new);
+        assert_eq!(solenoid.colors.marker, custom);
+        assert_eq!(
+            solenoid.colors.frame,
+            solenoid::SolenoidColors::from_theme(&new).frame
+        );
+    }
+
+    #[test]
+    fn status_plate_foreground_override_reaches_both_labels() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let color = Rgba(0.17, 0.31, 0.53, 1.0);
+        let plate = status_plate(
+            &theme,
+            "status",
+            "ready",
+            EvaTone::Live,
+            &EvaVisuals {
+                foreground: Some(color),
+                ..Default::default()
+            },
+        );
+        for child in &plate.children {
+            assert_eq!(
+                child
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
+                Some(&UiStyleValue::Color(color)),
+            );
+        }
+    }
+}
+
 pub mod cards;
 pub mod charts;
 pub mod connectors;
@@ -432,7 +552,10 @@ pub fn status_plate(
 ) -> WidgetNode {
     let label = label.into();
     let value = value.into();
-    let color = visuals.accent.unwrap_or(theme.palette.tone(tone));
+    let color = visuals
+        .foreground
+        .or(visuals.accent)
+        .unwrap_or(theme.palette.tone(tone));
     let mut eyebrow = UiInlineStyle::default();
     eyebrow.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
     eyebrow.set(
@@ -442,7 +565,7 @@ pub fn status_plate(
     let mut number = UiInlineStyle::default();
     number.set(
         UiStyleProperty::Foreground,
-        UiStyleValue::Color(theme.palette.text),
+        UiStyleValue::Color(visuals.foreground.unwrap_or(theme.palette.text)),
     );
     number.set(
         UiStyleProperty::FontSize,

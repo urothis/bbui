@@ -1081,7 +1081,7 @@ pub fn connector_order() -> &'static [ConnectorBar] {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaConnectors {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub seating: ConnectorSeating,
     pub variant: ConnectorVariant,
     pub traces: bool,
@@ -1105,6 +1105,22 @@ pub struct EvaConnectors {
 }
 
 impl EvaConnectors {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, ConnectorColors::from_theme(&self.theme), ConnectorColors::from_theme(&theme);
+            background, seated, severed, contact, traces, text, muted, plate, seated_edge,
+            severed_edge, severed_core
+        );
+        self.theme = theme;
+    }
+
     pub fn new(theme: EvaTheme) -> Self {
         let colors = ConnectorColors::from_theme(&theme);
         Self {

@@ -4,6 +4,8 @@ This is the scope draft for a public `bbui::eva` widget namespace, based on the 
 
 The inventory is a delivery checklist, not a claim that source parity is complete. “Restyle” means use an existing BBUI behavior model with a scoped Eva appearance. “Compose” means build a new public widget from existing BBUI parts. “Build” means add a new behavior, data model, or drawing path.
 
+For retained `EvaSystemMap`, `EvaLogicFlow`, `EvaConnectors`, `EvaHexField`, `EvaWaveform`, and `EvaSolenoidGraph` models, call `set_theme(new_theme)` when changing a preset or light/dark context. Their `theme()` accessor is read-only. The setter updates color roles that still match the previous theme defaults and keeps roles changed through `colors`. It runs when the host changes the theme, not on animation frames. Declarative widgets that take `&EvaTheme` are rebuilt or reconciled with the new theme as usual. `EvaVisuals::foreground` also colors both labels in `status_plate`.
+
 ## Implementation status
 
 `bbui::eva` and `bbui_widgets::eva` now expose native adapters for the 41 published components and the Sync Block, with scoped Original, Modern, and Mono palettes in dark and light contexts. The adapters use host-owned state and existing BBUI input, focus, accessibility, and retained drawing paths. The [component visual coverage](visual-coverage.md) maps all 42 entries to native 60 Hz gallery captures. Coverage does not establish exact source parity; the [source audit](source-audit.md) records the remaining behavior, typography, visual effect, and performance gaps.

@@ -236,7 +236,7 @@ pub struct HexRipple {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaHexField {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub mode: HexFieldMode,
     /// Operation density, or the host-supplied breach/spread front, in 0..=1.
     pub progress: f32,
@@ -265,6 +265,21 @@ pub struct EvaHexField {
 }
 
 impl EvaHexField {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, HexFieldColors::from_theme(&self.theme), HexFieldColors::from_theme(&theme);
+            background, grid, active, accent, frame, text, muted, grille
+        );
+        self.theme = theme;
+    }
+
     pub(crate) fn bottom_band_height(&self) -> f32 {
         BOTTOM_BAND_HEIGHT
     }

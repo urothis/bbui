@@ -90,7 +90,7 @@ pub enum SolenoidError {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaSolenoidGraph {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub orientation: SolenoidOrientation,
     pub mirrored: bool,
     /// Host-owned animation cycle, wrapped to [0, 1).
@@ -123,6 +123,21 @@ pub struct EvaSolenoidGraph {
 }
 
 impl EvaSolenoidGraph {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, SolenoidColors::from_theme(&self.theme), SolenoidColors::from_theme(&theme);
+            background, carrier, front, rear, accent, offset, marker, frame, callout_background
+        );
+        self.theme = theme;
+    }
+
     pub fn new(theme: EvaTheme) -> Self {
         let colors = SolenoidColors::from_theme(&theme);
         Self {

@@ -102,7 +102,7 @@ pub struct WaveformLegendItem {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaWaveform {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub phase: f32,
     pub tolerance: f32,
     pub reference: bool,
@@ -130,6 +130,21 @@ pub struct EvaWaveform {
 }
 
 impl EvaWaveform {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, WaveformColors::from_theme(&self.theme), WaveformColors::from_theme(&theme);
+            background, grid, carrier, signal, offset_ok, offset_alert, reference, rail, scale
+        );
+        self.theme = theme;
+    }
+
     pub fn new(theme: EvaTheme) -> Self {
         let colors = WaveformColors::from_theme(&theme);
         Self {

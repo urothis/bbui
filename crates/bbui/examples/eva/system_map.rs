@@ -58,7 +58,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         false,
     );
     modern.state = berserk_state;
-    modern.colors.ok_gradient = Some([modern.theme.palette.live, modern.theme.palette.caution]);
+    modern.colors.ok_gradient = Some([modern.theme().palette.live, modern.theme().palette.caution]);
     let mut mono = EvaSystemMap::new(
         EvaTheme::new(EvaPreset::Mono, kind),
         k8s,
@@ -117,7 +117,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         WidgetNode::row([
             WidgetNode::column([
                 WidgetNode::label("ORIGINAL   /   TRIAD CONTACT")
-                    .with_style(text_style(original.theme.palette.live, 16.0))
+                    .with_style(text_style(original.theme().palette.live, 16.0))
                     .with_height(UiLength::Px(28.0)),
                 original
                     .view()
@@ -129,7 +129,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_gap(4.0),
             WidgetNode::column([
                 WidgetNode::label("MODERN   /   TRIAD BERSERK")
-                    .with_style(text_style(modern.theme.palette.live, 16.0))
+                    .with_style(text_style(modern.theme().palette.live, 16.0))
                     .with_height(UiLength::Px(28.0)),
                 modern
                     .view()
@@ -143,14 +143,14 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .with_gap(20.0)
         .with_height(UiLength::Px(420.0)),
         WidgetNode::label("MONO   /   KUBERNETES  /  NODE-C LOST")
-            .with_style(text_style(mono.theme.palette.live, 16.0))
+            .with_style(text_style(mono.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         mono.view()
             .with_key("map-k8s")
             .with_width(UiLength::Px(1264.0))
             .with_height(UiLength::Px(475.0)),
         WidgetNode::label("ORIGINAL   /   FLEET  /  EAST RELAY LOST")
-            .with_style(text_style(fleet_map.theme.palette.live, 16.0))
+            .with_style(text_style(fleet_map.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         fleet_map
             .view()

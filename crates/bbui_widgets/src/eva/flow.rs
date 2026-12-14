@@ -792,7 +792,7 @@ impl FlowColors {
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct EvaLogicFlow {
-    pub theme: EvaTheme,
+    pub(crate) theme: EvaTheme,
     pub graph: Arc<FlowGraph>,
     pub breached: BTreeSet<String>,
     pub edge_breach: FlowEdgeBreach,
@@ -850,6 +850,22 @@ impl PartialEq for FlowBasePaint {
 }
 
 impl EvaLogicFlow {
+    pub fn theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: EvaTheme) {
+        if self.theme == theme {
+            return;
+        }
+        self.colors = crate::eva::rebase_theme_colors!(
+            self.colors, FlowColors::from_theme(&self.theme), FlowColors::from_theme(&theme);
+            background, grid, cell, breached, cell_gradient, breached_gradient, text, muted,
+            link, link_gradient, breached_link_gradient, border
+        );
+        self.theme = theme;
+    }
+
     pub fn new(theme: EvaTheme, graph: Arc<FlowGraph>) -> Self {
         let colors = FlowColors::from_theme(&theme);
         Self {

@@ -1,7 +1,7 @@
 use bbui::eva::{
     EvaPreset, EvaTheme,
     connectors::{
-        ConnectorAutoplay, ConnectorColors, ConnectorCouplingMotion, ConnectorCouplingSample,
+        ConnectorAutoplay, ConnectorCouplingMotion, ConnectorCouplingSample,
         ConnectorLabels, ConnectorLinkAccessibility, ConnectorLinkControl, ConnectorPreset,
         ConnectorSeating, ConnectorVariant, EvaConnectors, connector_order,
     },
@@ -288,8 +288,7 @@ pub fn bench(c: &mut Criterion) {
     let configure_coupling = |app: &mut App, entity: Entity| {
         if let Some(mut wall) = app.world_mut().get_mut::<EvaConnectors>(entity) {
             let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
-            wall.colors = ConnectorColors::from_theme(&theme);
-            wall.theme = theme;
+            wall.set_theme(theme);
             wall.variant = ConnectorVariant::Coupling;
             wall.seating = target;
         }

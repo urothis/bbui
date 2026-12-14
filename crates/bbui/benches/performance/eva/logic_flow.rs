@@ -297,9 +297,9 @@ pub fn bench(c: &mut Criterion) {
         .world_mut()
         .get_mut::<EvaLogicFlow>(gradient_entity)
     {
-        flow.colors.cell_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
+        flow.colors.cell_gradient = Some([flow.theme().palette.live, flow.theme().palette.caution]);
         flow.colors.breached_gradient =
-            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+            Some([flow.theme().palette.danger, flow.theme().palette.caution]);
         flow.pulses.insert("l0".into(), 0.0);
     }
     gradient_app.update();
@@ -321,9 +321,9 @@ pub fn bench(c: &mut Criterion) {
         .world_mut()
         .get_mut::<EvaLogicFlow>(gradient_entity)
     {
-        flow.colors.link_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
+        flow.colors.link_gradient = Some([flow.theme().palette.live, flow.theme().palette.caution]);
         flow.colors.breached_link_gradient =
-            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+            Some([flow.theme().palette.danger, flow.theme().palette.caution]);
         flow.style.link_glow = 0.5;
         flow.style.frame_width = 1.2;
     }

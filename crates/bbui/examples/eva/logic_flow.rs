@@ -212,12 +212,13 @@ fn view(preset: EvaPreset, kind: ThemeKind, graph: Arc<FlowGraph>) -> EvaLogicFl
     .map(str::to_owned)
     .collect();
     if preset == EvaPreset::Modern {
-        flow.colors.cell_gradient = Some([flow.theme.palette.live, flow.theme.palette.caution]);
+        flow.colors.cell_gradient = Some([flow.theme().palette.live, flow.theme().palette.caution]);
         flow.colors.breached_gradient =
-            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
-        flow.colors.link_gradient = Some([flow.theme.palette.border, flow.theme.palette.caution]);
+            Some([flow.theme().palette.danger, flow.theme().palette.caution]);
+        flow.colors.link_gradient =
+            Some([flow.theme().palette.border, flow.theme().palette.caution]);
         flow.colors.breached_link_gradient =
-            Some([flow.theme.palette.danger, flow.theme.palette.caution]);
+            Some([flow.theme().palette.danger, flow.theme().palette.caution]);
         flow.style.link_glow = 0.5;
         flow.style.frame_width = 1.2;
         flow.style.text_scale = 1.1;
@@ -284,7 +285,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .with_style(text_style(heading, 14.0))
         .with_height(UiLength::Px(28.0)),
         WidgetNode::label("ORIGINAL   /   REGISTER STACKS + LISTING")
-            .with_style(text_style(original.theme.palette.live, 16.0))
+            .with_style(text_style(original.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         original
             .view()
@@ -292,7 +293,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_width(UiLength::Px(1264.0))
             .with_height(UiLength::Px(580.0)),
         WidgetNode::label("MODERN   /   PACKET TRAILS + GLOW")
-            .with_style(text_style(modern.theme.palette.live, 16.0))
+            .with_style(text_style(modern.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         modern
             .view()
@@ -300,7 +301,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_width(UiLength::Px(1264.0))
             .with_height(UiLength::Px(220.0)),
         WidgetNode::label("MONO   /   BREACH CASCADE")
-            .with_style(text_style(mono.theme.palette.live, 16.0))
+            .with_style(text_style(mono.theme().palette.live, 16.0))
             .with_height(UiLength::Px(26.0)),
         mono.view()
             .with_key("flow-mono")
