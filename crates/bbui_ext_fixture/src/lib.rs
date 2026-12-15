@@ -120,6 +120,7 @@ type LampChanged = (
 struct LampPaintParams<'w, 's> {
     changed: Query<'w, 's, Entity, LampChanged>,
     changed_scopes: Query<'w, 's, Entity, Changed<UiThemeScope>>,
+    removed_scopes: RemovedComponents<'w, 's, UiThemeScope>,
     lamps: Query<'w, 's, (&'static ExternalLamp, &'static UiLayoutResult)>,
     children: Query<'w, 's, &'static UiChildren>,
     parents: Query<'w, 's, &'static UiParent>,
@@ -131,7 +132,11 @@ struct LampPaintParams<'w, 's> {
 
 fn paint_lamps(mut params: LampPaintParams) {
     let mut dirty: HashSet<Entity> = params.changed.iter().collect();
-    for scope in &params.changed_scopes {
+    for scope in params
+        .changed_scopes
+        .iter()
+        .chain(params.removed_scopes.read())
+    {
         let mut pending = vec![scope];
         while let Some(entity) = pending.pop() {
             if params.lamps.contains(entity) {
@@ -297,6 +302,9 @@ mod tests {
             .lit = true;
         app.update();
         assert_eq!(border_color(&app), next_palette.lit);
+        app.world_mut().entity_mut(mounted).remove::<UiThemeScope>();
+        app.update();
+        assert_eq!(border_color(&app), Rgba::new(0.2, 0.9, 0.4, 1.0));
         app.world_mut()
             .resource_mut::<UiRoutedEvents>()
             .events
