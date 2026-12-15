@@ -101,7 +101,10 @@ pub use menus::{
 pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,
 };
-pub use panels::{Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PanelState};
+pub use panels::{
+    Panel, PanelExpansionStore, PanelGroup, PanelHeaderAction, PanelHeaderLayout, PanelOrderStore,
+    PanelState,
+};
 pub use popover_panel::{PopoverPanel, PopoverPanelOptions};
 pub use progress::{
     MeterValue, Progress, ProgressCorners, ProgressFill, ProgressStyle,
@@ -156,8 +159,6 @@ impl Plugin for WidgetPlugin {
         }
         actions::install_widget_systems(app);
         eva::fonts::install(app.world_mut());
-        app.add_observer(eva::disclosures::on_disclosure_insert)
-            .add_observer(eva::disclosures::on_panel_insert);
         app.register_widget::<Tag>()
             .register_widget::<Badge>()
             .register_widget::<KeyboardHint>()

@@ -1140,18 +1140,6 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(panel) = world.get::<Panel>(entity) {
-        if let Some(disclosure) = world.get::<EvaDisclosure>(entity).cloned() {
-            let panel = panel.clone();
-            paint_eva_disclosure(
-                world,
-                &panel,
-                &disclosure,
-                DisclosureGeometry { rect, clip, z },
-                theme,
-                camera_items,
-            );
-            return true;
-        }
         let panel_hovered = world
             .get_resource::<UiFocus>()
             .and_then(|focus| focus.state(layout.window))

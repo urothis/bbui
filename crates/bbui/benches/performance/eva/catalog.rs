@@ -111,6 +111,7 @@ fn scene(view: fn(&EvaTheme, usize) -> WidgetNode) -> (App, Entity) {
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();

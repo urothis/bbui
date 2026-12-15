@@ -1,8 +1,8 @@
 //! Package-owned input and retained paint scheduling.
 
 use crate::{
-    HexFieldClicked, cards::EvaShowCard, hex_field, input, paint, signals, solenoid, telemetry,
-    waveform,
+    HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, paint,
+    signals, solenoid, telemetry, waveform,
 };
 use bbui_core::{
     UiChildren, UiEnabled, UiFocus, UiNode, UiParent, UiSystems, UiVisible,
@@ -12,7 +12,7 @@ use bbui_layout::UiLayoutResult;
 #[cfg(test)]
 use bbui_render::DisplayList;
 use bbui_style::UiThemeScope;
-use bbui_widgets::WidgetRegistrationExt;
+use bbui_widgets::{Panel, WidgetRegistrationExt};
 use bevy::prelude::*;
 use bevy_ecs::{change_detection::Tick, component::ComponentId, prelude::Changed};
 
@@ -28,8 +28,11 @@ impl Plugin for EvaPlugin {
             .register_widget::<waveform::EvaWaveform>()
             .register_widget::<signals::EvaSyncView>()
             .register_widget::<EvaShowCard>()
+            .register_widget::<EvaDisclosure>()
+            .add_observer(crate::disclosures::on_disclosure_insert)
             .register_widget::<telemetry::SevenSegmentReadout>()
             .register_widget::<telemetry::LevelBarsPaint>()
+            .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
             .add_systems(
                 Update,
@@ -56,6 +59,7 @@ struct EvaPaintDirty {
     waveform: Vec<Entity>,
     sync: Vec<Entity>,
     cards: Vec<Entity>,
+    disclosures: Vec<Entity>,
     digits: Vec<Entity>,
     bars: Vec<Entity>,
     hierarchy: Vec<Entity>,
@@ -90,6 +94,8 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<waveform::EvaWaveform>(),
                     world.register_component::<signals::EvaSyncView>(),
                     world.register_component::<EvaShowCard>(),
+                    world.register_component::<EvaDisclosure>(),
+                    world.register_component::<Panel>(),
                     world.register_component::<telemetry::SevenSegmentReadout>(),
                     world.register_component::<telemetry::LevelBarsPaint>(),
                     world.register_component::<UiLayoutResult>(),
@@ -173,6 +179,17 @@ fn collect_eva_dirty_query(
     waveforms: Query<Entity, PaintChanges<waveform::EvaWaveform>>,
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
     cards: Query<Entity, PaintChanges<EvaShowCard>>,
+    disclosures: Query<
+        Entity,
+        (
+            With<EvaDisclosure>,
+            Or<(
+                Changed<EvaDisclosure>,
+                Changed<Panel>,
+                Changed<UiLayoutResult>,
+            )>,
+        ),
+    >,
     digits: Query<Entity, PaintChanges<telemetry::SevenSegmentReadout>>,
     bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
@@ -183,6 +200,7 @@ fn collect_eva_dirty_query(
         waveform: waveforms.iter().collect(),
         sync: sync_views.iter().collect(),
         cards: cards.iter().collect(),
+        disclosures: disclosures.iter().collect(),
         digits: digits.iter().collect(),
         bars: bars.iter().collect(),
         hierarchy: hierarchy.iter().collect(),
@@ -197,6 +215,7 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.waveform.is_empty()
         || !pending.sync.is_empty()
         || !pending.cards.is_empty()
+        || !pending.disclosures.is_empty()
         || !pending.digits.is_empty()
         || !pending.bars.is_empty()
         || !pending.hierarchy.is_empty()
@@ -248,6 +267,15 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_show_card,
             &pending.cards,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.disclosures.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<EvaDisclosure>(
+            world,
+            paint::paint_eva_disclosure,
+            &pending.disclosures,
             &pending.hierarchy,
             pending.full,
         );

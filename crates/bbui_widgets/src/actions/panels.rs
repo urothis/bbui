@@ -466,7 +466,7 @@ pub(super) fn toggle_exclusive_panel(
     }
 }
 
-pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f32; 2]) -> bool {
+pub fn panel_header_contains(world: &World, target: Entity, position: [f32; 2]) -> bool {
     let Some(layout) = world.get::<UiLayoutResult>(target) else {
         // Standalone panels without measured layout retain their routed behavior.
         return true;
@@ -479,18 +479,15 @@ pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f3
         height: layout.rect.height.min(header_height),
         ..layout.rect
     };
-    if let Some(disclosure) = world.get::<EvaDisclosure>(target)
-        && matches!(
-            disclosure.kind,
-            crate::eva::disclosures::DisclosureKind::Collapsible { .. }
-        )
+    if let Some(action) = world
+        .get::<PanelHeaderLayout>(target)
+        .and_then(|header| header.action)
     {
-        let scale = disclosure.theme.density;
         return Rect {
-            x: header.x + header.width - 106.0 * scale,
-            y: header.y + 17.0 * scale,
-            width: 92.0 * scale,
-            height: 30.0 * scale,
+            x: header.x + header.width - action.right - action.width,
+            y: header.y + action.top,
+            width: action.width,
+            height: action.height,
         }
         .contains(position[0], position[1]);
     }
@@ -498,10 +495,9 @@ pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f3
 }
 
 pub(super) fn panel_header_height(world: &World, target: Entity, theme: &Theme) -> f32 {
-    world.get::<EvaDisclosure>(target).map_or(
-        theme.spacing.panel.header_height,
-        EvaDisclosure::header_height,
-    )
+    world
+        .get::<PanelHeaderLayout>(target)
+        .map_or(theme.spacing.panel.header_height, |layout| layout.height)
 }
 
 pub(super) fn panel_reorder_context(

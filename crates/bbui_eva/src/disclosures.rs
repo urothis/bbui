@@ -1,7 +1,9 @@
 //! Source disclosure metadata layered over BBUI's native Panel state and reveal path.
 
 use super::{EvaTheme, EvaVisuals};
-use crate::{Panel, WidgetElement};
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
+use bbui_widgets::{Panel, PanelHeaderAction, PanelHeaderLayout, WidgetDefinition, WidgetElement};
 use bevy_ecs::lifecycle::Insert;
 use bevy_ecs::observer::On;
 use bevy_ecs::prelude::{Commands, Component, Entity, World};
@@ -39,6 +41,25 @@ impl EvaDisclosure {
     }
 }
 
+impl WidgetDefinition for EvaDisclosure {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(400.0), UiLength::Px(self.header_height()))
+    }
+
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        if world.get::<Panel>(entity).is_none() {
+            world.entity_mut(entity).insert(Panel::new("", false));
+        }
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiFocusable, UiTabIndex(0)));
+    }
+}
+
 fn sync_disclosure_metadata(world: &mut World, entity: Entity) {
     let Some(disclosure) = world.get::<EvaDisclosure>(entity).cloned() else {
         return;
@@ -53,6 +74,20 @@ fn sync_disclosure_metadata(world: &mut World, entity: Entity) {
     let key = world
         .get::<WidgetElement>(entity)
         .and_then(|element| element.key.clone());
+    let action = matches!(disclosure.kind, DisclosureKind::Collapsible { .. }).then(|| {
+        let scale = disclosure.theme.density;
+        PanelHeaderAction {
+            right: 14.0 * scale,
+            top: 17.0 * scale,
+            width: 92.0 * scale,
+            height: 30.0 * scale,
+        }
+    });
+    let header = PanelHeaderLayout {
+        height: disclosure.header_height(),
+        action,
+    };
+    world.entity_mut(entity).insert(header);
     if let Some(mut panel) = world.get_mut::<Panel>(entity) {
         panel.exclusive = disclosure.exclusive;
         panel.persistence_key = key;
@@ -74,16 +109,22 @@ pub(crate) fn on_panel_insert(on: On<Insert<Panel>>, mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{WidgetNode, WidgetPlugin, WidgetTree};
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_text::TextPlugin;
-    use bevy_app::App;
+    use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+    use bevy::app::App;
 
     #[test]
     fn attached_disclosure_updates_panel_metadata_on_mount_and_key_change() {
         let mut app = App::new();
-        app.add_plugins((CorePlugin, LayoutPlugin, TextPlugin, WidgetPlugin));
+        app.add_plugins((
+            CorePlugin,
+            LayoutPlugin,
+            TextPlugin,
+            WidgetPlugin,
+            crate::EvaPlugin,
+        ));
         let disclosure = EvaDisclosure {
             theme: EvaTheme::default(),
             visuals: EvaVisuals::default(),

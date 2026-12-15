@@ -187,7 +187,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MeterValue>,
         )>,
     >,
-    disclosures: Query<Entity, Or<(Changed<EvaDisclosure>, Changed<ConnectorWiringPaint>)>>,
+    disclosures: Query<Entity, Changed<ConnectorWiringPaint>>,
     diagrams: Query<
         Entity,
         Or<(
@@ -430,7 +430,6 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Dropdown,
                 Combobox,
                 Panel,
-                EvaDisclosure,
                 Progress,
                 MenuControl,
                 MenuItemControl,

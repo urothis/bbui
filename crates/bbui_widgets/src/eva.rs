@@ -112,10 +112,6 @@ pub mod connectors;
 #[cfg(test)]
 #[path = "../../bbui_eva/src/controls.rs"]
 pub mod controls;
-pub mod disclosures;
-#[cfg(test)]
-#[path = "../../bbui_eva/src/display.rs"]
-pub mod display;
 pub mod flow;
 pub(crate) mod fonts;
 pub mod system_map;

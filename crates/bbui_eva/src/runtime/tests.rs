@@ -884,3 +884,191 @@ fn eva_countdown_console_direct_tick_repaints_only_digits() {
         "1:34.99"
     );
 }
+
+use bbui_core::UiChildren;
+use bbui_layout::UiLayoutResult;
+use bbui_widgets::Panel;
+
+#[test]
+fn eva_accordion_uses_keyed_exclusive_state_and_source_header_hit_area() {
+    use crate::{EvaPreset, EvaTheme, EvaVisuals, display};
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        bbui_layout::LayoutPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    let root = WidgetTree::new(display::accordion(
+        &theme,
+        [
+            ("at-field".into(), "A.T. Field".into(), true, vec![]),
+            ("entry-plug".into(), "Entry Plug".into(), false, vec![]),
+        ],
+        &EvaVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let panels: Vec<_> = app.world().get::<UiChildren>(root).unwrap().0.clone();
+    assert_eq!(panels.len(), 2);
+    app.world_mut()
+        .entity_mut(panels[1])
+        .insert(UiLayoutResult {
+            window: Entity::PLACEHOLDER,
+            rect: Rect::new(0.0, 50.0, 300.0, 150.0),
+            clip: None,
+            z: 0,
+            content_size: [300.0, 150.0],
+            dpi_scale: 1.0,
+        });
+    assert!(bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panels[1],
+        [25.0, 90.0]
+    ));
+    assert!(!bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panels[1],
+        [25.0, 95.0]
+    ));
+    assert!(app.world().get::<Panel>(panels[1]).unwrap().exclusive);
+    assert_eq!(
+        app.world()
+            .get::<Panel>(panels[1])
+            .unwrap()
+            .persistence_key
+            .as_deref(),
+        Some("entry-plug")
+    );
+}
+
+#[test]
+fn eva_collapsible_only_activates_its_separate_button() {
+    use crate::{EvaPreset, EvaTheme, EvaVisuals, display};
+    use bbui_style::ThemeKind;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        bbui_layout::LayoutPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    let panel = WidgetTree::new(display::collapsible(
+        &theme,
+        "biometrics",
+        "ENTRY PLUG BIO-METRICS",
+        false,
+        [WidgetNode::label("LCL Purity")],
+        &EvaVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(panel).insert(UiLayoutResult {
+        window: Entity::PLACEHOLDER,
+        rect: Rect::new(20.0, 30.0, 320.0, 180.0),
+        clip: None,
+        z: 0,
+        content_size: [320.0, 180.0],
+        dpi_scale: 1.0,
+    });
+    assert!(!bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panel,
+        [35.0, 55.0]
+    ));
+    assert!(bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panel,
+        [255.0, 55.0]
+    ));
+    assert!(!bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panel,
+        [255.0, 100.0]
+    ));
+}
+
+#[test]
+fn eva_disclosure_publishes_only_its_changed_panel_fragment() {
+    use crate::{EvaVisuals, display};
+    use bbui_widgets::Panel;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 480.0, 360.0), 1.0),
+        ))
+        .id();
+    let first = WidgetTree::new(display::collapsible(
+        &EvaTheme::default(),
+        "first",
+        "FIRST",
+        false,
+        [WidgetNode::label("One")],
+        &EvaVisuals::default(),
+    ))
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    let second = WidgetTree::new(display::collapsible(
+        &EvaTheme::default(),
+        "second",
+        "SECOND",
+        false,
+        [WidgetNode::label("Two")],
+        &EvaVisuals::default(),
+    ))
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    app.update();
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .contains_key(&first)
+    );
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .contains_key(&second)
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+    app.world_mut()
+        .get_mut::<Panel>(first)
+        .unwrap()
+        .set_expanded(true);
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![first]
+    );
+}

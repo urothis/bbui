@@ -14,9 +14,9 @@ use crate::{
     ListModel, MenuControl, MenuDisplay, MenuItemControl, MeterValue, NodeCategory, NodeGraph,
     NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket,
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
-    PopoverPanel, PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId,
-    SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance, TextArea, TextField, Tooltip,
-    TreeModel, UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
+    PanelHeaderLayout, PopoverPanel, PreviewGrid, Progress, RadioGroup, Slider, SocketDirection,
+    SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance, TextArea, TextField,
+    Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -26,7 +26,6 @@ use crate::{
     eva::{
         charts::EvaChart,
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
-        disclosures::EvaDisclosure,
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
     },
@@ -928,7 +927,8 @@ mod panel_sync;
 pub use panel_sync::sync_panel_children;
 use panel_sync::*;
 pub use panels::{
-    menu_progress_binding, panel_progress_binding, sync_menu_animations, sync_panel_animations,
+    menu_progress_binding, panel_header_contains, panel_progress_binding, sync_menu_animations,
+    sync_panel_animations,
 };
 
 mod menu_sync;

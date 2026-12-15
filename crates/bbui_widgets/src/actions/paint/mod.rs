@@ -26,9 +26,6 @@ use entity_menus::*;
 mod fitted_text;
 pub use fitted_text::{FittedText, paint_fitted_text};
 
-mod source_disclosure;
-use source_disclosure::*;
-
 mod entity_text;
 use entity_text::*;
 

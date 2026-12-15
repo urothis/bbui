@@ -1,16 +1,43 @@
 use super::*;
-use crate::eva::{
+use crate::{
     EvaFontRole, EvaPreset,
     disclosures::{DisclosureKind, EvaDisclosure},
 };
+use bbui_style::Theme;
+use bbui_widgets::{
+    Panel,
+    actions::{FittedText, paint_fitted_text, widget_paint_theme},
+};
 
-pub(in crate::actions) struct DisclosureGeometry {
+struct DisclosureGeometry {
     pub rect: Rect,
     pub clip: ClipRect,
     pub z: i32,
 }
 
-pub(in crate::actions) fn paint_eva_disclosure(
+pub(crate) fn paint_eva_disclosure(paint: &mut PaintEntityContext<'_>) {
+    let Some(disclosure) = paint.world.get::<EvaDisclosure>(paint.entity).cloned() else {
+        return;
+    };
+    let Some(panel) = paint.world.get::<Panel>(paint.entity).cloned() else {
+        return;
+    };
+    let theme = widget_paint_theme(paint.world, paint.entity);
+    paint_disclosure(
+        paint.world,
+        &panel,
+        &disclosure,
+        DisclosureGeometry {
+            rect: paint.rect,
+            clip: paint.clip,
+            z: paint.z,
+        },
+        &theme,
+        paint.output,
+    );
+}
+
+fn paint_disclosure(
     world: &mut World,
     panel: &Panel,
     disclosure: &EvaDisclosure,
@@ -303,6 +330,37 @@ pub(in crate::actions) fn paint_eva_disclosure(
                 to: [rect.x + rect.width, rect.y + header_height],
                 width: 1.0,
                 color: border.mix(background, 0.55),
+            },
+        ));
+    }
+}
+
+fn push_rect_outline_with_width(
+    rect: Rect,
+    color: Rgba,
+    clip: ClipRect,
+    z: i32,
+    width: f32,
+    output: &mut Vec<DrawItem>,
+) {
+    let inset = width * 0.5;
+    let left = rect.x + inset;
+    let top = rect.y + inset;
+    let right = rect.x + rect.width - inset;
+    let bottom = rect.y + rect.height - inset;
+    for (from, to) in [
+        ([left, top], [right, top]),
+        ([right, top], [right, bottom]),
+        ([left, bottom], [left, top]),
+    ] {
+        output.push(item(
+            clip,
+            z,
+            Primitive::Line {
+                from,
+                to,
+                width,
+                color,
             },
         ));
     }
