@@ -107,12 +107,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             } else {
                 full_text
             };
-            let hex_word = world
-                .get::<UiParent>(entity)
-                .and_then(|parent| world.get::<bbui_render::UiPaint>(parent.0))
-                .is_some_and(|paint| matches!(&paint.0, Primitive::HexTile { .. }));
-            let natural_hex_width =
-                hex_word.then(|| measured_text_width(world, entity, &label_text, theme));
+            let centered_fit = world.get::<CenteredTextFit>(entity).copied();
+            let natural_fit_width =
+                centered_fit.map(|_| measured_text_width(world, entity, &label_text, theme));
             let property_label = world
                 .get::<UiRole>(entity)
                 .is_some_and(|role| role.0 == "property-label");
@@ -198,10 +195,12 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 ..
             } = &mut primitive
             {
-                if let Some(natural_width) = natural_hex_width {
+                if let (Some(natural_width), Some(fit)) = (natural_fit_width, centered_fit) {
                     let source_width = (natural_width + 2.0).max(1.0);
                     *max_width = source_width;
-                    style.horizontal_scale = (rect.width * 0.82 / source_width).clamp(0.1, 20.0);
+                    style.horizontal_scale = (rect.width * fit.width_fraction.clamp(0.0, 1.0)
+                        / source_width)
+                        .clamp(0.1, 20.0);
                     origin[0] = rect.x + (rect.width - source_width * style.horizontal_scale) * 0.5;
                 }
                 if wrapped_label {
@@ -244,12 +243,8 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "filled-slider");
         let source_fui = world
-            .get::<UiRole>(entity)
-            .and_then(|role| match role.0.as_str() {
-                "eva-slider" => Some(false),
-                "eva-slider-fui" => Some(true),
-                _ => None,
-            });
+            .get::<ControlFrameTreatment>(entity)
+            .map(|treatment| *treatment == ControlFrameTreatment::Underlined);
         let value_text = (filled || source_fui.is_some()).then(|| {
             if slider.kind() == NumericFieldKind::Float && filled {
                 format!("{:.3}", slider.value_projection())
@@ -453,9 +448,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if world.get::<Combobox>(entity).is_none()
         && let Some(field) = world.get::<TextField>(entity)
     {
-        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let source_field = matches!(field_role, Some("eva-field" | "eva-field-fui"));
-        let fui = field_role == Some("eva-field-fui");
+        let treatment = world.get::<ControlFrameTreatment>(entity).copied();
+        let source_field = treatment.is_some();
+        let fui = treatment == Some(ControlFrameTreatment::Underlined);
         let group = world.get::<InputGroup>(entity).cloned();
         let focused = world
             .get_resource::<UiFocus>()
@@ -661,9 +656,9 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         let composer_input = world
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "assistant-composer-input");
-        let field_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let source_field = matches!(field_role, Some("eva-field" | "eva-field-fui"));
-        let fui = field_role == Some("eva-field-fui");
+        let treatment = world.get::<ControlFrameTreatment>(entity).copied();
+        let source_field = treatment.is_some();
+        let fui = treatment == Some(ControlFrameTreatment::Underlined);
         if !composer_input {
             camera_items.push(item(
                 clip,

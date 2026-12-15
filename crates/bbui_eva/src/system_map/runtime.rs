@@ -5,6 +5,7 @@ use crate::system_map::{
 };
 use crate::view_sync::{
     component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
+    view_inputs_changed,
 };
 use bbui_core::{
     UiKeyCode, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
@@ -119,6 +120,9 @@ mod retained_tests {
 
 /// Packet-only changes leave nodes, links, labels, and frames in a retained fragment.
 pub(crate) fn sync_map_base_views(world: &mut World) {
+    if !view_inputs_changed::<EvaSystemMap>(world, "map_base") {
+        return;
+    }
     world.init_resource::<MapBaseItems>();
     let mut query = world.query::<(Entity, &EvaSystemMap, &UiLayoutResult)>();
     let pending: Vec<_> = query
@@ -224,6 +228,9 @@ struct SystemMapNodeItems {
 /// changes. Packet and flicker motion cannot churn the semantic child tree.
 pub(crate) fn sync_system_map_node_views(world: &mut World) {
     if !world.contains_resource::<SystemMapNodeAccessibility>() {
+        return;
+    }
+    if !view_inputs_changed::<EvaSystemMap>(world, "map_nodes") {
         return;
     }
     world.init_resource::<SystemMapNodeItems>();

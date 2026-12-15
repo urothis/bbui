@@ -16,6 +16,21 @@ pub enum WidgetStatus {
     Disabled,
 }
 
+/// Shared frame treatment for text editors and sliders.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub enum ControlFrameTreatment {
+    Framed,
+    Underlined,
+}
+
+/// Scale a single-line label to occupy a fraction of its box, then center it.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct CenteredTextFit {
+    pub width_fraction: f32,
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct Button {

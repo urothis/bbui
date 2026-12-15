@@ -3,7 +3,7 @@ use crate::paint::logic_flow::{
     flow_element_rect, flow_frame, flow_node_position, flow_node_size, flow_top_inset,
 };
 use crate::view_sync::{
-    component_changed_tick as entity_component_changed_tick, set_layout_result,
+    component_changed_tick as entity_component_changed_tick, set_layout_result, view_inputs_changed,
 };
 use bbui_core::{
     UiKeyCode, UiModifiers, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
@@ -71,6 +71,9 @@ struct FlowBaseOwner {
 /// Keep graph geometry and text in a retained fragment. A packet update only
 /// repaints the parent overlay; graph changes replace this snapshot.
 pub(crate) fn sync_flow_base_views(world: &mut World) {
+    if !view_inputs_changed::<EvaLogicFlow>(world, "flow_base") {
+        return;
+    }
     world.init_resource::<FlowBaseItems>();
     let mut query = world.query::<(Entity, &EvaLogicFlow, &UiLayoutResult)>();
     let pending: Vec<_> = query

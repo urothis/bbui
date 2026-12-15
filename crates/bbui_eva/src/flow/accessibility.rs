@@ -2,7 +2,7 @@ use super::*;
 use crate::paint::logic_flow::{flow_element_rect, flow_frame};
 use crate::view_sync::{
     component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
-    set_visible,
+    set_visible, view_inputs_changed,
 };
 use bbui_core::{UiNode, UiVisible, detach_from_parent, set_parent};
 use bbui_layout::{Rect, UiLayoutResult};
@@ -72,6 +72,9 @@ enum FlowCellUpdate {
 /// pointer hit testing. Packet-only updates leave the children untouched.
 pub(crate) fn sync_flow_cell_views(world: &mut World) {
     if !world.contains_resource::<FlowCellAccessibility>() {
+        return;
+    }
+    if !view_inputs_changed::<EvaLogicFlow>(world, "flow_cells") {
         return;
     }
     world.init_resource::<FlowCellItems>();

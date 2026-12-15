@@ -1073,6 +1073,9 @@ pub fn emergency_hex_with(
     WidgetNode::column([WidgetNode::label(word.clone())
         .with_style(text_style)
         .with_font_face(theme.typography.wide.clone())
+        .with_component(bbui_widgets::CenteredTextFit {
+            width_fraction: 0.82,
+        })
         .with_width(UiLength::Px(size))
         .with_height(UiLength::Px(36.0 * size / 200.0 * theme.font_scale))
         .with_role("presentation")])

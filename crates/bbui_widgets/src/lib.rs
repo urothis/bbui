@@ -67,10 +67,10 @@ pub use commands::{
     PaletteActionText,
 };
 pub use controls::{
-    Button, Checkbox, CheckboxTreatment, CheckboxValue, Dropdown, DropdownPopupMetrics,
-    DropdownTreatment, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
-    InputGroup, Label, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions,
-    WidgetStatus,
+    Button, CenteredTextFit, Checkbox, CheckboxTreatment, CheckboxValue, ControlFrameTreatment,
+    Dropdown, DropdownPopupMetrics, DropdownTreatment, IconButton, IconButtonAsset,
+    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, RadioGroup, RadioRowMetrics,
+    TextArea, TextField, Tooltip, TooltipOptions, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -128,12 +128,12 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs,
-        ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant, ColorRamp, Combobox,
-        CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl, DropdownPopupMetrics,
-        DropdownPopupState, DropdownTreatment, HsvColorEditor, HsvColorField, IconButton,
-        IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint,
-        ListModel, MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl,
+        Button, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment, ChoiceTabSemantics,
+        ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant, ColorRamp, Combobox,
+        ControlFrameTreatment, CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl,
+        DropdownPopupMetrics, DropdownPopupState, DropdownTreatment, HsvColorEditor, HsvColorField,
+        IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup,
+        LinkEndpoint, ListModel, MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl,
         NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket,
         NodeTypeDefinition, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
         PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,

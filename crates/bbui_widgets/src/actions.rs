@@ -5,18 +5,19 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use crate::{
-    Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxTreatment, CheckboxValue,
-    ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
-    ColorChannel, ColorRamp, Combobox, CurveEditor, DataTable, Dropdown, DropdownOptionControl,
-    DropdownPopupMetrics, DropdownPopupState, DropdownTreatment, FileBrowser, FileSort, FileView,
-    HsvColorEditor, HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset,
-    IndicatorGradient, IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint,
-    ListModel, MenuControl, MenuDisplay, MenuItemControl, MeterValue, NodeCategory, NodeGraph,
-    NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket,
-    NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
-    PanelHeaderLayout, PopoverPanel, PreviewGrid, Progress, RadioGroup, Slider, SocketDirection,
-    SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance, TextArea, TextField,
-    Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
+    Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment,
+    CheckboxValue, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment,
+    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, ControlFrameTreatment, CurveEditor,
+    DataTable, Dropdown, DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState,
+    DropdownTreatment, FileBrowser, FileSort, FileView, HsvColorEditor, HsvColorEditorState,
+    HsvColorField, IconButton, IconButtonAsset, IndicatorGradient, IndicatorTone, InputGroup,
+    Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay,
+    MenuItemControl, MeterValue, NodeCategory, NodeGraph, NodeGraphError, NodeGraphTypeRegistry,
+    NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField, NumericFieldKind,
+    NumericValue, Panel, PanelGroup, PanelHeaderLayout, PopoverPanel, PreviewGrid, Progress,
+    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
+    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -436,7 +437,7 @@ struct CheckboxPaintStaticStamp {
 #[derive(Resource, Debug, Default)]
 struct WidgetPaintSummaryGate {
     components: Vec<ComponentId>,
-    font_components: Vec<ComponentId>,
+    removal_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
 }

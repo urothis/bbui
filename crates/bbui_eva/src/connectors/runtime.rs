@@ -1,6 +1,7 @@
 use super::*;
 use crate::view_sync::{
     component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
+    view_inputs_changed,
 };
 use bbui_core::{
     UiEnabled, UiKeyCode, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
@@ -115,6 +116,9 @@ struct ConnectorWiringOwner {
 /// wall fragment, while this child remains untouched until style or layout
 /// actually changes.
 pub(crate) fn sync_connector_wiring_views(world: &mut World) {
+    if !view_inputs_changed::<EvaConnectors>(world, "connector_wiring") {
+        return;
+    }
     world.init_resource::<ConnectorWiringItems>();
     let mut query = world.query::<(Entity, &EvaConnectors, &UiLayoutResult)>();
     let pending: Vec<_> = query
@@ -249,6 +253,9 @@ pub(crate) struct ConnectorLinkItems {
 /// continues to use the same painted geometry and roving keyboard target.
 pub(crate) fn sync_connector_link_views(world: &mut World) {
     if !world.contains_resource::<ConnectorLinkAccessibility>() {
+        return;
+    }
+    if !view_inputs_changed::<EvaConnectors>(world, "connector_links") {
         return;
     }
     world.init_resource::<ConnectorLinkItems>();
@@ -775,6 +782,7 @@ mod tests {
             Some(children.as_slice())
         );
         let mut emitted = Vec::new();
+        world.increment_change_tick();
         assert!(toggle_connector_index(&mut world, owner, 0, &mut emitted));
         sync_connector_link_views(&mut world);
         assert_eq!(
@@ -786,6 +794,7 @@ mod tests {
                 .map(|wall| wall.seating.is_seated(0))
         );
         assert_eq!(world.get::<UiLayoutResult>(first).copied(), first_layout);
+        world.increment_change_tick();
         if let Some(mut wall) = world.get_mut::<EvaConnectors>(owner) {
             wall.interactive = false;
         }

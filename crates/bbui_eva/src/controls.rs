@@ -5,9 +5,9 @@ use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, Ui
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
-    ChoiceTabsTreatment, ChoiceTabsVariant, DataTable, Dropdown, DropdownPopupMetrics,
-    DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics, UiBorderEffect, UiEdgeGlow,
-    UiVisualEffects, WidgetNode, WidgetSpec,
+    ChoiceTabsTreatment, ChoiceTabsVariant, ControlFrameTreatment, DataTable, Dropdown,
+    DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics,
+    UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
 use std::collections::HashSet;
 
@@ -559,7 +559,11 @@ fn source_field(theme: &EvaTheme, mut node: WidgetNode, visuals: &EvaVisuals) ->
     );
     style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.4));
     let node = node
-        .with_role(if fui { "eva-field-fui" } else { "eva-field" })
+        .with_component(if fui {
+            ControlFrameTreatment::Underlined
+        } else {
+            ControlFrameTreatment::Framed
+        })
         .with_style(style)
         .with_font_face(theme.typography.face(EvaFontRole::Mono).clone())
         .with_width(UiLength::Fill(1.0));
@@ -990,13 +994,17 @@ pub fn slider(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(12.0 * theme.font_scale),
     );
-    node.with_role(if fui { "eva-slider-fui" } else { "eva-slider" })
-        .with_style(style)
-        .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
-        .with_slider_value_face(theme.typography.face(EvaFontRole::Mono).clone())
-        .with_letter_spacing(0.96 * theme.font_scale)
-        .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Px(64.0 * theme.density))
+    node.with_component(if fui {
+        ControlFrameTreatment::Underlined
+    } else {
+        ControlFrameTreatment::Framed
+    })
+    .with_style(style)
+    .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
+    .with_slider_value_face(theme.typography.face(EvaFontRole::Mono).clone())
+    .with_letter_spacing(0.96 * theme.font_scale)
+    .with_width(UiLength::Fill(1.0))
+    .with_height(UiLength::Px(64.0 * theme.density))
 }
 
 /// One toggle per stable ID. BBUI button events carry the key back to the host.

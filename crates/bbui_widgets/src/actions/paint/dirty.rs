@@ -111,6 +111,8 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     face_removals: RemovedComponents<'w, 's, UiFontFace>,
     table_header_face_changes: Query<'w, 's, Entity, Changed<TableHeaderFace>>,
     table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
+    frame_treatment_removals: RemovedComponents<'w, 's, ControlFrameTreatment>,
+    centered_fit_removals: RemovedComponents<'w, 's, CenteredTextFit>,
     children: Query<'w, 's, &'static UiChildren>,
 }
 
@@ -139,6 +141,8 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<UiVisualEffects>,
             Changed<crate::commands::PaletteActionText>,
             Changed<UiRole>,
+            Changed<ControlFrameTreatment>,
+            Changed<CenteredTextFit>,
             Changed<UiTextLayout>,
             Changed<TextBuffer>,
         )>,
@@ -333,6 +337,12 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.table_header_face_removals.read() {
         mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
     }
+    for entity in invalidations.frame_treatment_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in invalidations.centered_fit_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
     for entity in &base {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -382,6 +392,8 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 WidgetPaintOwner,
                 crate::commands::PaletteActionText,
                 UiRole,
+                ControlFrameTreatment,
+                CenteredTextFit,
                 UiTextLayout,
                 TextBuffer,
                 UiFontAsset,
@@ -446,10 +458,12 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 crate::PanelGroup,
                 RadioOptionControl,
             );
-            gate.font_components = vec![
+            gate.removal_components = vec![
                 world.register_component::<UiFontAsset>(),
                 world.register_component::<UiFontFace>(),
                 world.register_component::<TableHeaderFace>(),
+                world.register_component::<ControlFrameTreatment>(),
+                world.register_component::<CenteredTextFit>(),
             ];
             gate.initialized = true;
             world
@@ -462,7 +476,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
         let now = world.read_change_tick();
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || gate
-                .font_components
+                .removal_components
                 .iter()
                 .any(|component| world.removed_with_id(*component).next().is_some())
             || world
