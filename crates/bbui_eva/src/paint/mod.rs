@@ -21,6 +21,9 @@ fn item(clip: ClipRect, z: i32, primitive: Primitive) -> DrawItem {
     DrawItem { clip, z, primitive }
 }
 
+mod sync;
+pub(crate) use sync::paint_eva_sync_view;
+
 mod hex_field;
 pub(crate) use hex_field::paint_eva_hex_field;
 

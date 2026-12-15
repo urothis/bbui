@@ -6,22 +6,6 @@ use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bevy_ecs::prelude::{Entity, World};
 
-macro_rules! register_display {
-    ($widget:ty, $width:expr, $height:expr) => {
-        impl WidgetDefinition for $widget {
-            fn default_layout(&self) -> UiLayoutNode {
-                UiLayoutNode::leaf(UiLength::Px($width), UiLength::Px($height))
-            }
-
-            fn validate(&self) -> Result<(), String> {
-                <$widget>::validate(self).map_err(|error| format!("{error:?}"))
-            }
-        }
-    };
-}
-
-register_display!(super::signals::EvaSyncView, 360.0, 240.0);
-
 macro_rules! register_interactive {
     ($widget:ty, $width:expr, $height:expr) => {
         impl WidgetDefinition for $widget {

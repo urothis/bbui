@@ -157,7 +157,6 @@ impl Plugin for WidgetPlugin {
             .register_widget::<Progress>()
             .register_widget::<ChoiceTabs>();
         app.register_widget::<Combobox>()
-            .register_widget::<eva::signals::EvaSyncView>()
             .register_widget::<eva::charts::EvaChart>()
             .register_widget::<eva::cards::EvaShowCard>()
             .register_widget::<eva::connectors::EvaConnectors>()

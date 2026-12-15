@@ -1,6 +1,6 @@
 //! Package-owned input and retained paint scheduling.
 
-use crate::{HexFieldClicked, hex_field, input, paint, solenoid, waveform};
+use crate::{HexFieldClicked, hex_field, input, paint, signals, solenoid, waveform};
 use bbui_core::{UiChildren, UiParent, UiSystems, UiVisible};
 use bbui_layout::UiLayoutResult;
 #[cfg(test)]
@@ -18,6 +18,7 @@ impl Plugin for EvaPlugin {
         app.register_widget::<hex_field::EvaHexField>()
             .register_widget::<solenoid::EvaSolenoidGraph>()
             .register_widget::<waveform::EvaWaveform>()
+            .register_widget::<signals::EvaSyncView>()
             .add_message::<HexFieldClicked>()
             .add_systems(
                 Update,
@@ -26,6 +27,13 @@ impl Plugin for EvaPlugin {
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::collect_widget_paint)
                     .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty()),
+            )
+            .add_systems(
+                Update,
+                paint_sync_views
+                    .in_set(UiSystems::Widgets)
+                    .after(bbui_widgets::actions::collect_widget_paint)
+                    .run_if(needs_repaint::<signals::EvaSyncView>),
             )
             .add_systems(
                 Update,
@@ -65,6 +73,10 @@ fn needs_repaint<T: Component>(
     hierarchy: Query<Entity, HierarchyChanges>,
 ) -> bool {
     !widgets.is_empty() || !hierarchy.is_empty()
+}
+
+fn paint_sync_views(world: &mut World) {
+    paint::paint_changed::<signals::EvaSyncView>(world, paint::paint_eva_sync_view);
 }
 
 fn paint_waveforms(world: &mut World) {

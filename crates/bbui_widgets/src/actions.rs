@@ -28,7 +28,6 @@ use crate::{
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         disclosures::EvaDisclosure,
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
-        signals::EvaSyncView,
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
     },

@@ -165,7 +165,6 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<KeyboardHint>(entity).is_none()
             && world.get::<EvaChart>(entity).is_none()
             && world.get::<EvaShowCard>(entity).is_none()
-            && world.get::<EvaSyncView>(entity).is_none()
             && world.get::<EvaConnectors>(entity).is_none()
             && world.get::<ConnectorWiringPaint>(entity).is_none()
             && world.get::<EvaLogicFlow>(entity).is_none()

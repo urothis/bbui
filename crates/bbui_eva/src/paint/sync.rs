@@ -1,5 +1,5 @@
 use super::*;
-use crate::eva::{
+use crate::{
     EvaPreset,
     signals::{EvaSyncView, SyncState, SyncViewKind},
 };
@@ -144,10 +144,12 @@ fn channel_color(view: &EvaSyncView, index: usize) -> Rgba {
     })
 }
 
-pub(super) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
-    let Some(view) = paint.world.get::<EvaSyncView>(paint.entity) else {
+pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
+    let Some(source_view) = paint.world.get::<EvaSyncView>(paint.entity) else {
         return;
     };
+    let themed = crate::themed_for_entity(paint.world, paint.entity, source_view);
+    let view = themed.as_ref().unwrap_or(source_view);
     if view.validate().is_err() {
         return;
     }
@@ -837,7 +839,7 @@ fn paint_offset_strips(
 #[cfg(test)]
 mod sync_source_tests {
     use super::*;
-    use crate::eva::{
+    use crate::{
         EvaTheme, EvaTone,
         signals::{SyncChannel, SyncModel},
     };

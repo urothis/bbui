@@ -41,6 +41,7 @@ fn scene(points: usize, count: usize, target_index: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app

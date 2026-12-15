@@ -48,9 +48,6 @@ use progress::*;
 mod eva_chart;
 use eva_chart::*;
 
-#[path = "eva/sync.rs"]
-mod eva_sync;
-use eva_sync::*;
 #[path = "eva/connectors.rs"]
 mod eva_connectors;
 #[path = "eva/level_bars.rs"]

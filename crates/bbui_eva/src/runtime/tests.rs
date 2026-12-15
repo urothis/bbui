@@ -290,3 +290,83 @@ fn waveform_retains_three_gpu_tubes_and_repaints_on_host_changes() {
     assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "PHASE")));
     assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "+12°")));
 }
+
+#[test]
+fn sync_view_is_owned_and_repainted_by_eva_package() {
+    use crate::EvaTone;
+    use crate::signals::{EvaSyncView, SyncChannel, SyncModel, SyncViewKind};
+    use std::sync::Arc;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 380.0, 260.0), 1.0),
+        ))
+        .id();
+    let model = Arc::new(
+        SyncModel::new(
+            vec![SyncChannel::new(
+                "a",
+                "A",
+                3.0,
+                vec![1.0, 2.0, 3.0],
+                EvaTone::Live,
+            )],
+            30.0,
+            90.0,
+            1.0,
+            12.0,
+        )
+        .unwrap(),
+    );
+    let view = EvaSyncView::new(
+        SyncViewKind::PhasePlot,
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+        model,
+    )
+    .unwrap();
+    let entity = WidgetTree::new(WidgetNode::widget(view))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    app.update();
+    let first = app
+        .world()
+        .resource::<DisplayList>()
+        .widget_fragments()
+        .get(&entity)
+        .unwrap()
+        .clone();
+    assert!(!first.items.is_empty());
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .get(&entity),
+        Some(&first)
+    );
+    app.world_mut()
+        .get_mut::<EvaSyncView>(entity)
+        .unwrap()
+        .caption = Some("UPDATED".into());
+    app.update();
+    assert_ne!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .get(&entity),
+        Some(&first)
+    );
+}

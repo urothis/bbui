@@ -115,7 +115,6 @@ pub mod disclosures;
 pub mod display;
 pub mod flow;
 pub(crate) mod fonts;
-pub mod signals;
 pub mod system_map;
 pub mod telemetry;
 

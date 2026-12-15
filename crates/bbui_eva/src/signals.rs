@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone};
-use crate::{UiBorderEffect, UiVisualEffects, WidgetNode};
+use bbui_layout::UiLayoutNode;
 use bbui_layout::{UiAlign, UiEdges, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_widgets::{UiBorderEffect, UiVisualEffects, WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 
 pub const MAX_SYNC_CHANNELS: usize = 6;
@@ -774,6 +775,16 @@ impl EvaSyncView {
         WidgetNode::widget(self)
             .with_role("img")
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaSyncView {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaSyncView::validate(self).map_err(|error| format!("{error:?}"))
     }
 }
 

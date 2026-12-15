@@ -41,10 +41,6 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         paint_eva_connectors(paint);
         return true;
     }
-    if paint.world.get::<EvaSyncView>(paint.entity).is_some() {
-        paint_eva_sync_view(paint);
-        return true;
-    }
     if paint.world.get::<EvaChart>(paint.entity).is_some() {
         paint_eva_chart(paint);
         return true;
