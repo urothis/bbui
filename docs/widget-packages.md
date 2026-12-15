@@ -25,6 +25,16 @@ application data and consumes requests emitted by the package. The fixture
 publishes `LampActivationRequests` on a primary click; it does not silently
 change the host's lamp model.
 
+## Accessibility
+
+Use the standard `UiFocusable`, `UiAccessibleName`, and related components for
+one semantic node per widget. A package that paints several interactive parts
+inside one owner can register an accessibility node provider with
+`register_accessibility_node_provider`. Keep semantic child IDs stable across
+paint updates and route assistive actions through the same host request path
+as pointer and keyboard input. Eva's Connectors, Logic Flow, and System Map
+use this hook for their internal targets.
+
 ## Themes and fonts
 
 Attach `UiThemeScope` to a subtree. Its semantic `Theme` is inherited by
@@ -48,6 +58,13 @@ standard primitives or register a Bevy `UiMaterial` through
 Updating that material's asset parameters does not require rebuilding the
 widget fragment. The fixture demonstrates a package-owned shader and typed
 material handle.
+
+For a declarative `UiPaint(Primitive::CustomMaterial { .. })`, the resolved
+layout supplies the nominal quad. A negative local material origin extends
+the quad symmetrically by that amount on each axis, so a shader can draw
+shape-following bloom outside the widget bounds without changing layout.
+The layout clip still applies. Package-specific deferred recipes should be
+resolved to `CustomMaterial` by the package before the generic render pass.
 
 Do not run text shaping or rebuild large geometry on an idle frame. Keep
 animation parameters in retained GPU materials where possible, and benchmark

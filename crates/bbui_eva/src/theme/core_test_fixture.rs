@@ -13,6 +13,9 @@ pub mod controls;
 #[path = "../telemetry.rs"]
 pub mod telemetry;
 
+#[path = "../gpu_paint.rs"]
+pub mod gpu_paint;
+
 fn rgb(hex: u32) -> bbui_style::Rgba {
     bbui_style::Rgba(
         ((hex >> 16) & 255) as f32 / 255.0,

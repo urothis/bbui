@@ -180,8 +180,37 @@ impl DisplayList {
         self.pending_full_change
     }
 
-    pub(crate) fn pending_widget_fragment_changes(&self) -> impl Iterator<Item = Entity> + '_ {
+    /// Inspect fragment deltas without draining the renderer's change stream.
+    /// External paint packages can use this to transform only changed fragments.
+    pub fn pending_widget_fragment_changes(&self) -> impl Iterator<Item = Entity> + '_ {
         self.pending_widget_fragment_changes.iter().copied()
+    }
+
+    /// Replace selected primitives in a keyed fragment without cloning its
+    /// unaffected geometry or text. Packages use this after resolving deferred
+    /// paint data into their registered GPU material handles.
+    pub fn replace_widget_fragment_primitives(
+        &mut self,
+        entity: Entity,
+        updates: impl IntoIterator<Item = (usize, Primitive)>,
+    ) -> bool {
+        let Some(fragment) = self.widget_fragments.get_mut(&entity) else {
+            return false;
+        };
+        let mut changed = false;
+        for (index, primitive) in updates {
+            if let Some(item) = fragment.items.get_mut(index)
+                && item.primitive != primitive
+            {
+                item.primitive = primitive;
+                changed = true;
+            }
+        }
+        if changed {
+            self.pending_widget_fragment_changes.insert(entity);
+            self.invalidate_views();
+        }
+        changed
     }
 
     /// Drain the entity IDs whose retained fragments changed since the previous drain.
@@ -341,8 +370,13 @@ impl DisplayList {
         self.overlay_widget_items.clear();
         self.camera_items.clear();
         self.overlay_camera_items.clear();
-        self.widget_fragments.clear();
         self.pending_widget_fragment_changes.clear();
+        self.pending_widget_fragment_changes
+            .extend(self.widget_fragments.keys().copied());
+        self.widget_fragments.clear();
+        self.widget_fragment_batch_groups.clear();
+        self.widget_batch_group_members.clear();
+        self.pending_widget_batch_group_changes.clear();
         self.item_count = 0;
         self.mark_full_change();
     }
@@ -546,5 +580,6 @@ mod retained_tests {
             _ => panic!("expected text"),
         };
         assert_eq!(new_text_address, text_address);
+        assert!(display.remove_widget_fragment(entity));
     }
 }

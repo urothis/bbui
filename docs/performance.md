@@ -35,38 +35,34 @@ The Linux GPU CI job runs these benchmarks as invariant checks: mounted assistan
 
 The Eva Countdown now paints all five beveled digits and both separators through one retained GPU material. On this machine, `eva/countdown_change_one_of_12` measured 28.20 µs per host reading update, compared with 30.03 µs for the previous rounded-bar renderer. `countdown_idle_12` measured 21.36 µs; `countdown_first_paint_12` measured 2.96 ms. These Criterion measurements cover the host/widget update path, not shader execution or presentation. The dark and light telemetry gallery captures validate the material on Vulkan llvmpipe.
 
-The Eva gallery throughput test runs a release build on this machine's NVIDIA GB10 Vulkan adapter. It advances a host clock at 120 Hz for 120 offscreen frames, then waits for one final GPU readback. The elapsed figure includes BBUI and Bevy updates, render submission, and completion of queued GPU work; it excludes window presentation and media encoding. Run `WGPU_BACKEND=vulkan BBUI_EVA_BENCH_FRAMES=120 cargo test -p bbui --release --example eva_connectors_gallery measure_gallery_frame_throughput --locked -- --ignored --nocapture` and replace the example name for another gallery. A sequential 22-gallery sweep with the final flat-cap shader produced:
+The Eva gallery throughput test runs a release build on this machine's NVIDIA GB10 Vulkan adapter. It advances a host clock at 120 Hz for 240 offscreen frames, then waits for one final GPU readback. The elapsed figure includes BBUI and Bevy updates, render submission, and completion of queued GPU work; it excludes window presentation and media encoding. Run `WGPU_BACKEND=vulkan BBUI_EVA_BENCH_FRAMES=240 cargo test -p bbui --release --example eva_connectors_gallery measure_gallery_frame_throughput --locked -- --ignored --nocapture` and replace the example name for another gallery. The final one-pass package sweep produced:
 
 | Gallery | Display items | UI nodes | Offscreen ms/frame | Equivalent frames/s |
 | --- | ---: | ---: | ---: | ---: |
-| Connectors | 1,499 | 638 | 7.185 | 139.2 |
-| Sync Block | 1,239 | 315 | 6.239 | 160.3 |
-| Alert Flash | 247 | 334 | 6.216 | 160.9 |
-| Chart | 1,169 | 547 | 6.167 | 162.1 |
-| Signal | 947 | 288 | 5.843 | 171.2 |
-| System Map | 791 | 255 | 5.464 | 183.0 |
-| Telemetry | 506 | 619 | 3.303 | 302.7 |
-| Logic Flow | 479 | 330 | 3.258 | 306.9 |
-| Cards | 82 | 85 | 2.423 | 412.7 |
-| Alert Flash Takeover | 88 | 89 | 2.219 | 450.6 |
-| Core Controls | 414 | 568 | 2.025 | 493.8 |
-| Catalog | 207 | 275 | 1.966 | 508.6 |
-| Gauges | 821 | 376 | 1.925 | 519.6 |
-| Readouts | 89 | 195 | 1.611 | 620.9 |
-| Hex Field | 122 | 128 | 1.547 | 646.6 |
-| Waveform | 279 | 138 | 1.496 | 668.4 |
-| Emergency Takeover | 78 | 328 | 1.178 | 848.8 |
-| Modal | 37 | 123 | 0.993 | 1006.6 |
-| Disclosures | 106 | 130 | 0.924 | 1081.7 |
-| Overlay | 117 | 180 | 0.894 | 1118.6 |
-| Badges | 59 | 118 | 0.890 | 1124.0 |
-| Foundation | 66 | 133 | 0.810 | 1233.8 |
+| Connectors | 1615 | 640 | 6.234 | 160.4 |
+| Sync Block | 1239 | 315 | 6.063 | 164.9 |
+| Chart | 1169 | 547 | 5.913 | 169.1 |
+| Alert Flash | 283 | 364 | 5.423 | 184.4 |
+| Signal | 947 | 288 | 4.845 | 206.4 |
+| Telemetry | 506 | 619 | 3.116 | 320.9 |
+| Catalog | 204 | 275 | 2.126 | 470.3 |
+| Core Controls | 414 | 568 | 1.897 | 527.2 |
+| Logic Flow | 486 | 331 | 1.863 | 536.7 |
+| Gauges | 821 | 376 | 1.736 | 576.0 |
+| Alert Flash Takeover | 88 | 89 | 1.724 | 579.9 |
+| Readouts | 89 | 195 | 1.406 | 711.0 |
+| System Map | 791 | 255 | 1.221 | 818.9 |
+| Waveform | 279 | 138 | 0.877 | 1140.3 |
+| Emergency Takeover | 78 | 327 | 0.866 | 1155.3 |
+| Overlay | 117 | 180 | 0.852 | 1173.6 |
+| Badges | 59 | 118 | 0.844 | 1185.3 |
+| Modal | 37 | 123 | 0.827 | 1209.8 |
+| Cards | 82 | 85 | 0.773 | 1293.6 |
+| Disclosures | 103 | 130 | 0.745 | 1342.2 |
+| Hex Field | 122 | 128 | 0.734 | 1362.6 |
+| Foundation | 66 | 133 | 0.700 | 1428.9 |
 
-Before batching, the same Connectors workload measured 30.991 ms/frame with 1,509 UI nodes, and System Map measured 13.630 ms/frame with 803 UI nodes. All 22 final-shader 120-frame results are below the 8.33 ms average frame budget; Connectors is the slowest at 7.185 ms/frame. Three isolated 240-frame Connectors repeats measured 5.099, 6.100, and 6.091 ms/frame (164–196 frames/s). An isolated 240-frame System Map run measured 2.933 ms/frame. These are throughput comparisons under offscreen load, not presented monitor refresh measurements.
-
-After extending solid System Map tubes beneath the Kubernetes and fleet node slabs and keeping failed channels on the same centerline, an isolated 120-frame run on the same NVIDIA GB10 measured **4.662 ms/frame** with 791 display items and 255 UI nodes. The earlier 5.464 ms/frame row came from the sequential gallery sweep, so these runs are not a controlled before/after comparison. The endpoint change adds no display items or UI nodes.
-
-The Waveform row above captured four moving panels and two stationary reference panels. After giving all six panels the same host clock, an isolated 240-frame run on the NVIDIA GB10 measured **2.266 ms/frame** with 279 display items and 138 UI nodes. This newer measurement uses a longer isolated run, so it is not a like-for-like replacement for the sequential sweep row.
+All 22 sustained results are below the 8.33 ms average frame budget; Connectors is slowest at **6.234 ms/frame**. Earlier 120-frame Connectors sweeps of the preceding two-pass code ranged from **7.332 to 8.916 ms/frame**. The pre-migration gallery binary showed the same short-run variation, **7.524–8.894 ms/frame**, with the same 1,615 display items and 640 UI nodes. The one-pass package code removes an extra display-list mutation on material updates. These are offscreen throughput measurements, not presented monitor refresh guarantees.
 
 Functional performance gates are the workspace tests and GPU readbacks:
 

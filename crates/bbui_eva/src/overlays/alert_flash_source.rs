@@ -1,7 +1,8 @@
 use super::*;
+use crate::gpu_paint::AlarmTapeMode;
 use bbui_core::{UiKey, UiModalScopes};
 use bbui_layout::UiLayoutResult;
-use bbui_render::{AlarmTapeMode, UiPaint};
+use bbui_render::UiPaint;
 use bevy::ecs::world::World;
 use bevy::prelude::{Children, Component, Entity, Window};
 use std::time::Duration;
@@ -347,18 +348,22 @@ fn tape(
     width: f32,
     height: f32,
 ) -> WidgetNode {
-    block(Rgba::TRANSPARENT, width, height).with_paint(Primitive::AlarmTape {
-        rect: ClipRect {
-            x: 0.0,
-            y: 0.0,
-            width,
-            height,
-        },
-        mode,
-        color,
-        field,
-        phase,
-    })
+    block(Rgba::TRANSPARENT, width, height)
+        .with_paint(crate::gpu_paint::primitive(
+            crate::gpu_paint::EvaGpuPaint::AlarmTape {
+                rect: ClipRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width,
+                    height,
+                },
+                mode,
+                color,
+                field,
+                phase,
+            },
+        ))
+        .with_component(crate::gpu_paint::EvaDirectPaint)
 }
 
 struct WordTrackSpec {
@@ -1017,15 +1022,19 @@ impl AlertFlashHandle {
         }
         if scroll_changed || (options.variant == AlertFlashVariant::Emergency && blink_changed) {
             for entity in self.tapes.into_iter().flatten() {
-                if let Some(mut paint) = world.get_mut::<UiPaint>(entity)
-                    && let Primitive::AlarmTape { phase, color, .. } = &mut paint.0
-                {
-                    if scroll_changed {
-                        *phase = frame.scroll;
-                    }
-                    if options.variant == AlertFlashVariant::Emergency && blink_changed {
-                        color.3 = frame.blink;
-                    }
+                if let Some(mut paint) = world.get_mut::<UiPaint>(entity) {
+                    let _ = crate::gpu_paint::edit_recipe(&mut paint.0, |recipe| {
+                        if let crate::gpu_paint::EvaGpuPaint::AlarmTape { phase, color, .. } =
+                            recipe
+                        {
+                            if scroll_changed {
+                                *phase = frame.scroll;
+                            }
+                            if options.variant == AlertFlashVariant::Emergency && blink_changed {
+                                color.3 = frame.blink;
+                            }
+                        }
+                    });
                 }
             }
         }

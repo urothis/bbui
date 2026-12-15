@@ -1,13 +1,13 @@
 //! Change aware helpers for package owned semantic and retained child views.
 
-use bbui_core::{UiEnabled, UiNode, UiVisible, ui_components_changed_since};
+use bbui_core::{UiComponentSummaryCache, UiEnabled, UiNode, UiVisible};
 use bbui_layout::UiLayoutResult;
 use bevy_ecs::prelude::*;
 use bevy_ecs::{change_detection::Tick, component::ComponentId};
 use std::collections::HashMap;
 
 #[derive(Resource, Default)]
-struct ViewSyncGate(HashMap<&'static str, Tick>);
+pub(crate) struct ViewSyncGate(HashMap<&'static str, (Tick, UiComponentSummaryCache)>);
 
 /// Skip full owner scans while neither the model nor its layout changed.
 /// Each retained child view has its own clock because several views can share a model.
@@ -16,16 +16,20 @@ pub(crate) fn view_inputs_changed<T: Component>(world: &mut World, view: &'stati
     let model: ComponentId = world.register_component::<T>();
     let layout: ComponentId = world.register_component::<UiLayoutResult>();
     let node: ComponentId = world.register_component::<UiNode>();
-    let previous = world.resource::<ViewSyncGate>().0.get(view).copied();
-    let changed = previous.is_none_or(|last| {
-        ui_components_changed_since(world, &[model, layout], last)
+    world.resource_scope(|world, mut gate: Mut<ViewSyncGate>| {
+        let first = !gate.0.contains_key(view);
+        let entry = gate
+            .0
+            .entry(view)
+            .or_insert_with(|| (world.read_change_tick(), UiComponentSummaryCache::default()));
+        let changed = first
+            || entry.1.changed_since(world, &[model, layout], entry.0)
             || world.removed_with_id(model).next().is_some()
             || world.removed_with_id(layout).next().is_some()
-            || world.removed_with_id(node).next().is_some()
-    });
-    let now = world.read_change_tick();
-    world.resource_mut::<ViewSyncGate>().0.insert(view, now);
-    changed
+            || world.removed_with_id(node).next().is_some();
+        entry.0 = world.read_change_tick();
+        changed
+    })
 }
 
 pub(crate) fn component_changed_tick<T: Component>(world: &World, entity: Entity) -> Option<u32> {

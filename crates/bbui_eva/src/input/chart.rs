@@ -283,7 +283,7 @@ mod tests {
                 .resource::<Messages<ChartRangeChanged>>()
                 .iter_current_update_messages()
                 .any(|change| change.target == target
-                    && change.before == None
+                    && change.before.is_none()
                     && change.after == 4)
         );
         app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Key {

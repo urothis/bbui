@@ -48,7 +48,8 @@ fn scene_with_plugins(
                 ..Default::default()
             })
             .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin));
-        app.add_plugins(bbui::BbuiPlugin);
+        app.add_plugins(bbui::BbuiPlugin)
+            .add_plugins(bbui_eva::EvaPlugin);
         if !semantic_links {
             app.world_mut()
                 .remove_resource::<ConnectorLinkAccessibility>();
@@ -61,6 +62,11 @@ fn scene_with_plugins(
             TextPlugin,
             WidgetPlugin,
         ));
+        app.add_plugins(bbui_eva::EvaPlugin);
+        if !semantic_links {
+            app.world_mut()
+                .remove_resource::<ConnectorLinkAccessibility>();
+        }
     }
     if !full_plugin {
         app.insert_resource(Time::<()>::default());

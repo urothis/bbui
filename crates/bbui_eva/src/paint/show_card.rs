@@ -425,7 +425,7 @@ pub(crate) fn paint_eva_show_card(
             output.push(item(
                 clip,
                 z,
-                Primitive::ChamferedRect {
+                crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::ChamferedRect {
                     rect: ClipRect::from(rect),
                     fill: dim(fill),
                     border: dim(border),
@@ -434,7 +434,7 @@ pub(crate) fn paint_eva_show_card(
                     cut_y: 0.2,
                     gradient,
                     gradient_phase: card.gradient_phase,
-                },
+                }),
             ));
             card_text(
                 world,
@@ -503,7 +503,7 @@ pub(crate) fn paint_eva_show_card(
                 output.push(item(
                     clip,
                     z + 3,
-                    Primitive::ChamferedRect {
+                    crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::ChamferedRect {
                         rect: ClipRect::from(rect),
                         fill: Rgba::TRANSPARENT,
                         border: palette.text,
@@ -512,7 +512,7 @@ pub(crate) fn paint_eva_show_card(
                         cut_y: 0.2,
                         gradient: None,
                         gradient_phase: 0.0,
-                    },
+                    }),
                 ));
             }
         }

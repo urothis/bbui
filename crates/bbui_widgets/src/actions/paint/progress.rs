@@ -2,10 +2,11 @@ use super::*;
 use crate::ProgressFill;
 use bbui_style::UiReducedMotion;
 
-static EVA_SWEEP: std::sync::LazyLock<bbui_motion::MotionCurve> = std::sync::LazyLock::new(|| {
-    bbui_motion::MotionCurve::cubic_bezier(0.65, 0.0, 0.35, 1.0)
-        .unwrap_or(bbui_motion::MotionCurve::EaseInOut)
-});
+static INDETERMINATE_SWEEP: std::sync::LazyLock<bbui_motion::MotionCurve> =
+    std::sync::LazyLock::new(|| {
+        bbui_motion::MotionCurve::cubic_bezier(0.65, 0.0, 0.35, 1.0)
+            .unwrap_or(bbui_motion::MotionCurve::EaseInOut)
+    });
 
 pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     let Some(progress) = paint.world.get::<Progress>(paint.entity).cloned() else {
@@ -204,7 +205,7 @@ pub(super) fn paint_progress(paint: &mut PaintEntityContext<'_>) {
     }
     let (start, end) = if progress.indeterminate && progress.style.sweep_through {
         let width = rect.width * 0.32;
-        let eased = EVA_SWEEP.sample(progress.phase.rem_euclid(1.0));
+        let eased = INDETERMINATE_SWEEP.sample(progress.phase.rem_euclid(1.0));
         let x = rect.x + rect.width * (-0.32 + 1.344 * eased);
         (x.max(rect.x), (x + width).min(rect.x + rect.width))
     } else if progress.indeterminate {

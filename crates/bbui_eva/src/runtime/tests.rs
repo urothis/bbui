@@ -34,18 +34,31 @@ fn hex_field_mounts_and_repaints_through_package_plugin() {
     app.update();
     let list = app.world().resource::<DisplayList>();
     let fragment = list.widget_fragments().get(&entity).unwrap();
+    assert!(fragment.items.iter().any(|item| {
+        matches!(
+            item.primitive,
+            bbui_render::Primitive::CustomMaterial { .. }
+        )
+    }));
     assert!(
-        fragment
-            .items
+        crate::gpu::material_snapshots(app.world(), entity)
             .iter()
-            .any(|item| { matches!(item.primitive, bbui_render::Primitive::HexField { .. }) })
+            .any(|material| material.parameters.w < 3.0)
     );
+    let handles = crate::gpu::material_handles(app.world(), entity);
+    assert!(!handles.is_empty());
+    assert!(
+        list.pending_widget_fragment_changes()
+            .any(|owner| owner == entity)
+    );
+    app.update();
     app.world_mut()
         .get_mut::<hex_field::EvaHexField>(entity)
         .unwrap()
         .set_progress(0.5)
         .unwrap();
     app.update();
+    assert_eq!(crate::gpu::material_handles(app.world(), entity), handles);
     assert!(
         app.world()
             .resource::<DisplayList>()
@@ -150,7 +163,17 @@ fn hex_field_source_overlays_keep_regions_and_idle_fragment() {
     assert_eq!(
         before
             .iter()
-            .filter(|item| matches!(item.primitive, bbui_render::Primitive::AlarmTape { .. }))
+            .filter(|item| matches!(
+                item.primitive,
+                bbui_render::Primitive::CustomMaterial { .. }
+            ))
+            .count(),
+        3
+    );
+    assert_eq!(
+        crate::gpu::material_snapshots(app.world(), entity)
+            .iter()
+            .filter(|material| (6.0..=8.75).contains(&material.parameters.w))
             .count(),
         2
     );
@@ -206,10 +229,14 @@ fn solenoid_mounts_with_retained_gpu_paint_and_inherited_theme() {
     .unwrap();
     app.update();
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        item.primitive,
+        bbui_render::Primitive::CustomMaterial { .. }
+    )));
     assert!(
-        items
+        crate::gpu::material_snapshots(app.world(), entity)
             .iter()
-            .any(|item| matches!(item.primitive, bbui_render::Primitive::SolenoidGraph { .. }))
+            .any(|material| material.parameters.w == 12.0)
     );
     let previous = items.clone();
     app.update();
@@ -267,7 +294,12 @@ fn waveform_retains_three_gpu_tubes_and_repaints_on_host_changes() {
         app.world().resource::<DisplayList>().widget_fragments()[&entity]
             .items
             .iter()
-            .filter(|item| matches!(item.primitive, bbui_render::Primitive::WaveformTube { .. }))
+            .filter(|item| {
+                matches!(
+                    item.primitive,
+                    bbui_render::Primitive::CustomMaterial { .. }
+                )
+            })
             .count()
     };
     assert_eq!(tubes(&app), 3);
@@ -451,7 +483,6 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
     use bbui_core::{UiEnabled, UiFocus};
     use bbui_layout::UiLayoutResult;
     use bbui_render::Primitive;
-    use bbui_style::Rgba;
     use bbui_widgets::Button;
     use bbui_widgets::actions::{WidgetEvent, WidgetEventQueue};
 
@@ -511,10 +542,14 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
         list.widget_fragments()[&owners[2]]
             .items
             .iter()
-            .any(|item| matches!(
-                &item.primitive,
-                Primitive::ChamferedRect { cut_x, cut_y, .. } if *cut_x == 0.16 && *cut_y == 0.2
-            ))
+            .any(|item| matches!(&item.primitive, Primitive::CustomMaterial { .. }))
+    );
+    assert!(
+        crate::gpu::material_snapshots(app.world(), owners[2])
+            .iter()
+            .any(|material| material.parameters.w == 5.5
+                && material.parameters.y == 0.16
+                && material.parameters.z == 0.2)
     );
 
     app.world_mut()
@@ -523,30 +558,23 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
         .focused = Some(owners[2]);
     app.update();
     assert!(
-        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
-            .items
+        crate::gpu::material_snapshots(app.world(), owners[2])
             .iter()
-            .any(|item| matches!(
-                &item.primitive,
-                Primitive::ChamferedRect { fill, border_width, .. }
-                    if *fill == Rgba::TRANSPARENT && *border_width == 2.0
-            ))
+            .any(|material| material.parameters.w == 5.5
+                && material.background == bevy::math::Vec4::ZERO
+                && material.parameters.x == 2.0)
     );
     app.world_mut()
         .entity_mut(owners[2])
         .insert(UiEnabled(false));
     app.update();
-    let chamber_shapes: Vec<_> = app.world().resource::<DisplayList>().widget_fragments()
-        [&owners[2]]
-        .items
-        .iter()
-        .filter_map(|item| match &item.primitive {
-            Primitive::ChamferedRect { fill, .. } => Some(*fill),
-            _ => None,
-        })
+    let chamber_shapes: Vec<_> = crate::gpu::material_snapshots(app.world(), owners[2])
+        .into_iter()
+        .filter(|material| material.parameters.w == 5.5)
+        .map(|material| material.background.w)
         .collect();
     assert_eq!(chamber_shapes.len(), 1);
-    assert!((chamber_shapes[0].3 - 0.36).abs() < 0.001);
+    assert!((chamber_shapes[0] - 0.36).abs() < 0.001);
     app.world_mut()
         .entity_mut(owners[2])
         .insert(UiEnabled(true));
@@ -606,28 +634,21 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
     );
     app.update();
     assert!(
-        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
-            .items
+        crate::gpu::material_snapshots(app.world(), owners[2])
             .iter()
-            .any(|item| matches!(
-                &item.primitive,
-                Primitive::ChamferedRect { gradient: Some(_), gradient_phase, .. }
-                    if *gradient_phase == 0.25
-            ))
+            .any(|material| material.parameters.w == 5.5
+                && material.pointer.x == 1.0
+                && material.pointer.y == 0.25)
     );
     app.world_mut()
         .entity_mut(owners[2])
         .insert(UiEnabled(false));
     app.update();
     assert!(
-        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
-            .items
+        crate::gpu::material_snapshots(app.world(), owners[2])
             .iter()
-            .any(|item| matches!(
-                &item.primitive,
-                Primitive::ChamferedRect { gradient: Some(colors), .. }
-                    if (colors[0].3 - 0.216).abs() < 0.001
-            ))
+            .any(|material| material.parameters.w == 5.5
+                && (material.active.w - 0.216).abs() < 0.001)
     );
 }
 
@@ -771,17 +792,22 @@ fn eva_countdown_idle_and_one_centisecond_change_are_local() {
             .is_empty()
     );
     let target = digits[6];
+    let handles = crate::gpu::material_handles(app.world(), target);
+    let before = crate::gpu::material_snapshots(app.world(), target);
     app.world_mut()
         .get_mut::<SevenSegmentReadout>(target)
         .unwrap()
         .masks[4] = seven_segment_mask(1);
     app.update();
-    assert_eq!(
+    assert!(
         app.world_mut()
             .resource_mut::<DisplayList>()
-            .take_widget_fragment_changes(),
-        vec![target]
+            .take_widget_fragment_changes()
+            .is_empty(),
+        "a uniform update must retain the existing render node"
     );
+    assert_eq!(crate::gpu::material_handles(app.world(), target), handles);
+    assert_ne!(crate::gpu::material_snapshots(app.world(), target), before);
     assert_eq!(
         app.world()
             .resource::<DisplayList>()
@@ -792,7 +818,7 @@ fn eva_countdown_idle_and_one_centisecond_change_are_local() {
 }
 
 #[test]
-fn eva_countdown_console_direct_tick_repaints_only_digits() {
+fn eva_countdown_console_direct_tick_updates_only_digit_material() {
     use crate::{
         EvaTheme, EvaVisuals,
         telemetry::{
@@ -859,6 +885,8 @@ fn eva_countdown_console_direct_tick_repaints_only_digits() {
             .take_widget_fragment_changes()
             .is_empty()
     );
+    let handles = crate::gpu::material_handles(app.world(), digits);
+    let before = crate::gpu::material_snapshots(app.world(), digits);
 
     let next = CountdownReading {
         remaining_centiseconds: 9_499,
@@ -873,12 +901,15 @@ fn eva_countdown_console_direct_tick_repaints_only_digits() {
         .unwrap()
         .0 = next.display_value();
     app.update();
-    assert_eq!(
+    assert!(
         app.world_mut()
             .resource_mut::<DisplayList>()
-            .take_widget_fragment_changes(),
-        vec![digits]
+            .take_widget_fragment_changes()
+            .is_empty(),
+        "the digit material should update without replacing its render node"
     );
+    assert_eq!(crate::gpu::material_handles(app.world(), digits), handles);
+    assert_ne!(crate::gpu::material_snapshots(app.world(), digits), before);
     assert_eq!(
         app.world().get::<UiAccessibleName>(digits).unwrap().0,
         "1:34.99"

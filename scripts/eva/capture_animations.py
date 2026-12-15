@@ -136,7 +136,9 @@ def main() -> None:
     parser.add_argument("--alert-flash-takeover", action="store_true", help="capture full-window Alert Flash")
     parser.add_argument("--emergency-takeover", action="store_true", help="capture full-window Emergency")
     parser.add_argument("--frames-dir", type=Path, help="encode previously captured frames")
+    parser.add_argument("--release", action="store_true", help="capture with the optimized renderer build")
     args = parser.parse_args()
+    profile_args = ["--release"] if args.release else []
     if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
         parser.error("choose one gallery")
     if args.emergency_takeover:
@@ -202,7 +204,7 @@ def main() -> None:
             for start, end in batches:
                 subprocess.run(
                     [
-                        "cargo", "test", "-p", "bbui", "--example", example,
+                        "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
                         "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
                     ],
                     cwd=ROOT,
@@ -221,7 +223,7 @@ def main() -> None:
         if args.overlay and not args.frames_dir:
             subprocess.run(
                 [
-                    "cargo", "test", "-p", "bbui", "--example", example,
+                    "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
                     "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
                 ],
                 cwd=ROOT,
@@ -231,15 +233,6 @@ def main() -> None:
                     "BBUI_EVA_CAPTURE_OPEN_TOOLTIP": "1",
                     "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                 },
-                check=True,
-            )
-            subprocess.run(
-                [
-                    "cargo", "test", "-p", "bbui", "--example", example,
-                    "capture_dialogs", "--locked", "--", "--ignored", "--nocapture",
-                ],
-                cwd=ROOT,
-                env={**os.environ, "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
                 check=True,
             )
         paths = sorted(frames_dir.glob("[0-9][0-9][0-9].png"))
@@ -279,9 +272,11 @@ def main() -> None:
             ImageChops.difference(a, b).getbbox() is not None
             for a, b in zip(frames, frames[1:], strict=False)
         )
-        # Disclosures move only during the two short reveal transitions. A
-        # full-cycle ambient animation should change almost every sample.
-        minimum_changes = 12 if args.disclosures else 140 if args.emergency_takeover else 110
+        # Disclosures move only during the two short reveal transitions.
+        # Emergency deliberately holds a settled wall at the end of its
+        # four-second clip, so require motion across the ignition and strike
+        # without counting the static hold as a failed animation.
+        minimum_changes = 12 if args.disclosures else 130 if args.emergency_takeover else 110
         if changes < minimum_changes:
             raise RuntimeError(f"only {changes} of {frame_count - 1} frame transitions changed (minimum {minimum_changes})")
         if args.solenoid or args.solenoid_closeup:

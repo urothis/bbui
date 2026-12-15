@@ -1,4 +1,5 @@
 //! Window overlays styled with a scoped Eva palette.
+use crate::gpu_paint::AlarmTapeMode;
 
 use bevy::ecs::entity::Entity;
 use std::time::Duration;
@@ -7,7 +8,7 @@ use crate::{EvaFontRole, EvaPalette, EvaPreset, EvaTheme, EvaTone, EvaVisuals, p
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
-use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
+use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     PopoverPanelOptions, TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects,
@@ -328,26 +329,29 @@ fn source_dialog_content(
                 .with_style(hazard_style)
                 .with_width(UiLength::Fill(1.0))
                 .with_height(UiLength::Px(14.0 * theme.density))
-                .with_paint(Primitive::AlarmTape {
-                    rect: ClipRect {
-                        x: 0.0,
-                        y: 0.0,
-                        width: 1.0,
-                        height: 1.0,
+                .with_paint(crate::gpu_paint::primitive(
+                    crate::gpu_paint::EvaGpuPaint::AlarmTape {
+                        rect: ClipRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1.0,
+                            height: 1.0,
+                        },
+                        mode: if theme.preset == EvaPreset::Original {
+                            AlarmTapeMode::HatchWide
+                        } else {
+                            AlarmTapeMode::HatchThin
+                        },
+                        color: theme.palette.danger,
+                        field: if theme.preset == EvaPreset::Original {
+                            theme.palette.background
+                        } else {
+                            Rgba::TRANSPARENT
+                        },
+                        phase: 0.0,
                     },
-                    mode: if theme.preset == EvaPreset::Original {
-                        AlarmTapeMode::HatchWide
-                    } else {
-                        AlarmTapeMode::HatchThin
-                    },
-                    color: theme.palette.danger,
-                    field: if theme.preset == EvaPreset::Original {
-                        theme.palette.background
-                    } else {
-                        Rgba::TRANSPARENT
-                    },
-                    phase: 0.0,
-                })
+                ))
+                .with_component(crate::gpu_paint::EvaDirectPaint)
                 .with_role("presentation"),
         );
     }
@@ -1082,25 +1086,28 @@ pub fn emergency_hex_with(
     .with_layout(layout)
     .with_width(UiLength::Px(size))
     .with_height(UiLength::Px(height))
-    .with_paint(Primitive::HexTile {
-        rect: ClipRect {
-            x: 0.0,
-            y: 0.0,
-            width: size,
-            height,
+    .with_paint(crate::gpu_paint::primitive(
+        crate::gpu_paint::EvaGpuPaint::HexTile {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: size,
+                height,
+            },
+            fill,
+            fill_gradient,
+            gradient_phase,
+            outline,
+            mark_fill,
+            mark_outline,
+            strike,
+            border_width: if fui { 1.0 } else { 0.0 },
+            grain: if fui { grain * 0.6 } else { grain },
+            bloom_strength,
+            strike_progress: strike_progress.unwrap_or(1.0),
         },
-        fill,
-        fill_gradient,
-        gradient_phase,
-        outline,
-        mark_fill,
-        mark_outline,
-        strike,
-        border_width: if fui { 1.0 } else { 0.0 },
-        grain: if fui { grain * 0.6 } else { grain },
-        bloom_strength,
-        strike_progress: strike_progress.unwrap_or(1.0),
-    })
+    ))
+    .with_component(crate::gpu_paint::EvaDirectPaint)
     .with_role(if options.decorative {
         "decorative"
     } else {
@@ -1174,7 +1181,14 @@ pub fn emergency(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gpu_paint::{EvaGpuPaint, recipe};
     use bbui_style::ThemeKind;
+
+    fn gpu(node: &WidgetNode) -> Option<EvaGpuPaint> {
+        node.component::<bbui_render::UiPaint>()
+            .and_then(|paint| recipe(&paint.0))
+            .cloned()
+    }
 
     #[test]
     fn source_tooltip_uses_published_delay_offset_and_padding() {
@@ -1275,13 +1289,13 @@ mod tests {
         );
         assert_eq!(tile.role.as_deref(), Some("img"));
         assert_eq!(tile.accessible_name.as_deref(), Some("EMERGENCY"));
-        let Some(bbui_render::UiPaint(Primitive::HexTile {
+        let Some(EvaGpuPaint::HexTile {
             rect,
             fill,
             mark_fill,
             strike_progress,
             ..
-        })) = tile.component::<bbui_render::UiPaint>().cloned()
+        }) = gpu(&tile)
         else {
             panic!("source tile must use one native GPU primitive");
         };
@@ -1306,12 +1320,12 @@ mod tests {
             },
         );
         assert!(matches!(
-            gradient_tile.component::<bbui_render::UiPaint>().cloned(),
-            Some(bbui_render::UiPaint(Primitive::HexTile {
+            gpu(&gradient_tile),
+            Some(EvaGpuPaint::HexTile {
                 fill_gradient: Some(colors),
                 gradient_phase: Some(phase),
                 ..
-            })) if colors == gradient_colors && phase == 0.25
+            }) if colors == gradient_colors && phase == 0.25
         ));
 
         let modern = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
@@ -1327,21 +1341,18 @@ mod tests {
             &visuals,
         );
         let (
-            Some(bbui_render::UiPaint(Primitive::HexTile {
+            Some(EvaGpuPaint::HexTile {
                 fill: outline_fill,
                 mark_fill: outline_mark,
                 grain: outline_grain,
                 ..
-            })),
-            Some(bbui_render::UiPaint(Primitive::HexTile {
+            }),
+            Some(EvaGpuPaint::HexTile {
                 fill: lit_fill,
                 mark_fill: lit_mark,
                 ..
-            })),
-        ) = (
-            outline.component::<bbui_render::UiPaint>().cloned(),
-            lit.component::<bbui_render::UiPaint>().cloned(),
-        )
+            }),
+        ) = (gpu(&outline), gpu(&lit))
         else {
             panic!("FUI variants must use native GPU primitives");
         };
@@ -1360,8 +1371,8 @@ mod tests {
             &visuals,
         );
         assert!(matches!(
-            textured.component::<bbui_render::UiPaint>().cloned(),
-            Some(bbui_render::UiPaint(Primitive::HexTile { grain, .. })) if grain == 0.26
+            gpu(&textured),
+            Some(EvaGpuPaint::HexTile { grain, .. }) if grain == 0.26
         ));
 
         let mut palette = original.palette;
@@ -1373,7 +1384,7 @@ mod tests {
             &visuals,
         );
         assert!(
-            matches!(recolored.component::<bbui_render::UiPaint>().cloned(), Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+            matches!(gpu(&recolored), Some(EvaGpuPaint::HexTile { fill, .. })
             if fill == palette.danger)
         );
     }
@@ -1389,8 +1400,8 @@ mod tests {
             &EvaVisuals::default(),
         );
         assert!(matches!(
-            stock.component::<bbui_render::UiPaint>().cloned(),
-            Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+            gpu(&stock),
+            Some(EvaGpuPaint::HexTile { fill, .. })
                 if fill == Rgba(1.0, 34.0 / 255.0, 20.0 / 255.0, 1.0)
         ));
         theme.palette.danger = Rgba(0.2, 0.7, 0.8, 1.0);
@@ -1401,8 +1412,8 @@ mod tests {
             &EvaVisuals::default(),
         );
         assert!(matches!(
-            custom.component::<bbui_render::UiPaint>().cloned(),
-            Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+            gpu(&custom),
+            Some(EvaGpuPaint::HexTile { fill, .. })
                 if fill == theme.palette.danger
         ));
     }
@@ -1439,13 +1450,11 @@ mod tests {
             Some(&UiStyleValue::Integer(10_003))
         );
         assert!(matches!(
-            content.children[0]
-                .component::<bbui_render::UiPaint>()
-                .cloned(),
-            Some(bbui_render::UiPaint(Primitive::AlarmTape {
+            gpu(&content.children[0]),
+            Some(EvaGpuPaint::AlarmTape {
                 mode: AlarmTapeMode::HatchWide,
                 ..
-            }))
+            })
         ));
         assert_eq!(
             content.children[1].children[0].key.as_deref(),

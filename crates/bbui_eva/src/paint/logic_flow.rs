@@ -307,7 +307,7 @@ pub(crate) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
         ctx.out.push(item(
             ctx.clip,
             ctx.z + 1,
-            Primitive::RadialOverlay {
+            crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::RadialOverlay {
                 rect,
                 color: Rgba(
                     colors.cell.0,
@@ -318,7 +318,7 @@ pub(crate) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
                 center: [0.45, 0.45],
                 radii: [0.8, 0.7],
                 fade_at: 0.7,
-            },
+            }),
         ));
     }
     for link in flow.graph.links() {

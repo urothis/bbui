@@ -528,7 +528,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             ctx.out.push(item(
                 ctx.clip,
                 ctx.z + 4,
-                Primitive::CutCornerRect {
+                crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::CutCornerRect {
                     rect: bounds,
                     fill: gradient.map_or(color, |pair| pair[0]),
                     fill_end: gradient.map(|pair| pair[1]),
@@ -536,7 +536,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     border_width: if triad { 3.0 } else { 2.0 },
                     cut_ratio: if triad { 0.42 } else { 0.4 },
                     corners: p.cuts,
-                },
+                }),
             ));
         }
         let label = node.display_name();

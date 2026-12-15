@@ -470,6 +470,7 @@ fn emergency_scene(paint: bool) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let parent = app
@@ -508,6 +509,7 @@ fn flash_scene(paint: bool) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -538,6 +540,7 @@ fn hex_scene(count: usize, paint: bool) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -589,6 +592,7 @@ fn tooltip_scene(count: usize) -> App {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -626,6 +630,7 @@ fn content_popover_scene(count: usize) -> App {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app

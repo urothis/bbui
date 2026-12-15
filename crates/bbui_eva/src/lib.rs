@@ -43,6 +43,9 @@ pub mod waveform;
 pub(crate) use theme::themed_for_entity;
 
 pub mod accessibility;
+mod gpu;
+pub mod gpu_paint;
+mod gpu_values;
 mod input;
 mod paint;
 mod runtime;

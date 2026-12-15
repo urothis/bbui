@@ -1,8 +1,9 @@
 //! Host-controlled composition of the published countdown chassis and its controls.
+use crate::gpu_paint::AlarmTapeMode;
 
 use super::*;
 use bbui_layout::UiLayoutNode;
-use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
+use bbui_render::{ClipRect, Primitive};
 use bbui_style::ThemeKind;
 use bbui_widgets::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, UiBorderEffect, UiVisualEffects,
@@ -139,13 +140,16 @@ fn power_box(
     })
     .with_width(UiLength::Fill(1.0));
     let stripes = WidgetNode::row([])
-        .with_paint(Primitive::AlarmTape {
-            rect: unit_rect(),
-            mode: AlarmTapeMode::HatchWide,
-            color: if selected { accent } else { background },
-            field: background,
-            phase: 0.0,
-        })
+        .with_paint(crate::gpu_paint::primitive(
+            crate::gpu_paint::EvaGpuPaint::AlarmTape {
+                rect: unit_rect(),
+                mode: AlarmTapeMode::HatchWide,
+                color: if selected { accent } else { background },
+                field: background,
+                phase: 0.0,
+            },
+        ))
+        .with_component(crate::gpu_paint::EvaDirectPaint)
         .with_hit_test_excluded()
         .with_width(UiLength::Fill(0.34))
         .with_height(UiLength::Fill(1.0));

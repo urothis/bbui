@@ -24,7 +24,9 @@ pub use input::{
     UiInputEvent, UiInputQueue, UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent,
     UiRoutedEvents, UiWheelUnit, clear_invalid_ui_focus, process_ui_input, refresh_ui_hover,
 };
-pub use invalidation::{UiDirty, UiDirtyBatch, UiDirtyDomain, ui_components_changed_since};
+pub use invalidation::{
+    UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, ui_components_changed_since,
+};
 
 /// Lossless values shared by numeric controls and expression variables.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -9,22 +9,112 @@ use crate::{
     signals, solenoid, telemetry, waveform,
 };
 use bbui_core::{
-    UiChildren, UiEnabled, UiFocus, UiNode, UiParent, UiSystems, UiVisible,
-    ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiEnabled, UiFocus, UiNode, UiParent, UiSystems, UiVisible,
 };
 use bbui_layout::UiLayoutResult;
 #[cfg(test)]
 use bbui_render::DisplayList;
+use bbui_render::UiPaint;
 use bbui_style::UiThemeScope;
 use bbui_widgets::{Panel, WidgetRegistrationExt};
 use bevy::prelude::*;
-use bevy_ecs::{change_detection::Tick, component::ComponentId, prelude::Changed};
+use bevy_ecs::{
+    change_detection::Tick,
+    component::ComponentId,
+    prelude::{Added, Changed, Or},
+};
 
 /// Registers themed widgets and their retained input and paint systems.
 pub struct EvaPlugin;
 
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum EvaViewSet {
+    Widgets,
+    Connectors,
+    Flow,
+    Map,
+}
+
+fn has_eva_views<T: Component>(views: Query<(), With<T>>, removed: RemovedComponents<T>) -> bool {
+    !views.is_empty() || !removed.is_empty()
+}
+
+#[expect(
+    clippy::type_complexity,
+    reason = "Bevy filters package-owned direct paint by marker and change ticks"
+)]
+fn eva_widget_work(
+    world: &World,
+    active_motion: Query<(), With<connectors::ConnectorAnimating>>,
+    direct_paint: Query<
+        (),
+        (
+            With<crate::gpu_paint::EvaDirectPaint>,
+            Or<(Added<crate::gpu_paint::EvaDirectPaint>, Changed<UiPaint>)>,
+        ),
+    >,
+) -> bool {
+    let Some(gate) = world
+        .get_resource::<EvaPaintSummaryGate>()
+        .filter(|gate| gate.initialized)
+    else {
+        return true;
+    };
+    let routed = world
+        .get_resource::<bbui_core::UiRoutedEvents>()
+        .is_some_and(|events| !events.events.is_empty());
+    let proxy_events = world
+        .get_resource::<Messages<bbui_core::AccessibleProxyAction>>()
+        .is_some_and(|events| !events.is_empty());
+    let now = world.read_change_tick();
+    let changed = gate.summary.changed_since_readonly(world, gate.last)
+        || world
+            .get_resource_change_ticks::<UiFocus>()
+            .is_some_and(|ticks| ticks.is_changed(gate.last, now))
+        || world
+            .get_resource_change_ticks::<bbui_style::Theme>()
+            .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+    let has_direct_paint = world
+        .component_id::<crate::gpu_paint::EvaDirectPaint>()
+        .and_then(|component| world.storages().sparse_sets.get(component))
+        .is_some_and(|paints| !paints.is_empty());
+    let removed = [
+        world.component_id::<UiNode>(),
+        world.component_id::<UiEnabled>(),
+        world.component_id::<UiLayoutResult>(),
+        world.component_id::<UiVisible>(),
+        world.component_id::<UiParent>(),
+        world.component_id::<UiChildren>(),
+        world.component_id::<UiThemeScope>(),
+        world.component_id::<crate::gpu_paint::EvaDirectPaint>(),
+        world.component_id::<UiPaint>(),
+        world.component_id::<EvaConnectors>(),
+        world.component_id::<EvaLogicFlow>(),
+        world.component_id::<EvaSystemMap>(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|component| world.removed_with_id(component).next().is_some());
+    changed
+        || removed
+        || routed
+        || proxy_events
+        || !active_motion.is_empty()
+        || (has_direct_paint && !direct_paint.is_empty())
+}
+
 impl Plugin for EvaPlugin {
     fn build(&self, app: &mut App) {
+        app.configure_sets(
+            Update,
+            (
+                EvaViewSet::Widgets.run_if(eva_widget_work),
+                EvaViewSet::Connectors.run_if(has_eva_views::<EvaConnectors>),
+                EvaViewSet::Flow.run_if(has_eva_views::<EvaLogicFlow>),
+                EvaViewSet::Map.run_if(has_eva_views::<EvaSystemMap>),
+            ),
+        );
+        crate::gpu::register(app);
         crate::theme::install_fonts(app.world_mut());
         crate::accessibility::register(app);
         app.init_resource::<connectors::ConnectorLinkAccessibility>()
@@ -32,6 +122,7 @@ impl Plugin for EvaPlugin {
             .init_resource::<flow::FlowCellAccessibility>();
         app.init_resource::<EvaPaintDirty>()
             .init_resource::<EvaPaintSummaryGate>()
+            .init_resource::<crate::view_sync::ViewSyncGate>()
             .init_resource::<connectors::ConnectorWiringItems>()
             .init_resource::<connectors::ConnectorLinkItems>()
             .init_resource::<connectors::ConnectorProxyActions>()
@@ -63,6 +154,7 @@ impl Plugin for EvaPlugin {
             .add_systems(
                 Update,
                 crate::accessibility::process_proxy_actions
+                    .in_set(EvaViewSet::Widgets)
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::apply_widget_actions),
@@ -84,6 +176,8 @@ impl Plugin for EvaPlugin {
                     connectors::sync_connector_link_views,
                 )
                     .chain()
+                    .in_set(EvaViewSet::Widgets)
+                    .in_set(EvaViewSet::Connectors)
                     .in_set(UiSystems::Widgets)
                     .after(crate::accessibility::process_proxy_actions)
                     .before(bbui_widgets::actions::collect_widget_paint),
@@ -99,6 +193,8 @@ impl Plugin for EvaPlugin {
                     flow::sync_flow_cell_views,
                 )
                     .chain()
+                    .in_set(EvaViewSet::Widgets)
+                    .in_set(EvaViewSet::Flow)
                     .in_set(UiSystems::Widgets)
                     .after(crate::accessibility::process_proxy_actions)
                     .before(bbui_widgets::actions::collect_widget_paint),
@@ -115,6 +211,8 @@ impl Plugin for EvaPlugin {
                     system_map::sync_system_map_node_views,
                 )
                     .chain()
+                    .in_set(EvaViewSet::Widgets)
+                    .in_set(EvaViewSet::Map)
                     .in_set(UiSystems::Widgets)
                     .after(crate::accessibility::process_proxy_actions)
                     .before(bbui_widgets::actions::collect_widget_paint),
@@ -126,6 +224,7 @@ impl Plugin for EvaPlugin {
             .add_systems(
                 Update,
                 input::process_hex_input
+                    .in_set(EvaViewSet::Widgets)
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::collect_widget_paint)
@@ -134,6 +233,7 @@ impl Plugin for EvaPlugin {
             .add_systems(
                 Update,
                 input::process_chart_input
+                    .in_set(EvaViewSet::Widgets)
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::collect_widget_paint)
@@ -141,8 +241,13 @@ impl Plugin for EvaPlugin {
             )
             .add_systems(
                 Update,
-                (collect_eva_dirty, paint_eva_widgets.run_if(eva_paint_dirty))
+                (
+                    collect_eva_dirty,
+                    paint_eva_widgets.run_if(eva_paint_dirty),
+                    crate::gpu::convert_changed_direct_paints,
+                )
                     .chain()
+                    .in_set(EvaViewSet::Widgets)
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::collect_widget_paint),
             );
@@ -173,6 +278,7 @@ struct EvaPaintDirty {
 #[derive(Resource, Default)]
 struct EvaPaintSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
     focused: std::collections::HashSet<Entity>,
@@ -221,7 +327,11 @@ fn collect_eva_dirty(world: &mut World) {
                 gate.last = world.read_change_tick();
                 return (true, false, Vec::new(), Vec::new());
             }
-            let changed = ui_components_changed_since(world, &gate.components, gate.last);
+            let gate_fields = &mut *gate;
+            let changed =
+                gate_fields
+                    .summary
+                    .changed_since(world, &gate_fields.components, gate_fields.last);
             let now = world.read_change_tick();
             let (focus_cards, focus_charts) = if world
                 .get_resource_change_ticks::<UiFocus>()
@@ -292,6 +402,11 @@ fn collect_eva_dirty(world: &mut World) {
     world.increment_change_tick();
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    reason = "Bevy injects independent typed queries for each registered Eva paint family"
+)]
 fn collect_eva_dirty_query(
     mut pending: ResMut<EvaPaintDirty>,
     hex: Query<Entity, PaintChanges<hex_field::EvaHexField>>,

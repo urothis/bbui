@@ -163,6 +163,7 @@ fn progress_scene(count: usize, preset: EvaPreset) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -219,6 +220,7 @@ fn scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app

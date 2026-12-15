@@ -37,6 +37,7 @@ fn scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -83,6 +84,7 @@ fn labeled_input_scene(count: usize) -> App {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -119,6 +121,7 @@ fn bilingual_switch_scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -172,6 +175,7 @@ fn slider_scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -218,6 +222,7 @@ fn segmented_scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -278,6 +283,7 @@ fn tabs_scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -352,6 +358,7 @@ fn table_scene(count: usize) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app

@@ -112,3 +112,58 @@ where
         app.add_plugins(UiMaterialPlugin::<T>::default());
     }
 }
+
+trait ErasedDeferred: Send + Sync {
+    fn as_any(&self) -> &dyn Any;
+    fn eq(&self, other: &dyn ErasedDeferred) -> bool;
+    fn name(&self) -> &'static str;
+}
+
+struct TypedDeferred<T: Any + PartialEq + Send + Sync>(T);
+
+impl<T: Any + PartialEq + Send + Sync> ErasedDeferred for TypedDeferred<T> {
+    fn as_any(&self) -> &dyn Any {
+        &self.0
+    }
+
+    fn eq(&self, other: &dyn ErasedDeferred) -> bool {
+        other
+            .as_any()
+            .downcast_ref::<T>()
+            .is_some_and(|other| self.0 == *other)
+    }
+
+    fn name(&self) -> &'static str {
+        type_name::<T>()
+    }
+}
+
+/// Typed paint data owned by an extension package. The package converts it to
+/// `CustomMaterial` before render sync; the generic renderer never interprets it.
+#[derive(Clone)]
+pub struct DeferredMaterial(Arc<dyn ErasedDeferred>);
+
+impl DeferredMaterial {
+    pub fn new<T: Any + PartialEq + Send + Sync>(value: T) -> Self {
+        Self(Arc::new(TypedDeferred(value)))
+    }
+
+    pub fn downcast_ref<T: Any>(&self) -> Option<&T> {
+        self.0.as_any().downcast_ref::<T>()
+    }
+}
+
+impl PartialEq for DeferredMaterial {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq(&*other.0)
+    }
+}
+
+impl fmt::Debug for DeferredMaterial {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("DeferredMaterial")
+            .field(&self.0.name())
+            .finish()
+    }
+}

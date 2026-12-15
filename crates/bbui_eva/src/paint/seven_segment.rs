@@ -13,12 +13,12 @@ pub(crate) fn paint_eva_seven_segment(paint: &mut PaintEntityContext<'_>) {
     paint.output.push(item(
         paint.clip,
         paint.z,
-        Primitive::SevenSegmentDisplay {
+        crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::SevenSegmentDisplay {
             rect: ClipRect::from(paint.rect),
             masks: readout.masks,
             on: readout.on,
             off: readout.off,
             glow_strength: readout.glow_strength,
-        },
+        }),
     ));
 }

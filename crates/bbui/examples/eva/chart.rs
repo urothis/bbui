@@ -344,7 +344,7 @@ fn animate(world: &mut World, frame: usize) {
             }
             if name == "modern" {
                 chart
-                    .set_range_points(Some([24, 12, 6][frame / 40]))
+                    .set_range_points(Some([24, 12, 6][(frame / 40) % 3]))
                     .expect("selected range");
             }
         }

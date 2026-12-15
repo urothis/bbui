@@ -102,12 +102,14 @@ pub(crate) fn paint_changed<T: Component>(
 
 fn paint_one(world: &mut World, entity: Entity, painter: fn(&mut PaintEntityContext<'_>)) {
     let Some(paint_context) = widget_paint_context(world, entity) else {
+        crate::gpu::retire_fragment(world, entity);
         world
             .resource_mut::<DisplayList>()
             .remove_widget_fragment(entity);
         return;
     };
     if !is_visible(world, entity) {
+        crate::gpu::retire_fragment(world, entity);
         world
             .resource_mut::<DisplayList>()
             .remove_widget_fragment(entity);
@@ -124,10 +126,12 @@ fn paint_one(world: &mut World, entity: Entity, painter: fn(&mut PaintEntityCont
     };
     painter(&mut context);
     if items.is_empty() {
+        crate::gpu::retire_fragment(world, entity);
         world
             .resource_mut::<DisplayList>()
             .remove_widget_fragment(entity);
     } else {
+        crate::gpu::resolve_fragment_items(world, entity, &mut items);
         world
             .resource_mut::<DisplayList>()
             .upsert_widget_fragment(paint_context.fragment(entity, items));

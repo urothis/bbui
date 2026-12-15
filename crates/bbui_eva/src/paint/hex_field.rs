@@ -1,7 +1,7 @@
 use super::*;
 use crate::EvaPreset;
+use crate::gpu_paint::AlarmTapeMode;
 use crate::hex_field::{EvaHexField, HexFieldMode, HexSpreadTable};
-use bbui_render::AlarmTapeMode;
 
 fn label(
     output: &mut Vec<DrawItem>,
@@ -113,7 +113,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
     output.push(item(
         clip,
         z + 1,
-        Primitive::HexField {
+        crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::HexField {
             rect: grid,
             cell_radius: field.cell_radius,
             line_width: field.line_width,
@@ -146,7 +146,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                 .map_or([-1.0, -1.0, -1.0], |ripple| {
                     [ripple.origin[0], ripple.origin[1], ripple.progress]
                 }),
-        },
+        }),
     ));
     if field.frame && original {
         output.push(item(
@@ -177,7 +177,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
         output.push(item(
             clip,
             z + 2,
-            Primitive::AlarmTape {
+            crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::AlarmTape {
                 rect: band,
                 mode: if original {
                     AlarmTapeMode::HatchWide
@@ -191,7 +191,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                     colors.background
                 },
                 phase: 0.0,
-            },
+            }),
         ));
         for edge in [band.y, band.y + band.height] {
             output.push(item(

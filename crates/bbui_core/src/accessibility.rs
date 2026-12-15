@@ -39,10 +39,9 @@ impl AccessibilityNodeProviders {
 }
 
 fn collect_changed<T: Component>(world: &mut World, last: Tick, now: Tick, out: &mut Vec<Entity>) {
-    let component = world
-        .components()
-        .component_id::<T>()
-        .expect("registered provider component");
+    let Some(component) = world.components().component_id::<T>() else {
+        return;
+    };
     let mut query = world.query_filtered::<Entity, With<T>>();
     for entity in query.iter(world) {
         if world

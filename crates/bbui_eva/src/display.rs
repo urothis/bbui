@@ -1,10 +1,11 @@
 //! Cards, disclosures, and state readouts assembled from native BBUI widgets.
+use crate::gpu_paint::AlarmTapeMode;
 
 use super::disclosures::{DisclosureKind, EvaDisclosure};
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate, rgb};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
-use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
+use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
@@ -328,26 +329,29 @@ pub fn alert_with_label(
             color: accent,
         });
     let rail = if emergency {
-        rail.with_paint(Primitive::AlarmTape {
-            rect: ClipRect {
-                x: 0.0,
-                y: 0.0,
-                width: 1.0,
-                height: 1.0,
+        rail.with_paint(crate::gpu_paint::primitive(
+            crate::gpu_paint::EvaGpuPaint::AlarmTape {
+                rect: ClipRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+                mode: if fui {
+                    AlarmTapeMode::HatchThin
+                } else {
+                    AlarmTapeMode::HatchWide
+                },
+                color: accent,
+                field: if fui {
+                    Rgba::TRANSPARENT
+                } else {
+                    theme.palette.background
+                },
+                phase: 0.0,
             },
-            mode: if fui {
-                AlarmTapeMode::HatchThin
-            } else {
-                AlarmTapeMode::HatchWide
-            },
-            color: accent,
-            field: if fui {
-                Rgba::TRANSPARENT
-            } else {
-                theme.palette.background
-            },
-            phase: 0.0,
-        })
+        ))
+        .with_component(crate::gpu_paint::EvaDirectPaint)
     } else {
         rail
     };
@@ -899,11 +903,13 @@ mod source_readout_tests {
             UiLength::Px(22.0)
         );
         assert!(matches!(
-            node.children[0].component::<bbui_render::UiPaint>(),
-            Some(bbui_render::UiPaint(Primitive::AlarmTape {
+            node.children[0]
+                .component::<bbui_render::UiPaint>()
+                .and_then(|paint| crate::gpu_paint::recipe(&paint.0)),
+            Some(crate::gpu_paint::EvaGpuPaint::AlarmTape {
                 mode: AlarmTapeMode::HatchWide,
                 ..
-            }))
+            })
         ));
         assert!(matches!(
             &node.children[1].children[0].children[0].spec,

@@ -22,7 +22,16 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 ![Original, Modern, and Mono BBUI presets with a full gradient cycle at 60 fps](docs/visuals/eva/animations/overview.webp)
 
-The [Eva gallery](crates/bbui/examples/eva/overview.rs) compares scoped Original, Modern, and Mono palettes in native BBUI controls. Dark preset colors and Modern square corners follow the [published source theme](https://www.ff.bio/r/eva-ui.json); light palettes are BBUI adaptations. Licensed source typefaces are embedded and loaded only for the roles a mounted widget uses; typography mapping across the remaining components is still being audited. The two-second clip contains 120 renderer samples and one complete border and progress gradient rotation. Compare [dark](docs/visuals/eva/examples/overview-dark.png) and [light](docs/visuals/eva/examples/overview-light.png) screenshots. The [42-entry inventory](docs/eva/widget-namespace.md) tracks the full widget effort; the [visual coverage index](docs/eva/visual-coverage.md) links every entry to a WebP. All 42 entries have native BBUI adapters; the [source audit](docs/eva/source-audit.md) records source comparisons, measured behavior, and remaining parity gaps. Run `python3 scripts/eva/capture_animations.py` to regenerate and verify the captures.
+The [Eva gallery](crates/bbui/examples/eva/overview.rs) compares scoped Original, Modern, and Mono palettes in native BBUI controls. Dark preset colors and Modern square corners follow the [published source theme](https://www.ff.bio/r/eva-ui.json); light palettes are BBUI adaptations. Licensed source typefaces are embedded and loaded only for the roles a mounted widget uses; typography mapping across the remaining components is still being audited. The two-second clip contains 120 renderer samples and one complete border and progress gradient rotation. Compare [dark](docs/visuals/eva/examples/overview-dark.png) and [light](docs/visuals/eva/examples/overview-light.png) screenshots. The [42-entry inventory](docs/eva/widget-namespace.md) tracks the full widget effort; the [visual coverage index](docs/eva/visual-coverage.md) links every entry to a WebP. All 42 entries have native BBUI adapters; the [source audit](docs/eva/source-audit.md) records source comparisons, measured behavior, and remaining parity gaps. Run `python3 scripts/eva/capture_animations.py --release` to regenerate and verify the optimized renderer capture.
+
+Eva is an independent widget package. Add `bbui_eva` as a dependency and register its plugin after BBUI:
+
+```rust
+app.add_plugins(bbui::BbuiPlugin)
+    .add_plugins(bbui_eva::EvaPlugin);
+```
+
+The same typed widget, semantic theme, input, accessibility, and GPU material hooks are available to external widget packages. See the [package migration contract](docs/eva/package-migration.md).
 
 ![Original, Modern, and Mono native controls showing five action variants and changing pressed circuits across 120 frames at 60 fps](docs/visuals/eva/animations/core-controls-gallery.webp)
 
@@ -46,7 +55,7 @@ The [modal and emergency gallery](crates/bbui/examples/eva/modal.rs) shows BBUI'
 
 ![Original, Modern, and Mono alert, Emergency Hex, and toast surfaces, with an opened Popover and Tooltip dwell at 60 fps](docs/visuals/eva/animations/overlay-gallery.webp)
 
-The [overlay gallery](crates/bbui/examples/eva/overlay.rs) shows alerts, three tones and lit/outline Emergency Hex tiles, toasts, a host-opened content Popover, and a Tooltip after native pointer dwell. Its [dark](docs/visuals/eva/examples/overlay-gallery-dark.png) and [light](docs/visuals/eva/examples/overlay-gallery-light.png) captures show both overlay contents beside actual [dark](docs/visuals/eva/examples/alert-dialog-dark.png) and [light](docs/visuals/eva/examples/alert-dialog-light.png) alert-dialog captures. The modal adapter keeps BBUI's focus trap and host action IDs; the toast adapter keeps its queue and motion. `emergency_hex_with` accepts a host-clocked strike progress; the tile stays still after it settles. Run `python3 scripts/eva/capture_animations.py --overlay` to regenerate the 120-frame clip and all four screenshots.
+The [overlay gallery](crates/bbui/examples/eva/overlay.rs) shows alerts, three tones and lit/outline Emergency Hex tiles, toasts, a host-opened content Popover, and a Tooltip after native pointer dwell. Its [dark](docs/visuals/eva/examples/overlay-gallery-dark.png) and [light](docs/visuals/eva/examples/overlay-gallery-light.png) captures show the overlays; the [modal gallery](docs/visuals/eva/animations/modal-gallery.webp) shows Alert Dialog. The modal adapter keeps BBUI's focus trap and host action IDs; the toast adapter keeps its queue and motion. `emergency_hex_with` accepts a host-clocked strike progress; the tile stays still after it settles. Run `python3 scripts/eva/capture_animations.py --release --overlay` to regenerate the 120-frame clip and dark/light screenshots.
 
 ![Original, Modern, and Mono seven-segment countdown, meter, and level-bar readings changing across 120 renderer samples at 60 fps](docs/visuals/eva/animations/telemetry-gallery.webp)
 

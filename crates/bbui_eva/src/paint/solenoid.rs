@@ -60,7 +60,7 @@ pub(crate) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         output.push(item(
             clip,
             z + layer,
-            Primitive::SolenoidGraph {
+            crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::SolenoidGraph {
                 rect: plot,
                 phase: phase.rem_euclid(1.0),
                 cycles: graph.cycles,
@@ -80,7 +80,7 @@ pub(crate) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
                 front: inks[0],
                 rear: inks[1],
                 accent: inks[2],
-            },
+            }),
         ));
     };
     if graph.carrier {
@@ -159,14 +159,14 @@ pub(crate) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
         output.push(item(
             clip,
             z + 9,
-            Primitive::CrtOverlay {
+            crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::CrtOverlay {
                 rect: plot,
                 scanline_alpha: 0.10 * graph.crt_strength,
                 vignette_alpha: 0.22 * graph.crt_strength,
                 inner_radius: 0.68,
                 center: [0.5, 0.5],
                 radii: [0.58, 0.54],
-            },
+            }),
         ));
     }
 }

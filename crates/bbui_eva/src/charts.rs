@@ -610,6 +610,41 @@ fn validate(kind: ChartKind, labels: &[String], series: &[ChartSeries]) -> Resul
     Ok(())
 }
 
+impl WidgetDefinition for EvaChart {
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaChart::validate(self).map_err(|error| format!("{error:?}"))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        for face in [
+            &self.theme.typography.action,
+            &self.theme.typography.mincho,
+            &self.theme.typography.mono,
+            &self.theme.typography.wide,
+        ] {
+            bbui_text::register_ui_font_face_if_used(world, face);
+        }
+        world.entity_mut(entity).insert(self.clone());
+        if self.range_options.is_empty() {
+            world
+                .entity_mut(entity)
+                .remove::<(UiFocusable, UiTabIndex)>();
+        } else {
+            world
+                .entity_mut(entity)
+                .insert((UiFocusable, UiTabIndex(0)));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,40 +882,5 @@ mod tests {
             BarSpikePhase::sample_source(0.0, 12, true),
             BarSpikePhase::Live { tick: 0 }
         );
-    }
-}
-
-impl WidgetDefinition for EvaChart {
-    fn owns_paint() -> bool {
-        true
-    }
-
-    fn default_layout(&self) -> UiLayoutNode {
-        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-    }
-
-    fn validate(&self) -> Result<(), String> {
-        EvaChart::validate(self).map_err(|error| format!("{error:?}"))
-    }
-
-    fn insert(&self, world: &mut World, entity: Entity) {
-        for face in [
-            &self.theme.typography.action,
-            &self.theme.typography.mincho,
-            &self.theme.typography.mono,
-            &self.theme.typography.wide,
-        ] {
-            bbui_text::register_ui_font_face_if_used(world, face);
-        }
-        world.entity_mut(entity).insert(self.clone());
-        if self.range_options.is_empty() {
-            world
-                .entity_mut(entity)
-                .remove::<(UiFocusable, UiTabIndex)>();
-        } else {
-            world
-                .entity_mut(entity)
-                .insert((UiFocusable, UiTabIndex(0)));
-        }
     }
 }

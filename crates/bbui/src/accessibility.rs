@@ -558,6 +558,10 @@ fn numeric_set_action(value: f64, current: NumericValue) -> Option<WidgetActionK
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Bevy injects independent accessibility and widget action parameters"
+)]
 pub fn route_accessibility_actions(
     mut requests: MessageReader<ActionRequest>,
     nodes: Query<UiNodeState<'_>, With<UiNode>>,
@@ -634,14 +638,13 @@ pub fn route_accessibility_actions(
                 }
                 if let Ok(proxy) = controls.proxies.get(target)
                     && proxy.enabled
+                    && let Some(writer) = proxy_actions.as_mut()
                 {
-                    if let Some(writer) = proxy_actions.as_mut() {
-                        writer.write(AccessibleProxyAction {
-                            target,
-                            owner: proxy.owner,
-                            action: Action::Focus,
-                        });
-                    }
+                    writer.write(AccessibleProxyAction {
+                        target,
+                        owner: proxy.owner,
+                        action: Action::Focus,
+                    });
                 }
                 // The map owns the keyboard focus; individual semantic nodes
                 // still expose their bounds and direct Click action.
@@ -672,14 +675,14 @@ pub fn route_accessibility_actions(
                         ));
                     }
                 } else if let Ok(proxy) = controls.proxies.get(target) {
-                    if proxy.enabled {
-                        if let Some(writer) = proxy_actions.as_mut() {
-                            writer.write(AccessibleProxyAction {
-                                target,
-                                owner: proxy.owner,
-                                action: request.action,
-                            });
-                        }
+                    if proxy.enabled
+                        && let Some(writer) = proxy_actions.as_mut()
+                    {
+                        writer.write(AccessibleProxyAction {
+                            target,
+                            owner: proxy.owner,
+                            action: request.action,
+                        });
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {
                     if header.sortable {

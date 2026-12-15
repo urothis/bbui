@@ -27,6 +27,8 @@ pub mod empty_state;
 #[cfg(test)]
 #[path = "../../bbui_eva/src/theme/core_test_fixture.rs"]
 pub mod eva;
+#[cfg(test)]
+pub use eva::gpu_paint;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;

@@ -73,6 +73,8 @@ fn scene(count: usize, graph: Arc<FlowGraph>) -> (App, Entity) {
         TextPlugin,
         WidgetPlugin,
     ));
+    app.add_plugins(bbui_eva::EvaPlugin);
+    app.world_mut().remove_resource::<FlowCellAccessibility>();
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
     let root = app
@@ -122,7 +124,8 @@ fn full_plugin_scene(count: usize, graph: Arc<FlowGraph>, accessible: bool) -> (
             ..Default::default()
         })
         .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
-        .add_plugins(bbui::BbuiPlugin);
+        .add_plugins(bbui::BbuiPlugin)
+        .add_plugins(bbui_eva::EvaPlugin);
     if !accessible {
         app.world_mut().remove_resource::<FlowCellAccessibility>();
     }

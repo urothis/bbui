@@ -50,7 +50,7 @@ mod primitives;
 pub use primitives::*;
 
 mod custom_material;
-pub use custom_material::{CustomMaterial, register_ui_paint_material};
+pub use custom_material::{CustomMaterial, DeferredMaterial, register_ui_paint_material};
 
 mod display_list;
 pub use display_list::*;
@@ -68,26 +68,6 @@ pub struct BbuiRenderPlugin;
 struct HsvWheelMaterial {
     #[uniform(0)]
     parameters: Vec4,
-}
-
-#[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
-struct HexFieldMaterial {
-    #[uniform(0)]
-    parameters: Vec4,
-    #[uniform(1)]
-    pointer: Vec4,
-    #[uniform(2)]
-    background: Vec4,
-    #[uniform(3)]
-    grid: Vec4,
-    #[uniform(4)]
-    active: Vec4,
-    #[uniform(5)]
-    accent: Vec4,
-    #[uniform(6)]
-    active_end: Vec4,
-    #[uniform(7)]
-    ripple: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
@@ -141,12 +121,6 @@ impl UiMaterial for HsvWheelMaterial {
     }
 }
 
-impl UiMaterial for HexFieldMaterial {
-    fn fragment_shader() -> ShaderRef {
-        "embedded://bbui_render/hex_field.wesl".into()
-    }
-}
-
 impl UiMaterial for BezierMaterial {
     fn fragment_shader() -> ShaderRef {
         "embedded://bbui_render/bezier.wesl".into()
@@ -169,10 +143,8 @@ impl Plugin for BbuiRenderPlugin {
     fn build(&self, app: &mut App) {
         if app.get_sub_app(RenderApp).is_some() {
             bevy::asset::embedded_asset!(app, "hsv_wheel.wesl");
-            bevy::asset::embedded_asset!(app, "hex_field.wesl");
             bevy::asset::embedded_asset!(app, "bezier.wesl");
             app.add_plugins(UiMaterialPlugin::<HsvWheelMaterial>::default());
-            app.add_plugins(UiMaterialPlugin::<HexFieldMaterial>::default());
             app.add_plugins(UiMaterialPlugin::<BezierMaterial>::default());
             bevy::asset::embedded_asset!(app, "bezier_batch.wesl");
             app.add_plugins(UiMaterialPlugin::<BezierBatchMaterial>::default());
@@ -579,7 +551,6 @@ struct PrimitiveRenderContext<'a> {
     text_line_height: f32,
     default_text_font: TextFont,
     hsv_material: Option<&'a Handle<HsvWheelMaterial>>,
-    hex_material: Option<&'a Handle<HexFieldMaterial>>,
     bezier_material: Option<&'a Handle<BezierMaterial>>,
     local_z: i32,
 }
@@ -596,39 +567,9 @@ struct CachedItem {
     image_asset_id: Option<u64>,
     hsv_wheel_values: Option<(f32, f32, f32)>,
     hsv_material: Option<Handle<HsvWheelMaterial>>,
-    hex_values: Option<HexFieldValues>,
-    hex_material: Option<Handle<HexFieldMaterial>>,
     bezier_values: Option<BezierMaterialValues>,
     bezier_material: Option<Handle<BezierMaterial>>,
     generation: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct HexFieldValues {
-    rect: ClipRect,
-    parameters: Vec4,
-    pointer: Vec4,
-    background: Vec4,
-    grid: Vec4,
-    active: Vec4,
-    accent: Vec4,
-    active_end: Vec4,
-    ripple: Vec4,
-}
-
-impl HexFieldValues {
-    fn material(self) -> HexFieldMaterial {
-        HexFieldMaterial {
-            parameters: self.parameters,
-            pointer: self.pointer,
-            background: self.background,
-            grid: self.grid,
-            active: self.active,
-            accent: self.accent,
-            active_end: self.active_end,
-            ripple: self.ripple,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -695,7 +636,6 @@ struct RendererSync<'w, 's> {
     display_list: ResMut<'w, DisplayList>,
     images: ResMut<'w, ImageRegistry>,
     hsv_wheel_materials: Option<ResMut<'w, Assets<HsvWheelMaterial>>>,
-    hex_field_materials: Option<ResMut<'w, Assets<HexFieldMaterial>>>,
     bezier_materials: Option<ResMut<'w, Assets<BezierMaterial>>>,
     bezier_batch_materials: Option<ResMut<'w, Assets<BezierBatchMaterial>>>,
     shader_buffers: Option<ResMut<'w, Assets<ShaderBuffer>>>,

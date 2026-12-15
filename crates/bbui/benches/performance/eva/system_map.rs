@@ -51,7 +51,8 @@ fn scene(
                 ..Default::default()
             })
             .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin));
-        app.add_plugins(bbui::BbuiPlugin);
+        app.add_plugins(bbui::BbuiPlugin)
+            .add_plugins(bbui_eva::EvaPlugin);
         if !accessible {
             app.world_mut()
                 .remove_resource::<SystemMapNodeAccessibility>();
@@ -64,9 +65,11 @@ fn scene(
             TextPlugin,
             WidgetPlugin,
         ));
+        app.add_plugins(bbui_eva::EvaPlugin);
         app.insert_resource(Time::<()>::default());
-        if accessible {
-            app.init_resource::<SystemMapNodeAccessibility>();
+        if !accessible {
+            app.world_mut()
+                .remove_resource::<SystemMapNodeAccessibility>();
         }
     }
     let window = if full_plugin {

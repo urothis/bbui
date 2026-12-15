@@ -62,7 +62,7 @@ fn wave_tube(
     output.push(item(
         clip,
         z,
-        Primitive::WaveformTube {
+        crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::WaveformTube {
             rect: plot,
             cycles: spec.cycles,
             scroll_cycles: spec.scroll,
@@ -72,7 +72,7 @@ fn wave_tube(
             ring_every: spec.ring_every,
             colors: spec.colors,
             width: spec.width,
-        },
+        }),
     ));
 }
 

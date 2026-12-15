@@ -239,6 +239,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(BbuiPlugin)
+        .add_plugins(bbui_eva::EvaPlugin)
         .add_systems(Startup, setup)
         .run();
 }
@@ -283,17 +284,25 @@ fn animate(world: &mut World, frame: usize) {
     let beat = (frame / 30) % 2 == 0;
     if let Some(entity) = capture::keyed(world, "hex-original")
         && let Some(mut paint) = world.get_mut::<UiPaint>(entity)
-        && let Primitive::HexTile {
-            strike_progress, ..
-        } = &mut paint.0
     {
-        *strike_progress = overlays::emergency_hex_strike_progress(frame as f32 / 60.0, false);
+        let _ = bbui_eva::gpu_paint::edit_recipe(&mut paint.0, |recipe| {
+            if let bbui_eva::gpu_paint::EvaGpuPaint::HexTile {
+                strike_progress, ..
+            } = recipe
+            {
+                *strike_progress =
+                    overlays::emergency_hex_strike_progress(frame as f32 / 60.0, false);
+            }
+        });
     }
     if let Some(entity) = capture::keyed(world, "hex-amber-modern")
         && let Some(mut paint) = world.get_mut::<UiPaint>(entity)
-        && let Primitive::HexTile { gradient_phase, .. } = &mut paint.0
     {
-        *gradient_phase = Some(phase);
+        let _ = bbui_eva::gpu_paint::edit_recipe(&mut paint.0, |recipe| {
+            if let bbui_eva::gpu_paint::EvaGpuPaint::HexTile { gradient_phase, .. } = recipe {
+                *gradient_phase = Some(phase);
+            }
+        });
     }
     for key in ["alert-original", "alert-modern"] {
         if let Some(entity) = capture::keyed(world, key)
@@ -312,48 +321,3 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
-
-#[cfg(test)]
-#[test]
-#[ignore = "writes dark and light modal screenshots"]
-#[allow(clippy::expect_used)]
-fn capture_dialogs() {
-    use bbui::modal::ModalAction;
-    let output = std::env::var_os("BBUI_EVA_CAPTURE_OUTPUT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../docs/visuals/eva/examples")
-        });
-    std::fs::create_dir_all(&output).expect("create overlay screenshot directory");
-    for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
-        let (mut app, target) = capture::new_app(kind);
-        for _ in 0..10 {
-            app.update();
-        }
-        let window = {
-            let world = app.world_mut();
-            world
-                .query_filtered::<Entity, With<PrimaryWindow>>()
-                .single(world)
-                .expect("capture window")
-        };
-        let theme = EvaTheme::new(EvaPreset::Original, kind);
-        let modal = overlays::alert_dialog(
-            &theme,
-            "CONFIRM EMERGENCY STOP",
-            "This will disconnect the active telemetry channel.",
-            vec![
-                ModalAction::new("cancel", "CANCEL"),
-                ModalAction::new("stop", "STOP CHANNEL"),
-            ],
-            &EvaVisuals::default(),
-        );
-        modal.show(app.world_mut(), window).expect("show dialog");
-        for _ in 0..10 {
-            app.update();
-        }
-        let bytes = capture::read_frame(&mut app, &target, 0);
-        capture::save_png(&output.join(format!("eva-alert-dialog-{name}.png")), &bytes);
-    }
-}

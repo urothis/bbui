@@ -394,34 +394,39 @@ pub fn emergency_takeover_source(
             },
             visuals,
         );
-        if let Some(bbui_render::UiPaint(Primitive::HexTile {
-            fill,
-            fill_gradient,
-            outline,
-            mark_fill,
-            border_width,
-            ..
-        })) = tile_node.component_mut::<bbui_render::UiPaint>()
-        {
-            if frame.strobe_dark {
-                fill.3 *= 0.07;
+        if let Some(paint) = tile_node.component_mut::<bbui_render::UiPaint>() {
+            let _ = crate::gpu_paint::edit_recipe(&mut paint.0, |recipe| {
+                let crate::gpu_paint::EvaGpuPaint::HexTile {
+                    fill,
+                    fill_gradient,
+                    outline,
+                    mark_fill,
+                    border_width,
+                    ..
+                } = recipe
+                else {
+                    return;
+                };
+                if frame.strobe_dark {
+                    fill.3 *= 0.07;
+                    if let Some(pair) = fill_gradient.as_mut() {
+                        for color in pair {
+                            color.3 *= 0.07;
+                        }
+                    }
+                    *outline = accent;
+                    *mark_fill = accent;
+                    *border_width = if original { 4.0 } else { 1.0 };
+                }
+                fill.3 *= tile.high_opacity * visibility * wall_intensity;
                 if let Some(pair) = fill_gradient.as_mut() {
                     for color in pair {
-                        color.3 *= 0.07;
+                        color.3 *= tile.high_opacity * visibility * wall_intensity;
                     }
                 }
-                *outline = accent;
-                *mark_fill = accent;
-                *border_width = if original { 4.0 } else { 1.0 };
-            }
-            fill.3 *= tile.high_opacity * visibility * wall_intensity;
-            if let Some(pair) = fill_gradient.as_mut() {
-                for color in pair {
-                    color.3 *= tile.high_opacity * visibility * wall_intensity;
-                }
-            }
-            outline.3 *= visibility * wall_intensity;
-            mark_fill.3 *= visibility * wall_intensity;
+                outline.3 *= visibility * wall_intensity;
+                mark_fill.3 *= visibility * wall_intensity;
+            });
         }
         if let Some(label) = tile_node.children.first_mut()
             && let Some(style) = label.style.as_mut()
@@ -569,19 +574,22 @@ pub fn emergency_takeover_source(
                 })
                 .with_width(UiLength::Px(width))
                 .with_height(UiLength::Px(height))
-                .with_paint(Primitive::CrtOverlay {
-                    rect: ClipRect {
-                        x: 0.0,
-                        y: 0.0,
-                        width,
-                        height,
+                .with_paint(crate::gpu_paint::primitive(
+                    crate::gpu_paint::EvaGpuPaint::CrtOverlay {
+                        rect: ClipRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width,
+                            height,
+                        },
+                        scanline_alpha: scanline_alpha * crt_strength,
+                        vignette_alpha: vignette_alpha * crt_strength,
+                        inner_radius,
+                        center,
+                        radii,
                     },
-                    scanline_alpha: scanline_alpha * crt_strength,
-                    vignette_alpha: vignette_alpha * crt_strength,
-                    inner_radius,
-                    center,
-                    radii,
-                }),
+                ))
+                .with_component(crate::gpu_paint::EvaDirectPaint),
         );
     }
     layers.push(dock);
@@ -689,7 +697,7 @@ fn radial_haze_spec(theme: &EvaTheme, visuals: &EvaVisuals, opacity: f32) -> Rad
 }
 
 fn radial_haze_paint(viewport: [f32; 2], spec: RadialHazeSpec) -> Primitive {
-    Primitive::RadialOverlay {
+    crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::RadialOverlay {
         rect: ClipRect {
             x: 0.0,
             y: 0.0,
@@ -700,7 +708,7 @@ fn radial_haze_paint(viewport: [f32; 2], spec: RadialHazeSpec) -> Primitive {
         center: spec.center,
         radii: spec.radii,
         fade_at: spec.fade_at,
-    }
+    })
 }
 
 /// Mount the Emergency takeover in BBUI's window modal scope. The host owns
@@ -986,16 +994,19 @@ impl EmergencyTakeoverHandle {
             mounted.last_frame = Some(tile_frame);
             let visibility = f32::from(tile_frame.visible);
             let mut paint = mounted.base_paint.clone();
-            if let Primitive::HexTile {
-                fill,
-                fill_gradient,
-                outline,
-                mark_fill,
-                border_width,
-                strike_progress,
-                ..
-            } = &mut paint
-            {
+            let _ = crate::gpu_paint::edit_recipe(&mut paint, |recipe| {
+                let crate::gpu_paint::EvaGpuPaint::HexTile {
+                    fill,
+                    fill_gradient,
+                    outline,
+                    mark_fill,
+                    border_width,
+                    strike_progress,
+                    ..
+                } = recipe
+                else {
+                    return;
+                };
                 if frame.strobe_dark {
                     fill.3 *= 0.07;
                     if let Some(pair) = fill_gradient.as_mut() {
@@ -1016,7 +1027,7 @@ impl EmergencyTakeoverHandle {
                 outline.3 *= visibility * wall_intensity;
                 mark_fill.3 *= visibility * wall_intensity;
                 *strike_progress = tile_frame.strike_progress;
-            }
+            });
             if let Some(mut current) = world.get_mut::<UiPaint>(mounted.entity)
                 && current.0 != paint
             {
@@ -1112,11 +1123,13 @@ mod tests {
             node.key.as_deref() == Some("emg:crt") || node.children.iter().any(contains_crt)
         }
         fn tile_effects(node: &WidgetNode) -> Option<(f32, f32)> {
-            if let Some(bbui_render::UiPaint(Primitive::HexTile {
+            if let Some(crate::gpu_paint::EvaGpuPaint::HexTile {
                 grain,
                 bloom_strength,
                 ..
-            })) = node.component::<bbui_render::UiPaint>()
+            }) = node
+                .component::<bbui_render::UiPaint>()
+                .and_then(|paint| crate::gpu_paint::recipe(&paint.0))
             {
                 return Some((*grain, *bloom_strength));
             }
