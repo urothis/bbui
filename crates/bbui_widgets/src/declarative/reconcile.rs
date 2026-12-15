@@ -82,7 +82,7 @@ pub(super) fn reconcile_node(
     let Some(previous) = world.get::<WidgetElement>(entity).cloned() else {
         return Err(WidgetTreeError::MissingRoot);
     };
-    if std::mem::discriminant(&previous.spec) != std::mem::discriminant(&node.spec) {
+    if !previous.spec.same_kind(&node.spec) {
         let parent = world
             .get::<bbui_core::UiParent>(entity)
             .map(|parent| parent.0);
@@ -118,26 +118,6 @@ pub(super) fn reconcile_node(
                 }
             }
             insert_control(world, entity, &node.spec)?;
-            if let WidgetSpec::EvaShowCard { card } = &node.spec {
-                if card.interactive() {
-                    world
-                        .entity_mut(entity)
-                        .insert((UiFocusable, UiTabIndex(0)));
-                } else {
-                    world.entity_mut(entity).remove::<UiFocusable>();
-                    world.entity_mut(entity).remove::<UiTabIndex>();
-                }
-            }
-            if let WidgetSpec::EvaConnectors { wall } = &node.spec {
-                if wall.interactive {
-                    world
-                        .entity_mut(entity)
-                        .insert((UiFocusable, UiTabIndex(0)));
-                } else {
-                    world.entity_mut(entity).remove::<UiFocusable>();
-                    world.entity_mut(entity).remove::<UiTabIndex>();
-                }
-            }
             if matches!(
                 node.spec,
                 WidgetSpec::Container {
@@ -233,7 +213,7 @@ pub(super) fn reconcile_node(
         {
             match &props.font_face {
                 Some(face) => {
-                    crate::eva::fonts::register_if_used(world, face);
+                    bbui_text::register_ui_font_face_if_used(world, face);
                     world.entity_mut(entity).insert(face.clone());
                 }
                 None => {
@@ -247,7 +227,7 @@ pub(super) fn reconcile_node(
         {
             match &props.table_header_face {
                 Some(face) => {
-                    crate::eva::fonts::register_if_used(world, face);
+                    bbui_text::register_ui_font_face_if_used(world, face);
                     world
                         .entity_mut(entity)
                         .insert(TableHeaderFace(face.clone()));
@@ -280,47 +260,6 @@ pub(super) fn reconcile_node(
                 }
                 None => {
                     world.entity_mut(entity).remove::<UiVisualEffects>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
-            .is_none_or(|old| old.paint != props.paint)
-        {
-            match &props.paint {
-                Some(paint) => {
-                    world.entity_mut(entity).insert(paint.clone());
-                }
-                None => {
-                    world.entity_mut(entity).remove::<UiPaint>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
-            .is_none_or(|old| old.switch_visuals != props.switch_visuals)
-        {
-            match &props.switch_visuals {
-                Some(visuals) => {
-                    world.entity_mut(entity).insert(visuals.clone());
-                }
-                None => {
-                    world.entity_mut(entity).remove::<SwitchVisuals>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
-            .is_none_or(|old| old.palette_action_text != props.palette_action_text)
-        {
-            match &props.palette_action_text {
-                Some(text) => {
-                    world.entity_mut(entity).insert(text.clone());
-                }
-                None => {
-                    world
-                        .entity_mut(entity)
-                        .remove::<crate::commands::PaletteActionText>();
                 }
             }
         }
@@ -402,45 +341,6 @@ pub(super) fn reconcile_node(
         }
         if old_props
             .as_ref()
-            .is_none_or(|old| old.seven_segment != props.seven_segment)
-        {
-            match props.seven_segment {
-                Some(readout) => {
-                    world.entity_mut(entity).insert(readout);
-                }
-                None => {
-                    world.entity_mut(entity).remove::<SevenSegmentReadout>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
-            .is_none_or(|old| old.level_bars_paint != props.level_bars_paint)
-        {
-            match props.level_bars_paint {
-                Some(bars) => {
-                    world.entity_mut(entity).insert(bars);
-                }
-                None => {
-                    world.entity_mut(entity).remove::<LevelBarsPaint>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
-            .is_none_or(|old| old.meter_value != props.meter_value)
-        {
-            match props.meter_value {
-                Some(meter) => {
-                    world.entity_mut(entity).insert(meter);
-                }
-                None => {
-                    world.entity_mut(entity).remove::<MeterValue>();
-                }
-            }
-        }
-        if old_props
-            .as_ref()
             .is_none_or(|old| old.tab_list != props.tab_list)
         {
             if props.tab_list {
@@ -515,13 +415,28 @@ pub(super) fn reconcile_node(
         });
     }
 
-    if spec_changed
-        || previous.key != node.key
-        || old_props
-            .as_ref()
-            .is_none_or(|old| old.eva_disclosure != props.eva_disclosure)
-    {
-        sync_eva_disclosure(world, entity, node);
+    if let Some(old) = &old_props {
+        for attachment in &old.attachments {
+            if !props
+                .attachments
+                .iter()
+                .any(|new| new.type_id() == attachment.type_id())
+            {
+                attachment.remove(world, entity);
+            }
+        }
+    }
+    for attachment in &props.attachments {
+        if previous.key != node.key
+            || old_props.as_ref().is_none_or(|old| {
+                old.attachments
+                    .iter()
+                    .find(|previous| previous.type_id() == attachment.type_id())
+                    != Some(attachment)
+            })
+        {
+            attachment.insert(world, entity);
+        }
     }
 
     let old_children = world

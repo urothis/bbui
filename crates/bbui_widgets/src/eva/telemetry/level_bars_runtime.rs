@@ -37,7 +37,8 @@ pub struct LevelBarsHandle {
 }
 
 fn painted_cells(node: &WidgetNode) -> Option<LevelBarsPaint> {
-    node.level_bars_paint
+    node.component::<LevelBarsPaint>()
+        .copied()
         .or_else(|| node.children.iter().find_map(painted_cells))
 }
 
@@ -321,7 +322,7 @@ mod tests {
         let expected_paint = expected
             .children
             .iter()
-            .find_map(|child| child.level_bars_paint)
+            .find_map(|child| child.component::<LevelBarsPaint>().copied())
             .expect("painted cells");
         assert_eq!(
             world.get::<LevelBarsPaint>(handle.cells),

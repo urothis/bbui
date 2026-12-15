@@ -25,6 +25,7 @@ pub enum WidgetContainer {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetSpec {
+    Registered(RegisteredWidget),
     Container {
         kind: WidgetContainer,
         gap: f32,
@@ -37,15 +38,6 @@ pub enum WidgetSpec {
         asset_id: u64,
         width: f32,
         height: f32,
-    },
-    Tag {
-        tag: Tag,
-    },
-    Badge {
-        badge: Badge,
-    },
-    KeyboardHint {
-        hint: KeyboardHint,
     },
     Button {
         label: String,
@@ -65,9 +57,6 @@ pub enum WidgetSpec {
     RadioGroup {
         label: String,
         group: RadioGroup,
-    },
-    ChoiceTabs {
-        tabs: ChoiceTabs,
     },
     Number {
         label: String,
@@ -117,9 +106,6 @@ pub enum WidgetSpec {
         options: Vec<String>,
         selected: Option<usize>,
     },
-    Combobox {
-        combo: Combobox,
-    },
     Menu {
         label: String,
         tree: MenuTree,
@@ -131,36 +117,6 @@ pub enum WidgetSpec {
     },
     PopoverPanel {
         options: PopoverPanelOptions,
-    },
-    Progress {
-        progress: Progress,
-    },
-    EvaChart {
-        chart: Box<EvaChart>,
-    },
-    EvaShowCard {
-        card: Box<EvaShowCard>,
-    },
-    EvaSyncView {
-        view: Box<crate::eva::signals::EvaSyncView>,
-    },
-    EvaWaveform {
-        waveform: Box<crate::eva::waveform::EvaWaveform>,
-    },
-    EvaSolenoidGraph {
-        graph: Box<crate::eva::solenoid::EvaSolenoidGraph>,
-    },
-    EvaHexField {
-        field: Box<crate::eva::hex_field::EvaHexField>,
-    },
-    EvaConnectors {
-        wall: Box<crate::eva::connectors::EvaConnectors>,
-    },
-    EvaLogicFlow {
-        flow: Box<crate::eva::flow::EvaLogicFlow>,
-    },
-    EvaSystemMap {
-        map: Box<crate::eva::system_map::EvaSystemMap>,
     },
     FileBrowser {
         directory: PathBuf,
@@ -203,6 +159,15 @@ pub enum WidgetSpec {
     },
 }
 
+impl WidgetSpec {
+    pub(crate) fn same_kind(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Registered(left), Self::Registered(right)) => left.type_id() == right.type_id(),
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+}
+
 #[derive(Component)]
 pub(crate) struct IntrinsicLabelText;
 
@@ -227,6 +192,7 @@ pub struct WidgetNode {
     pub key: Option<String>,
     pub spec: WidgetSpec,
     pub children: Vec<WidgetNode>,
+    pub attachments: Vec<WidgetAttachment>,
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
@@ -244,23 +210,17 @@ pub struct WidgetNode {
     pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
-    pub paint: Option<UiPaint>,
-    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
-    pub seven_segment: Option<SevenSegmentReadout>,
-    pub level_bars_paint: Option<LevelBarsPaint>,
-    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
-    pub palette_action_text: Option<crate::commands::PaletteActionText>,
-    pub eva_disclosure: Option<EvaDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub(crate) struct WidgetProps {
+    pub attachments: Vec<WidgetAttachment>,
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
@@ -275,19 +235,12 @@ pub(crate) struct WidgetProps {
     pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
-    pub paint: Option<UiPaint>,
-    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub toggle_pressed: Option<bool>,
-    pub seven_segment: Option<SevenSegmentReadout>,
-    pub level_bars_paint: Option<LevelBarsPaint>,
-    pub meter_value: Option<MeterValue>,
     pub tab_list: bool,
-    pub palette_action_text: Option<crate::commands::PaletteActionText>,
-    pub eva_disclosure: Option<EvaDisclosure>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -297,6 +250,7 @@ pub(crate) struct TableHeaderFace(pub UiFontFace);
 impl From<&WidgetNode> for WidgetProps {
     fn from(node: &WidgetNode) -> Self {
         Self {
+            attachments: node.attachments.clone(),
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
@@ -311,29 +265,27 @@ impl From<&WidgetNode> for WidgetProps {
             text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
-            paint: node.paint.clone(),
-            switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
             submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
             toggle_pressed: node.toggle_pressed,
-            seven_segment: node.seven_segment,
-            level_bars_paint: node.level_bars_paint,
-            meter_value: node.meter_value,
             tab_list: node.tab_list,
-            palette_action_text: node.palette_action_text.clone(),
-            eva_disclosure: node.eva_disclosure.clone(),
         }
     }
 }
 
 impl WidgetNode {
+    /// Declare a typed widget supplied by this crate or a widget plugin.
+    pub fn widget<T: WidgetDefinition>(definition: T) -> Self {
+        Self::new(WidgetSpec::Registered(RegisteredWidget::new(definition)))
+    }
     pub fn new(spec: WidgetSpec) -> Self {
         Self {
             key: None,
             spec,
             children: Vec::new(),
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
@@ -348,20 +300,42 @@ impl WidgetNode {
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            paint: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
-            seven_segment: None,
-            level_bars_paint: None,
-            meter_value: None,
             tab_list: false,
-            palette_action_text: None,
-            eva_disclosure: None,
         }
+    }
+    /// Attach an arbitrary typed ECS component to this declarative node.
+    /// Reconciliation preserves the live component while its declaration is unchanged.
+    pub fn with_component<T: Component + Clone + PartialEq + std::fmt::Debug>(
+        mut self,
+        component: T,
+    ) -> Self {
+        let attachment = WidgetAttachment::new(component);
+        if let Some(existing) = self
+            .attachments
+            .iter_mut()
+            .find(|entry| entry.type_id() == attachment.type_id())
+        {
+            *existing = attachment;
+        } else {
+            self.attachments.push(attachment);
+        }
+        self
+    }
+    pub fn component<T: Component + 'static>(&self) -> Option<&T> {
+        self.attachments.iter().find_map(WidgetAttachment::get::<T>)
+    }
+    pub fn component_mut<T: Component + 'static>(&mut self) -> Option<&mut T> {
+        self.attachments
+            .iter_mut()
+            .find_map(WidgetAttachment::get_mut::<T>)
+    }
+    pub fn with_theme_scope(self, scope: UiThemeScope) -> Self {
+        self.with_component(scope)
     }
     pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
         Self::new(WidgetSpec::Image {
@@ -637,6 +611,7 @@ impl WidgetNode {
                 options,
             },
             children: vec![child],
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
@@ -651,19 +626,12 @@ impl WidgetNode {
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            paint: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
-            seven_segment: None,
-            level_bars_paint: None,
-            meter_value: None,
             tab_list: false,
-            palette_action_text: None,
-            eva_disclosure: None,
         }
     }
     pub fn container(kind: WidgetContainer, children: impl IntoIterator<Item = Self>) -> Self {
@@ -685,6 +653,7 @@ impl WidgetNode {
             key: None,
             spec: WidgetSpec::Container { kind, gap: 0.0 },
             children: children.into_iter().collect(),
+            attachments: Vec::new(),
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
@@ -699,19 +668,12 @@ impl WidgetNode {
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            paint: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
-            seven_segment: None,
-            level_bars_paint: None,
-            meter_value: None,
             tab_list: false,
-            palette_action_text: None,
-            eva_disclosure: None,
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
@@ -728,13 +690,13 @@ impl WidgetNode {
         })
     }
     pub fn tag(tag: Tag) -> Self {
-        Self::new(WidgetSpec::Tag { tag })
+        Self::widget(tag)
     }
     pub fn badge(badge: Badge) -> Self {
-        Self::new(WidgetSpec::Badge { badge })
+        Self::widget(badge)
     }
     pub fn keyboard_hint(hint: KeyboardHint) -> Self {
-        Self::new(WidgetSpec::KeyboardHint { hint })
+        Self::widget(hint)
     }
     pub fn button(label: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Button {
@@ -854,6 +816,7 @@ impl WidgetNode {
                 expanded,
             },
             children: children.into_iter().collect(),
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
@@ -868,19 +831,12 @@ impl WidgetNode {
             text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            paint: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
             toggle_pressed: None,
-            seven_segment: None,
-            level_bars_paint: None,
-            meter_value: None,
             tab_list: false,
-            palette_action_text: None,
-            eva_disclosure: None,
         }
     }
     pub fn text_field(label: impl Into<String>, value: impl Into<String>) -> Self {
@@ -934,7 +890,7 @@ impl WidgetNode {
         node
     }
     pub fn choice_tabs(tabs: ChoiceTabs) -> Self {
-        Self::new(WidgetSpec::ChoiceTabs { tabs })
+        Self::widget(tabs)
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::new(WidgetSpec::TextArea {
@@ -954,7 +910,7 @@ impl WidgetNode {
         })
     }
     pub fn combobox(combo: Combobox) -> Self {
-        Self::new(WidgetSpec::Combobox { combo })
+        Self::widget(combo)
     }
     pub fn menu(label: impl Into<String>, entries: impl IntoIterator<Item = MenuEntry>) -> Self {
         Self::new(WidgetSpec::Menu {
@@ -991,24 +947,23 @@ impl WidgetNode {
         })
     }
     pub fn progress(value: f32) -> Self {
-        Self::new(WidgetSpec::Progress {
-            progress: Progress::new(value),
-        })
+        Self::widget(Progress::new(value))
     }
     pub fn indeterminate_progress() -> Self {
-        Self::new(WidgetSpec::Progress {
-            progress: Progress::indeterminate(),
-        })
+        Self::widget(Progress::indeterminate())
     }
     pub fn with_progress_style(mut self, style: crate::ProgressStyle) -> Self {
-        if let WidgetSpec::Progress { progress } = &mut self.spec {
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
+        {
             progress.style = style;
         }
         self
     }
     /// Caller-owned gradient palette phase, measured in turns.
     pub fn with_progress_palette_phase(mut self, phase: f32) -> Self {
-        if let WidgetSpec::Progress { progress } = &mut self.spec
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
             && phase.is_finite()
         {
             progress.palette_phase = phase.rem_euclid(1.0);
@@ -1017,7 +972,8 @@ impl WidgetNode {
     }
     /// Caller-owned indeterminate sweep phase, measured in turns.
     pub fn with_progress_phase(mut self, phase: f32) -> Self {
-        if let WidgetSpec::Progress { progress } = &mut self.spec
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
             && phase.is_finite()
         {
             progress.phase = phase.rem_euclid(1.0);
@@ -1098,15 +1054,6 @@ impl WidgetNode {
                 ..DataTable::default()
             },
         )
-    }
-    pub fn eva_show_card(card: EvaShowCard) -> Self {
-        let interactive = card.interactive();
-        let name = card.accessible_label();
-        Self::new(WidgetSpec::EvaShowCard {
-            card: Box::new(card),
-        })
-        .with_role(if interactive { "button" } else { "group" })
-        .with_accessible_name(name)
     }
     pub fn node_graph(label: impl Into<String>, model: NodeGraph) -> Self {
         Self::new(WidgetSpec::NodeGraph {
@@ -1239,9 +1186,8 @@ impl WidgetNode {
         self
     }
     /// Paint a native primitive behind this node's children.
-    pub fn with_paint(mut self, paint: Primitive) -> Self {
-        self.paint = Some(UiPaint(paint));
-        self
+    pub fn with_paint(self, paint: Primitive) -> Self {
+        self.with_component(UiPaint(paint))
     }
     pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {
         self.visual_effects
@@ -1250,18 +1196,12 @@ impl WidgetNode {
         self
     }
     /// Attach state-aware track and thumb effects to either switch shape.
-    pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
-        self.switch_visuals = Some(visuals);
-        self
+    pub fn with_switch_visuals(self, visuals: SwitchVisuals) -> Self {
+        self.with_component(visuals)
     }
 
-    pub fn with_palette_action_text(mut self, text: crate::commands::PaletteActionText) -> Self {
-        self.palette_action_text = Some(text);
-        self
-    }
-    pub fn with_eva_disclosure(mut self, disclosure: EvaDisclosure) -> Self {
-        self.eva_disclosure = Some(disclosure);
-        self
+    pub fn with_palette_action_text(self, text: crate::commands::PaletteActionText) -> Self {
+        self.with_component(text)
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.role = Some(role.into());
@@ -1282,9 +1222,8 @@ impl WidgetNode {
         self
     }
     /// Attach a numeric meter reading to this node's visible presentation.
-    pub fn with_meter_value(mut self, value: MeterValue) -> Self {
-        self.meter_value = Some(value);
-        self
+    pub fn with_meter_value(self, value: MeterValue) -> Self {
+        self.with_component(value)
     }
     /// Announce changes to this node using the host accessibility bridge.
     pub fn with_live_region(mut self, region: UiLiveRegion) -> Self {

@@ -580,7 +580,7 @@ mod tests {
             "indeterminate progress omits a numeric readout"
         );
         assert!(
-            matches!(&default_progress.children[0].spec, WidgetSpec::Progress { progress } if progress.indeterminate)
+            matches!(&default_progress.children[0].spec, WidgetSpec::Registered(definition) if definition.get::<crate::Progress>().is_some_and(|progress| progress.indeterminate))
         );
         let marked = meter_with(
             &theme,
@@ -595,7 +595,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            matches!(&marked.children.last().unwrap().spec, WidgetSpec::Progress { progress } if progress.style.marks == [Some(0.4), Some(0.8)])
+            matches!(&marked.children.last().unwrap().spec, WidgetSpec::Registered(definition) if definition.get::<crate::Progress>().is_some_and(|progress| progress.style.marks == [Some(0.4), Some(0.8)]))
         );
         let bad = MeterGaugeOptions {
             value: 42.0,

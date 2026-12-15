@@ -9,7 +9,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
     if batch.as_ref().is_some_and(UiDirtyBatch::is_empty) {
         return;
     }
-    let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
+    let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let subset = batch
         .as_ref()
         .filter(|batch| !batch.all)
@@ -25,6 +25,9 @@ pub fn measure_text_intrinsics(world: &mut World) {
             world.resource_scope(|world, mut font_cx: Mut<FontCx>| {
                 world.resource_scope(|world, mut layout_cx: Mut<LayoutCx>| {
                     for target in entities {
+                        let scoped_theme =
+                            bbui_style::theme_override_for_entity(world, target.entity).cloned();
+                        let theme = scoped_theme.as_ref().unwrap_or(&base_theme);
                         let Some(mut text_layout) =
                             world.get::<UiTextLayout>(target.entity).cloned()
                         else {
@@ -39,7 +42,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
                         let font = resolve_text_font(
                             world,
                             target.entity,
-                            text_layout.font(&theme, computed_style.as_ref()),
+                            text_layout.font(theme, computed_style.as_ref()),
                         );
                         let key = text_layout.cache_key(
                             &display_text,
@@ -47,7 +50,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
                             ShapeContext {
                                 font,
                                 line_height: text_layout
-                                    .line_height(&theme, computed_style.as_ref()),
+                                    .line_height(theme, computed_style.as_ref()),
                                 scale_factor,
                                 viewport_size: viewport,
                             },

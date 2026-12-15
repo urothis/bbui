@@ -1,9 +1,7 @@
 //! Source typefaces are registered only when an Eva face is mounted.
 
 use bbui_text::UiFontFace;
-use bevy_ecs::{prelude::Resource, world::World};
-use bevy_text::{Font, FontCx};
-use std::collections::HashSet;
+use bevy_ecs::world::World;
 
 pub(super) const BARLOW_MEDIUM: &str = "BBUI Eva Barlow Condensed Medium";
 pub(super) const BARLOW_BOLD: &str = "BBUI Eva Barlow Condensed Bold";
@@ -97,40 +95,14 @@ const FONTS: [(&str, &[u8]); 11] = [
     ),
 ];
 
-#[derive(Resource, Default)]
-struct EvaFontsRegistered(HashSet<&'static str>);
+pub(crate) fn install(world: &mut World) {
+    for (family, bytes) in FONTS {
+        bbui_text::register_embedded_ui_font(world, family, bytes);
+    }
+}
 
 pub(crate) fn register_if_used(world: &mut World, face: &UiFontFace) {
-    let Some((family, bytes)) = FONTS
-        .iter()
-        .copied()
-        .find(|(family, _)| *family == face.family)
-    else {
-        return;
-    };
-    if world
-        .get_resource::<EvaFontsRegistered>()
-        .is_some_and(|registered| registered.0.contains(family))
-    {
-        return;
-    }
-    let Some(mut font_cx) = world.get_resource_mut::<FontCx>() else {
-        return;
-    };
-    if font_cx.collection.family_id(family).is_none() {
-        let font = Font::from_bytes(bytes.to_vec());
-        font_cx.collection.register_fonts(
-            font.data,
-            Some(parley::fontique::FontInfoOverride {
-                family_name: Some(family),
-                ..Default::default()
-            }),
-        );
-    }
-    world
-        .get_resource_or_init::<EvaFontsRegistered>()
-        .0
-        .insert(family);
+    bbui_text::register_ui_font_face_if_used(world, face);
 }
 
 #[cfg(test)]
@@ -142,6 +114,7 @@ mod tests {
     use bbui_style::StylePlugin;
     use bbui_text::TextPlugin;
     use bevy_app::App;
+    use bevy_text::FontCx;
 
     #[test]
     fn source_faces_register_lazily_when_a_widget_uses_them() {

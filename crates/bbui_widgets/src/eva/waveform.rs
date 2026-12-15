@@ -1,7 +1,7 @@
 //! Retained, host-clocked dual-phase waveform.
 
 use super::EvaTheme;
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::Rgba;
 use bevy_ecs::prelude::Component;
 
@@ -276,11 +276,9 @@ impl EvaWaveform {
             .title
             .clone()
             .unwrap_or_else(|| "Live dual-phase waveform".into());
-        WidgetNode::new(WidgetSpec::EvaWaveform {
-            waveform: Box::new(self),
-        })
-        .with_role("img")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("img")
+            .with_accessible_name(name)
     }
 }
 

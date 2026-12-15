@@ -79,6 +79,55 @@ use bevy_text::{
 mod records;
 pub use records::*;
 
+/// The resolved geometry and ordering shared by a registered widget painter.
+/// A plugin reads this after `collect_widget_paint`, then publishes a keyed
+/// `WidgetRenderFragment` without traversing the hierarchy itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WidgetPaintContext {
+    pub rect: Rect,
+    pub clip: ClipRect,
+    pub z: i32,
+    pub order: u64,
+    pub target_camera: Option<Entity>,
+}
+
+pub fn widget_paint_context(world: &World, entity: Entity) -> Option<WidgetPaintContext> {
+    let layout = world.get::<UiLayoutResult>(entity)?;
+    let order = world.get_resource::<WidgetPaintCache>()?.order(entity)?;
+    let target_camera = world
+        .get::<bevy_camera::Camera>(layout.window)
+        .map(|_| layout.window);
+    WidgetPaintContext::from_layout(layout, order, target_camera)
+}
+
+impl WidgetPaintContext {
+    pub fn from_layout(
+        layout: &UiLayoutResult,
+        order: u64,
+        target_camera: Option<Entity>,
+    ) -> Option<Self> {
+        let clip = layout
+            .clip
+            .map_or(Some(layout.rect), |clip| clip.intersection(layout.rect))?;
+        Some(Self {
+            rect: layout.rect,
+            clip: ClipRect::from(clip),
+            z: layout.z,
+            order,
+            target_camera,
+        })
+    }
+
+    pub fn fragment(self, entity: Entity, items: Vec<DrawItem>) -> WidgetRenderFragment {
+        WidgetRenderFragment {
+            entity,
+            order: self.order,
+            target_camera: self.target_camera,
+            items,
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 struct TextEditDraft {
     window: Entity,
@@ -347,7 +396,7 @@ impl Drop for PaintFragmentGuard<'_> {
 }
 
 #[derive(Resource, Debug, Default)]
-struct WidgetPaintCache {
+pub struct WidgetPaintCache {
     prepared: bool,
     focus_active_window: Option<Entity>,
     focus_targets: Vec<FocusTargetSnapshot>,
@@ -372,6 +421,12 @@ struct WidgetPaintCache {
     repainted_entities: usize,
     recolored_fragments: usize,
     published_fragments: usize,
+}
+
+impl WidgetPaintCache {
+    pub fn order(&self, entity: Entity) -> Option<u64> {
+        self.paint_ranks.get(&entity).copied()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

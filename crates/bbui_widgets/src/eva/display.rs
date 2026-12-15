@@ -102,7 +102,7 @@ pub fn collapsible_with_japanese(
             right: 14.0 * theme.density,
             bottom: 12.0 * theme.density,
         })
-        .with_eva_disclosure(EvaDisclosure {
+        .with_component(EvaDisclosure {
             theme: theme.clone(),
             visuals: visuals.clone(),
             kind: DisclosureKind::Collapsible {
@@ -148,7 +148,7 @@ pub fn accordion_with_japanese(
                 right: 14.0 * theme.density,
                 bottom: 14.0 * theme.density,
             })
-            .with_eva_disclosure(EvaDisclosure {
+            .with_component(EvaDisclosure {
                 theme: theme.clone(),
                 visuals: visuals.clone(),
                 kind: DisclosureKind::Accordion {
@@ -900,7 +900,7 @@ mod source_readout_tests {
             UiLength::Px(22.0)
         );
         assert!(matches!(
-            &node.children[0].paint,
+            node.children[0].component::<bbui_render::UiPaint>(),
             Some(bbui_render::UiPaint(Primitive::AlarmTape {
                 mode: AlarmTapeMode::HatchWide,
                 ..
@@ -929,7 +929,7 @@ mod source_readout_tests {
         );
         assert_eq!(node.layout.map(|layout| layout.padding.top), Some(76.0));
         assert_eq!(node.layout.map(|layout| layout.padding.left), Some(14.0));
-        let disclosure = node.eva_disclosure.as_ref().unwrap();
+        let disclosure = node.component::<EvaDisclosure>().unwrap();
         assert_eq!(disclosure.header_height(), 64.0);
         assert!(matches!(
             disclosure.kind,
@@ -1062,7 +1062,10 @@ mod source_readout_tests {
             let theme = EvaTheme::new(preset, ThemeKind::Dark);
             for variant in variants {
                 let bare = badge_variant(&theme, "READY", variant, &visuals);
-                assert!(bare.paint.is_none(), "{preset:?} {variant:?} has a fill");
+                assert!(
+                    bare.component::<bbui_render::UiPaint>().is_none(),
+                    "{preset:?} {variant:?} has a fill"
+                );
                 assert!(
                     bare.visual_effects.is_none(),
                     "{preset:?} {variant:?} has an outline"

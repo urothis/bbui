@@ -1,7 +1,7 @@
 //! A retained hex field with host-owned progress and pointer state.
 
 use super::EvaTheme;
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_motion::MotionCurve;
 use bbui_style::Rgba;
 use bevy_ecs::prelude::Component;
@@ -418,11 +418,9 @@ impl EvaHexField {
             .clone()
             .or_else(|| self.title.clone())
             .unwrap_or_else(|| "Hex field".into());
-        WidgetNode::new(WidgetSpec::EvaHexField {
-            field: Box::new(self),
-        })
-        .with_role("img")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("img")
+            .with_accessible_name(name)
     }
 }
 

@@ -158,7 +158,8 @@ pub mod prelude {
         ThemePropertyRowSpacing, ThemeSpacing, ThemeTableSpacing, ThemeTooltipSpacing,
         UiAnimationSpec, UiAutoAnimations, UiBoxShadow, UiClasses, UiComputedStyle, UiInlineStyle,
         UiReducedMotion, UiRole, UiShadow, UiShadowColor, UiStyleProperty, UiStyleSheet,
-        UiStyleState, UiStyleValue, set_ui_style_state, style_motion_binding,
+        UiStyleState, UiStyleValue, UiThemeScope, set_ui_style_state, style_motion_binding,
+        theme_for_entity, theme_tokens_for_entity,
     };
     pub use bbui_text::{
         TextBuffer, UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus,

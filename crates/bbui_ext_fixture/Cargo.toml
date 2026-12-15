@@ -1,0 +1,25 @@
+[package]
+name = "bbui_ext_fixture"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy.workspace = true
+bbui_core = { path = "../bbui_core" }
+bbui_layout = { path = "../bbui_layout" }
+bbui_render = { path = "../bbui_render" }
+bbui_style = { path = "../bbui_style" }
+bbui_text = { path = "../bbui_text" }
+bbui_widgets = { path = "../bbui_widgets" }
+
+[dev-dependencies]
+bbui = { path = "../bbui" }
+criterion.workspace = true
+
+[[bench]]
+name = "extension"
+harness = false
+
+[lints]
+workspace = true

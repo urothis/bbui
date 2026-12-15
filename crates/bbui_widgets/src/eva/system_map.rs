@@ -1,7 +1,7 @@
 //! Host-owned system topology, retained layouts, and stepped failure state.
 mod presets;
 use super::EvaTheme;
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::Rgba;
 use bevy_ecs::prelude::{Component, Entity, Resource};
 pub use presets::*;
@@ -1023,11 +1023,9 @@ impl EvaSystemMap {
     }
     pub fn view(self) -> WidgetNode {
         let name = self.accessible_name.clone();
-        WidgetNode::new(WidgetSpec::EvaSystemMap {
-            map: Box::new(self),
-        })
-        .with_role("group")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("group")
+            .with_accessible_name(name)
     }
 }
 

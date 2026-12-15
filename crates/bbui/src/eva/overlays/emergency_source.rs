@@ -401,7 +401,7 @@ pub fn emergency_takeover_source(
             mark_fill,
             border_width,
             ..
-        })) = tile_node.paint.as_mut()
+        })) = tile_node.component_mut::<bbui_render::UiPaint>()
         {
             if frame.strobe_dark {
                 fill.3 *= 0.07;
@@ -855,7 +855,7 @@ impl EmergencyTakeoverHandle {
                 tile,
                 entity,
                 label,
-                base_paint: base.paint?.0,
+                base_paint: base.component::<bbui_render::UiPaint>()?.0.clone(),
                 base_label_color: base
                     .children
                     .first()
@@ -1081,14 +1081,14 @@ mod tests {
         let options = EmergencyTakeoverOptions::new([640.0, 480.0]);
         let stock = emergency_takeover_source(&theme, &options, &EvaVisuals::default());
         assert!(
-            matches!(stock.paint, Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == source_color(0x000000))
+            matches!(stock.component::<bbui_render::UiPaint>().cloned(), Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == source_color(0x000000))
         );
 
         theme.palette.background = source_color(0x123456);
         theme.palette.danger = source_color(0xab1234);
         let custom = emergency_takeover_source(&theme, &options, &EvaVisuals::default());
         assert!(
-            matches!(custom.paint, Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == theme.palette.background)
+            matches!(custom.component::<bbui_render::UiPaint>().cloned(), Some(bbui_render::UiPaint(Primitive::RoundedRect { color, .. })) if color == theme.palette.background)
         );
         assert_eq!(
             radial_haze_spec(&theme, &EvaVisuals::default(), 1.0).color,
@@ -1116,7 +1116,7 @@ mod tests {
                 grain,
                 bloom_strength,
                 ..
-            })) = &node.paint
+            })) = node.component::<bbui_render::UiPaint>()
             {
                 return Some((*grain, *bloom_strength));
             }

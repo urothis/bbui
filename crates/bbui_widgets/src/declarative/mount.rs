@@ -26,64 +26,13 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
-    if let WidgetSpec::EvaChart { chart } = &node.spec {
-        chart
+    if let WidgetSpec::Registered(widget) = &node.spec {
+        widget
             .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaChart {
+            .map_err(|message| WidgetTreeError::InvalidRegisteredWidget {
                 key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaSyncView { view } = &node.spec {
-        view.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaSyncView {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaWaveform { waveform } = &node.spec {
-        waveform
-            .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaWaveform {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaSolenoidGraph { graph } = &node.spec {
-        graph
-            .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaSolenoidGraph {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaHexField { field } = &node.spec {
-        field
-            .validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaHexField {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaConnectors { wall } = &node.spec {
-        wall.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaConnectors {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaLogicFlow { flow } = &node.spec {
-        flow.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaLogicFlow {
-                key: node.key.clone(),
-                error,
-            })?;
-    }
-    if let WidgetSpec::EvaSystemMap { map } = &node.spec {
-        map.validate()
-            .map_err(|error| WidgetTreeError::InvalidEvaSystemMap {
-                key: node.key.clone(),
-                error,
+                widget: widget.type_name(),
+                message,
             })?;
     }
     if let WidgetSpec::Image {
@@ -251,10 +200,10 @@ pub(super) fn spawn_node(
     parent: Option<Entity>,
 ) -> Result<Entity, WidgetTreeError> {
     if let Some(face) = &node.font_face {
-        crate::eva::fonts::register_if_used(world, face);
+        bbui_text::register_ui_font_face_if_used(world, face);
     }
     if let Some(face) = &node.table_header_face {
-        crate::eva::fonts::register_if_used(world, face);
+        bbui_text::register_ui_font_face_if_used(world, face);
     }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
@@ -274,9 +223,6 @@ pub(super) fn spawn_node(
     if let Some(key) = &node.key {
         entity.insert(UiKey(key.clone()));
     }
-    if let Some(text) = &node.palette_action_text {
-        entity.insert(text.clone());
-    }
     if let Some(name) = &node.accessible_name {
         entity.insert(UiAccessibleName(name.clone()));
     }
@@ -291,15 +237,6 @@ pub(super) fn spawn_node(
     }
     if let Some(pressed) = node.toggle_pressed {
         entity.insert(ToggleButtonPressed(pressed));
-    }
-    if let Some(readout) = node.seven_segment {
-        entity.insert(readout);
-    }
-    if let Some(bars) = node.level_bars_paint {
-        entity.insert(bars);
-    }
-    if let Some(meter) = node.meter_value {
-        entity.insert(meter);
     }
     if node.tab_list {
         entity.insert(UiTabList);
@@ -334,12 +271,6 @@ pub(super) fn spawn_node(
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
-    if let Some(paint) = &node.paint {
-        entity.insert(paint.clone());
-    }
-    if let Some(visuals) = &node.switch_visuals {
-        entity.insert(visuals.clone());
-    }
     if node.scrollable {
         entity.insert(UiScroll::new());
     }
@@ -353,7 +284,6 @@ pub(super) fn spawn_node(
             | WidgetSpec::IconButtonAsset { .. }
             | WidgetSpec::Checkbox { .. }
             | WidgetSpec::RadioGroup { .. }
-            | WidgetSpec::ChoiceTabs { .. }
             | WidgetSpec::Number { .. }
             | WidgetSpec::ExactNumber { .. }
             | WidgetSpec::Slider { .. }
@@ -363,7 +293,6 @@ pub(super) fn spawn_node(
             | WidgetSpec::InputGroup { .. }
             | WidgetSpec::TextArea { .. }
             | WidgetSpec::Dropdown { .. }
-            | WidgetSpec::Combobox { .. }
             | WidgetSpec::Menu { .. }
             | WidgetSpec::FileBrowser { .. }
             | WidgetSpec::ColorRamp { .. }
@@ -375,12 +304,7 @@ pub(super) fn spawn_node(
             | WidgetSpec::DataTable { .. }
             | WidgetSpec::NodeGraph { .. }
             | WidgetSpec::Canvas { .. }
-    ) || matches!(&node.spec, WidgetSpec::EvaChart { chart } if !chart.range_options.is_empty())
-        || matches!(&node.spec, WidgetSpec::EvaShowCard { card } if card.interactive())
-        || matches!(&node.spec, WidgetSpec::EvaConnectors { wall } if wall.interactive)
-        || matches!(&node.spec, WidgetSpec::EvaLogicFlow { flow } if flow.interactive)
-        || matches!(&node.spec, WidgetSpec::EvaSystemMap { map } if map.interactive)
-    {
+    ) {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
     let id = entity.id();
@@ -388,7 +312,6 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
-    sync_eva_disclosure(world, id, node);
     if let Some(pixels) = node.letter_spacing {
         if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
             layout.letter_spacing = LetterSpacing::Px(pixels);
@@ -413,6 +336,9 @@ pub(super) fn spawn_node(
     if let Some(role) = &node.role {
         world.entity_mut(id).insert(UiRole::new(role.clone()));
     }
+    for attachment in &node.attachments {
+        attachment.insert(world, id);
+    }
     if let WidgetSpec::Menu { tree, .. } = &node.spec {
         spawn_menu_items(world, id, tree);
     }
@@ -436,27 +362,6 @@ pub(super) fn spawn_node(
         }
     }
     Ok(id)
-}
-
-pub(super) fn sync_eva_disclosure(world: &mut World, entity: Entity, node: &WidgetNode) {
-    let Some(disclosure) = &node.eva_disclosure else {
-        world.entity_mut(entity).remove::<EvaDisclosure>();
-        return;
-    };
-    for face in [
-        &disclosure.theme.typography.action,
-        &disclosure.theme.typography.mono,
-        &disclosure.theme.typography.mincho,
-    ] {
-        crate::eva::fonts::register_if_used(world, face);
-    }
-    if world.get::<EvaDisclosure>(entity) != Some(disclosure) {
-        world.entity_mut(entity).insert(disclosure.clone());
-    }
-    if let Some(mut panel) = world.get_mut::<Panel>(entity) {
-        panel.exclusive = disclosure.exclusive;
-        panel.persistence_key.clone_from(&node.key);
-    }
 }
 
 pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree) {
@@ -491,6 +396,7 @@ pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree
 
 pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
     match spec {
+        WidgetSpec::Registered(widget) => widget.default_layout(),
         WidgetSpec::Container { kind, gap } => UiLayoutNode {
             mode: match kind {
                 WidgetContainer::Row | WidgetContainer::MenuBar => UiLayoutMode::Row,
@@ -522,22 +428,6 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::Image { width, height, .. } => {
             UiLayoutNode::leaf(UiLength::Px(*width), UiLength::Px(*height))
         }
-        WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
-            UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
-            UiLength::Px(22.0),
-        ),
-        WidgetSpec::Badge { badge } => UiLayoutNode::leaf(
-            UiLength::Px(if matches!(badge.content, crate::BadgeContent::Count(0)) {
-                0.0
-            } else {
-                (badge.label().chars().count() as f32 * 8.0 + 12.0).max(18.0)
-            }),
-            UiLength::Px(18.0),
-        ),
-        WidgetSpec::KeyboardHint { hint } => UiLayoutNode::leaf(
-            UiLength::Px((hint.display().chars().count() as f32 * 8.0 + 16.0).max(24.0)),
-            UiLength::Px(22.0),
-        ),
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
         WidgetSpec::PopoverPanel { options } => UiLayoutNode {
             mode: UiLayoutMode::Overlay,
@@ -562,34 +452,6 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLength::Px(220.0),
             UiLength::Px(24.0 * (group.options.len().max(1) as f32 + 1.0)),
         ),
-        WidgetSpec::ChoiceTabs { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
-        }
-        WidgetSpec::EvaChart { .. } => UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0)),
-        WidgetSpec::EvaShowCard { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
-        }
-        WidgetSpec::EvaSyncView { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-        }
-        WidgetSpec::EvaWaveform { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-        }
-        WidgetSpec::EvaSolenoidGraph { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(440.0), UiLength::Px(720.0))
-        }
-        WidgetSpec::EvaHexField { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-        }
-        WidgetSpec::EvaConnectors { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(1060.0), UiLength::Px(520.0))
-        }
-        WidgetSpec::EvaLogicFlow { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
-        }
-        WidgetSpec::EvaSystemMap { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
-        }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
         }
@@ -610,7 +472,6 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             align_items: bbui_layout::UiAlign::Center,
             ..UiLayoutNode::row(0.0)
         },
-        WidgetSpec::Combobox { .. } => UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(36.0)),
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
@@ -643,6 +504,7 @@ pub(super) fn insert_control(
     spec: &WidgetSpec,
 ) -> Result<(), WidgetTreeError> {
     match spec {
+        WidgetSpec::Registered(widget) => widget.insert(world, entity),
         WidgetSpec::Container { .. } => {}
         WidgetSpec::Tooltip { text, options } => {
             world
@@ -670,39 +532,6 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert(WidgetImage {
                 asset_id: *asset_id,
             });
-        }
-        WidgetSpec::Tag { tag } => {
-            world
-                .entity_mut(entity)
-                .insert((tag.clone(), UiRole::new("tag")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(tag.text.clone()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
-        }
-        WidgetSpec::Badge { badge } => {
-            world
-                .entity_mut(entity)
-                .insert((badge.clone(), UiRole::new("badge")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(badge.accessible_name()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
-        }
-        WidgetSpec::KeyboardHint { hint } => {
-            world
-                .entity_mut(entity)
-                .insert((hint.clone(), UiRole::new("keyboard-hint")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(hint.display()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
         }
         WidgetSpec::Button { label } => {
             world.entity_mut(entity).insert(Button::new(label.clone()));
@@ -739,9 +568,6 @@ pub(super) fn insert_control(
                 UiRole::new("radio-group"),
             ));
         }
-        WidgetSpec::ChoiceTabs { tabs } => {
-            world.entity_mut(entity).insert(tabs.clone());
-        }
         WidgetSpec::Number {
             label,
             value,
@@ -763,7 +589,7 @@ pub(super) fn insert_control(
         }
         WidgetSpec::Slider { label, slider } => {
             if let Some(face) = &slider.value_face {
-                crate::eva::fonts::register_if_used(world, face);
+                bbui_text::register_ui_font_face_if_used(world, face);
             }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
@@ -783,7 +609,7 @@ pub(super) fn insert_control(
             let mut slider = Slider::with_kind(*value, *min, *max, *step, *kind)
                 .map_err(|message| WidgetTreeError::InvalidSlider { key: None, message })?;
             if let Some(face) = value_face {
-                crate::eva::fonts::register_if_used(world, face);
+                bbui_text::register_ui_font_face_if_used(world, face);
                 slider.value_face = Some(face.clone());
             }
             world.entity_mut(entity).insert((
@@ -861,21 +687,6 @@ pub(super) fn insert_control(
                 UiWheelHandled,
             ));
         }
-        WidgetSpec::Combobox { combo } => {
-            let mut field = TextField::new("");
-            field.placeholder = combo.placeholder.clone();
-            let mut layout = UiTextLayout::text_field("");
-            layout.inset = [12.0, 7.0];
-            world.entity_mut(entity).insert((
-                combo.clone(),
-                Dropdown::new(combo.options.clone(), None),
-                field,
-                TextBuffer::new(""),
-                UiExternalClipboard,
-                layout,
-                UiWheelHandled,
-            ));
-        }
         WidgetSpec::Menu {
             label,
             tree,
@@ -891,60 +702,6 @@ pub(super) fn insert_control(
                 MenuControl::new(label.clone(), tree.clone(), *display),
                 UiRole::new(role),
             ));
-        }
-        WidgetSpec::Progress { progress } => {
-            world.entity_mut(entity).insert(progress.clone());
-        }
-        WidgetSpec::EvaChart { chart } => {
-            for face in [
-                &chart.theme.typography.action,
-                &chart.theme.typography.mincho,
-                &chart.theme.typography.mono,
-                &chart.theme.typography.wide,
-            ] {
-                crate::eva::fonts::register_if_used(world, face);
-            }
-            world.entity_mut(entity).insert(chart.as_ref().clone());
-        }
-        WidgetSpec::EvaShowCard { card } => {
-            for face in [
-                &card.theme.typography.action,
-                &card.theme.typography.display,
-                &card.theme.typography.mincho,
-                &card.theme.typography.mono,
-                &card.theme.typography.serif,
-            ] {
-                crate::eva::fonts::register_if_used(world, face);
-            }
-            if card.interactive() {
-                world
-                    .entity_mut(entity)
-                    .insert(Button::new(card.accessible_label()));
-            } else {
-                world.entity_mut(entity).remove::<Button>();
-            }
-            world.entity_mut(entity).insert(card.as_ref().clone());
-        }
-        WidgetSpec::EvaSyncView { view } => {
-            world.entity_mut(entity).insert(view.as_ref().clone());
-        }
-        WidgetSpec::EvaWaveform { waveform } => {
-            world.entity_mut(entity).insert(waveform.as_ref().clone());
-        }
-        WidgetSpec::EvaSolenoidGraph { graph } => {
-            world.entity_mut(entity).insert(graph.as_ref().clone());
-        }
-        WidgetSpec::EvaHexField { field } => {
-            world.entity_mut(entity).insert(field.as_ref().clone());
-        }
-        WidgetSpec::EvaConnectors { wall } => {
-            world.entity_mut(entity).insert(wall.as_ref().clone());
-        }
-        WidgetSpec::EvaLogicFlow { flow } => {
-            world.entity_mut(entity).insert(flow.as_ref().clone());
-        }
-        WidgetSpec::EvaSystemMap { map } => {
-            world.entity_mut(entity).insert(map.as_ref().clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =

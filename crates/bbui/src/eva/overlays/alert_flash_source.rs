@@ -1154,7 +1154,7 @@ mod tests {
         let options = AlertFlashOptions::new(AlertFlashVariant::Alert, [800.0, 450.0]);
         let node = alert_flash_source(&theme, &options, &visuals);
         assert!(
-            matches!(node.paint, Some(UiPaint(Primitive::RoundedRect { color, .. })) if color == background)
+            matches!(node.component::<bbui_render::UiPaint>().cloned(), Some(UiPaint(Primitive::RoundedRect { color, .. })) if color == background)
         );
     }
 

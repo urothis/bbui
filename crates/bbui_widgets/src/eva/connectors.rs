@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use super::{EvaPalette, EvaPreset, EvaTheme, rgb};
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::{Rgba, ThemeKind};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{Component, Resource};
@@ -1254,11 +1254,9 @@ impl EvaConnectors {
 
     pub fn view(self) -> WidgetNode {
         let name = self.accessible_name.clone();
-        WidgetNode::new(WidgetSpec::EvaConnectors {
-            wall: Box::new(self),
-        })
-        .with_role("group")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("group")
+            .with_accessible_name(name)
     }
 }
 

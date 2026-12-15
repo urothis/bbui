@@ -1,11 +1,76 @@
 //! Small, non-interactive indicators that share BBUI's theme and style cascade.
 
-use crate::UiEffectColor;
+use crate::{UiEffectColor, WidgetDefinition};
 use bbui_core::{UiAccessibleName, UiDirtyDomain};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_motion::MotionBinding;
-use bbui_style::Rgba;
+use bbui_style::{Rgba, UiRole};
 use bevy_ecs::change_detection::{DetectChanges, Ref};
-use bevy_ecs::prelude::{Component, Query, With};
+use bevy_ecs::prelude::{Component, Entity, Query, With, World};
+
+impl WidgetDefinition for Tag {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(
+            UiLength::Px((self.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
+            UiLength::Px(22.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiRole::new("tag")));
+        if world.get::<UiAccessibleName>(entity).is_none() {
+            world
+                .entity_mut(entity)
+                .insert((UiAccessibleName(self.text.clone()), IndicatorAutoName));
+        }
+    }
+}
+
+impl WidgetDefinition for Badge {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(
+            UiLength::Px(if matches!(self.content, BadgeContent::Count(0)) {
+                0.0
+            } else {
+                (self.label().chars().count() as f32 * 8.0 + 12.0).max(18.0)
+            }),
+            UiLength::Px(18.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiRole::new("badge")));
+        if world.get::<UiAccessibleName>(entity).is_none() {
+            world
+                .entity_mut(entity)
+                .insert((UiAccessibleName(self.accessible_name()), IndicatorAutoName));
+        }
+    }
+}
+
+impl WidgetDefinition for KeyboardHint {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(
+            UiLength::Px((self.display().chars().count() as f32 * 8.0 + 16.0).max(24.0)),
+            UiLength::Px(22.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiRole::new("keyboard-hint")));
+        if world.get::<UiAccessibleName>(entity).is_none() {
+            world
+                .entity_mut(entity)
+                .insert((UiAccessibleName(self.display()), IndicatorAutoName));
+        }
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct IndicatorAutoName;

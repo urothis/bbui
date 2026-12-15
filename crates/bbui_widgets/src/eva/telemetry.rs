@@ -175,7 +175,7 @@ pub fn countdown_reading(
         .with_key("seven-segment-digits")
         .with_width(UiLength::Px(205.0 * theme.density))
         .with_height(UiLength::Px(205.0 * 104.0 / 338.0 * theme.density));
-    row.seven_segment = Some(countdown_digits(
+    row = row.with_component(countdown_digits(
         reading,
         on,
         off,
@@ -571,7 +571,7 @@ pub fn level_bars_with(
         .with_key("level-cells")
         .with_width(UiLength::Px(width))
         .with_height(UiLength::Px(cells_height));
-    bars.level_bars_paint = Some(paint);
+    bars = bars.with_component(paint);
     let value_row = if options.show_values {
         Some(WidgetNode::row(values).with_gap(12.0 * theme.density))
     } else {
@@ -821,7 +821,7 @@ mod level_bars_tests {
         let paint = node
             .children
             .iter()
-            .find_map(|child| child.level_bars_paint)
+            .find_map(|child| child.component::<LevelBarsPaint>().copied())
             .unwrap();
         assert_eq!(paint.colors[0], theme.palette.danger);
         assert_eq!(paint.colors[1], theme.palette.danger);
@@ -839,7 +839,7 @@ mod level_bars_tests {
         let gradient_paint = gradient_node
             .children
             .iter()
-            .find_map(|child| child.level_bars_paint)
+            .find_map(|child| child.component::<LevelBarsPaint>().copied())
             .unwrap();
         assert!(
             !gradient_paint.gradient_allowed[0],

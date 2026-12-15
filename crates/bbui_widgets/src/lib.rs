@@ -41,7 +41,8 @@ pub mod workspace;
 pub use actions::{
     ClipboardRequest, ClipboardRequestQueue, CursorCaptureRequest, CursorCaptureRequestQueue,
     WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
-    WidgetInteractionState, WidgetValue,
+    WidgetInteractionState, WidgetPaintCache, WidgetPaintContext, WidgetValue,
+    widget_paint_context,
 };
 pub use alert::{Alert, AlertAppearance, AlertSeverity};
 pub use attachment::{Attachment, AttachmentAxis, AttachmentStatus};
@@ -67,8 +68,9 @@ pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
     DataTableCellControl, DataTableHeaderControl, DropdownOptionControl, DropdownPopupState,
     FileBrowserItem, NodeGraphEditorState, NodeGraphLinkControl, NodeGraphNodeControl,
-    NodeGraphSocketControl, RadioOptionControl, ToggleButtonPressed, WidgetContainer,
-    WidgetElement, WidgetNode, WidgetSpec, WidgetTree, WidgetTreeError,
+    NodeGraphSocketControl, RadioOptionControl, RegisteredWidget, ToggleButtonPressed,
+    WidgetAttachment, WidgetContainer, WidgetDefinition, WidgetElement, WidgetNode,
+    WidgetRegistrationExt, WidgetSpec, WidgetTree, WidgetTreeError,
 };
 pub use editor_chrome::EditorChrome;
 pub use editors::{
@@ -146,6 +148,24 @@ impl Plugin for WidgetPlugin {
             app.add_plugins(bbui_motion::MotionPlugin);
         }
         actions::install_widget_systems(app);
+        eva::fonts::install(app.world_mut());
+        app.add_observer(eva::disclosures::on_disclosure_insert)
+            .add_observer(eva::disclosures::on_panel_insert);
+        app.register_widget::<Tag>()
+            .register_widget::<Badge>()
+            .register_widget::<KeyboardHint>()
+            .register_widget::<Progress>()
+            .register_widget::<ChoiceTabs>();
+        app.register_widget::<Combobox>()
+            .register_widget::<eva::signals::EvaSyncView>()
+            .register_widget::<eva::waveform::EvaWaveform>()
+            .register_widget::<eva::solenoid::EvaSolenoidGraph>()
+            .register_widget::<eva::hex_field::EvaHexField>()
+            .register_widget::<eva::charts::EvaChart>()
+            .register_widget::<eva::cards::EvaShowCard>()
+            .register_widget::<eva::connectors::EvaConnectors>()
+            .register_widget::<eva::flow::EvaLogicFlow>()
+            .register_widget::<eva::system_map::EvaSystemMap>();
         app.init_resource::<NodeGraphTypeRegistry>();
         file_previews::install(app);
         icon_assets::install(app);

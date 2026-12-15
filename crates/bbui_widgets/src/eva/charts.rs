@@ -3,7 +3,7 @@
 //! layout changes.
 
 use super::{EvaTheme, EvaTone};
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::Rgba;
 use bevy_ecs::prelude::Component;
 use std::{fmt, sync::Arc};
@@ -509,11 +509,9 @@ impl EvaChart {
     pub fn view(self) -> WidgetNode {
         let has_range_controls = !self.range_options.is_empty();
         let name = self.accessible_name();
-        WidgetNode::new(WidgetSpec::EvaChart {
-            chart: Box::new(self),
-        })
-        .with_role(if has_range_controls { "group" } else { "img" })
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role(if has_range_controls { "group" } else { "img" })
+            .with_accessible_name(name)
     }
 
     pub(crate) fn visible_start(&self) -> usize {

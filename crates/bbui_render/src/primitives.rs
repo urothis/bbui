@@ -70,6 +70,12 @@ pub struct TextEffectRender {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Primitive {
+    /// An external Bevy UI shader/material using the same ordering and clip
+    /// contract as built-in paint fragments.
+    CustomMaterial {
+        rect: ClipRect,
+        material: CustomMaterial,
+    },
     RoundedRect {
         rect: ClipRect,
         radius: f32,
@@ -357,6 +363,10 @@ impl UiPaint {
             .map(ClipRect::from)
             .unwrap_or(rect);
         let primitive = match &self.0 {
+            Primitive::CustomMaterial { material, .. } => Primitive::CustomMaterial {
+                rect,
+                material: material.clone(),
+            },
             Primitive::RoundedRect { radius, color, .. } => Primitive::RoundedRect {
                 rect,
                 radius: *radius,

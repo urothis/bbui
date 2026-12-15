@@ -1279,7 +1279,7 @@ mod tests {
             mark_fill,
             strike_progress,
             ..
-        })) = tile.paint
+        })) = tile.component::<bbui_render::UiPaint>().cloned()
         else {
             panic!("source tile must use one native GPU primitive");
         };
@@ -1304,7 +1304,7 @@ mod tests {
             },
         );
         assert!(matches!(
-            gradient_tile.paint,
+            gradient_tile.component::<bbui_render::UiPaint>().cloned(),
             Some(bbui_render::UiPaint(Primitive::HexTile {
                 fill_gradient: Some(colors),
                 gradient_phase: Some(phase),
@@ -1336,7 +1336,10 @@ mod tests {
                 mark_fill: lit_mark,
                 ..
             })),
-        ) = (outline.paint, lit.paint)
+        ) = (
+            outline.component::<bbui_render::UiPaint>().cloned(),
+            lit.component::<bbui_render::UiPaint>().cloned(),
+        )
         else {
             panic!("FUI variants must use native GPU primitives");
         };
@@ -1355,7 +1358,7 @@ mod tests {
             &visuals,
         );
         assert!(matches!(
-            textured.paint,
+            textured.component::<bbui_render::UiPaint>().cloned(),
             Some(bbui_render::UiPaint(Primitive::HexTile { grain, .. })) if grain == 0.26
         ));
 
@@ -1368,7 +1371,7 @@ mod tests {
             &visuals,
         );
         assert!(
-            matches!(recolored.paint, Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
+            matches!(recolored.component::<bbui_render::UiPaint>().cloned(), Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
             if fill == palette.danger)
         );
     }
@@ -1384,7 +1387,7 @@ mod tests {
             &EvaVisuals::default(),
         );
         assert!(matches!(
-            stock.paint,
+            stock.component::<bbui_render::UiPaint>().cloned(),
             Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
                 if fill == Rgba(1.0, 34.0 / 255.0, 20.0 / 255.0, 1.0)
         ));
@@ -1396,7 +1399,7 @@ mod tests {
             &EvaVisuals::default(),
         );
         assert!(matches!(
-            custom.paint,
+            custom.component::<bbui_render::UiPaint>().cloned(),
             Some(bbui_render::UiPaint(Primitive::HexTile { fill, .. }))
                 if fill == theme.palette.danger
         ));
@@ -1434,7 +1437,9 @@ mod tests {
             Some(&UiStyleValue::Integer(10_003))
         );
         assert!(matches!(
-            content.children[0].paint,
+            content.children[0]
+                .component::<bbui_render::UiPaint>()
+                .cloned(),
             Some(bbui_render::UiPaint(Primitive::AlarmTape {
                 mode: AlarmTapeMode::HatchWide,
                 ..

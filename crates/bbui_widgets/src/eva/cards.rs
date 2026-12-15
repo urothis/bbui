@@ -148,6 +148,10 @@ impl EvaShowCard {
     }
 
     pub fn view(self) -> WidgetNode {
-        WidgetNode::eva_show_card(self)
+        let interactive = self.interactive();
+        let name = self.accessible_label();
+        WidgetNode::widget(self)
+            .with_role(if interactive { "button" } else { "group" })
+            .with_accessible_name(name)
     }
 }

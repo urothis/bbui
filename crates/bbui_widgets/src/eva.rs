@@ -15,6 +15,8 @@ use crate::{
     WidgetSpec,
 };
 
+mod registered;
+
 // Keep explicitly changed color roles when a host swaps a scoped preset.
 // Unmodified roles follow the new theme. This runs only in set_theme, never
 // during a host-clocked paint or animation frame.
@@ -804,7 +806,7 @@ mod tests {
         let node = switch(&theme, "ARM", true, &EvaVisuals::default());
         assert_eq!(node.layout.unwrap().size.width, UiLength::Px(44.0));
         assert_eq!(node.layout.unwrap().size.height, UiLength::Px(22.0));
-        let effects = node.switch_visuals.unwrap();
+        let effects = node.component::<SwitchVisuals>().cloned().unwrap();
         assert_eq!(
             effects.track_gradient.unwrap().on,
             vec![UiEffectColor::Fixed(theme.palette.nominal.with_alpha(0.22))]
@@ -819,14 +821,16 @@ mod tests {
             ..Default::default()
         };
         let effects = switch(&theme, "ARM", true, &visuals)
-            .switch_visuals
+            .component::<SwitchVisuals>()
+            .cloned()
             .unwrap();
         let expected = colors.map(UiEffectColor::Fixed).to_vec();
         assert_eq!(effects.track_gradient.unwrap().on, expected);
         assert_eq!(effects.thumb_gradient.unwrap().on, expected);
         let modern = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
         let effects = switch(&modern, "ARM", true, &EvaVisuals::default())
-            .switch_visuals
+            .component::<SwitchVisuals>()
+            .cloned()
             .unwrap();
         assert_eq!(
             effects.track_gradient.unwrap().on,

@@ -49,6 +49,9 @@ use bevy::{
 mod primitives;
 pub use primitives::*;
 
+mod custom_material;
+pub use custom_material::{CustomMaterial, register_ui_paint_material};
+
 mod display_list;
 pub use display_list::*;
 

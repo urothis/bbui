@@ -60,6 +60,14 @@ pub(super) fn spawn_primitive(
     output: &mut RenderedNodes,
 ) {
     match &item.primitive {
+        Primitive::CustomMaterial { rect, material } if valid_clip(*rect) => {
+            output.push(material.spawn(
+                parent,
+                positioned_node(*rect, item.clip),
+                item.z,
+                context.local_z,
+            ));
+        }
         Primitive::RoundedRect {
             rect,
             radius,

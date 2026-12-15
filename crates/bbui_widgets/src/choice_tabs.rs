@@ -1,10 +1,11 @@
 //! Compact, single-choice tabs for settings and view modes.
 
-use bbui_core::{UiDirty, UiDirtyDomain};
+use bbui_core::{UiDirty, UiDirtyDomain, UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::{Rgba, Theme, UiReducedMotion};
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Component;
-use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
+use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With, World};
 use bevy_time::Time;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,18 @@ pub struct ChoiceTabs {
     pub visual_index: f32,
     /// Opt out of the moving selection when cells have independent state visuals.
     pub animate_selection: bool,
+}
+
+impl crate::WidgetDefinition for ChoiceTabs {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiFocusable, UiTabIndex(0)));
+    }
 }
 
 impl ChoiceTabs {

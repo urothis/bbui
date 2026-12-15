@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone};
-use crate::{UiBorderEffect, UiVisualEffects, WidgetNode, WidgetSpec};
+use crate::{UiBorderEffect, UiVisualEffects, WidgetNode};
 use bbui_layout::{UiAlign, UiEdges, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::Component;
@@ -771,11 +771,9 @@ impl EvaSyncView {
         } else {
             label.into()
         };
-        WidgetNode::new(WidgetSpec::EvaSyncView {
-            view: Box::new(self),
-        })
-        .with_role("img")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("img")
+            .with_accessible_name(name)
     }
 }
 

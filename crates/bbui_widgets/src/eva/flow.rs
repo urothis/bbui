@@ -1,7 +1,7 @@
 //! Host-owned register graph and deterministic intrusion schedule.
 
 use super::EvaTheme;
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::Rgba;
 use bevy_ecs::{
     entity::Entity,
@@ -954,11 +954,9 @@ impl EvaLogicFlow {
     }
     pub fn view(self) -> WidgetNode {
         let name = self.accessible_name.clone();
-        WidgetNode::new(WidgetSpec::EvaLogicFlow {
-            flow: Box::new(self),
-        })
-        .with_role("group")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("group")
+            .with_accessible_name(name)
     }
 }
 

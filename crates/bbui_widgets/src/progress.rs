@@ -157,6 +157,15 @@ pub struct Progress {
     pub style: ProgressStyle,
 }
 
+impl crate::WidgetDefinition for Progress {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(160.0),
+            bbui_layout::UiLength::Px(24.0),
+        )
+    }
+}
+
 impl Progress {
     pub fn new(value: f32) -> Self {
         Self {

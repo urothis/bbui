@@ -1,7 +1,7 @@
 //! A host-clocked Waveform-derived noodle graph for the supplied screen references.
 
 use super::EvaTheme;
-use crate::{WidgetNode, WidgetSpec};
+use crate::WidgetNode;
 use bbui_style::{Rgba, ThemeKind};
 use bevy_ecs::prelude::Component;
 
@@ -247,11 +247,9 @@ impl EvaSolenoidGraph {
 
     pub fn view(self) -> WidgetNode {
         let name = self.accessible_name.clone();
-        WidgetNode::new(WidgetSpec::EvaSolenoidGraph {
-            graph: Box::new(self),
-        })
-        .with_role("img")
-        .with_accessible_name(name)
+        WidgetNode::widget(self)
+            .with_role("img")
+            .with_accessible_name(name)
     }
 }
 

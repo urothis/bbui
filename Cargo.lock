@@ -526,6 +526,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bbui_ext_fixture"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_core",
+ "bbui_layout",
+ "bbui_render",
+ "bbui_style",
+ "bbui_text",
+ "bbui_widgets",
+ "bevy",
+ "criterion",
+]
+
+[[package]]
 name = "bbui_layout"
 version = "0.1.0"
 dependencies = [

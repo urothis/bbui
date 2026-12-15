@@ -11,8 +11,12 @@ use bevy_text::{Font, FontCx, LayoutCx, TextPipeline};
 use bevy_time::Time;
 use std::collections::HashSet;
 
+mod embedded_fonts;
 pub mod expression;
 pub mod font_assets;
+pub use embedded_fonts::{
+    UiEmbeddedFontCatalog, register_embedded_ui_font, register_ui_font_face_if_used,
+};
 pub mod formatting;
 pub mod layout;
 pub mod text_buffer;
@@ -92,6 +96,7 @@ impl Plugin for TextPlugin {
                     .in_set(UiSystems::Text),
             );
         register_default_ui_font(app.world_mut());
+        app.add_observer(embedded_fonts::register_ui_font_face_on_insert);
         macro_rules! register_text_removals {
             ($($component:ty),+ $(,)?) => {
                 $(app.add_observer(mark_text_component_removed::<$component>);)+

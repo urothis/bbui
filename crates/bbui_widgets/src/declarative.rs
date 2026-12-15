@@ -12,6 +12,7 @@ use bbui_layout::{
 use bbui_render::{Primitive, UiPaint};
 use bbui_style::{
     Rgba, UiAutoAnimations, UiBaseLayoutNode, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue,
+    UiThemeScope,
 };
 use bbui_text::{
     TextBuffer, UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter,
@@ -29,12 +30,13 @@ use crate::{
     PopoverPanelOptions, PreviewGrid, Progress, RadioGroup, Slider, SwitchVisuals, Tag, TextArea,
     TextField, Tooltip as TooltipControl, TooltipOptions, TreeModel, UiVisualEffects,
     editors::{ColorChannel, HsvColorEditorState, LinkEndpoint, NodeId, SocketDirection},
-    eva::cards::EvaShowCard,
-    eva::charts::EvaChart,
-    eva::disclosures::EvaDisclosure,
-    eva::telemetry::{LevelBarsPaint, SevenSegmentReadout},
     menus::{MenuEntry, PopupState},
 };
+
+mod registered;
+pub use registered::{RegisteredWidget, WidgetDefinition, WidgetRegistrationExt};
+mod attachment;
+pub use attachment::WidgetAttachment;
 
 mod model;
 pub(crate) use model::IntrinsicLabelText;
