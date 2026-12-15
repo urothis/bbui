@@ -370,3 +370,65 @@ fn sync_view_is_owned_and_repainted_by_eva_package() {
         Some(&first)
     );
 }
+
+#[test]
+fn sync_block_source_typography_stays_idle_after_settling() {
+    use crate::{
+        EvaTone,
+        signals::{EvaSyncBlock, SyncChannel, SyncModel},
+    };
+    use std::sync::Arc;
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 830.0, 790.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let model = Arc::new(
+        SyncModel::new(
+            vec![SyncChannel::new(
+                "link-1",
+                "LINK 01",
+                0.0,
+                vec![0.0, 0.0],
+                EvaTone::Live,
+            )],
+            30.0,
+            90.0,
+            1.0,
+            1.0,
+        )
+        .unwrap(),
+    );
+    let view = EvaSyncBlock::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark), model)
+        .unwrap()
+        .view()
+        .unwrap()
+        .with_width(UiLength::Px(830.0));
+    WidgetTree::new(view)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let list = app.world().resource::<DisplayList>();
+    let before = list.widget_fragments().clone();
+    assert!(!before.is_empty());
+    app.update();
+    assert_eq!(
+        app.world().resource::<DisplayList>().widget_fragments(),
+        &before
+    );
+}
