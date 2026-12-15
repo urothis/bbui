@@ -526,9 +526,7 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, group, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         radio_views
     {
-        let source_rows = world
-            .get::<UiRole>(owner)
-            .is_some_and(|role| role.0 == "eva-radio-group");
+        let row_metrics = group.row_metrics;
         let entities = items.radios.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, group.options.len());
         let clip = layout
@@ -549,8 +547,8 @@ pub fn sync_control_option_views(world: &mut World) {
                 selected: group.selected == Some(index),
             };
             set_radio_option_control(world, entity, control);
-            let row = if source_rows {
-                crate::eva::controls::source_radio_row(layout.rect, index, group.options.len())
+            let row = if let Some(metrics) = row_metrics {
+                metrics.rect(layout.rect, index, group.options.len())
             } else {
                 Rect {
                     x: layout.rect.x,

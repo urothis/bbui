@@ -226,12 +226,44 @@ pub struct RadioOption {
     pub enabled: bool,
 }
 
+/// Shared header and row geometry for a radio group with painted option cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadioRowMetrics {
+    pub header: u16,
+    pub row: u16,
+    pub gap: u16,
+}
+
+impl RadioRowMetrics {
+    pub const fn new(header: u16, row: u16, gap: u16) -> Self {
+        Self { header, row, gap }
+    }
+
+    pub fn rect(self, bounds: Rect, index: usize, count: usize) -> Rect {
+        let count = count.max(1) as f32;
+        let total = f32::from(self.header)
+            + count * f32::from(self.row)
+            + (count - 1.0) * f32::from(self.gap);
+        let scale = (bounds.height / total.max(1.0)).max(0.0);
+        Rect {
+            x: bounds.x,
+            y: bounds.y
+                + (f32::from(self.header)
+                    + index as f32 * (f32::from(self.row) + f32::from(self.gap)))
+                    * scale,
+            width: bounds.width,
+            height: f32::from(self.row) * scale,
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct RadioGroup {
     pub options: Vec<RadioOption>,
     pub selected: Option<usize>,
     pub enabled: bool,
+    pub row_metrics: Option<RadioRowMetrics>,
 }
 
 impl RadioGroup {
@@ -252,6 +284,7 @@ impl RadioGroup {
             options,
             selected,
             enabled: true,
+            row_metrics: None,
         }
     }
 

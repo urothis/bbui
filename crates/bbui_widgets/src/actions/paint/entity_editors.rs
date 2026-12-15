@@ -513,9 +513,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 z,
                 enabled,
                 theme,
-                source_rows: world
-                    .get::<UiRole>(entity)
-                    .is_some_and(|role| role.0 == "eva-radio-group"),
+                row_cells: group.row_metrics.is_some(),
             },
             camera_items,
         );

@@ -566,10 +566,10 @@ pub(super) fn eva_radio_options_hit_the_painted_source_rows() {
     let window = app.world_mut().spawn_empty().id();
     let mut group = RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0));
     group.options[1].trailing_label = Some("外部".into());
-    let owner =
-        WidgetTree::new(WidgetNode::radio_group("POWER", group).with_role("eva-radio-group"))
-            .spawn(app.world_mut(), None)
-            .unwrap();
+    group.row_metrics = Some(crate::RadioRowMetrics::new(20, 41, 8));
+    let owner = WidgetTree::new(WidgetNode::radio_group("POWER", group))
+        .spawn(app.world_mut(), None)
+        .unwrap();
     let rect = Rect::new(10.0, 20.0, 240.0, 110.0);
     app.world_mut().entity_mut(owner).insert(UiLayoutResult {
         window,
@@ -590,7 +590,7 @@ pub(super) fn eva_radio_options_hit_the_painted_source_rows() {
     assert_eq!(rows[1].1.label, "EXTERNAL 外部");
     for (index, (entity, _)) in rows.iter().enumerate() {
         let hit = app.world().get::<UiHitBox>(*entity).unwrap();
-        let expected = crate::eva::controls::source_radio_row(rect, index, 2);
+        let expected = crate::RadioRowMetrics::new(20, 41, 8).rect(rect, index, 2);
         assert_eq!(
             hit.rect,
             UiRect::new(expected.x, expected.y, expected.width, expected.height)

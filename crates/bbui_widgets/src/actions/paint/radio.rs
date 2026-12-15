@@ -10,15 +10,15 @@ pub(in crate::actions) struct RadioGroupPaint<'a> {
     pub(in crate::actions) z: i32,
     pub(in crate::actions) enabled: bool,
     pub(in crate::actions) theme: &'a Theme,
-    pub(in crate::actions) source_rows: bool,
+    pub(in crate::actions) row_cells: bool,
 }
 
 pub(in crate::actions) fn paint_radio_group(
     paint: RadioGroupPaint<'_>,
     output: &mut Vec<DrawItem>,
 ) {
-    if paint.source_rows {
-        paint_source_radio_group(paint, output);
+    if paint.row_cells {
+        paint_cell_radio_group(paint, output);
         return;
     }
     let RadioGroupPaint {
@@ -31,7 +31,7 @@ pub(in crate::actions) fn paint_radio_group(
         z,
         enabled,
         theme,
-        source_rows: _,
+        row_cells: _,
     } = paint;
     let control_height = theme.control_height.max(1.0);
     let label_y = rect.y + (control_height - theme.font_size * theme.line_height).max(0.0) * 0.5;
@@ -122,7 +122,7 @@ pub(in crate::actions) fn paint_radio_group(
     }
 }
 
-fn paint_source_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawItem>) {
+fn paint_cell_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawItem>) {
     let RadioGroupPaint {
         world,
         entity,
@@ -133,8 +133,11 @@ fn paint_source_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawIte
         z,
         enabled,
         theme,
-        source_rows: _,
+        row_cells: _,
     } = paint;
+    let Some(metrics) = group.row_metrics else {
+        return;
+    };
     let count = group.options.len();
     let scale = (rect.height / (20.0 + count as f32 * 41.0 + count.saturating_sub(1) as f32 * 8.0))
         .clamp(0.5, 2.0);
@@ -160,7 +163,7 @@ fn paint_source_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawIte
         ),
     ));
     for (index, option) in group.options.iter().enumerate() {
-        let row = crate::eva::controls::source_radio_row(rect, index, count);
+        let row = metrics.rect(rect, index, count);
         if row.y >= rect.y + rect.height {
             break;
         }

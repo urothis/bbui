@@ -3,9 +3,9 @@
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, rgb};
 use crate::{
     ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
-    UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
+    RadioRowMetrics, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
-use bbui_layout::{Rect, UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use std::collections::HashSet;
 
@@ -684,6 +684,7 @@ pub fn radio_group_with_japanese(
 ) -> WidgetNode {
     let options: Vec<_> = options.into_iter().collect();
     let mut group = RadioGroup::new(options.iter().map(|(label, _)| label.clone()), selected);
+    group.row_metrics = Some(RadioRowMetrics::new(20, 41, 8));
     for (option, (_, mark)) in group.options.iter_mut().zip(&options) {
         option.trailing_label = mark.clone();
     }
@@ -781,18 +782,6 @@ pub fn radio_group_with_japanese(
         node = node.with_child(row.with_role("presentation").with_hit_test_excluded());
     }
     node
-}
-
-/// The painter and virtual option hit boxes share this source row layout.
-pub(crate) fn source_radio_row(rect: Rect, index: usize, count: usize) -> Rect {
-    let count = count.max(1) as f32;
-    let scale = (rect.height / (20.0 + count * 41.0 + (count - 1.0) * 8.0)).max(0.0);
-    Rect {
-        x: rect.x,
-        y: rect.y + (20.0 + index as f32 * 49.0) * scale,
-        width: rect.width,
-        height: 41.0 * scale,
-    }
 }
 
 pub fn segmented_control(
@@ -1442,8 +1431,16 @@ mod tests {
             panic!("native radio group expected");
         };
         assert_eq!(group.options[0].trailing_label.as_deref(), Some("内部"));
-        let first = source_radio_row(Rect::new(0.0, 0.0, 300.0, 110.0), 0, 2);
-        let second = source_radio_row(Rect::new(0.0, 0.0, 300.0, 110.0), 1, 2);
+        let first = RadioRowMetrics::new(20, 41, 8).rect(
+            bbui_layout::Rect::new(0.0, 0.0, 300.0, 110.0),
+            0,
+            2,
+        );
+        let second = RadioRowMetrics::new(20, 41, 8).rect(
+            bbui_layout::Rect::new(0.0, 0.0, 300.0, 110.0),
+            1,
+            2,
+        );
         assert_eq!(first.y, 20.0);
         assert_eq!(first.height, 41.0);
         assert_eq!(second.y, 69.0);

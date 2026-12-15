@@ -61,8 +61,8 @@ pub use commands::{
 };
 pub use controls::{
     Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
-    IconButtonAssetStatus, InputGroup, Label, RadioGroup, TextArea, TextField, Tooltip,
-    TooltipOptions, WidgetStatus,
+    IconButtonAssetStatus, InputGroup, Label, RadioGroup, RadioRowMetrics, TextArea, TextField,
+    Tooltip, TooltipOptions, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
