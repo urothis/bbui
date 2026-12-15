@@ -390,6 +390,7 @@ fn level_scene(count: usize) -> (App, Entity) {
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
@@ -441,6 +442,7 @@ fn countdown_scene(paint: bool) -> (App, Entity) {
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
@@ -496,6 +498,7 @@ fn countdown_console_scene_with_visuals(visuals: &EvaVisuals) -> (App, Entity, E
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();
@@ -549,6 +552,7 @@ fn scene() -> (App, Entity) {
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();

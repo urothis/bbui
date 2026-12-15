@@ -426,6 +426,10 @@ impl EvaHexField {
 }
 
 impl WidgetDefinition for EvaHexField {
+    fn owns_paint() -> bool {
+        true
+    }
+
     fn default_layout(&self) -> UiLayoutNode {
         UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
     }

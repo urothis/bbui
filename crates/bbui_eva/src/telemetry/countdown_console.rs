@@ -1,10 +1,12 @@
 //! Host-controlled composition of the published countdown chassis and its controls.
 
 use super::*;
-use crate::{ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, UiBorderEffect, UiVisualEffects};
 use bbui_layout::UiLayoutNode;
 use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::ThemeKind;
+use bbui_widgets::{
+    ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, UiBorderEffect, UiVisualEffects,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CountdownTempo {
@@ -301,7 +303,7 @@ pub fn countdown_console(
         )
         .with_variant(ChoiceTabsVariant::Outline)
         .with_corners(ChoiceTabsCorners::Square)
-        .with_treatment(crate::ChoiceTabsTreatment::LampBars)
+        .with_treatment(bbui_widgets::ChoiceTabsTreatment::LampBars)
         .with_animated_selection(false),
     )
     .with_key("countdown-tempo")

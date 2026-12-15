@@ -1,11 +1,11 @@
 //! Source-compatible Progress and Meter compositions over BBUI's retained bar.
 //! Hosts own values. Only an indeterminate bar uses the existing BBUI motion path.
 
+use super::super::EvaPreset;
 use super::{EvaTheme, EvaTone, EvaVisuals, MeterValue, plate, text};
-use crate::eva::EvaPreset;
-use crate::{ProgressCorners, ProgressFill, ProgressStyle, UiBorderEffect, WidgetNode};
 use bbui_layout::{UiEdges, UiLength};
 use bbui_style::{Rgba, ThemeKind};
+use bbui_widgets::{ProgressCorners, ProgressFill, ProgressStyle, UiBorderEffect, WidgetNode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GaugeSize {
@@ -509,10 +509,10 @@ pub fn meter_with(
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::EvaPreset;
     use super::*;
-    use crate::WidgetSpec;
-    use crate::eva::EvaPreset;
     use bbui_style::ThemeKind;
+    use bbui_widgets::WidgetSpec;
 
     #[test]
     fn meter_regions_and_tone_override() {
@@ -580,7 +580,7 @@ mod tests {
             "indeterminate progress omits a numeric readout"
         );
         assert!(
-            matches!(&default_progress.children[0].spec, WidgetSpec::Registered(definition) if definition.get::<crate::Progress>().is_some_and(|progress| progress.indeterminate))
+            matches!(&default_progress.children[0].spec, WidgetSpec::Registered(definition) if definition.get::<bbui_widgets::Progress>().is_some_and(|progress| progress.indeterminate))
         );
         let marked = meter_with(
             &theme,
@@ -595,7 +595,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            matches!(&marked.children.last().unwrap().spec, WidgetSpec::Registered(definition) if definition.get::<crate::Progress>().is_some_and(|progress| progress.style.marks == [Some(0.4), Some(0.8)]))
+            matches!(&marked.children.last().unwrap().spec, WidgetSpec::Registered(definition) if definition.get::<bbui_widgets::Progress>().is_some_and(|progress| progress.style.marks == [Some(0.4), Some(0.8)]))
         );
         let bad = MeterGaugeOptions {
             value: 42.0,

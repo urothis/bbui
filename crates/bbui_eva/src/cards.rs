@@ -1,8 +1,11 @@
 //! Host-owned data for the three published Eva card archetypes.
 
 use super::{EvaTheme, EvaVisuals};
-use crate::WidgetNode;
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
+use bbui_widgets::{Button, WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Entity, World};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChamberVote {
@@ -153,5 +156,39 @@ impl EvaShowCard {
         WidgetNode::widget(self)
             .with_role(if interactive { "button" } else { "group" })
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaShowCard {
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        for face in [
+            &self.theme.typography.action,
+            &self.theme.typography.display,
+            &self.theme.typography.mincho,
+            &self.theme.typography.mono,
+            &self.theme.typography.serif,
+        ] {
+            bbui_text::register_ui_font_face_if_used(world, face);
+        }
+        if self.interactive() {
+            world.entity_mut(entity).insert((
+                Button::new(self.accessible_label()),
+                UiFocusable,
+                UiTabIndex(0),
+            ));
+        } else {
+            world.entity_mut(entity).remove::<Button>();
+            world.entity_mut(entity).remove::<UiFocusable>();
+            world.entity_mut(entity).remove::<UiTabIndex>();
+        }
+        world.entity_mut(entity).insert(self.clone());
     }
 }

@@ -184,7 +184,9 @@ impl DisplayList {
         self.pending_widget_fragment_changes.iter().copied()
     }
 
-    pub(crate) fn take_widget_fragment_changes(&mut self) -> Vec<Entity> {
+    /// Drain the entity IDs whose retained fragments changed since the previous drain.
+    /// Render backends and package tests use the same delta stream.
+    pub fn take_widget_fragment_changes(&mut self) -> Vec<Entity> {
         let mut entities: Vec<_> = self.pending_widget_fragment_changes.drain().collect();
         entities.sort_unstable_by_key(|entity| entity.to_bits());
         entities

@@ -1,7 +1,13 @@
 //! Package-owned input and retained paint scheduling.
 
-use crate::{HexFieldClicked, hex_field, input, paint, signals, solenoid, waveform};
-use bbui_core::{UiChildren, UiNode, UiParent, UiSystems, UiVisible, ui_components_changed_since};
+use crate::{
+    HexFieldClicked, cards::EvaShowCard, hex_field, input, paint, signals, solenoid, telemetry,
+    waveform,
+};
+use bbui_core::{
+    UiChildren, UiEnabled, UiFocus, UiNode, UiParent, UiSystems, UiVisible,
+    ui_components_changed_since,
+};
 use bbui_layout::UiLayoutResult;
 #[cfg(test)]
 use bbui_render::DisplayList;
@@ -21,6 +27,9 @@ impl Plugin for EvaPlugin {
             .register_widget::<solenoid::EvaSolenoidGraph>()
             .register_widget::<waveform::EvaWaveform>()
             .register_widget::<signals::EvaSyncView>()
+            .register_widget::<EvaShowCard>()
+            .register_widget::<telemetry::SevenSegmentReadout>()
+            .register_widget::<telemetry::LevelBarsPaint>()
             .add_message::<HexFieldClicked>()
             .add_systems(
                 Update,
@@ -46,6 +55,9 @@ struct EvaPaintDirty {
     solenoid: Vec<Entity>,
     waveform: Vec<Entity>,
     sync: Vec<Entity>,
+    cards: Vec<Entity>,
+    digits: Vec<Entity>,
+    bars: Vec<Entity>,
     hierarchy: Vec<Entity>,
     full: bool,
 }
@@ -55,11 +67,13 @@ struct EvaPaintSummaryGate {
     components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
+    focused: std::collections::HashSet<Entity>,
 }
 
 type PaintChanges<T> = (With<T>, Or<(Changed<T>, Changed<UiLayoutResult>)>);
 type HierarchyChanges = Or<(
     Changed<UiNode>,
+    Changed<UiEnabled>,
     Changed<UiVisible>,
     Changed<UiParent>,
     Changed<UiChildren>,
@@ -67,39 +81,66 @@ type HierarchyChanges = Or<(
 )>;
 
 fn collect_eva_dirty(world: &mut World) {
-    let (changed, removed) = world.resource_scope(|world, mut gate: Mut<EvaPaintSummaryGate>| {
-        if !gate.initialized {
-            gate.components = vec![
-                world.register_component::<hex_field::EvaHexField>(),
-                world.register_component::<solenoid::EvaSolenoidGraph>(),
-                world.register_component::<waveform::EvaWaveform>(),
-                world.register_component::<signals::EvaSyncView>(),
-                world.register_component::<UiLayoutResult>(),
-                world.register_component::<UiNode>(),
-                world.register_component::<UiVisible>(),
-                world.register_component::<UiParent>(),
-                world.register_component::<UiChildren>(),
-                world.register_component::<UiThemeScope>(),
-            ];
-            gate.initialized = true;
+    let (changed, removed, focus_cards) =
+        world.resource_scope(|world, mut gate: Mut<EvaPaintSummaryGate>| {
+            if !gate.initialized {
+                gate.components = vec![
+                    world.register_component::<hex_field::EvaHexField>(),
+                    world.register_component::<solenoid::EvaSolenoidGraph>(),
+                    world.register_component::<waveform::EvaWaveform>(),
+                    world.register_component::<signals::EvaSyncView>(),
+                    world.register_component::<EvaShowCard>(),
+                    world.register_component::<telemetry::SevenSegmentReadout>(),
+                    world.register_component::<telemetry::LevelBarsPaint>(),
+                    world.register_component::<UiLayoutResult>(),
+                    world.register_component::<UiNode>(),
+                    world.register_component::<UiEnabled>(),
+                    world.register_component::<UiVisible>(),
+                    world.register_component::<UiParent>(),
+                    world.register_component::<UiChildren>(),
+                    world.register_component::<UiThemeScope>(),
+                ];
+                gate.initialized = true;
+                gate.last = world.read_change_tick();
+                return (true, false, Vec::new());
+            }
+            let changed = ui_components_changed_since(world, &gate.components, gate.last);
+            let now = world.read_change_tick();
+            let focus_cards = if world
+                .get_resource_change_ticks::<UiFocus>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now))
+            {
+                let current: std::collections::HashSet<Entity> = world
+                    .get_resource::<UiFocus>()
+                    .into_iter()
+                    .flat_map(|focus| focus.windows.values().filter_map(|state| state.focused))
+                    .collect();
+                let dirty = gate
+                    .focused
+                    .symmetric_difference(&current)
+                    .copied()
+                    .filter(|entity| world.get::<EvaShowCard>(*entity).is_some())
+                    .collect();
+                gate.focused = current;
+                dirty
+            } else {
+                Vec::new()
+            };
+            let removed = [
+                world.component_id::<UiNode>(),
+                world.component_id::<UiEnabled>(),
+                world.component_id::<UiLayoutResult>(),
+                world.component_id::<UiVisible>(),
+                world.component_id::<UiParent>(),
+                world.component_id::<UiChildren>(),
+                world.component_id::<UiThemeScope>(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|component| world.removed_with_id(component).next().is_some());
             gate.last = world.read_change_tick();
-            return (true, false);
-        }
-        let changed = ui_components_changed_since(world, &gate.components, gate.last);
-        let removed = [
-            world.component_id::<UiNode>(),
-            world.component_id::<UiLayoutResult>(),
-            world.component_id::<UiVisible>(),
-            world.component_id::<UiParent>(),
-            world.component_id::<UiChildren>(),
-            world.component_id::<UiThemeScope>(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|component| world.removed_with_id(component).next().is_some());
-        gate.last = world.read_change_tick();
-        (changed, removed)
-    });
+            (changed, removed, focus_cards)
+        });
     if removed {
         *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
             full: true,
@@ -112,8 +153,15 @@ fn collect_eva_dirty(world: &mut World) {
                 ..Default::default()
             };
         }
+        world
+            .resource_mut::<EvaPaintDirty>()
+            .cards
+            .extend(focus_cards);
     } else {
-        *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty::default();
+        *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
+            cards: focus_cards,
+            ..Default::default()
+        };
     }
     world.increment_change_tick();
 }
@@ -124,6 +172,9 @@ fn collect_eva_dirty_query(
     solenoids: Query<Entity, PaintChanges<solenoid::EvaSolenoidGraph>>,
     waveforms: Query<Entity, PaintChanges<waveform::EvaWaveform>>,
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
+    cards: Query<Entity, PaintChanges<EvaShowCard>>,
+    digits: Query<Entity, PaintChanges<telemetry::SevenSegmentReadout>>,
+    bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
 ) {
     *pending = EvaPaintDirty {
@@ -131,6 +182,9 @@ fn collect_eva_dirty_query(
         solenoid: solenoids.iter().collect(),
         waveform: waveforms.iter().collect(),
         sync: sync_views.iter().collect(),
+        cards: cards.iter().collect(),
+        digits: digits.iter().collect(),
+        bars: bars.iter().collect(),
         hierarchy: hierarchy.iter().collect(),
         full: false,
     };
@@ -142,6 +196,9 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.solenoid.is_empty()
         || !pending.waveform.is_empty()
         || !pending.sync.is_empty()
+        || !pending.cards.is_empty()
+        || !pending.digits.is_empty()
+        || !pending.bars.is_empty()
         || !pending.hierarchy.is_empty()
 }
 
@@ -182,6 +239,33 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_sync_view,
             &pending.sync,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.cards.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<EvaShowCard>(
+            world,
+            paint::paint_show_card,
+            &pending.cards,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.digits.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<telemetry::SevenSegmentReadout>(
+            world,
+            paint::paint_eva_seven_segment,
+            &pending.digits,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.bars.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<telemetry::LevelBarsPaint>(
+            world,
+            paint::paint_eva_level_bars,
+            &pending.bars,
             &pending.hierarchy,
             pending.full,
         );

@@ -107,7 +107,6 @@ mod theme_swap_tests {
     }
 }
 
-pub mod cards;
 pub mod charts;
 pub mod connectors;
 #[cfg(test)]
@@ -120,6 +119,8 @@ pub mod display;
 pub mod flow;
 pub(crate) mod fonts;
 pub mod system_map;
+#[cfg(test)]
+#[path = "../../bbui_eva/src/telemetry.rs"]
 pub mod telemetry;
 
 /// The three visual systems from the reference, with the same widget behavior.

@@ -23,11 +23,8 @@ use switches::*;
 mod entity_menus;
 use entity_menus::*;
 
-mod show_card;
-use show_card::*;
-
-mod source_text;
-use source_text::*;
+mod fitted_text;
+pub use fitted_text::{FittedText, paint_fitted_text};
 
 mod source_disclosure;
 use source_disclosure::*;
@@ -50,18 +47,12 @@ use eva_chart::*;
 
 #[path = "eva/connectors.rs"]
 mod eva_connectors;
-#[path = "eva/level_bars.rs"]
-mod eva_level_bars;
 #[path = "eva/logic_flow.rs"]
 pub(in crate::actions) mod eva_logic_flow;
-#[path = "eva/seven_segment.rs"]
-mod eva_seven_segment;
 #[path = "eva/system_map.rs"]
 pub(in crate::actions) mod eva_system_map;
 use eva_connectors::*;
-use eva_level_bars::*;
 use eva_logic_flow::*;
-use eva_seven_segment::*;
 use eva_system_map::*;
 
 mod dirty;

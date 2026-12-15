@@ -50,6 +50,7 @@ fn scene(count: usize, gradient: bool) -> (App, Entity, Entity) {
         LayoutPlugin,
         TextPlugin,
         WidgetPlugin,
+        bbui_eva::EvaPlugin,
     ));
     app.insert_resource(Time::<()>::default());
     let window = app.world_mut().spawn_empty().id();

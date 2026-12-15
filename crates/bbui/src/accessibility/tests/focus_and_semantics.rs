@@ -105,12 +105,10 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 
 #[test]
 fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
+    use bbui_eva::telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with};
     use bbui_widgets::{
         WidgetTree,
-        eva::{
-            EvaTheme, EvaVisuals,
-            telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with},
-        },
+        eva::{EvaTheme, EvaVisuals},
     };
 
     let theme = EvaTheme::default();

@@ -1,9 +1,10 @@
 use super::*;
-use crate::eva::{
-    EvaFontRole, EvaPreset,
-    cards::{ChamberVote, ShowCardContent},
-};
-use bbui_style::ThemeKind;
+use crate::cards::{ChamberVote, EvaShowCard, ShowCardContent};
+use crate::{EvaFontRole, EvaPreset};
+use bbui_core::{UiEnabled, UiFocus, UiParent};
+use bbui_layout::UiLayoutResult;
+use bbui_style::{Theme, ThemeKind};
+use bbui_widgets::actions::{FittedText, paint_fitted_text, widget_paint_theme};
 
 struct CardText<'a> {
     text: &'a str,
@@ -17,6 +18,83 @@ struct CardText<'a> {
     spacing: f32,
     outline: f32,
     wrap: bool,
+}
+
+fn push_rect_outline_with_width(
+    rect: Rect,
+    color: Rgba,
+    clip: ClipRect,
+    z: i32,
+    width: f32,
+    output: &mut Vec<DrawItem>,
+) {
+    let inset = width * 0.5;
+    let left = rect.x + inset;
+    let top = rect.y + inset;
+    let right = rect.x + rect.width - inset;
+    let bottom = rect.y + rect.height - inset;
+    for (from, to) in [
+        ([left, top], [right, top]),
+        ([right, top], [right, bottom]),
+        ([left, bottom], [right, bottom]),
+        ([left, top], [left, bottom]),
+    ] {
+        output.push(item(
+            clip,
+            z,
+            Primitive::Line {
+                from,
+                to,
+                width,
+                color,
+            },
+        ));
+    }
+}
+
+fn inherited_enabled(world: &World, entity: Entity) -> bool {
+    let mut current = Some(entity);
+    let mut remaining = world.entities().len();
+    while let Some(at) = current {
+        if remaining == 0 {
+            return false;
+        }
+        remaining -= 1;
+        if world.get::<UiEnabled>(at).is_some_and(|enabled| !enabled.0) {
+            return false;
+        }
+        current = world.get::<UiParent>(at).map(|parent| parent.0);
+    }
+    true
+}
+
+pub(crate) fn paint_show_card(paint: &mut PaintEntityContext<'_>) {
+    let Some(card) = paint.world.get::<EvaShowCard>(paint.entity).cloned() else {
+        return;
+    };
+    let Some(layout) = paint.world.get::<UiLayoutResult>(paint.entity).copied() else {
+        return;
+    };
+    let theme = widget_paint_theme(paint.world, paint.entity);
+    let focused = paint
+        .world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(layout.window))
+        .is_some_and(|state| state.focused == Some(paint.entity));
+    let enabled = inherited_enabled(paint.world, paint.entity);
+    paint_eva_show_card(
+        paint.world,
+        &card,
+        ShowCardPaintState {
+            rect: paint.rect,
+            clip: paint.clip,
+            z: paint.z,
+            enabled,
+            focused,
+        },
+        &theme,
+        paint.output,
+    );
 }
 
 pub(super) struct ShowCardPaintState {
@@ -62,11 +140,11 @@ fn card_text(
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
-    paint_source_text(
+    paint_fitted_text(
         world,
         clip,
         z,
-        SourceText {
+        FittedText {
             text: text.text,
             origin: text.origin,
             width: text.width,
@@ -84,7 +162,7 @@ fn card_text(
     );
 }
 
-pub(in crate::actions) fn paint_eva_show_card(
+pub(crate) fn paint_eva_show_card(
     world: &mut World,
     card: &EvaShowCard,
     state: ShowCardPaintState,

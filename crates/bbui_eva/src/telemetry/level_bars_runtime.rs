@@ -1,8 +1,8 @@
 //! Bound entity handles for frequent Level Bars readings without rebuilding the view tree.
 
 use super::*;
-use crate::Label;
 use bbui_core::{UiAccessibleName, UiChildren, UiKey};
+use bbui_widgets::Label;
 use bevy_ecs::{entity::Entity, world::World};
 use std::collections::HashMap;
 
@@ -241,7 +241,7 @@ impl LevelBarsHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WidgetTree;
+    use bbui_widgets::WidgetTree;
 
     #[test]
     fn direct_reading_updates_paint_label_style_and_accessible_meter() {

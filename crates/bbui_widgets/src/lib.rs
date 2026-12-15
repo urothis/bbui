@@ -76,7 +76,7 @@ pub use declarative::{
     FileBrowserItem, NodeGraphEditorState, NodeGraphLinkControl, NodeGraphNodeControl,
     NodeGraphSocketControl, RadioOptionControl, RegisteredWidget, ToggleButtonPressed,
     WidgetAttachment, WidgetContainer, WidgetDefinition, WidgetElement, WidgetNode,
-    WidgetRegistrationExt, WidgetSpec, WidgetTree, WidgetTreeError,
+    WidgetPaintOwner, WidgetRegistrationExt, WidgetSpec, WidgetTree, WidgetTreeError,
 };
 pub use editor_chrome::EditorChrome;
 pub use editors::{
@@ -165,7 +165,6 @@ impl Plugin for WidgetPlugin {
             .register_widget::<ChoiceTabs>();
         app.register_widget::<Combobox>()
             .register_widget::<eva::charts::EvaChart>()
-            .register_widget::<eva::cards::EvaShowCard>()
             .register_widget::<eva::connectors::EvaConnectors>()
             .register_widget::<eva::flow::EvaLogicFlow>()
             .register_widget::<eva::system_map::EvaSystemMap>();

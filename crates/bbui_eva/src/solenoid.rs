@@ -255,6 +255,10 @@ impl EvaSolenoidGraph {
 }
 
 impl WidgetDefinition for EvaSolenoidGraph {
+    fn owns_paint() -> bool {
+        true
+    }
+
     fn default_layout(&self) -> UiLayoutNode {
         UiLayoutNode::leaf(UiLength::Px(440.0), UiLength::Px(720.0))
     }

@@ -81,11 +81,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
             } else {
                 ink
             };
-            paint_source_text(
+            paint_fitted_text(
                 world,
                 clip,
                 z + 2,
-                SourceText {
+                FittedText {
                     text: number,
                     origin: [rect.x + 14.0 * scale, rect.y + 15.0 * scale],
                     width: 28.0 * scale,
@@ -101,11 +101,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                 theme,
                 output,
             );
-            paint_source_text(
+            paint_fitted_text(
                 world,
                 clip,
                 z + 2,
-                SourceText {
+                FittedText {
                     text: &panel.title,
                     origin: [rect.x + 52.0 * scale, rect.y + 12.0 * scale],
                     width: (rect.width - 214.0 * scale).max(50.0),
@@ -122,11 +122,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                 output,
             );
             if !japanese.is_empty() {
-                paint_source_text(
+                paint_fitted_text(
                     world,
                     clip,
                     z + 2,
-                    SourceText {
+                    FittedText {
                         text: japanese,
                         origin: [rect.x + rect.width - 156.0 * scale, rect.y + 13.0 * scale],
                         width: 112.0 * scale,
@@ -143,11 +143,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                     output,
                 );
             }
-            paint_source_text(
+            paint_fitted_text(
                 world,
                 clip,
                 z + 2,
-                SourceText {
+                FittedText {
                     text: if panel.state.target_expanded {
                         "▾"
                     } else {
@@ -211,11 +211,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                 );
             }
             if !japanese.is_empty() {
-                paint_source_text(
+                paint_fitted_text(
                     world,
                     clip,
                     z + 2,
-                    SourceText {
+                    FittedText {
                         text: japanese,
                         origin: [rect.x + 14.0 * scale, rect.y + 12.0 * scale],
                         width: rect.width - 132.0 * scale,
@@ -232,11 +232,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                     output,
                 );
             }
-            paint_source_text(
+            paint_fitted_text(
                 world,
                 clip,
                 z + 2,
-                SourceText {
+                FittedText {
                     text: &panel.title,
                     origin: [rect.x + 14.0 * scale, rect.y + 29.0 * scale],
                     width: rect.width - 160.0 * scale,
@@ -268,11 +268,11 @@ pub(in crate::actions) fn paint_eva_disclosure(
                     color: accent,
                 },
             ));
-            paint_source_text(
+            paint_fitted_text(
                 world,
                 clip,
                 z + 3,
-                SourceText {
+                FittedText {
                     text: if panel.state.target_expanded {
                         conceal_label
                     } else {

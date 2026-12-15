@@ -25,27 +25,6 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     let enabled = paint.enabled;
     let camera_items = &mut *paint.output;
 
-    if let Some(card) = world.get::<EvaShowCard>(entity).cloned() {
-        let focused = world
-            .get_resource::<UiFocus>()
-            .and_then(|focus| focus.state(layout.window))
-            .is_some_and(|state| state.focused == Some(entity));
-        paint_eva_show_card(
-            world,
-            &card,
-            ShowCardPaintState {
-                rect,
-                clip,
-                z,
-                enabled,
-                focused,
-            },
-            theme,
-            camera_items,
-        );
-        return true;
-    }
-
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if role.as_deref() == Some("input-group-clear") {

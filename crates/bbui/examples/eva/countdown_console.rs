@@ -229,7 +229,7 @@ fn main() {
             }),
             ..default()
         }))
-        .add_plugins(BbuiPlugin)
+        .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin))
         .add_systems(Startup, setup)
         .add_systems(Update, update_host)
         .run();

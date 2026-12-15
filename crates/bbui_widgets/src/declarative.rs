@@ -34,7 +34,7 @@ use crate::{
 };
 
 mod registered;
-pub use registered::{RegisteredWidget, WidgetDefinition, WidgetRegistrationExt};
+pub use registered::{RegisteredWidget, WidgetDefinition, WidgetPaintOwner, WidgetRegistrationExt};
 mod attachment;
 pub use attachment::WidgetAttachment;
 

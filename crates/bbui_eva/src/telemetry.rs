@@ -1,14 +1,18 @@
 //! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
 
 use super::{EvaFontRole, EvaTheme, EvaTone, EvaVisuals, plate};
-use crate::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
 use bbui_core::UiLiveRegion;
-use bbui_layout::{UiEdges, UiLength};
+use bbui_layout::{UiEdges, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
-use bevy_ecs::prelude::Component;
+use bbui_widgets::WidgetDefinition;
+use bbui_widgets::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
+use bevy_ecs::prelude::{Component, Entity, World};
 
+#[path = "telemetry/countdown_console.rs"]
 mod countdown_console;
+#[path = "telemetry/gauges.rs"]
 mod gauges;
+#[path = "telemetry/level_bars_runtime.rs"]
 mod level_bars_runtime;
 pub use countdown_console::{
     CountdownConsoleLayout, CountdownConsoleOptions, CountdownTempo, countdown_console,
@@ -97,12 +101,27 @@ pub(crate) fn seven_segment_mask(digit: u8) -> u8 {
 /// Only a changed host reading invalidates its fragment; idle frames do no
 /// digit layout or segment reconstruction.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
 pub struct SevenSegmentReadout {
     pub masks: [u8; 5],
     pub on: Rgba,
     pub off: Rgba,
     /// Opt-in shape-following GPU glow around lit segments, in [0, 1].
     pub glow_strength: f32,
+}
+
+impl WidgetDefinition for SevenSegmentReadout {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(80.0))
+    }
+
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(*self);
+    }
 }
 
 /// Published five-digit masks for a host-owned countdown snapshot. A host can
@@ -405,6 +424,7 @@ pub enum LevelBarsError {
 
 /// Fixed-size paint data avoids allocating or reconciling a widget per cell.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
 pub struct LevelBarsPaint {
     pub count: u8,
     pub segments: u8,
@@ -415,6 +435,20 @@ pub struct LevelBarsPaint {
     pub threshold: Option<f32>,
     pub threshold_color: Rgba,
     pub gradient: Option<[Rgba; 2]>,
+}
+
+impl WidgetDefinition for LevelBarsPaint {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(326.0), UiLength::Px(106.0))
+    }
+
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(*self);
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

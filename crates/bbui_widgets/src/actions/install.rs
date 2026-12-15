@@ -143,8 +143,6 @@ pub fn install_widget_systems(app: &mut App) {
         EvaSystemMap,
         MapBasePaint,
         SystemMapNodeControl,
-        SevenSegmentReadout,
-        LevelBarsPaint,
         MeterValue,
         RadioGroup,
         ChoiceTabs,

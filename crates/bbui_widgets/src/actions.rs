@@ -16,7 +16,7 @@ use crate::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
     PopoverPanel, PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId,
     SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance, TextArea, TextField, Tooltip,
-    TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    TreeModel, UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -24,13 +24,11 @@ use crate::{
         NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
     eva::{
-        cards::EvaShowCard,
         charts::EvaChart,
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         disclosures::EvaDisclosure,
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
-        telemetry::{LevelBarsPaint, SevenSegmentReadout},
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
@@ -95,6 +93,12 @@ pub fn widget_paint_context(world: &World, entity: Entity) -> Option<WidgetPaint
         .get::<bevy_camera::Camera>(layout.window)
         .map(|_| layout.window);
     WidgetPaintContext::from_layout(layout, order, target_camera)
+}
+
+/// Resolve the inherited theme and entity style for a package-owned painter.
+/// Call this only when rebuilding a dirty fragment.
+pub fn widget_paint_theme(world: &World, entity: Entity) -> Theme {
+    styled_theme(world, entity, bbui_style::theme_for_entity(world, entity))
 }
 
 impl WidgetPaintContext {
@@ -956,6 +960,7 @@ use text_sync::*;
 mod paint;
 pub use paint::collect_widget_paint;
 use paint::*;
+pub use paint::{FittedText, paint_fitted_text};
 
 #[cfg(test)]
 #[path = "actions/tests.rs"]

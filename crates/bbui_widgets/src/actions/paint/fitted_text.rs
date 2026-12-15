@@ -2,7 +2,7 @@ use super::*;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bevy_text::FontSource;
 
-pub(super) struct SourceText<'a> {
+pub struct FittedText<'a> {
     pub text: &'a str,
     pub origin: [f32; 2],
     pub width: f32,
@@ -17,11 +17,11 @@ pub(super) struct SourceText<'a> {
 }
 
 /// Shape only on a dirty paint, then reuse the shared width cache for centering.
-pub(super) fn paint_source_text(
+pub fn paint_fitted_text(
     world: &mut World,
     clip: ClipRect,
     z: i32,
-    text: SourceText<'_>,
+    text: FittedText<'_>,
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {

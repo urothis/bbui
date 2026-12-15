@@ -46,6 +46,10 @@ pub struct LampTheme {
 }
 
 impl WidgetDefinition for ExternalLamp {
+    fn owns_paint() -> bool {
+        true
+    }
+
     fn default_layout(&self) -> UiLayoutNode {
         UiLayoutNode::leaf(UiLength::Px(80.0), UiLength::Px(30.0))
     }
@@ -213,7 +217,7 @@ mod tests {
     use bbui_core::{CorePlugin, UiNode, set_parent};
     use bbui_layout::{LayoutPlugin, Rect, UiLayoutRoot};
     use bbui_style::{Theme, ThemeKind, UiThemeScope, theme_tokens_for_entity};
-    use bbui_widgets::{WidgetNode, WidgetTree};
+    use bbui_widgets::{WidgetNode, WidgetPaintOwner, WidgetTree};
 
     #[test]
     fn external_widget_uses_macro_and_direct_ecs_with_one_paint_contract() {
@@ -266,6 +270,14 @@ mod tests {
             Some(&palette)
         );
         assert!(app.world().get::<ExternalLamp>(direct).is_some());
+        for entity in [mounted, direct] {
+            assert_eq!(
+                app.world()
+                    .get::<WidgetPaintOwner>(entity)
+                    .map(|owner| owner.0),
+                Some(std::any::TypeId::of::<ExternalLamp>())
+            );
+        }
         assert!(
             app.world()
                 .resource::<DisplayList>()
@@ -323,6 +335,7 @@ mod tests {
             vec![mounted]
         );
         app.world_mut().entity_mut(direct).remove::<ExternalLamp>();
+        assert!(app.world().get::<WidgetPaintOwner>(direct).is_none());
         assert!(
             !app.world()
                 .resource::<DisplayList>()

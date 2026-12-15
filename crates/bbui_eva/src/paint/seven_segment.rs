@@ -1,8 +1,9 @@
 use super::*;
+use crate::telemetry::SevenSegmentReadout;
 
 /// One retained GPU node paints the five source-shaped digits and separators.
 /// Changing centiseconds updates one material; idle frames reuse it unchanged.
-pub(super) fn paint_eva_seven_segment(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_seven_segment(paint: &mut PaintEntityContext<'_>) {
     let Some(readout) = paint.world.get::<SevenSegmentReadout>(paint.entity) else {
         return;
     };

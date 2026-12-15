@@ -1,8 +1,9 @@
 use super::*;
+use crate::telemetry::LevelBarsPaint;
 
 /// Paint a bounded set of vertical columns in one fragment. Neither the
 /// per-cell geometry nor the threshold marker exists as layout entities.
-pub(super) fn paint_eva_level_bars(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_level_bars(paint: &mut PaintEntityContext<'_>) {
     let Some(bars) = paint.world.get::<LevelBarsPaint>(paint.entity) else {
         return;
     };

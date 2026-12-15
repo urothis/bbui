@@ -4,11 +4,11 @@ use bbui_core::{UiChildren, UiNode, UiParent, UiVisible};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, DisplayList, DrawItem, Primitive};
 use bbui_style::Rgba;
-use bbui_widgets::widget_paint_context;
+use bbui_widgets::actions::widget_paint_context;
 use bevy_ecs::prelude::*;
 
 pub(crate) struct PaintEntityContext<'a> {
-    pub(crate) world: &'a World,
+    pub(crate) world: &'a mut World,
     pub(crate) entity: Entity,
     pub(crate) rect: Rect,
     pub(crate) clip: ClipRect,
@@ -25,6 +25,15 @@ pub(crate) use sync::paint_eva_sync_view;
 
 mod hex_field;
 pub(crate) use hex_field::paint_eva_hex_field;
+
+mod show_card;
+pub(crate) use show_card::paint_show_card;
+
+mod level_bars;
+pub(crate) use level_bars::paint_eva_level_bars;
+
+mod seven_segment;
+pub(crate) use seven_segment::paint_eva_seven_segment;
 
 fn is_visible(world: &World, entity: Entity) -> bool {
     let mut current = Some(entity);

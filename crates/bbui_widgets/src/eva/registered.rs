@@ -1,7 +1,7 @@
 //! Declarative adapters live with the themed widget types, so the core tree
 //! does not need another enum branch for each graphical display.
 
-use crate::{Button, WidgetDefinition};
+use crate::WidgetDefinition;
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bevy_ecs::prelude::{Entity, World};
@@ -63,35 +63,5 @@ impl WidgetDefinition for super::charts::EvaChart {
                 .entity_mut(entity)
                 .insert((UiFocusable, UiTabIndex(0)));
         }
-    }
-}
-
-impl WidgetDefinition for super::cards::EvaShowCard {
-    fn default_layout(&self) -> UiLayoutNode {
-        UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
-    }
-
-    fn insert(&self, world: &mut World, entity: Entity) {
-        for face in [
-            &self.theme.typography.action,
-            &self.theme.typography.display,
-            &self.theme.typography.mincho,
-            &self.theme.typography.mono,
-            &self.theme.typography.serif,
-        ] {
-            super::fonts::register_if_used(world, face);
-        }
-        if self.interactive() {
-            world.entity_mut(entity).insert((
-                Button::new(self.accessible_label()),
-                UiFocusable,
-                UiTabIndex(0),
-            ));
-        } else {
-            world.entity_mut(entity).remove::<Button>();
-            world.entity_mut(entity).remove::<UiFocusable>();
-            world.entity_mut(entity).remove::<UiTabIndex>();
-        }
-        world.entity_mut(entity).insert(self.clone());
     }
 }

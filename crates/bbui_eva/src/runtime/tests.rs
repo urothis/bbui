@@ -443,3 +443,444 @@ fn sync_block_source_typography_stays_idle_after_settling() {
         &before
     );
 }
+
+#[test]
+fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
+    use crate::cards::{ChamberVote, EvaShowCard};
+    use crate::{EvaPreset, EvaTheme, EvaVisuals};
+    use bbui_core::{UiEnabled, UiFocus};
+    use bbui_layout::UiLayoutResult;
+    use bbui_render::Primitive;
+    use bbui_style::Rgba;
+    use bbui_widgets::Button;
+    use bbui_widgets::actions::{WidgetEvent, WidgetEventQueue};
+
+    let mut app = App::new();
+    app.add_plugins((WidgetPlugin, EvaPlugin))
+        .init_resource::<UiFocus>();
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    let visuals = EvaVisuals::default();
+    let cards = [
+        EvaShowCard::episode(
+            &theme,
+            "EPISODE: 01",
+            "使\n徒、襲来",
+            "ANGEL ATTACK",
+            &visuals,
+        ),
+        EvaShowCard::monolith(&theme, "COUNCIL // 01", "01", "SOUND ONLY", &visuals),
+        EvaShowCard::chamber(
+            &theme,
+            "NODE-02",
+            "CORTEX·2",
+            ChamberVote::Approved,
+            &visuals,
+        ),
+    ];
+    let owners: Vec<_> = cards
+        .into_iter()
+        .enumerate()
+        .map(|(at, card)| {
+            let owner = WidgetTree::new(card.view())
+                .spawn(app.world_mut(), None)
+                .unwrap();
+            let rect = Rect::new(10.0 + at as f32 * 230.0, 20.0, 220.0, 196.0);
+            app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            });
+            owner
+        })
+        .collect();
+    app.update();
+    assert!(app.world().get::<Button>(owners[0]).is_none());
+    assert!(app.world().get::<Button>(owners[1]).is_none());
+    assert!(app.world().get::<Button>(owners[2]).is_some());
+    let list = app.world().resource::<DisplayList>();
+    assert!(list.widget_fragments()[&owners[1]].items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::TextWrapped { style: Some(style), text, .. }
+            if text == "01" && style.effect.as_ref().is_some_and(|effect| !effect.fill && effect.outline_width == 2.0)
+    )));
+    assert!(
+        list.widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { cut_x, cut_y, .. } if *cut_x == 0.16 && *cut_y == 0.2
+            ))
+    );
+
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = Some(owners[2]);
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { fill, border_width, .. }
+                    if *fill == Rgba::TRANSPARENT && *border_width == 2.0
+            ))
+    );
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(false));
+    app.update();
+    let chamber_shapes: Vec<_> = app.world().resource::<DisplayList>().widget_fragments()
+        [&owners[2]]
+        .items
+        .iter()
+        .filter_map(|item| match &item.primitive {
+            Primitive::ChamferedRect { fill, .. } => Some(*fill),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(chamber_shapes.len(), 1);
+    assert!((chamber_shapes[0].3 - 0.36).abs() < 0.001);
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(true));
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = None;
+    app.update();
+
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: owners[2],
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [520.0, 80.0],
+    }];
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .take()
+            .iter()
+            .any(|event| {
+                matches!(event, WidgetEvent::Activated { target } if *target == owners[2])
+            })
+    );
+    assert!(matches!(
+        &app.world().get::<EvaShowCard>(owners[2]).unwrap().content,
+        crate::cards::ShowCardContent::Chamber {
+            vote: ChamberVote::Approved,
+            ..
+        }
+    ));
+
+    let gradient = EvaVisuals {
+        gradient: vec![
+            theme.palette.live.with_alpha(0.6),
+            theme.palette.danger,
+            theme.palette.nominal,
+        ],
+        ..Default::default()
+    };
+    let updated = EvaShowCard::chamber(
+        &theme,
+        "NODE-02",
+        "CORTEX·2",
+        ChamberVote::Rejected,
+        &gradient,
+    )
+    .with_gradient_phase(0.25)
+    .view();
+    assert_eq!(
+        WidgetTree::new(updated)
+            .reconcile(app.world_mut(), owners[2])
+            .unwrap(),
+        owners[2]
+    );
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { gradient: Some(_), gradient_phase, .. }
+                    if *gradient_phase == 0.25
+            ))
+    );
+    app.world_mut()
+        .entity_mut(owners[2])
+        .insert(UiEnabled(false));
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&owners[2]]
+            .items
+            .iter()
+            .any(|item| matches!(
+                &item.primitive,
+                Primitive::ChamferedRect { gradient: Some(colors), .. }
+                    if (colors[0].3 - 0.216).abs() < 0.001
+            ))
+    );
+}
+
+#[test]
+fn eva_level_bars_idle_and_one_channel_change_are_local() {
+    use crate::telemetry::LevelBarsPaint;
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_layout::UiLayoutResult;
+    use bbui_style::Rgba;
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy::time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let bars = LevelBarsPaint {
+        count: 8,
+        segments: 12,
+        active: [6; 16],
+        colors: [Rgba(0.2, 0.8, 0.5, 1.0); 16],
+        gradient_allowed: [false; 16],
+        track: Rgba(0.08, 0.10, 0.11, 1.0),
+        threshold: Some(0.55),
+        threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
+        gradient: None,
+    };
+    let entities = (0..12)
+        .map(|index| {
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    bars,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: Rect::new(0.0, index as f32 * 120.0, 326.0, 106.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [326.0, 106.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id()
+        })
+        .collect::<Vec<_>>();
+    app.update();
+    app.update();
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+    app.world_mut()
+        .get_mut::<LevelBarsPaint>(entities[6])
+        .unwrap()
+        .active[3] = 9;
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![entities[6]]
+    );
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        12
+    );
+}
+
+#[test]
+fn eva_countdown_idle_and_one_centisecond_change_are_local() {
+    use crate::telemetry::{SevenSegmentReadout, seven_segment_mask};
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_layout::UiLayoutResult;
+    use bbui_style::Rgba;
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy::time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let readout = SevenSegmentReadout {
+        masks: [1, 3, 5, 0, 0].map(seven_segment_mask),
+        on: Rgba(0.9, 0.2, 0.1, 1.0),
+        off: Rgba(0.12, 0.08, 0.06, 1.0),
+        glow_strength: 0.8,
+    };
+    let digits = (0..12)
+        .map(|index| {
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    readout,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: Rect::new(0.0, index as f32 * 80.0, 215.0, 68.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [215.0, 68.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id()
+        })
+        .collect::<Vec<_>>();
+    app.update();
+    app.update();
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+    let target = digits[6];
+    app.world_mut()
+        .get_mut::<SevenSegmentReadout>(target)
+        .unwrap()
+        .masks[4] = seven_segment_mask(1);
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![target]
+    );
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        12
+    );
+}
+
+#[test]
+fn eva_countdown_console_direct_tick_repaints_only_digits() {
+    use crate::{
+        EvaTheme, EvaVisuals,
+        telemetry::{
+            self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
+            SevenSegmentReadout,
+        },
+    };
+    use bbui_core::{CorePlugin, UiAccessibleName, UiKey};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+    use bbui_style::StylePlugin;
+    use bbui_text::TextPlugin;
+    use bevy::time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 800.0, 300.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let reading = CountdownReading {
+        remaining_centiseconds: 9_500,
+        power: CountdownPower::Internal,
+    };
+    let node = telemetry::countdown_console(
+        &EvaTheme::default(),
+        &CountdownConsoleOptions::new(reading, CountdownTempo::Normal),
+        &EvaVisuals::default(),
+    );
+    WidgetTree::new(node)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    app.update();
+    app.update();
+    let digits = app
+        .world()
+        .iter_entities()
+        .find_map(|entity| {
+            entity
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "countdown-console-digits")
+                .then_some(entity.id())
+        })
+        .unwrap();
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+
+    let next = CountdownReading {
+        remaining_centiseconds: 9_499,
+        ..reading
+    };
+    app.world_mut()
+        .get_mut::<SevenSegmentReadout>(digits)
+        .unwrap()
+        .masks = telemetry::seven_segment_masks(next);
+    app.world_mut()
+        .get_mut::<UiAccessibleName>(digits)
+        .unwrap()
+        .0 = next.display_value();
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![digits]
+    );
+    assert_eq!(
+        app.world().get::<UiAccessibleName>(digits).unwrap().0,
+        "1:34.99"
+    );
+}

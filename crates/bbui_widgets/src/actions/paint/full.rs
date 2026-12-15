@@ -124,6 +124,12 @@ pub(in crate::actions) fn collect_widget_paint_full(
         let Some(layout) = world.get::<UiLayoutResult>(entity).copied() else {
             continue;
         };
+        if world.get::<WidgetPaintOwner>(entity).is_some() {
+            if fragments.remove(&entity) {
+                removed_fragments.insert(entity);
+            }
+            continue;
+        }
         let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
         let is_box = world.get::<bbui_render::UiPaint>(entity).is_none()
             && matches!(
@@ -164,15 +170,12 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Badge>(entity).is_none()
             && world.get::<KeyboardHint>(entity).is_none()
             && world.get::<EvaChart>(entity).is_none()
-            && world.get::<EvaShowCard>(entity).is_none()
             && world.get::<EvaConnectors>(entity).is_none()
             && world.get::<ConnectorWiringPaint>(entity).is_none()
             && world.get::<EvaLogicFlow>(entity).is_none()
             && world.get::<FlowBasePaint>(entity).is_none()
             && world.get::<EvaSystemMap>(entity).is_none()
             && world.get::<MapBasePaint>(entity).is_none()
-            && world.get::<SevenSegmentReadout>(entity).is_none()
-            && world.get::<LevelBarsPaint>(entity).is_none()
             && world.get::<RadioGroup>(entity).is_none()
             && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()

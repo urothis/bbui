@@ -6,9 +6,14 @@ use std::fmt;
 use bbui_layout::UiLayoutNode;
 use bbui_render::DisplayList;
 use bevy_app::App;
-use bevy_ecs::lifecycle::Remove;
+use bevy_ecs::lifecycle::{Insert, Remove};
 use bevy_ecs::observer::On;
-use bevy_ecs::prelude::{Component, Entity, ResMut, World};
+use bevy_ecs::prelude::{Commands, Component, Entity, Query, ResMut, World};
+
+/// Marks an entity whose paint fragment is published by its widget package.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct WidgetPaintOwner(pub TypeId);
 
 /// The declarative adapter for a typed retained widget component.
 ///
@@ -16,6 +21,10 @@ use bevy_ecs::prelude::{Component, Entity, ResMut, World};
 /// entity and a `WidgetNode::widget` declaration hold the same component.
 pub trait WidgetDefinition: Component + Clone + PartialEq + fmt::Debug {
     fn default_layout(&self) -> UiLayoutNode;
+
+    fn owns_paint() -> bool {
+        false
+    }
 
     fn validate(&self) -> Result<(), String> {
         Ok(())
@@ -34,15 +43,32 @@ pub trait WidgetRegistrationExt {
 
 impl WidgetRegistrationExt for App {
     fn register_widget<T: WidgetDefinition>(&mut self) -> &mut Self {
+        if T::owns_paint() {
+            self.add_observer(mark_widget_paint_owner::<T>);
+        }
         self.add_observer(remove_widget_paint::<T>)
     }
+}
+
+fn mark_widget_paint_owner<T: WidgetDefinition>(added: On<Insert<T>>, mut commands: Commands) {
+    commands
+        .entity(added.entity)
+        .insert(WidgetPaintOwner(TypeId::of::<T>()));
 }
 
 fn remove_widget_paint<T: WidgetDefinition>(
     removed: On<Remove<T>>,
     mut display_list: ResMut<DisplayList>,
+    owners: Query<&WidgetPaintOwner>,
+    mut commands: Commands,
 ) {
     display_list.remove_widget_fragment(removed.entity);
+    if owners
+        .get(removed.entity)
+        .is_ok_and(|owner| owner.0 == TypeId::of::<T>())
+    {
+        commands.entity(removed.entity).remove::<WidgetPaintOwner>();
+    }
 }
 
 trait ErasedDefinition: Send + Sync {

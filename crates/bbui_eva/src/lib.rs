@@ -2,8 +2,10 @@
 
 pub use bbui_widgets::eva::*;
 
+pub mod cards;
 pub mod controls;
 pub mod display;
+pub mod telemetry;
 
 fn rgb(hex: u32) -> bbui_style::Rgba {
     bbui_style::Rgba(
