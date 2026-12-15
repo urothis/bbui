@@ -14,8 +14,6 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetFileBrowserFilterEdits>()
         .init_resource::<WidgetCollectionItems>()
         .init_resource::<WidgetControlOptionItems>()
-        .init_resource::<ConnectorWiringItems>()
-        .init_resource::<ConnectorLinkItems>()
         .init_resource::<WidgetDataTableItems>()
         .init_resource::<WidgetNodeGraphItems>()
         .init_resource::<WidgetNodeGraphBodies>()
@@ -50,12 +48,7 @@ pub fn install_widget_systems(app: &mut App) {
             (
                 process_routed_widget_events,
                 advance_tooltips,
-                (
-                    apply_widget_actions,
-                    sync_switch_animations,
-                    advance_connector_motion,
-                )
-                    .chain(),
+                (apply_widget_actions, sync_switch_animations).chain(),
                 sync_node_graph_socket_values,
                 sync_panel_animations,
                 crate::progress::advance_indeterminate_progress,
@@ -69,8 +62,6 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_menu_animations,
                 (
                     sync_control_option_views,
-                    sync_connector_wiring_views,
-                    sync_connector_link_views,
                     sync_flow_base_views,
                     sync_map_base_views,
                     sync_system_map_node_views,
@@ -135,8 +126,6 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
-        EvaConnectors,
-        ConnectorWiringPaint,
         EvaLogicFlow,
         FlowBasePaint,
         EvaSystemMap,

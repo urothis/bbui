@@ -3,10 +3,16 @@
 use std::sync::OnceLock;
 
 use super::{EvaPalette, EvaPreset, EvaTheme, rgb};
-use crate::WidgetNode;
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::{Rgba, ThemeKind};
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::{Component, Resource};
+use bevy_ecs::prelude::{Component, Resource, World};
+
+mod runtime;
+pub(crate) use runtime::*;
+pub use runtime::{ConnectorChanged, ConnectorProxyActions, process_connector_proxy_actions};
 
 pub const CONNECTORS_TOTAL: usize = 95;
 pub const CONNECTORS_WALL_WIDTH: f32 = 1060.0;
@@ -1113,7 +1119,7 @@ impl EvaConnectors {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, ConnectorColors::from_theme(&self.theme), ConnectorColors::from_theme(&theme);
             background, seated, severed, contact, traces, text, muted, plate, seated_edge,
             severed_edge, severed_core
@@ -1257,6 +1263,36 @@ impl EvaConnectors {
         WidgetNode::widget(self)
             .with_role("group")
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaConnectors {
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(
+            UiLength::Px(CONNECTORS_WALL_WIDTH),
+            UiLength::Px(CONNECTORS_WALL_HEIGHT),
+        )
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaConnectors::validate(self).map_err(|error| format!("{error:?}"))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(self.clone());
+        if self.interactive {
+            world
+                .entity_mut(entity)
+                .insert((UiFocusable, UiTabIndex(0)));
+        } else {
+            world
+                .entity_mut(entity)
+                .remove::<(UiFocusable, UiTabIndex)>();
+        }
     }
 }
 

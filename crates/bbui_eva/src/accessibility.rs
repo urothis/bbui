@@ -1,9 +1,10 @@
 //! AccessKit semantics supplied by the Eva package through BBUI's typed provider registry.
 
+use crate::connectors::ConnectorProxyActions;
+use crate::connectors::{CONNECTORS_TOTAL, ConnectorLinkControl};
 use accesskit::{Action, Node, Role, Toggled};
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::eva::{
-    connectors::{CONNECTORS_TOTAL, ConnectorLinkControl},
     flow::FlowCellControl,
     system_map::{MapStatus, SystemMapNodeControl},
 };
@@ -91,6 +92,7 @@ pub fn process_proxy_actions(
     nodes: Query<&SystemMapNodeControl>,
     cells: Query<&FlowCellControl>,
     mut actions: ResMut<WidgetActionQueue>,
+    mut connector_commands: ResMut<ConnectorProxyActions>,
 ) {
     for event in events.read() {
         match event.action {
@@ -99,10 +101,7 @@ pub fn process_proxy_actions(
                     && link.owner == event.owner
                     && link.enabled
                 {
-                    actions.push(WidgetAction::new(
-                        link.owner,
-                        WidgetActionKind::ConnectorFocus(link.index),
-                    ));
+                    connector_commands.0.push((link.owner, link.index, false));
                 }
             }
             Action::Click | Action::ShowContextMenu => {
@@ -110,10 +109,7 @@ pub fn process_proxy_actions(
                     && link.owner == event.owner
                     && link.enabled
                 {
-                    actions.push(WidgetAction::new(
-                        link.owner,
-                        WidgetActionKind::ConnectorToggle(link.index),
-                    ));
+                    connector_commands.0.push((link.owner, link.index, true));
                 } else if let Ok(node) = nodes.get(event.target)
                     && node.owner == event.owner
                     && node.enabled

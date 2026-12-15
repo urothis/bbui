@@ -1,14 +1,6 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
-    if paint
-        .world
-        .get::<ConnectorWiringPaint>(paint.entity)
-        .is_some()
-    {
-        paint_eva_connector_wiring(paint);
-        return true;
-    }
     if paint.world.get::<MapBasePaint>(paint.entity).is_some() {
         paint_eva_system_map_base(paint);
         return true;
@@ -23,10 +15,6 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
     if paint.world.get::<EvaLogicFlow>(paint.entity).is_some() {
         paint_eva_logic_flow_packets(paint);
-        return true;
-    }
-    if paint.world.get::<EvaConnectors>(paint.entity).is_some() {
-        paint_eva_connectors(paint);
         return true;
     }
     if let Some(image) = paint

@@ -4,6 +4,7 @@ pub use bbui_widgets::eva::*;
 
 pub mod cards;
 pub mod charts;
+pub mod connectors;
 pub mod controls;
 pub mod disclosures;
 pub mod display;

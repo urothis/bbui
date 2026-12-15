@@ -919,10 +919,8 @@ pub(super) fn radio_and_dropdown_options_expose_and_route_individual_actions() {
 
 #[test]
 fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
-    use bbui_widgets::eva::{
-        EvaTheme,
-        connectors::{ConnectorLinkControl, EvaConnectors},
-    };
+    use bbui_eva::connectors::{ConnectorChanged, ConnectorLinkControl, EvaConnectors};
+    use bbui_widgets::eva::EvaTheme;
 
     let mut app = App::new();
     bbui_eva::accessibility::register(&mut app);
@@ -930,12 +928,15 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
         .add_message::<crate::AccessibleProxyAction>()
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
+        .add_message::<ConnectorChanged>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
             Update,
             (
                 route_accessibility_actions,
                 bbui_eva::accessibility::process_proxy_actions,
+                bbui_eva::connectors::process_connector_proxy_actions,
                 bbui_widgets::actions::apply_widget_actions,
             )
                 .chain(),
@@ -1034,8 +1035,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
     );
     assert_eq!(
         app.world()
-            .resource::<bbui_widgets::actions::WidgetEventQueue>()
-            .0
+            .resource::<bevy::ecs::message::Messages<ConnectorChanged>>()
             .len(),
         1
     );
@@ -1072,10 +1072,9 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
     app.update();
     assert_eq!(
         app.world()
-            .resource::<bbui_widgets::actions::WidgetEventQueue>()
-            .0
-            .len(),
-        1
+            .get::<EvaConnectors>(owner)
+            .map(|wall| wall.seating.is_seated(13)),
+        Some(!initially_seated)
     );
 }
 
@@ -1093,12 +1092,14 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
         .add_message::<crate::AccessibleProxyAction>()
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
             Update,
             (
                 route_accessibility_actions,
                 bbui_eva::accessibility::process_proxy_actions,
+                bbui_eva::connectors::process_connector_proxy_actions,
                 bbui_widgets::actions::apply_widget_actions,
             )
                 .chain(),

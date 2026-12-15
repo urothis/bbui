@@ -24,7 +24,6 @@ use crate::{
         NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
     eva::{
-        connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
     },
@@ -844,9 +843,6 @@ mod events;
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
 
-#[path = "actions/eva/connectors.rs"]
-mod eva_connectors;
-use eva_connectors::*;
 #[path = "actions/eva/logic_flow.rs"]
 mod eva_logic_flow;
 use eva_logic_flow::*;

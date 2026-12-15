@@ -1,18 +1,99 @@
 use super::*;
-use crate::eva::connectors::{
-    ConnectorCouplingMotion, ConnectorLinkAccessibility, ConnectorSeating, ConnectorVariant,
-    ConnectorWiringPaint, connector_at_with_height, connector_frame_with_padding,
-    connector_link_bounds, connector_order,
+use bbui_core::{
+    UiEnabled, UiKeyCode, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
+    detach_from_parent, set_parent,
 };
+use bbui_layout::{Rect, UiLayoutResult};
+use bbui_style::UiRole;
+use bbui_widgets::WidgetPaintOwner;
+use bevy::prelude::*;
+use std::collections::HashMap;
+
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct ConnectorChanged {
+    pub target: Entity,
+    pub id: String,
+    pub seated: bool,
+}
+
+#[doc(hidden)]
+#[derive(Resource, Default)]
+pub struct ConnectorProxyActions(pub Vec<(Entity, usize, bool)>);
+
+#[doc(hidden)]
+pub fn process_connector_proxy_actions(world: &mut World) {
+    let actions = std::mem::take(&mut world.resource_mut::<ConnectorProxyActions>().0);
+    for (target, index, toggle) in actions {
+        if toggle {
+            let mut emitted = Vec::new();
+            toggle_connector_index(world, target, index, &mut emitted);
+            world.write_message_batch(emitted);
+        } else {
+            focus_connector_index(world, target, index);
+        }
+    }
+}
+
+pub(crate) fn process_connector_input(world: &mut World) {
+    let events = world.resource::<UiRoutedEvents>().events.clone();
+    let mut emitted = Vec::new();
+    for event in events {
+        match event {
+            UiRoutedEvent::Click {
+                target,
+                button: UiPointerButton::Primary,
+                position,
+                ..
+            } => {
+                click_connector(world, target, position, &mut emitted);
+            }
+            UiRoutedEvent::Key {
+                target,
+                key,
+                pressed: true,
+                ..
+            } => {
+                key_connector(world, target, key, &mut emitted);
+            }
+            _ => {}
+        }
+    }
+    world.write_message_batch(emitted);
+}
+
+fn entity_component_changed_tick<T: Component>(world: &World, entity: Entity) -> Option<u32> {
+    let component_id = world.components().component_id::<T>()?;
+    world
+        .get_entity(entity)
+        .ok()?
+        .get_change_ticks_by_id(component_id)
+        .map(|ticks| ticks.changed.get())
+}
+
+fn set_enabled(world: &mut World, entity: Entity, enabled: bool) {
+    if world
+        .get::<UiEnabled>(entity)
+        .is_some_and(|state| state.0 == enabled)
+    {
+        return;
+    }
+    world.entity_mut(entity).insert(UiEnabled(enabled));
+}
+
+fn set_layout_result(world: &mut World, entity: Entity, layout: UiLayoutResult) {
+    if world.get::<UiLayoutResult>(entity) != Some(&layout) {
+        world.entity_mut(entity).insert(layout);
+    }
+}
 
 #[derive(Component)]
-pub(super) struct ConnectorAnimating;
+pub(crate) struct ConnectorAnimating;
 
 /// Advance only clicked coupling links that still have active native motion.
 /// Host-provided samples remain under host control unless a click starts this marker.
-pub(super) fn advance_connector_motion(
+pub(crate) fn advance_connector_motion(
     mut commands: Commands,
-    time: Option<Res<bevy_time::Time>>,
+    time: Option<Res<Time>>,
     reduced: Option<Res<bbui_style::UiReducedMotion>>,
     mut walls: Query<(Entity, &mut EvaConnectors), With<ConnectorAnimating>>,
 ) {
@@ -42,7 +123,7 @@ pub(super) fn advance_connector_motion(
 }
 
 #[derive(Resource, Default)]
-pub(super) struct ConnectorWiringItems {
+pub(crate) struct ConnectorWiringItems {
     owners: HashMap<Entity, ConnectorWiringOwner>,
 }
 
@@ -55,7 +136,7 @@ struct ConnectorWiringOwner {
 /// Give fixed paths their own retained paint fragment. A sweep changes the
 /// wall fragment, while this child remains untouched until style or layout
 /// actually changes.
-pub(super) fn sync_connector_wiring_views(world: &mut World) {
+pub(crate) fn sync_connector_wiring_views(world: &mut World) {
     world.init_resource::<ConnectorWiringItems>();
     let mut query = world.query::<(Entity, &EvaConnectors, &UiLayoutResult)>();
     let pending: Vec<_> = query
@@ -87,10 +168,10 @@ pub(super) fn sync_connector_wiring_views(world: &mut World) {
                 font: wall
                     .theme
                     .typography
-                    .face(if wall.theme.preset == crate::eva::EvaPreset::Original {
-                        crate::eva::EvaFontRole::Display
+                    .face(if wall.theme.preset == crate::EvaPreset::Original {
+                        crate::EvaFontRole::Display
                     } else {
-                        crate::eva::EvaFontRole::Wide
+                        crate::EvaFontRole::Wide
                     })
                     .clone(),
             };
@@ -140,7 +221,13 @@ pub(super) fn sync_connector_wiring_views(world: &mut World) {
         let child = match items.owners.get(&owner).map(|previous| previous.entity) {
             Some(child) if world.get_entity(child).is_ok() => child,
             _ => {
-                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let child = world
+                    .spawn((
+                        UiNode,
+                        UiVisible(true),
+                        WidgetPaintOwner(std::any::TypeId::of::<ConnectorWiringPaint>()),
+                    ))
+                    .id();
                 let _ = set_parent(world, child, owner);
                 child
             }
@@ -166,7 +253,7 @@ pub(super) fn sync_connector_wiring_views(world: &mut World) {
 #[derive(Default)]
 struct ConnectorLinkOwner {
     entities: Vec<Entity>,
-    preset: Option<crate::eva::EvaPreset>,
+    preset: Option<crate::EvaPreset>,
     layout_changed: Option<u32>,
     seating: ConnectorSeating,
     interactive: bool,
@@ -175,14 +262,14 @@ struct ConnectorLinkOwner {
 }
 
 #[derive(Resource, Default)]
-pub(super) struct ConnectorLinkItems {
+pub(crate) struct ConnectorLinkItems {
     owners: HashMap<Entity, ConnectorLinkOwner>,
 }
 
 /// Keep semantic children stable while the host changes seating or viewport.
 /// They have bounds for AccessKit but no pointer hit boxes; native wall input
 /// continues to use the same painted geometry and roving keyboard target.
-pub(super) fn sync_connector_link_views(world: &mut World) {
+pub(crate) fn sync_connector_link_views(world: &mut World) {
     if !world.contains_resource::<ConnectorLinkAccessibility>() {
         return;
     }
@@ -300,7 +387,7 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
             let bounds = connector_link_bounds(
                 frame,
                 bar,
-                if wall.theme.preset == crate::eva::EvaPreset::Original {
+                if wall.theme.preset == crate::EvaPreset::Original {
                     26.0 * wall.style.bar_thickness
                 } else {
                     23.0 * wall.style.bar_thickness
@@ -329,7 +416,7 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
     world.insert_resource(items);
 }
 
-pub(super) fn focus_connector_index(world: &mut World, target: Entity, index: usize) -> bool {
+pub(crate) fn focus_connector_index(world: &mut World, target: Entity, index: usize) -> bool {
     let Some(mut wall) = world.get_mut::<EvaConnectors>(target) else {
         return false;
     };
@@ -342,11 +429,11 @@ pub(super) fn focus_connector_index(world: &mut World, target: Entity, index: us
     true
 }
 
-pub(super) fn toggle_connector_index(
+pub(crate) fn toggle_connector_index(
     world: &mut World,
     target: Entity,
     index: usize,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<ConnectorChanged>,
 ) -> bool {
     let Some(bar) = connector_order().get(index) else {
         return false;
@@ -380,7 +467,7 @@ pub(super) fn toggle_connector_index(
     if animate {
         world.entity_mut(target).insert(ConnectorAnimating);
     }
-    emitted.push(WidgetEvent::ConnectorChanged {
+    emitted.push(ConnectorChanged {
         target,
         id: bar.id.clone(),
         seated,
@@ -392,7 +479,7 @@ pub(super) fn click_connector(
     world: &mut World,
     target: Entity,
     position: [f32; 2],
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<ConnectorChanged>,
 ) -> bool {
     let Some(wall) = world.get::<EvaConnectors>(target) else {
         return false;
@@ -413,7 +500,7 @@ pub(super) fn click_connector(
     let Some(index) = connector_at_with_height(
         frame,
         position,
-        if wall.theme.preset == crate::eva::EvaPreset::Original {
+        if wall.theme.preset == crate::EvaPreset::Original {
             26.0
         } else {
             23.0
@@ -428,7 +515,7 @@ pub(super) fn key_connector(
     world: &mut World,
     target: Entity,
     key: UiKeyCode,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<ConnectorChanged>,
 ) -> bool {
     let Some(mut wall) = world.get_mut::<EvaConnectors>(target) else {
         return false;
@@ -463,10 +550,14 @@ pub(super) fn key_connector(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::{EvaPreset, EvaTheme};
+    use crate::{EvaPreset, EvaTheme};
+    use Time;
+    use bbui_core::{UiChildren, UiHitBox};
     use bbui_layout::Rect;
+    use bbui_layout::{UiLayoutNode, UiLayoutRoot};
+    use bbui_render::{DisplayList, Primitive};
     use bbui_style::ThemeKind;
-    use bevy_time::Time;
+    use bbui_widgets::WidgetTree;
     use std::time::Duration;
 
     #[test]
@@ -607,7 +698,7 @@ mod tests {
             &mut emitted
         ));
         assert!(
-            matches!(emitted.as_slice(), [WidgetEvent::ConnectorChanged { target, id, .. }]
+            matches!(emitted.as_slice(), [ConnectorChanged { target, id, .. }]
             if *target == entity && id == "b0")
         );
         let after = world.get::<EvaConnectors>(entity).map(|wall| wall.seating);
@@ -643,9 +734,7 @@ mod tests {
             UiKeyCode::Space,
             &mut emitted
         ));
-        assert!(
-            matches!(emitted.last(), Some(WidgetEvent::ConnectorChanged { id, .. }) if id == "k11")
-        );
+        assert!(matches!(emitted.last(), Some(ConnectorChanged { id, .. }) if id == "k11"));
         assert!(key_connector(
             &mut world,
             entity,
@@ -659,9 +748,7 @@ mod tests {
             UiKeyCode::Enter,
             &mut emitted
         ));
-        assert!(
-            matches!(emitted.last(), Some(WidgetEvent::ConnectorChanged { id, .. }) if id == "a0")
-        );
+        assert!(matches!(emitted.last(), Some(ConnectorChanged { id, .. }) if id == "a0"));
     }
 
     #[test]
@@ -744,7 +831,8 @@ mod tests {
             bbui_style::StylePlugin,
             bbui_layout::LayoutPlugin,
             bbui_text::TextPlugin,
-            crate::WidgetPlugin,
+            bbui_widgets::WidgetPlugin,
+            crate::EvaPlugin,
         ));
         app.insert_resource(Time::<()>::default());
         let window = app.world_mut().spawn_empty().id();
@@ -804,12 +892,6 @@ mod tests {
             wall.sweep_front = Some(0.5);
         }
         app.update();
-        assert_eq!(
-            app.world()
-                .resource::<WidgetPaintCache>()
-                .published_fragments,
-            1
-        );
         assert_eq!(
             app.world()
                 .resource::<DisplayList>()

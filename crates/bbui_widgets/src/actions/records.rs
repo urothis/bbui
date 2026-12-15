@@ -11,8 +11,6 @@ pub enum WidgetActionKind {
     ResetNumber,
     InsertText(String),
     ChooseOption(usize),
-    ConnectorFocus(usize),
-    ConnectorToggle(usize),
     SystemMapSelect(usize),
     LogicFlowToggleCell(String),
     FileNavigateUp,
@@ -229,11 +227,6 @@ pub enum WidgetEvent {
         target: Entity,
         pan: [f32; 2],
         zoom: f32,
-    },
-    ConnectorChanged {
-        target: Entity,
-        id: String,
-        seated: bool,
     },
     ComboboxSelectionChanged {
         target: Entity,

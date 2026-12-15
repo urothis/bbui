@@ -342,9 +342,6 @@ pub fn process_routed_widget_events(world: &mut World) {
                         open: !panel.options.open,
                     });
                 }
-                if click_connector(world, target, position, &mut emitted) {
-                    continue;
-                }
                 if workspace_chrome(world, target) {
                     continue;
                 }
@@ -491,9 +488,6 @@ pub fn process_routed_widget_events(world: &mut World) {
                         || cancel_numeric_scrub(world, window, &mut emitted)
                         || cancel_slider_drag(world, window, &mut emitted))
                 {
-                    continue;
-                }
-                if pressed && key_connector(world, target, key, &mut emitted) {
                     continue;
                 }
                 if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {

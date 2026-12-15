@@ -1,6 +1,7 @@
 //! Package-owned input and retained paint scheduling.
 
 use crate::charts::EvaChart;
+use crate::connectors::{self, ConnectorWiringPaint, EvaConnectors};
 use crate::{
     HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, paint,
     signals, solenoid, telemetry, waveform,
@@ -23,11 +24,14 @@ pub struct EvaPlugin;
 impl Plugin for EvaPlugin {
     fn build(&self, app: &mut App) {
         crate::accessibility::register(app);
-        app.init_resource::<bbui_widgets::eva::connectors::ConnectorLinkAccessibility>()
+        app.init_resource::<connectors::ConnectorLinkAccessibility>()
             .init_resource::<bbui_widgets::eva::system_map::SystemMapNodeAccessibility>()
             .init_resource::<bbui_widgets::eva::flow::FlowCellAccessibility>();
         app.init_resource::<EvaPaintDirty>()
             .init_resource::<EvaPaintSummaryGate>()
+            .init_resource::<connectors::ConnectorWiringItems>()
+            .init_resource::<connectors::ConnectorLinkItems>()
+            .init_resource::<connectors::ConnectorProxyActions>()
             .register_widget::<hex_field::EvaHexField>()
             .register_widget::<solenoid::EvaSolenoidGraph>()
             .register_widget::<waveform::EvaWaveform>()
@@ -35,6 +39,7 @@ impl Plugin for EvaPlugin {
             .register_widget::<EvaShowCard>()
             .register_widget::<EvaDisclosure>()
             .register_widget::<EvaChart>()
+            .register_widget::<EvaConnectors>()
             .add_observer(crate::disclosures::on_disclosure_insert)
             .add_observer(crate::disclosures::on_disclosure_remove)
             .register_widget::<telemetry::SevenSegmentReadout>()
@@ -42,6 +47,7 @@ impl Plugin for EvaPlugin {
             .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
             .add_message::<crate::ChartRangeChanged>()
+            .add_message::<connectors::ConnectorChanged>()
             .add_message::<bbui_core::AccessibleProxyAction>()
             .add_systems(
                 Update,
@@ -49,6 +55,27 @@ impl Plugin for EvaPlugin {
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::apply_widget_actions),
+            )
+            .add_systems(
+                Update,
+                (
+                    connectors::process_connector_input
+                        .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty()),
+                    connectors::process_connector_proxy_actions.run_if(
+                        |actions: Res<connectors::ConnectorProxyActions>| !actions.0.is_empty(),
+                    ),
+                    connectors::advance_connector_motion.run_if(
+                        |active: Query<(), With<connectors::ConnectorAnimating>>| {
+                            !active.is_empty()
+                        },
+                    ),
+                    connectors::sync_connector_wiring_views,
+                    connectors::sync_connector_link_views,
+                )
+                    .chain()
+                    .in_set(UiSystems::Widgets)
+                    .after(crate::accessibility::process_proxy_actions)
+                    .before(bbui_widgets::actions::collect_widget_paint),
             )
             .add_systems(
                 Update,
@@ -89,6 +116,8 @@ struct EvaPaintDirty {
     cards: Vec<Entity>,
     disclosures: Vec<Entity>,
     charts: Vec<Entity>,
+    connectors: Vec<Entity>,
+    connector_wiring: Vec<Entity>,
     digits: Vec<Entity>,
     bars: Vec<Entity>,
     hierarchy: Vec<Entity>,
@@ -125,6 +154,8 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
                     world.register_component::<EvaChart>(),
+                    world.register_component::<EvaConnectors>(),
+                    world.register_component::<ConnectorWiringPaint>(),
                     world.register_component::<Panel>(),
                     world.register_component::<telemetry::SevenSegmentReadout>(),
                     world.register_component::<telemetry::LevelBarsPaint>(),
@@ -230,6 +261,8 @@ fn collect_eva_dirty_query(
         ),
     >,
     charts: Query<Entity, PaintChanges<EvaChart>>,
+    connectors: Query<Entity, PaintChanges<EvaConnectors>>,
+    connector_wiring: Query<Entity, PaintChanges<ConnectorWiringPaint>>,
     digits: Query<Entity, PaintChanges<telemetry::SevenSegmentReadout>>,
     bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
@@ -242,6 +275,8 @@ fn collect_eva_dirty_query(
         cards: cards.iter().collect(),
         disclosures: disclosures.iter().collect(),
         charts: charts.iter().collect(),
+        connectors: connectors.iter().collect(),
+        connector_wiring: connector_wiring.iter().collect(),
         digits: digits.iter().collect(),
         bars: bars.iter().collect(),
         hierarchy: hierarchy.iter().collect(),
@@ -258,6 +293,8 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.cards.is_empty()
         || !pending.disclosures.is_empty()
         || !pending.charts.is_empty()
+        || !pending.connectors.is_empty()
+        || !pending.connector_wiring.is_empty()
         || !pending.digits.is_empty()
         || !pending.bars.is_empty()
         || !pending.hierarchy.is_empty()
@@ -327,6 +364,24 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_chart,
             &pending.charts,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.connectors.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<EvaConnectors>(
+            world,
+            paint::paint_eva_connectors,
+            &pending.connectors,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.connector_wiring.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<ConnectorWiringPaint>(
+            world,
+            paint::paint_eva_connector_wiring,
+            &pending.connector_wiring,
             &pending.hierarchy,
             pending.full,
         );

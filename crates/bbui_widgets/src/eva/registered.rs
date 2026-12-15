@@ -32,6 +32,5 @@ macro_rules! register_interactive {
     };
 }
 
-register_interactive!(super::connectors::EvaConnectors, 1060.0, 520.0);
 register_interactive!(super::flow::EvaLogicFlow, 900.0, 560.0);
 register_interactive!(super::system_map::EvaSystemMap, 900.0, 560.0);

@@ -182,11 +182,9 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<Tag>,
             Changed<Badge>,
             Changed<KeyboardHint>,
-            Changed<EvaConnectors>,
             Changed<MeterValue>,
         )>,
     >,
-    disclosures: Query<Entity, Changed<ConnectorWiringPaint>>,
     diagrams: Query<
         Entity,
         Or<(
@@ -360,7 +358,6 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in controls
         .iter()
         .chain(&additional_controls)
-        .chain(&disclosures)
         .chain(&models_a)
         .chain(&models_b)
         .chain(&states)
@@ -413,8 +410,6 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Tag,
                 Badge,
                 KeyboardHint,
-                EvaConnectors,
-                ConnectorWiringPaint,
                 EvaLogicFlow,
                 EvaSystemMap,
                 SystemMapNodeControl,

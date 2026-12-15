@@ -159,12 +159,6 @@ pub(super) fn apply_action(
                 }
             }
         }
-        WidgetActionKind::ConnectorFocus(index) => {
-            focus_connector_index(world, target, index);
-        }
-        WidgetActionKind::ConnectorToggle(index) => {
-            toggle_connector_index(world, target, index, emitted);
-        }
         WidgetActionKind::SystemMapSelect(index) => {
             select_system_map_index(world, target, index, emitted);
         }

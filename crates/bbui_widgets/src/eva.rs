@@ -69,16 +69,6 @@ mod theme_swap_tests {
             flow.colors.background,
             flow::FlowColors::from_theme(&new).background
         );
-
-        let mut connectors = connectors::EvaConnectors::new(old.clone());
-        connectors.colors.text = custom;
-        connectors.set_theme(new.clone());
-        assert_eq!(connectors.theme(), &new);
-        assert_eq!(connectors.colors.text, custom);
-        assert_eq!(
-            connectors.colors.background,
-            connectors::ConnectorColors::from_theme(&new).background
-        );
     }
 
     #[test]
@@ -107,7 +97,6 @@ mod theme_swap_tests {
     }
 }
 
-pub mod connectors;
 #[cfg(test)]
 #[path = "../../bbui_eva/src/controls.rs"]
 pub mod controls;

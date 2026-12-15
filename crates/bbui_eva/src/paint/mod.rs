@@ -35,6 +35,9 @@ pub(crate) use disclosure::paint_eva_disclosure;
 mod chart;
 pub(crate) use chart::paint_eva_chart;
 
+mod connectors;
+pub(crate) use connectors::{paint_eva_connector_wiring, paint_eva_connectors};
+
 mod level_bars;
 pub(crate) use level_bars::paint_eva_level_bars;
 

@@ -1,13 +1,18 @@
 use super::*;
-use crate::eva::EvaPreset;
-use crate::eva::connectors::{
+use crate::EvaPreset;
+use crate::connectors::{
     CONNECTORS_WALL_HEIGHT, CONNECTORS_WALL_WIDTH, ConnectorBar, ConnectorFrame,
     ConnectorLabelAlign, ConnectorLabelKind, ConnectorLabels, ConnectorVariant,
     ConnectorWiringPaint, EvaConnectors, connector_frame_with_padding, connector_order,
     connector_wiring,
 };
+use bbui_core::UiFocus;
+use bbui_layout::UiLayoutResult;
+use bbui_render::TextRenderStyle;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
-use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing};
+use bbui_text::ui_default_text_font;
+use bbui_widgets::actions::measured_text_width_with_font;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 fn wall_point(bar: &ConnectorBar, t: f32) -> [f32; 2] {
     let rise = if bar.slope < 0.0 {
@@ -134,7 +139,7 @@ impl WallPaint<'_> {
     }
 }
 
-pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
     let Some(layer) = paint
         .world
         .get::<ConnectorWiringPaint>(paint.entity)
@@ -329,7 +334,7 @@ pub(super) fn paint_eva_connector_wiring(paint: &mut PaintEntityContext<'_>) {
     }
 }
 
-pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
     let Some(wall) = paint.world.get::<EvaConnectors>(paint.entity) else {
         return;
     };
@@ -346,7 +351,12 @@ pub(super) fn paint_eva_connectors(paint: &mut PaintEntityContext<'_>) {
     let focused = paint
         .world
         .get_resource::<UiFocus>()
-        .and_then(|focus| focus.state(paint.layout.window))
+        .and_then(|focus| {
+            paint
+                .world
+                .get::<UiLayoutResult>(paint.entity)
+                .and_then(|layout| focus.state(layout.window))
+        })
         .is_some_and(|state| state.focused == Some(paint.entity));
     let Some(frame) = connector_frame_with_padding(
         [rect.x, rect.y, rect.width, rect.height],
