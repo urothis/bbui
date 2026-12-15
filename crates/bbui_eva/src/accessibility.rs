@@ -2,12 +2,10 @@
 
 use crate::connectors::ConnectorProxyActions;
 use crate::connectors::{CONNECTORS_TOTAL, ConnectorLinkControl};
+use crate::flow::{FlowCellControl, FlowProxyActions};
 use accesskit::{Action, Node, Role, Toggled};
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
-use bbui_widgets::eva::{
-    flow::FlowCellControl,
-    system_map::{MapStatus, SystemMapNodeControl},
-};
+use bbui_widgets::eva::system_map::{MapStatus, SystemMapNodeControl};
 use bevy::prelude::{App, Entity, MessageReader, Query, ResMut, World};
 
 pub fn register(app: &mut App) {
@@ -93,6 +91,7 @@ pub fn process_proxy_actions(
     cells: Query<&FlowCellControl>,
     mut actions: ResMut<WidgetActionQueue>,
     mut connector_commands: ResMut<ConnectorProxyActions>,
+    mut flow_commands: ResMut<FlowProxyActions>,
 ) {
     for event in events.read() {
         match event.action {
@@ -122,10 +121,7 @@ pub fn process_proxy_actions(
                     && cell.owner == event.owner
                     && cell.enabled
                 {
-                    actions.push(WidgetAction::new(
-                        cell.owner,
-                        WidgetActionKind::LogicFlowToggleCell(cell.id.clone()),
-                    ));
+                    flow_commands.0.push((cell.owner, cell.id.clone()));
                 }
             }
             _ => {}

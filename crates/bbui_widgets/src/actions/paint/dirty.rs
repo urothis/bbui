@@ -185,15 +185,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MeterValue>,
         )>,
     >,
-    diagrams: Query<
-        Entity,
-        Or<(
-            Changed<EvaSystemMap>,
-            Changed<MapBasePaint>,
-            Changed<EvaLogicFlow>,
-            Changed<FlowBasePaint>,
-        )>,
-    >,
+    diagrams: Query<Entity, Or<(Changed<EvaSystemMap>, Changed<MapBasePaint>)>>,
     models_a: Query<
         Entity,
         Or<(
@@ -255,7 +247,6 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<crate::PanelGroup>,
             Changed<RadioOptionControl>,
             Changed<SystemMapNodeControl>,
-            Changed<FlowCellControl>,
         )>,
     >,
     theme: Res<Theme>,
@@ -410,10 +401,8 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Tag,
                 Badge,
                 KeyboardHint,
-                EvaLogicFlow,
                 EvaSystemMap,
                 SystemMapNodeControl,
-                FlowCellControl,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

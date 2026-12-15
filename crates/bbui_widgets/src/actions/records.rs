@@ -12,7 +12,6 @@ pub enum WidgetActionKind {
     InsertText(String),
     ChooseOption(usize),
     SystemMapSelect(usize),
-    LogicFlowToggleCell(String),
     FileNavigateUp,
     FileNavigateTo(PathBuf),
     FileRefresh,
@@ -208,25 +207,6 @@ pub enum WidgetEvent {
     SystemMapSelected {
         target: Entity,
         id: Option<String>,
-    },
-    LogicFlowBreached {
-        target: Entity,
-        id: String,
-        breached: bool,
-    },
-    LogicFlowSelected {
-        target: Entity,
-        id: String,
-    },
-    LogicFlowNodeMoved {
-        target: Entity,
-        id: String,
-        position: [f32; 2],
-    },
-    LogicFlowViewportChanged {
-        target: Entity,
-        pan: [f32; 2],
-        zoom: f32,
     },
     ComboboxSelectionChanged {
         target: Entity,

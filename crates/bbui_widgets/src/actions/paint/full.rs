@@ -169,8 +169,6 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Tag>(entity).is_none()
             && world.get::<Badge>(entity).is_none()
             && world.get::<KeyboardHint>(entity).is_none()
-            && world.get::<EvaLogicFlow>(entity).is_none()
-            && world.get::<FlowBasePaint>(entity).is_none()
             && world.get::<EvaSystemMap>(entity).is_none()
             && world.get::<MapBasePaint>(entity).is_none()
             && world.get::<RadioGroup>(entity).is_none()

@@ -38,6 +38,9 @@ pub(crate) use chart::paint_eva_chart;
 mod connectors;
 pub(crate) use connectors::{paint_eva_connector_wiring, paint_eva_connectors};
 
+pub(crate) mod logic_flow;
+pub(crate) use logic_flow::{paint_eva_logic_flow_base, paint_eva_logic_flow_packets};
+
 mod level_bars;
 pub(crate) use level_bars::paint_eva_level_bars;
 

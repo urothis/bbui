@@ -7,7 +7,6 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<ClipboardRequestQueue>()
         .init_resource::<CursorCaptureRequestQueue>()
         .init_resource::<WidgetInteractionState>()
-        .init_resource::<FlowGestures>()
         .init_resource::<WidgetPaintCache>()
         .init_resource::<UiDirty>()
         .init_resource::<WidgetFileBrowserItems>()
@@ -62,10 +61,8 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_menu_animations,
                 (
                     sync_control_option_views,
-                    sync_flow_base_views,
                     sync_map_base_views,
                     sync_system_map_node_views,
-                    sync_flow_cell_views,
                 )
                     .chain(),
                 sync_file_browser_items,
@@ -126,8 +123,6 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
-        EvaLogicFlow,
-        FlowBasePaint,
         EvaSystemMap,
         MapBasePaint,
         SystemMapNodeControl,

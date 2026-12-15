@@ -1,12 +1,20 @@
 //! Host-owned register graph and deterministic intrusion schedule.
 
 use super::EvaTheme;
-use crate::WidgetNode;
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::{
     entity::Entity,
-    prelude::{Component, Resource},
+    prelude::{Component, Resource, World},
 };
+
+mod accessibility;
+mod runtime;
+pub(crate) use accessibility::sync_flow_cell_views;
+pub(crate) use runtime::*;
+pub use runtime::{FlowEvent, FlowProxyActions};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
@@ -858,7 +866,7 @@ impl EvaLogicFlow {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, FlowColors::from_theme(&self.theme), FlowColors::from_theme(&theme);
             background, grid, cell, breached, cell_gradient, breached_gradient, text, muted,
             link, link_gradient, breached_link_gradient, border
@@ -960,10 +968,34 @@ impl EvaLogicFlow {
     }
 }
 
+impl WidgetDefinition for EvaLogicFlow {
+    fn owns_paint() -> bool {
+        true
+    }
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
+    }
+    fn validate(&self) -> Result<(), String> {
+        EvaLogicFlow::validate(self).map_err(|error| format!("{error:?}"))
+    }
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(self.clone());
+        if self.interactive {
+            world
+                .entity_mut(entity)
+                .insert((UiFocusable, UiTabIndex(0)));
+        } else {
+            world
+                .entity_mut(entity)
+                .remove::<(UiFocusable, UiTabIndex)>();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::EvaPreset;
+    use crate::EvaPreset;
     use bbui_style::ThemeKind;
 
     #[test]
@@ -1104,7 +1136,7 @@ mod tests {
         let graph = FlowGraph::new(vec![FlowNode::Listing(listing)], vec![])
             .unwrap_or_else(|error| panic!("listing: {error:?}"));
         let flow = EvaLogicFlow::new(
-            EvaTheme::new(crate::eva::EvaPreset::Original, bbui_style::ThemeKind::Dark),
+            EvaTheme::new(crate::EvaPreset::Original, bbui_style::ThemeKind::Dark),
             Arc::new(graph),
         );
         assert!(flow.is_breached("port"));

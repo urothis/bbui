@@ -929,6 +929,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
+        .init_resource::<bbui_eva::flow::FlowProxyActions>()
         .add_message::<ConnectorChanged>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
@@ -1093,6 +1094,7 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
+        .init_resource::<bbui_eva::flow::FlowProxyActions>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
             Update,
@@ -1324,8 +1326,8 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
 #[test]
 fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
     use crate::BbuiPlugin;
-    use bbui_widgets::eva::flow::{
-        EvaLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack,
+    use bbui_eva::flow::{
+        EvaLogicFlow, FlowCell, FlowCellControl, FlowEvent, FlowGraph, FlowNode, FlowStack,
     };
     use bbui_widgets::{WidgetTree, eva::EvaTheme};
     use bevy::{
@@ -1430,9 +1432,11 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
             .is_selected(),
         Some(true)
     );
-    assert!(app.world().resource::<bbui_widgets::actions::WidgetEventQueue>().0.iter().any(
-        |event| matches!(event, bbui_widgets::actions::WidgetEvent::LogicFlowBreached { target, id, breached: true } if *target == owner && id == "a")
-    ));
+    let messages = app
+        .world()
+        .resource::<bevy::ecs::message::Messages<FlowEvent>>();
+    let mut cursor = messages.get_cursor();
+    assert!(cursor.read(messages).any(|event| matches!(event, FlowEvent::Breached { target, id, breached: true } if *target == owner && id == "a")));
     app.world_mut()
         .get_mut::<EvaLogicFlow>(owner)
         .unwrap()

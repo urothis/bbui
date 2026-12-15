@@ -165,7 +165,6 @@ impl Plugin for WidgetPlugin {
             .register_widget::<Progress>()
             .register_widget::<ChoiceTabs>();
         app.register_widget::<Combobox>()
-            .register_widget::<eva::flow::EvaLogicFlow>()
             .register_widget::<eva::system_map::EvaSystemMap>();
         app.init_resource::<NodeGraphTypeRegistry>();
         file_previews::install(app);

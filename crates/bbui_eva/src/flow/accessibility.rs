@@ -1,7 +1,18 @@
 use super::*;
-use crate::actions::paint::eva_logic_flow::{flow_element_rect, flow_frame};
-use crate::eva::flow::{FlowCellAccessibility, FlowGraph, FlowNode};
-use std::{collections::BTreeSet, sync::Arc};
+use crate::paint::logic_flow::{flow_element_rect, flow_frame};
+use crate::view_sync::{
+    component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
+    set_visible,
+};
+use bbui_core::{UiNode, UiVisible, detach_from_parent, set_parent};
+use bbui_layout::{Rect, UiLayoutResult};
+use bbui_render::ClipRect;
+use bbui_style::UiRole;
+use bevy::prelude::*;
+use std::{
+    collections::{BTreeSet, HashSet},
+    sync::Arc,
+};
 
 #[derive(Default)]
 struct FlowCellOwner {
@@ -59,7 +70,7 @@ enum FlowCellUpdate {
 
 /// Semantic children follow the same geometry and cell IDs as painting and
 /// pointer hit testing. Packet-only updates leave the children untouched.
-pub(super) fn sync_flow_cell_views(world: &mut World) {
+pub(crate) fn sync_flow_cell_views(world: &mut World) {
     if !world.contains_resource::<FlowCellAccessibility>() {
         return;
     }
@@ -267,7 +278,7 @@ pub(super) fn sync_flow_cell_views(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::{
+    use crate::{
         EvaTheme,
         flow::{FlowBanner, FlowCell, FlowListing, FlowNode, FlowPort, FlowStack},
     };

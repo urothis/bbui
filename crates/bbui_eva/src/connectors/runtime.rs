@@ -1,4 +1,7 @@
 use super::*;
+use crate::view_sync::{
+    component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
+};
 use bbui_core::{
     UiEnabled, UiKeyCode, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
     detach_from_parent, set_parent,
@@ -59,31 +62,6 @@ pub(crate) fn process_connector_input(world: &mut World) {
         }
     }
     world.write_message_batch(emitted);
-}
-
-fn entity_component_changed_tick<T: Component>(world: &World, entity: Entity) -> Option<u32> {
-    let component_id = world.components().component_id::<T>()?;
-    world
-        .get_entity(entity)
-        .ok()?
-        .get_change_ticks_by_id(component_id)
-        .map(|ticks| ticks.changed.get())
-}
-
-fn set_enabled(world: &mut World, entity: Entity, enabled: bool) {
-    if world
-        .get::<UiEnabled>(entity)
-        .is_some_and(|state| state.0 == enabled)
-    {
-        return;
-    }
-    world.entity_mut(entity).insert(UiEnabled(enabled));
-}
-
-fn set_layout_result(world: &mut World, entity: Entity, layout: UiLayoutResult) {
-    if world.get::<UiLayoutResult>(entity) != Some(&layout) {
-        world.entity_mut(entity).insert(layout);
-    }
 }
 
 #[derive(Component)]

@@ -43,6 +43,7 @@ impl Plugin for BbuiPlugin {
         app.init_resource::<accessibility::BbuiFocusMirror>();
         app.init_resource::<accessibility::AccessibilityLinkSelection>();
         app.init_resource::<accessibility::AccessibilitySyncCache>();
+        app.init_resource::<accessibility::AccessibilityProviderGate>();
         app.add_message::<bevy::a11y::ActionRequest>();
         app.add_message::<AccessibleProxyAction>();
         app.add_systems(
@@ -56,6 +57,13 @@ impl Plugin for BbuiPlugin {
             accessibility::sync_accessible_focus
                 .in_set(bbui_core::UiSystems::Widgets)
                 .after(bbui_widgets::actions::sync_text_controls)
+                .before(accessibility::sync_accessibility),
+        );
+        app.add_systems(
+            Update,
+            accessibility::collect_registered_provider_changes
+                .in_set(bbui_core::UiSystems::Widgets)
+                .after(bbui_widgets::actions::collect_widget_paint)
                 .before(accessibility::sync_accessibility),
         );
         app.add_systems(

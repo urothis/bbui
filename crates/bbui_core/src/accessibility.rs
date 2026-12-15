@@ -2,11 +2,12 @@
 
 use accesskit::{Action, Node};
 use bevy_app::App;
-use bevy_ecs::{component::ComponentId, prelude::*};
+use bevy_ecs::{change_detection::Tick, component::ComponentId, prelude::*};
 
 struct NodeProvider {
     component: ComponentId,
     build: fn(&World, Entity) -> Option<Node>,
+    changed: fn(&mut World, Tick, Tick, &mut Vec<Entity>),
 }
 
 /// Type-indexed node builders installed by independent widget packages.
@@ -23,6 +24,36 @@ impl AccessibilityNodeProviders {
                 .flatten()
         })
     }
+
+    pub fn component_ids(&self) -> impl Iterator<Item = ComponentId> + '_ {
+        self.0.iter().map(|provider| provider.component)
+    }
+
+    pub fn changed_entities(&self, world: &mut World, last: Tick, now: Tick) -> Vec<Entity> {
+        let mut changed = Vec::new();
+        for provider in &self.0 {
+            (provider.changed)(world, last, now, &mut changed);
+        }
+        changed
+    }
+}
+
+fn collect_changed<T: Component>(world: &mut World, last: Tick, now: Tick, out: &mut Vec<Entity>) {
+    let component = world
+        .components()
+        .component_id::<T>()
+        .expect("registered provider component");
+    let mut query = world.query_filtered::<Entity, With<T>>();
+    for entity in query.iter(world) {
+        if world
+            .get_entity(entity)
+            .ok()
+            .and_then(|entry| entry.get_change_ticks_by_id(component))
+            .is_some_and(|ticks| ticks.is_changed(last, now))
+        {
+            out.push(entity);
+        }
+    }
 }
 
 /// Register AccessKit semantics for an external widget component.
@@ -36,7 +67,11 @@ pub fn register_accessibility_node_provider<T: Component>(
     app.world_mut()
         .resource_mut::<AccessibilityNodeProviders>()
         .0
-        .push(NodeProvider { component, build });
+        .push(NodeProvider {
+            component,
+            build,
+            changed: collect_changed::<T>,
+        });
 }
 
 /// Screen-reader action delivered to a package-owned virtual control.

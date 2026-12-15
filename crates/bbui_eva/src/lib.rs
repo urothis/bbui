@@ -8,6 +8,7 @@ pub mod connectors;
 pub mod controls;
 pub mod disclosures;
 pub mod display;
+pub mod flow;
 pub mod telemetry;
 
 fn rgb(hex: u32) -> bbui_style::Rgba {
@@ -44,5 +45,6 @@ pub mod accessibility;
 mod input;
 mod paint;
 mod runtime;
+mod view_sync;
 pub use input::{ChartRangeChanged, HexFieldClicked};
 pub use runtime::EvaPlugin;

@@ -30,9 +30,6 @@ pub fn process_routed_widget_events(world: &mut World) {
         if process_system_map_event(world, &event, &mut emitted) {
             continue;
         }
-        if process_logic_flow_event(world, &event, &mut emitted) {
-            continue;
-        }
         if process_node_graph_event(world, &event, &mut emitted) {
             continue;
         }

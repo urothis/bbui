@@ -32,6 +32,7 @@ use bbui_widgets::{
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
 use bevy::ecs::system::SystemParam;
+use bevy::ecs::{change_detection::Tick, component::ComponentId};
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowRef};
@@ -44,6 +45,60 @@ pub(crate) struct AccessibilitySyncCache {
     prepared: bool,
     selected_socket: Option<Entity>,
     world_targets: HashSet<Entity>,
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct AccessibilityProviderGate {
+    components: Vec<ComponentId>,
+    last: Option<Tick>,
+}
+
+pub(crate) fn collect_registered_provider_changes(world: &mut World) {
+    if !world.contains_resource::<AccessibilityNodeProviders>() {
+        return;
+    }
+    world.init_resource::<AccessibilityProviderGate>();
+    let components: Vec<_> = world
+        .resource::<AccessibilityNodeProviders>()
+        .component_ids()
+        .collect();
+    let (last, changed, registry_changed) = {
+        let gate = world.resource::<AccessibilityProviderGate>();
+        let same = gate.components == components;
+        let changed = !same
+            || gate.last.is_some_and(|last| {
+                bbui_core::ui_components_changed_since(world, &components, last)
+            });
+        (gate.last, changed, !same)
+    };
+    let now = world.read_change_tick();
+    let removed: Vec<_> = components
+        .iter()
+        .flat_map(|component| world.removed_with_id(*component))
+        .collect();
+    let mut entities = if changed {
+        if let Some(last) = last {
+            world.resource_scope(|world, providers: Mut<AccessibilityNodeProviders>| {
+                providers.changed_entities(world, last, now)
+            })
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+    entities.extend(removed);
+    let mut dirty = world.resource_mut::<UiDirty>();
+    if last.is_none() || registry_changed {
+        dirty.mark_all(UiDirtyDomain::Accessibility);
+    } else {
+        for entity in entities {
+            dirty.mark(UiDirtyDomain::Accessibility, entity);
+        }
+    }
+    let mut gate = world.resource_mut::<AccessibilityProviderGate>();
+    gate.components = components;
+    gate.last = Some(now);
 }
 
 pub(crate) fn collect_accessibility_resource_changes(

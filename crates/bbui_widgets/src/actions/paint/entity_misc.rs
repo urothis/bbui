@@ -9,14 +9,6 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         paint_eva_system_map_packets(paint);
         return true;
     }
-    if paint.world.get::<FlowBasePaint>(paint.entity).is_some() {
-        paint_eva_logic_flow_base(paint);
-        return true;
-    }
-    if paint.world.get::<EvaLogicFlow>(paint.entity).is_some() {
-        paint_eva_logic_flow_packets(paint);
-        return true;
-    }
     if let Some(image) = paint
         .world
         .get::<crate::declarative::WidgetImage>(paint.entity)

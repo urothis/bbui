@@ -34,7 +34,6 @@ pub(crate) use rebase_theme_colors;
 #[cfg(test)]
 mod theme_swap_tests {
     use super::*;
-    use std::sync::Arc;
 
     #[test]
     fn cached_colors_follow_theme_changes_and_keep_overrides() {
@@ -57,17 +56,6 @@ mod theme_swap_tests {
         assert_eq!(
             map.colors.background,
             system_map::MapColors::from_theme(&new).background
-        );
-
-        let graph = Arc::new(flow::FlowGraph::new(vec![], vec![]).expect("valid graph"));
-        let mut flow = flow::EvaLogicFlow::new(old.clone(), graph);
-        flow.colors.text = custom;
-        flow.set_theme(new.clone());
-        assert_eq!(flow.theme(), &new);
-        assert_eq!(flow.colors.text, custom);
-        assert_eq!(
-            flow.colors.background,
-            flow::FlowColors::from_theme(&new).background
         );
     }
 
@@ -100,7 +88,6 @@ mod theme_swap_tests {
 #[cfg(test)]
 #[path = "../../bbui_eva/src/controls.rs"]
 pub mod controls;
-pub mod flow;
 pub(crate) mod fonts;
 pub mod system_map;
 #[cfg(test)]

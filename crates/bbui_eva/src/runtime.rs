@@ -2,6 +2,7 @@
 
 use crate::charts::EvaChart;
 use crate::connectors::{self, ConnectorWiringPaint, EvaConnectors};
+use crate::flow::{self, EvaLogicFlow, FlowBasePaint};
 use crate::{
     HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, paint,
     signals, solenoid, telemetry, waveform,
@@ -26,12 +27,15 @@ impl Plugin for EvaPlugin {
         crate::accessibility::register(app);
         app.init_resource::<connectors::ConnectorLinkAccessibility>()
             .init_resource::<bbui_widgets::eva::system_map::SystemMapNodeAccessibility>()
-            .init_resource::<bbui_widgets::eva::flow::FlowCellAccessibility>();
+            .init_resource::<flow::FlowCellAccessibility>();
         app.init_resource::<EvaPaintDirty>()
             .init_resource::<EvaPaintSummaryGate>()
             .init_resource::<connectors::ConnectorWiringItems>()
             .init_resource::<connectors::ConnectorLinkItems>()
             .init_resource::<connectors::ConnectorProxyActions>()
+            .init_resource::<flow::FlowGestures>()
+            .init_resource::<flow::FlowBaseItems>()
+            .init_resource::<flow::FlowProxyActions>()
             .register_widget::<hex_field::EvaHexField>()
             .register_widget::<solenoid::EvaSolenoidGraph>()
             .register_widget::<waveform::EvaWaveform>()
@@ -40,6 +44,7 @@ impl Plugin for EvaPlugin {
             .register_widget::<EvaDisclosure>()
             .register_widget::<EvaChart>()
             .register_widget::<EvaConnectors>()
+            .register_widget::<EvaLogicFlow>()
             .add_observer(crate::disclosures::on_disclosure_insert)
             .add_observer(crate::disclosures::on_disclosure_remove)
             .register_widget::<telemetry::SevenSegmentReadout>()
@@ -48,6 +53,7 @@ impl Plugin for EvaPlugin {
             .add_message::<HexFieldClicked>()
             .add_message::<crate::ChartRangeChanged>()
             .add_message::<connectors::ConnectorChanged>()
+            .add_message::<flow::FlowEvent>()
             .add_message::<bbui_core::AccessibleProxyAction>()
             .add_systems(
                 Update,
@@ -71,6 +77,21 @@ impl Plugin for EvaPlugin {
                     ),
                     connectors::sync_connector_wiring_views,
                     connectors::sync_connector_link_views,
+                )
+                    .chain()
+                    .in_set(UiSystems::Widgets)
+                    .after(crate::accessibility::process_proxy_actions)
+                    .before(bbui_widgets::actions::collect_widget_paint),
+            )
+            .add_systems(
+                Update,
+                (
+                    flow::process_flow_input
+                        .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty()),
+                    flow::process_flow_proxy_actions
+                        .run_if(|actions: Res<flow::FlowProxyActions>| !actions.0.is_empty()),
+                    flow::sync_flow_base_views,
+                    flow::sync_flow_cell_views,
                 )
                     .chain()
                     .in_set(UiSystems::Widgets)
@@ -118,6 +139,8 @@ struct EvaPaintDirty {
     charts: Vec<Entity>,
     connectors: Vec<Entity>,
     connector_wiring: Vec<Entity>,
+    flow: Vec<Entity>,
+    flow_base: Vec<Entity>,
     digits: Vec<Entity>,
     bars: Vec<Entity>,
     hierarchy: Vec<Entity>,
@@ -156,6 +179,8 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<EvaChart>(),
                     world.register_component::<EvaConnectors>(),
                     world.register_component::<ConnectorWiringPaint>(),
+                    world.register_component::<EvaLogicFlow>(),
+                    world.register_component::<FlowBasePaint>(),
                     world.register_component::<Panel>(),
                     world.register_component::<telemetry::SevenSegmentReadout>(),
                     world.register_component::<telemetry::LevelBarsPaint>(),
@@ -263,6 +288,8 @@ fn collect_eva_dirty_query(
     charts: Query<Entity, PaintChanges<EvaChart>>,
     connectors: Query<Entity, PaintChanges<EvaConnectors>>,
     connector_wiring: Query<Entity, PaintChanges<ConnectorWiringPaint>>,
+    flow: Query<Entity, PaintChanges<EvaLogicFlow>>,
+    flow_base: Query<Entity, PaintChanges<FlowBasePaint>>,
     digits: Query<Entity, PaintChanges<telemetry::SevenSegmentReadout>>,
     bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
@@ -277,6 +304,8 @@ fn collect_eva_dirty_query(
         charts: charts.iter().collect(),
         connectors: connectors.iter().collect(),
         connector_wiring: connector_wiring.iter().collect(),
+        flow: flow.iter().collect(),
+        flow_base: flow_base.iter().collect(),
         digits: digits.iter().collect(),
         bars: bars.iter().collect(),
         hierarchy: hierarchy.iter().collect(),
@@ -295,6 +324,8 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.charts.is_empty()
         || !pending.connectors.is_empty()
         || !pending.connector_wiring.is_empty()
+        || !pending.flow.is_empty()
+        || !pending.flow_base.is_empty()
         || !pending.digits.is_empty()
         || !pending.bars.is_empty()
         || !pending.hierarchy.is_empty()
@@ -382,6 +413,24 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_connector_wiring,
             &pending.connector_wiring,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.flow.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<EvaLogicFlow>(
+            world,
+            paint::paint_eva_logic_flow_packets,
+            &pending.flow,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.flow_base.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<FlowBasePaint>(
+            world,
+            paint::paint_eva_logic_flow_base,
+            &pending.flow_base,
             &pending.hierarchy,
             pending.full,
         );

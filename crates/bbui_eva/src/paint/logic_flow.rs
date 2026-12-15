@@ -1,11 +1,12 @@
 use super::*;
-use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowBasePaint, FlowEndpoint, FlowNode};
-use crate::eva::{EvaFontRole, EvaPreset};
+use crate::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowBasePaint, FlowEndpoint, FlowNode};
+use crate::{EvaFontRole, EvaPreset};
+use bbui_render::TextRenderStyle;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
-use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing};
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 #[derive(Clone, Copy)]
-pub(in crate::actions) struct FlowFrame {
+pub(crate) struct FlowFrame {
     pub rect: ClipRect,
     pub pan: [f32; 2],
     pub zoom: f32,
@@ -33,10 +34,10 @@ impl FlowFrame {
         }
     }
 }
-pub(in crate::actions) fn flow_top_inset(height: f32) -> f32 {
+pub(crate) fn flow_top_inset(height: f32) -> f32 {
     (height * 0.075).min(42.0)
 }
-pub(in crate::actions) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> FlowFrame {
+pub(crate) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> FlowFrame {
     let mut frame = FlowFrame {
         rect,
         pan: flow.pan,
@@ -73,14 +74,14 @@ pub(in crate::actions) fn flow_frame(flow: &EvaLogicFlow, rect: ClipRect) -> Flo
     }
     frame
 }
-pub(in crate::actions) fn flow_node_position(flow: &EvaLogicFlow, node: &FlowNode) -> [f32; 2] {
+pub(crate) fn flow_node_position(flow: &EvaLogicFlow, node: &FlowNode) -> [f32; 2] {
     flow.positions
         .get(node.id())
         .copied()
         .unwrap_or_else(|| node.position())
 }
 
-pub(in crate::actions) fn flow_node_size(flow: &EvaLogicFlow, node: &FlowNode) -> [f32; 2] {
+pub(crate) fn flow_node_size(flow: &EvaLogicFlow, node: &FlowNode) -> [f32; 2] {
     let mut size = node.size();
     if let FlowNode::Stack(stack) = node
         && let Some(banner) = &stack.banner
@@ -96,7 +97,7 @@ pub(in crate::actions) fn flow_node_size(flow: &EvaLogicFlow, node: &FlowNode) -
     }
     size
 }
-pub(in crate::actions) fn flow_element_rect(
+pub(crate) fn flow_element_rect(
     flow: &EvaLogicFlow,
     frame: FlowFrame,
     id: &str,
@@ -139,7 +140,7 @@ struct FlowPaint<'a> {
     clip: ClipRect,
     z: i32,
     frame: FlowFrame,
-    style: crate::eva::flow::FlowStyle,
+    style: crate::flow::FlowStyle,
     border_width: f32,
     font_scale: f32,
     font: bbui_text::UiFontFace,
@@ -268,7 +269,7 @@ impl FlowPaint<'_> {
     }
 }
 
-pub(super) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
     let Some(base) = paint.world.get::<FlowBasePaint>(paint.entity) else {
         return;
     };
@@ -738,7 +739,7 @@ pub(super) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
 
 /// Packet dots use a small overlay fragment, leaving graph text and geometry
 /// retained while the host advances their positions.
-pub(super) fn paint_eva_logic_flow_packets(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_logic_flow_packets(paint: &mut PaintEntityContext<'_>) {
     let Some(flow) = paint.world.get::<EvaLogicFlow>(paint.entity) else {
         return;
     };
@@ -794,7 +795,7 @@ pub(super) fn paint_eva_logic_flow_packets(paint: &mut PaintEntityContext<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::{
+    use crate::{
         EvaPreset, EvaTheme,
         flow::{FlowCell, FlowGraph, FlowStack},
     };

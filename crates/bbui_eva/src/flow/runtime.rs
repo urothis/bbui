@@ -1,11 +1,66 @@
 use super::*;
-use crate::actions::paint::eva_logic_flow::{
+use crate::paint::logic_flow::{
     flow_element_rect, flow_frame, flow_node_position, flow_node_size, flow_top_inset,
 };
-use crate::eva::flow::{EvaLogicFlow, FLOW_LISTING_LINE, FlowBasePaint, FlowNode};
+use crate::view_sync::{
+    component_changed_tick as entity_component_changed_tick, set_layout_result,
+};
+use bbui_core::{
+    UiKeyCode, UiModifiers, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
+    detach_from_parent, set_parent,
+};
+use bbui_layout::UiLayoutResult;
+use bbui_render::ClipRect;
+use bbui_widgets::WidgetPaintOwner;
+use bevy::prelude::*;
+
+#[derive(Message, Debug, Clone, PartialEq)]
+pub enum FlowEvent {
+    Breached {
+        target: Entity,
+        id: String,
+        breached: bool,
+    },
+    Selected {
+        target: Entity,
+        id: String,
+    },
+    NodeMoved {
+        target: Entity,
+        id: String,
+        position: [f32; 2],
+    },
+    ViewportChanged {
+        target: Entity,
+        pan: [f32; 2],
+        zoom: f32,
+    },
+}
+
+#[doc(hidden)]
+#[derive(Resource, Default)]
+pub struct FlowProxyActions(pub Vec<(Entity, String)>);
+
+pub(crate) fn process_flow_proxy_actions(world: &mut World) {
+    let actions = std::mem::take(&mut world.resource_mut::<FlowProxyActions>().0);
+    let mut emitted = Vec::new();
+    for (target, id) in actions {
+        toggle_cell(world, target, &id, &mut emitted);
+    }
+    world.write_message_batch(emitted);
+}
+
+pub(crate) fn process_flow_input(world: &mut World) {
+    let events = world.resource::<UiRoutedEvents>().events.clone();
+    let mut emitted = Vec::new();
+    for event in &events {
+        process_logic_flow_event(world, event, &mut emitted);
+    }
+    world.write_message_batch(emitted);
+}
 
 #[derive(Resource, Default)]
-pub(super) struct FlowBaseItems(HashMap<Entity, FlowBaseOwner>);
+pub(crate) struct FlowBaseItems(HashMap<Entity, FlowBaseOwner>);
 
 struct FlowBaseOwner {
     child: Entity,
@@ -15,7 +70,7 @@ struct FlowBaseOwner {
 
 /// Keep graph geometry and text in a retained fragment. A packet update only
 /// repaints the parent overlay; graph changes replace this snapshot.
-pub(super) fn sync_flow_base_views(world: &mut World) {
+pub(crate) fn sync_flow_base_views(world: &mut World) {
     world.init_resource::<FlowBaseItems>();
     let mut query = world.query::<(Entity, &EvaLogicFlow, &UiLayoutResult)>();
     let pending: Vec<_> = query
@@ -75,7 +130,13 @@ pub(super) fn sync_flow_base_views(world: &mut World) {
         let child = match items.0.get(&owner).map(|previous| previous.child) {
             Some(child) if world.get_entity(child).is_ok() => child,
             _ => {
-                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let child = world
+                    .spawn((
+                        UiNode,
+                        UiVisible(true),
+                        WidgetPaintOwner(std::any::TypeId::of::<FlowBasePaint>()),
+                    ))
+                    .id();
                 let _ = set_parent(world, child, owner);
                 child
             }
@@ -113,7 +174,7 @@ struct FlowGesture {
     moved: bool,
 }
 #[derive(Resource, Default)]
-pub(super) struct FlowGestures(HashMap<Entity, FlowGesture>);
+pub(crate) struct FlowGestures(HashMap<Entity, FlowGesture>);
 
 fn annotated_down(
     world: &World,
@@ -204,11 +265,11 @@ fn control_click(flow: &mut EvaLogicFlow, rect: ClipRect, point: [f32; 2]) -> bo
     }
     true
 }
-pub(super) fn toggle_cell(
+pub(crate) fn toggle_cell(
     world: &mut World,
     target: Entity,
     id: &str,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<FlowEvent>,
 ) {
     let Some(mut flow) = world.get_mut::<EvaLogicFlow>(target) else {
         return;
@@ -223,7 +284,7 @@ pub(super) fn toggle_cell(
         true
     };
     flow.selected = Some(id.to_owned());
-    emitted.push(WidgetEvent::LogicFlowBreached {
+    emitted.push(FlowEvent::Breached {
         target,
         id: id.to_owned(),
         breached,
@@ -234,7 +295,7 @@ fn begin(
     window: Entity,
     target: Entity,
     position: [f32; 2],
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<FlowEvent>,
 ) -> bool {
     let Some(rect) = world
         .get::<UiLayoutResult>(target)
@@ -259,7 +320,7 @@ fn begin(
     if let Some(mut flow) = world.get_mut::<EvaLogicFlow>(target)
         && control_click(&mut flow, rect, position)
     {
-        emitted.push(WidgetEvent::LogicFlowViewportChanged {
+        emitted.push(FlowEvent::ViewportChanged {
             target,
             pan: flow.pan,
             zoom: flow.zoom,
@@ -324,7 +385,7 @@ fn end(
     window: Entity,
     target: Entity,
     cancelled: bool,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<FlowEvent>,
 ) -> bool {
     let Some(gesture) = world.resource_mut::<FlowGestures>().0.remove(&window) else {
         return false;
@@ -340,14 +401,14 @@ fn end(
         FlowDrag::Node(id) if !gesture.moved => {
             if let Some(mut flow) = world.get_mut::<EvaLogicFlow>(target) {
                 flow.selected = Some(id.clone());
-                emitted.push(WidgetEvent::LogicFlowSelected { target, id });
+                emitted.push(FlowEvent::Selected { target, id });
             }
         }
         FlowDrag::Node(id) if gesture.moved => {
             if let Some(flow) = world.get::<EvaLogicFlow>(target)
                 && let Some(position) = flow.positions.get(&id)
             {
-                emitted.push(WidgetEvent::LogicFlowNodeMoved {
+                emitted.push(FlowEvent::NodeMoved {
                     target,
                     id,
                     position: *position,
@@ -356,7 +417,7 @@ fn end(
         }
         FlowDrag::Pan if gesture.moved => {
             if let Some(flow) = world.get::<EvaLogicFlow>(target) {
-                emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                emitted.push(FlowEvent::ViewportChanged {
                     target,
                     pan: flow.pan,
                     zoom: flow.zoom,
@@ -373,7 +434,7 @@ fn wheel(
     position: [f32; 2],
     delta: [f32; 2],
     modifiers: UiModifiers,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<FlowEvent>,
 ) -> bool {
     if !modifiers.control && !modifiers.super_key {
         return false;
@@ -401,7 +462,7 @@ fn wheel(
         position[0] - rect.x - rect.width * 0.5 - local[0] * next,
         position[1] - rect.y - 42.0 - local[1] * next,
     ];
-    emitted.push(WidgetEvent::LogicFlowViewportChanged {
+    emitted.push(FlowEvent::ViewportChanged {
         target,
         pan: flow.pan,
         zoom: flow.zoom,
@@ -409,10 +470,10 @@ fn wheel(
     true
 }
 
-pub(super) fn process_logic_flow_event(
+pub(crate) fn process_logic_flow_event(
     world: &mut World,
     event: &UiRoutedEvent,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<FlowEvent>,
 ) -> bool {
     match event {
         UiRoutedEvent::PointerDown {
@@ -494,7 +555,7 @@ pub(super) fn process_logic_flow_event(
                             flow.breached.insert(id.clone());
                             true
                         };
-                        emitted.push(WidgetEvent::LogicFlowBreached {
+                        emitted.push(FlowEvent::Breached {
                             target: *target,
                             id,
                             breached,
@@ -509,7 +570,7 @@ pub(super) fn process_logic_flow_event(
                         && let Some(mut flow) = world.get_mut::<EvaLogicFlow>(*target)
                     {
                         fit(&mut flow, rect);
-                        emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                        emitted.push(FlowEvent::ViewportChanged {
                             target: *target,
                             pan: flow.pan,
                             zoom: flow.zoom,
@@ -519,7 +580,7 @@ pub(super) fn process_logic_flow_event(
                 }
                 UiKeyCode::ArrowLeft => {
                     flow.pan[0] += 24.0;
-                    emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                    emitted.push(FlowEvent::ViewportChanged {
                         target: *target,
                         pan: flow.pan,
                         zoom: flow.zoom,
@@ -528,7 +589,7 @@ pub(super) fn process_logic_flow_event(
                 }
                 UiKeyCode::ArrowRight => {
                     flow.pan[0] -= 24.0;
-                    emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                    emitted.push(FlowEvent::ViewportChanged {
                         target: *target,
                         pan: flow.pan,
                         zoom: flow.zoom,
@@ -537,7 +598,7 @@ pub(super) fn process_logic_flow_event(
                 }
                 UiKeyCode::ArrowUp => {
                     flow.pan[1] += 24.0;
-                    emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                    emitted.push(FlowEvent::ViewportChanged {
                         target: *target,
                         pan: flow.pan,
                         zoom: flow.zoom,
@@ -546,7 +607,7 @@ pub(super) fn process_logic_flow_event(
                 }
                 UiKeyCode::ArrowDown => {
                     flow.pan[1] -= 24.0;
-                    emitted.push(WidgetEvent::LogicFlowViewportChanged {
+                    emitted.push(FlowEvent::ViewportChanged {
                         target: *target,
                         pan: flow.pan,
                         zoom: flow.zoom,
@@ -563,7 +624,7 @@ pub(super) fn process_logic_flow_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::{
+    use crate::{
         EvaPreset, EvaTheme,
         flow::{FlowCell, FlowGraph, FlowNode, FlowStack},
     };
@@ -588,10 +649,10 @@ mod tests {
                     vec![FlowCell::new("b0", "write")],
                 )),
             ],
-            vec![crate::eva::flow::FlowLink::new(
+            vec![crate::flow::FlowLink::new(
                 "a-b",
-                crate::eva::flow::FlowEndpoint::new("a", "a0"),
-                crate::eva::flow::FlowEndpoint::new("b", "b0"),
+                crate::flow::FlowEndpoint::new("a", "a0"),
+                crate::flow::FlowEndpoint::new("b", "b0"),
             )],
         )
         .expect("valid graph");
@@ -708,7 +769,7 @@ mod tests {
                 .is_some_and(|flow| flow.breached.contains("a0"))
         );
         assert!(
-            matches!(emitted.as_slice(),[WidgetEvent::LogicFlowBreached {id,breached:true,..}] if id=="a0")
+            matches!(emitted.as_slice(),[FlowEvent::Breached {id,breached:true,..}] if id=="a0")
         );
         assert!(begin(
             &mut world,
@@ -738,9 +799,9 @@ mod tests {
                 .is_some_and(|flow| flow.selected.as_deref() == Some("a"))
         );
         assert!(
-            emitted.iter().any(
-                |event| matches!(event, WidgetEvent::LogicFlowSelected { id, .. } if id == "a")
-            )
+            emitted
+                .iter()
+                .any(|event| matches!(event, FlowEvent::Selected { id, .. } if id == "a"))
         );
     }
 }

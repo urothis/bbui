@@ -38,11 +38,8 @@ use entity_indicators::*;
 mod progress;
 use progress::*;
 
-#[path = "eva/logic_flow.rs"]
-pub(in crate::actions) mod eva_logic_flow;
 #[path = "eva/system_map.rs"]
 pub(in crate::actions) mod eva_system_map;
-use eva_logic_flow::*;
 use eva_system_map::*;
 
 mod dirty;
