@@ -55,8 +55,8 @@ pub use choice_tabs::{
     ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
 };
 pub use collections::{
-    DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
-    TableRow, TreeModel, TreeNode,
+    DataTable, DataTableTreatment, ListItem, ListModel, ListSelection, PreviewGrid,
+    PreviewGridItem, TableColumn, TableRow, TreeModel, TreeNode,
 };
 pub use combobox::Combobox;
 pub use commands::{

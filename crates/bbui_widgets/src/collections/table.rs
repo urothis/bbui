@@ -40,6 +40,15 @@ pub struct TableRow {
     pub cells: Vec<String>,
 }
 
+/// Surface treatment shared by normal and themed data tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum DataTableTreatment {
+    #[default]
+    Standard,
+    Framed,
+    Underlined,
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[component(summary_tick)]
 pub struct DataTable {
@@ -52,6 +61,8 @@ pub struct DataTable {
     pub scroll_x: f32,
     pub active_column: usize,
     pub multi_select: bool,
+    #[serde(default)]
+    pub treatment: DataTableTreatment,
 }
 
 impl Default for DataTable {
@@ -66,6 +77,7 @@ impl Default for DataTable {
             scroll_x: 0.0,
             active_column: 0,
             multi_select: true,
+            treatment: DataTableTreatment::Standard,
         }
     }
 }

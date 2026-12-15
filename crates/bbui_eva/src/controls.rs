@@ -1192,6 +1192,11 @@ pub fn table(
     visuals: &EvaVisuals,
 ) -> WidgetNode {
     data.row_height = (36.0 * theme.density).round() as u32;
+    data.treatment = if theme.preset == EvaPreset::Original {
+        bbui_widgets::DataTableTreatment::Framed
+    } else {
+        bbui_widgets::DataTableTreatment::Underlined
+    };
     let mut node = styled(
         theme,
         WidgetNode::data_table(label, data),
