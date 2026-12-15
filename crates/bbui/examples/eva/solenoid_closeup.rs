@@ -134,6 +134,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(BbuiPlugin)
+        .add_plugins(bbui_eva::EvaPlugin)
         .add_systems(Startup, setup)
         .add_systems(Update, tick)
         .run();

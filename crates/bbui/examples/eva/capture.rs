@@ -102,6 +102,7 @@ pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (Ap
             .disable::<bevy::pbr::PbrPlugin>(),
     )
     .add_plugins(BbuiPlugin)
+    .add_plugins(bbui_eva::EvaPlugin)
     .init_resource::<Frames>();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::ZERO,

@@ -82,7 +82,7 @@ pub fn install_widget_systems(app: &mut App) {
                 sync_data_table_views,
                 sync_node_graph_views,
                 sync_node_graph_bodies,
-                (sync_text_controls, sync_hex_spread_tables).chain(),
+                sync_text_controls,
                 (
                     refresh_text_layouts_after_sync,
                     crate::indicators::sync_indicator_names,
@@ -137,9 +137,6 @@ pub fn install_widget_systems(app: &mut App) {
         KeyboardHint,
         EvaChart,
         EvaSyncView,
-        EvaWaveform,
-        EvaSolenoidGraph,
-        EvaHexField,
         EvaConnectors,
         ConnectorWiringPaint,
         EvaLogicFlow,

@@ -536,8 +536,10 @@ dependencies = [
  "bbui_motion",
  "bbui_render",
  "bbui_style",
+ "bbui_text",
  "bbui_widgets",
  "bevy",
+ "bevy_ecs",
 ]
 
 [[package]]

@@ -28,12 +28,9 @@ use crate::{
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         disclosures::EvaDisclosure,
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
-        hex_field::{EvaHexField, HexSpreadTable},
         signals::EvaSyncView,
-        solenoid::EvaSolenoidGraph,
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
         telemetry::{LevelBarsPaint, SevenSegmentReadout},
-        waveform::EvaWaveform,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
@@ -850,9 +847,6 @@ pub use events::{advance_tooltips, process_routed_widget_events};
 #[path = "actions/eva/chart.rs"]
 mod eva_chart;
 use eva_chart::*;
-#[path = "actions/eva/hex_field.rs"]
-mod eva_hex_field;
-use eva_hex_field::*;
 #[path = "actions/eva/connectors.rs"]
 mod eva_connectors;
 use eva_connectors::*;

@@ -21,9 +21,6 @@ macro_rules! register_display {
 }
 
 register_display!(super::signals::EvaSyncView, 360.0, 240.0);
-register_display!(super::waveform::EvaWaveform, 360.0, 240.0);
-register_display!(super::solenoid::EvaSolenoidGraph, 440.0, 720.0);
-register_display!(super::hex_field::EvaHexField, 360.0, 240.0);
 
 macro_rules! register_interactive {
     ($widget:ty, $width:expr, $height:expr) => {

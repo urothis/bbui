@@ -1,0 +1,292 @@
+//! Package-level retained widget behavior.
+use super::*;
+use crate::{EvaPreset, EvaTheme};
+use bbui_core::{CorePlugin, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot, UiLength};
+use bbui_style::{StylePlugin, Theme, ThemeKind, UiThemeScope};
+use bbui_text::TextPlugin;
+use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+
+#[test]
+fn hex_field_mounts_and_repaints_through_package_plugin() {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 360.0, 240.0), 1.0),
+        ))
+        .id();
+    let field = hex_field::EvaHexField::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+    let entity = WidgetTree::new(WidgetNode::widget(field))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    app.update();
+    let list = app.world().resource::<DisplayList>();
+    let fragment = list.widget_fragments().get(&entity).unwrap();
+    assert!(
+        fragment
+            .items
+            .iter()
+            .any(|item| { matches!(item.primitive, bbui_render::Primitive::HexField { .. }) })
+    );
+    app.world_mut()
+        .get_mut::<hex_field::EvaHexField>(entity)
+        .unwrap()
+        .set_progress(0.5)
+        .unwrap();
+    app.update();
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .contains_key(&entity)
+    );
+    app.world_mut()
+        .resource_mut::<UiRoutedEvents>()
+        .events
+        .push(UiRoutedEvent::Click {
+            window,
+            target: entity,
+            button: UiPointerButton::Primary,
+            click_count: 1,
+            position: [180.0, 120.0],
+        });
+    app.world_mut()
+        .run_system_cached(input::process_hex_input)
+        .unwrap();
+    assert!(
+        app.world()
+            .resource::<Messages<HexFieldClicked>>()
+            .iter_current_update_messages()
+            .any(|click| click.target == entity
+                && click
+                    .position
+                    .iter()
+                    .all(|value| (0.0..=1.0).contains(value)))
+    );
+    let scoped = EvaTheme::new(EvaPreset::Modern, ThemeKind::Light);
+    app.world_mut()
+        .entity_mut(root)
+        .insert(UiThemeScope::new(Theme::new(ThemeKind::Light)).with_tokens(scoped.clone()));
+    app.update();
+    let item = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items[0];
+    assert!(matches!(
+        item.primitive,
+        bbui_render::Primitive::RoundedRect { color, .. }
+            if color == hex_field::HexFieldColors::from_theme(&scoped).background
+    ));
+    assert_eq!(
+        app.world()
+            .get::<hex_field::EvaHexField>(entity)
+            .unwrap()
+            .theme()
+            .kind,
+        ThemeKind::Dark
+    );
+}
+
+#[test]
+fn hex_field_source_overlays_keep_regions_and_idle_fragment() {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 400.0, 340.0), 1.0),
+        ))
+        .id();
+    let mut field =
+        hex_field::EvaHexField::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+    field.nameplate = Some("TOP BAND".into());
+    field.tags.push(hex_field::HexFieldTag {
+        code: "SYN".into(),
+        label: "SYNC".into(),
+    });
+    field.alarm_word = Some("BREACH".into());
+    field.alarm_line = Some("PATTERN".into());
+    let entity = WidgetTree::new(
+        WidgetNode::widget(field)
+            .with_width(UiLength::Px(400.0))
+            .with_height(UiLength::Px(340.0)),
+    )
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    let before = app.world().resource::<DisplayList>().widget_fragments()[&entity]
+        .items
+        .clone();
+    assert_eq!(
+        before
+            .iter()
+            .filter(|item| matches!(item.primitive, bbui_render::Primitive::AlarmTape { .. }))
+            .count(),
+        2
+    );
+    let text_position = |value: &str| {
+        before.iter().find_map(|item| match &item.primitive {
+            bbui_render::Primitive::Text { origin, text, .. } if text == value => Some(*origin),
+            _ => None,
+        })
+    };
+    assert!(text_position("TOP BAND").unwrap()[1] < 32.0);
+    assert!(text_position("SYN").unwrap()[1] > 32.0);
+    assert!(text_position("BREACH").unwrap()[0] > text_position("SYN").unwrap()[0] + 60.0);
+    assert!(text_position("FIELD ACTIVE").unwrap()[1] > 200.0);
+    app.update();
+    assert_eq!(
+        app.world().resource::<DisplayList>().widget_fragments()[&entity].items,
+        before
+    );
+    app.world_mut()
+        .get_mut::<hex_field::EvaHexField>(entity)
+        .unwrap()
+        .label = false;
+    app.update();
+    let after = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "TOP BAND")));
+    assert!(!after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "SYN" || text == "BREACH" || text == "FIELD ACTIVE")));
+}
+
+#[test]
+fn solenoid_mounts_with_retained_gpu_paint_and_inherited_theme() {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 440.0, 720.0), 1.0),
+        ))
+        .id();
+    let entity = WidgetTree::new(WidgetNode::widget(solenoid::EvaSolenoidGraph::new(
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+    )))
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(item.primitive, bbui_render::Primitive::SolenoidGraph { .. }))
+    );
+    let previous = items.clone();
+    app.update();
+    assert_eq!(
+        app.world().resource::<DisplayList>().widget_fragments()[&entity].items,
+        previous
+    );
+    let scoped = EvaTheme::new(EvaPreset::Modern, ThemeKind::Light);
+    app.world_mut()
+        .entity_mut(root)
+        .insert(UiThemeScope::new(Theme::new(ThemeKind::Light)).with_tokens(scoped.clone()));
+    app.update();
+    let item = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items[0];
+    assert!(
+        matches!(item.primitive, bbui_render::Primitive::RoundedRect { color, .. }
+            if color == solenoid::SolenoidColors::from_theme(&scoped).background)
+    );
+    assert_eq!(
+        app.world()
+            .get::<solenoid::EvaSolenoidGraph>(entity)
+            .unwrap()
+            .theme()
+            .kind,
+        ThemeKind::Dark
+    );
+}
+
+#[test]
+fn waveform_retains_three_gpu_tubes_and_repaints_on_host_changes() {
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 360.0, 240.0), 1.0),
+        ))
+        .id();
+    let entity = WidgetTree::new(WidgetNode::widget(waveform::EvaWaveform::new(
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+    )))
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    let tubes = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, bbui_render::Primitive::WaveformTube { .. }))
+            .count()
+    };
+    assert_eq!(tubes(&app), 3);
+    let before = app.world().resource::<DisplayList>().widget_fragments()[&entity]
+        .items
+        .clone();
+    app.update();
+    assert_eq!(
+        app.world().resource::<DisplayList>().widget_fragments()[&entity].items,
+        before
+    );
+    app.world_mut()
+        .get_mut::<waveform::EvaWaveform>(entity)
+        .unwrap()
+        .advance(1.0 / 60.0)
+        .unwrap();
+    app.update();
+    assert_eq!(tubes(&app), 3);
+    app.world_mut()
+        .get_mut::<waveform::EvaWaveform>(entity)
+        .unwrap()
+        .reference = true;
+    app.update();
+    assert_eq!(tubes(&app), 2);
+    app.world_mut()
+        .get_mut::<waveform::EvaWaveform>(entity)
+        .unwrap()
+        .readout = true;
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "PHASE")));
+    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "+12°")));
+}

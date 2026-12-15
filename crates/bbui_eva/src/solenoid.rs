@@ -1,8 +1,9 @@
 //! A host-clocked Waveform-derived noodle graph for the supplied screen references.
 
 use super::EvaTheme;
-use crate::WidgetNode;
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::{Rgba, ThemeKind};
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +132,7 @@ impl EvaSolenoidGraph {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, SolenoidColors::from_theme(&self.theme), SolenoidColors::from_theme(&theme);
             background, carrier, front, rear, accent, offset, marker, frame, callout_background
         );
@@ -253,10 +254,20 @@ impl EvaSolenoidGraph {
     }
 }
 
+impl WidgetDefinition for EvaSolenoidGraph {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(440.0), UiLength::Px(720.0))
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaSolenoidGraph::validate(self).map_err(|error| format!("{error:?}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::EvaPreset;
+    use crate::EvaPreset;
 
     #[test]
     fn clock_and_geometry_are_bounded() {

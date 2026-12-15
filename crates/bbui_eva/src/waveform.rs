@@ -1,8 +1,9 @@
 //! Retained, host-clocked dual-phase waveform.
 
 use super::EvaTheme;
-use crate::WidgetNode;
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,7 +139,7 @@ impl EvaWaveform {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, WaveformColors::from_theme(&self.theme), WaveformColors::from_theme(&theme);
             background, grid, carrier, signal, offset_ok, offset_alert, reference, rail, scale
         );
@@ -279,6 +280,15 @@ impl EvaWaveform {
         WidgetNode::widget(self)
             .with_role("img")
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaWaveform {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+    }
+    fn validate(&self) -> Result<(), String> {
+        EvaWaveform::validate(self).map_err(|error| format!("{error:?}"))
     }
 }
 

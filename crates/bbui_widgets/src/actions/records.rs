@@ -235,10 +235,6 @@ pub enum WidgetEvent {
         id: String,
         seated: bool,
     },
-    HexFieldClicked {
-        target: Entity,
-        position: [f32; 2],
-    },
     ChartRangeChanged {
         target: Entity,
         before: Option<usize>,

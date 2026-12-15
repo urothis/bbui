@@ -79,36 +79,6 @@ mod theme_swap_tests {
             connectors.colors.background,
             connectors::ConnectorColors::from_theme(&new).background
         );
-
-        let mut hex = hex_field::EvaHexField::new(old.clone());
-        hex.colors.text = custom;
-        hex.set_theme(new.clone());
-        assert_eq!(hex.theme(), &new);
-        assert_eq!(hex.colors.text, custom);
-        assert_eq!(
-            hex.colors.background,
-            hex_field::HexFieldColors::from_theme(&new).background
-        );
-
-        let mut waveform = waveform::EvaWaveform::new(old.clone());
-        waveform.colors.scale = custom;
-        waveform.set_theme(new.clone());
-        assert_eq!(waveform.theme(), &new);
-        assert_eq!(waveform.colors.scale, custom);
-        assert_eq!(
-            waveform.colors.background,
-            waveform::WaveformColors::from_theme(&new).background
-        );
-
-        let mut solenoid = solenoid::EvaSolenoidGraph::new(old);
-        solenoid.colors.marker = custom;
-        solenoid.set_theme(new.clone());
-        assert_eq!(solenoid.theme(), &new);
-        assert_eq!(solenoid.colors.marker, custom);
-        assert_eq!(
-            solenoid.colors.frame,
-            solenoid::SolenoidColors::from_theme(&new).frame
-        );
     }
 
     #[test]
@@ -145,12 +115,9 @@ pub mod disclosures;
 pub mod display;
 pub mod flow;
 pub(crate) mod fonts;
-pub mod hex_field;
 pub mod signals;
-pub mod solenoid;
 pub mod system_map;
 pub mod telemetry;
-pub mod waveform;
 
 /// The three visual systems from the reference, with the same widget behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

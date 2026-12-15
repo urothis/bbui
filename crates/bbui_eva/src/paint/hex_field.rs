@@ -1,6 +1,6 @@
 use super::*;
-use crate::eva::EvaPreset;
-use crate::eva::hex_field::{EvaHexField, HexFieldMode, HexSpreadTable};
+use crate::EvaPreset;
+use crate::hex_field::{EvaHexField, HexFieldMode, HexSpreadTable};
 use bbui_render::AlarmTapeMode;
 
 fn label(
@@ -55,10 +55,12 @@ fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool)
     (lines, !rest.is_empty())
 }
 
-pub(super) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
-    let Some(field) = paint.world.get::<EvaHexField>(paint.entity) else {
+pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
+    let Some(source_field) = paint.world.get::<EvaHexField>(paint.entity) else {
         return;
     };
+    let themed = crate::themed_for_entity(paint.world, paint.entity, source_field);
+    let field = themed.as_ref().unwrap_or(source_field);
     if field.validate().is_err() {
         return;
     }

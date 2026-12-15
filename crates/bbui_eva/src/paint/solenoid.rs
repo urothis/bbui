@@ -1,10 +1,12 @@
 use super::*;
-use crate::eva::solenoid::EvaSolenoidGraph;
+use crate::solenoid::{EvaSolenoidGraph, SolenoidOrientation};
 
-pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
-    let Some(graph) = paint.world.get::<EvaSolenoidGraph>(paint.entity) else {
+pub(crate) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
+    let Some(source_graph) = paint.world.get::<EvaSolenoidGraph>(paint.entity) else {
         return;
     };
+    let themed = crate::themed_for_entity(paint.world, paint.entity, source_graph);
+    let graph = themed.as_ref().unwrap_or(source_graph);
     if graph.validate().is_err() {
         return;
     }
@@ -74,7 +76,7 @@ pub(super) fn paint_eva_solenoid(paint: &mut PaintEntityContext<'_>) {
                 rib_strength,
                 width,
                 mirrored: graph.mirrored,
-                vertical: graph.orientation == crate::eva::solenoid::SolenoidOrientation::Vertical,
+                vertical: graph.orientation == SolenoidOrientation::Vertical,
                 front: inks[0],
                 rear: inks[1],
                 accent: inks[2],

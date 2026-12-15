@@ -158,9 +158,6 @@ impl Plugin for WidgetPlugin {
             .register_widget::<ChoiceTabs>();
         app.register_widget::<Combobox>()
             .register_widget::<eva::signals::EvaSyncView>()
-            .register_widget::<eva::waveform::EvaWaveform>()
-            .register_widget::<eva::solenoid::EvaSolenoidGraph>()
-            .register_widget::<eva::hex_field::EvaHexField>()
             .register_widget::<eva::charts::EvaChart>()
             .register_widget::<eva::cards::EvaShowCard>()
             .register_widget::<eva::connectors::EvaConnectors>()

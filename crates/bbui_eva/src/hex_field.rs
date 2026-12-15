@@ -1,9 +1,10 @@
 //! A retained hex field with host-owned progress and pointer state.
 
 use super::EvaTheme;
-use crate::WidgetNode;
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
 use bbui_style::Rgba;
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 
 pub(crate) const TOP_BAND_HEIGHT: f32 = 32.0;
@@ -273,7 +274,7 @@ impl EvaHexField {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, HexFieldColors::from_theme(&self.theme), HexFieldColors::from_theme(&theme);
             background, grid, active, accent, frame, text, muted, grille
         );
@@ -421,6 +422,16 @@ impl EvaHexField {
         WidgetNode::widget(self)
             .with_role("img")
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaHexField {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaHexField::validate(self).map_err(|error| format!("{error:?}"))
     }
 }
 

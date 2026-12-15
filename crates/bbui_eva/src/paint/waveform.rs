@@ -1,5 +1,5 @@
 use super::*;
-use crate::eva::waveform::EvaWaveform;
+use crate::waveform::EvaWaveform;
 
 fn wave_line(
     output: &mut Vec<DrawItem>,
@@ -76,10 +76,12 @@ fn wave_tube(
     ));
 }
 
-pub(super) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
-    let Some(wave) = paint.world.get::<EvaWaveform>(paint.entity) else {
+pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
+    let Some(source_wave) = paint.world.get::<EvaWaveform>(paint.entity) else {
         return;
     };
+    let themed = crate::themed_for_entity(paint.world, paint.entity, source_wave);
+    let wave = themed.as_ref().unwrap_or(source_wave);
     if wave.validate().is_err() {
         return;
     }

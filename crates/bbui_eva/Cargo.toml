@@ -6,12 +6,14 @@ rust-version.workspace = true
 
 [dependencies]
 bevy.workspace = true
+bevy_ecs.workspace = true
 bbui = { path = "../bbui" }
 bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_motion = { path = "../bbui_motion" }
 bbui_render = { path = "../bbui_render" }
 bbui_style = { path = "../bbui_style" }
+bbui_text = { path = "../bbui_text" }
 bbui_widgets = { path = "../bbui_widgets" }
 
 [lints]
