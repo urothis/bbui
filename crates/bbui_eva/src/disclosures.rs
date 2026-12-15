@@ -4,9 +4,9 @@ use super::{EvaTheme, EvaVisuals};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_widgets::{Panel, PanelHeaderAction, PanelHeaderLayout, WidgetDefinition, WidgetElement};
-use bevy_ecs::lifecycle::Insert;
+use bevy_ecs::lifecycle::{Insert, Remove};
 use bevy_ecs::observer::On;
-use bevy_ecs::prelude::{Commands, Component, Entity, World};
+use bevy_ecs::prelude::{Changed, Commands, Component, Entity, With, World};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DisclosureKind {
@@ -87,10 +87,24 @@ fn sync_disclosure_metadata(world: &mut World, entity: Entity) {
         height: disclosure.header_height(),
         action,
     };
-    world.entity_mut(entity).insert(header);
-    if let Some(mut panel) = world.get_mut::<Panel>(entity) {
+    if world.get::<PanelHeaderLayout>(entity) != Some(&header) {
+        world.entity_mut(entity).insert(header);
+    }
+    if world.get::<Panel>(entity).is_some_and(|panel| {
+        panel.exclusive != disclosure.exclusive || panel.persistence_key != key
+    }) && let Some(mut panel) = world.get_mut::<Panel>(entity)
+    {
         panel.exclusive = disclosure.exclusive;
         panel.persistence_key = key;
+    }
+}
+
+pub(crate) fn sync_changed_disclosures(world: &mut World) {
+    let mut changed =
+        world.query_filtered::<Entity, (With<EvaDisclosure>, Changed<EvaDisclosure>)>();
+    let entities: Vec<_> = changed.iter(world).collect();
+    for entity in entities {
+        sync_disclosure_metadata(world, entity);
     }
 }
 
@@ -100,6 +114,15 @@ fn queue_sync(entity: Entity, commands: &mut Commands) {
 
 pub(crate) fn on_disclosure_insert(on: On<Insert<EvaDisclosure>>, mut commands: Commands) {
     queue_sync(on.entity, &mut commands);
+}
+
+pub(crate) fn on_disclosure_remove(on: On<Remove<EvaDisclosure>>, mut commands: Commands) {
+    let entity = on.entity;
+    commands.queue(move |world: &mut World| {
+        if world.get_entity(entity).is_ok() && world.get::<EvaDisclosure>(entity).is_none() {
+            world.entity_mut(entity).remove::<PanelHeaderLayout>();
+        }
+    });
 }
 
 pub(crate) fn on_panel_insert(on: On<Insert<Panel>>, mut commands: Commands) {

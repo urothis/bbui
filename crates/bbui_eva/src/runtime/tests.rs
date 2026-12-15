@@ -991,6 +991,24 @@ fn eva_collapsible_only_activates_its_separate_button() {
         panel,
         [255.0, 100.0]
     ));
+    app.world_mut()
+        .get_mut::<crate::disclosures::EvaDisclosure>(panel)
+        .unwrap()
+        .theme
+        .density = 1.5;
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<bbui_widgets::PanelHeaderLayout>(panel)
+            .unwrap()
+            .height,
+        96.0
+    );
+    assert!(bbui_widgets::actions::panel_header_contains(
+        app.world(),
+        panel,
+        [190.0, 60.0]
+    ));
 }
 
 #[test]
@@ -1070,5 +1088,25 @@ fn eva_disclosure_publishes_only_its_changed_panel_fragment() {
             .resource_mut::<DisplayList>()
             .take_widget_fragment_changes(),
         vec![first]
+    );
+    app.world_mut()
+        .entity_mut(first)
+        .remove::<crate::disclosures::EvaDisclosure>();
+    app.update();
+    assert!(
+        app.world()
+            .get::<bbui_widgets::PanelHeaderLayout>(first)
+            .is_none()
+    );
+    assert!(
+        app.world()
+            .get::<bbui_widgets::WidgetPaintOwner>(first)
+            .is_none()
+    );
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .contains_key(&first)
     );
 }

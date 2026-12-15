@@ -30,10 +30,15 @@ impl Plugin for EvaPlugin {
             .register_widget::<EvaShowCard>()
             .register_widget::<EvaDisclosure>()
             .add_observer(crate::disclosures::on_disclosure_insert)
+            .add_observer(crate::disclosures::on_disclosure_remove)
             .register_widget::<telemetry::SevenSegmentReadout>()
             .register_widget::<telemetry::LevelBarsPaint>()
             .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
+            .add_systems(
+                Update,
+                crate::disclosures::sync_changed_disclosures.in_set(UiSystems::Style),
+            )
             .add_systems(
                 Update,
                 input::process_hex_input
