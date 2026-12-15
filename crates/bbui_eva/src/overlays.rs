@@ -3,6 +3,7 @@
 use bevy::ecs::entity::Entity;
 use std::time::Duration;
 
+use crate::{EvaFontRole, EvaPalette, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
@@ -10,9 +11,7 @@ use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     PopoverPanelOptions, TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects,
-    UiVisualEffects, WidgetNode,
-    eva::{EvaFontRole, EvaPalette, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate},
-    menus::MenuEntry,
+    UiVisualEffects, WidgetNode, menus::MenuEntry,
 };
 
 use bbui::{
@@ -1191,7 +1190,7 @@ mod tests {
                 && options.padding_y_px == Some(7))
         );
     }
-    use bbui_widgets::eva::EvaPreset;
+    use crate::EvaPreset;
 
     #[test]
     fn source_toast_preserves_native_dismiss_key_and_live_message() {

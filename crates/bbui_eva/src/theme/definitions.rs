@@ -4,12 +4,13 @@
 //! never replaces the application's global [`bbui_style::Theme`]. Values and
 //! actions remain owned by the host application.
 
+use super::fonts;
 use bbui_layout::{UiEdges, UiLayoutMode, UiLayoutNode, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_text::UiFontFace;
 
-use crate::{
+use bbui_widgets::{
     ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchOutline,
     SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
     WidgetSpec,
@@ -44,14 +45,6 @@ mod theme_swap_tests {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../bbui_eva/src/controls.rs"]
-pub mod controls;
-pub(crate) mod fonts;
-#[cfg(test)]
-#[path = "../../bbui_eva/src/telemetry.rs"]
-pub mod telemetry;
 
 /// The three visual systems from the reference, with the same widget behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -702,7 +695,7 @@ mod tests {
 
     #[test]
     fn source_switch_uses_mint_on_state_and_shared_gradient_override() {
-        use crate::UiEffectColor;
+        use bbui_widgets::UiEffectColor;
         let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let node = switch(&theme, "ARM", true, &EvaVisuals::default());
         assert_eq!(node.layout.unwrap().size.width, UiLength::Px(44.0));

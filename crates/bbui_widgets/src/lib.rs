@@ -24,6 +24,8 @@ pub mod declarative;
 pub mod editor_chrome;
 pub mod editors;
 pub mod empty_state;
+#[cfg(test)]
+#[path = "../../bbui_eva/src/theme/core_test_fixture.rs"]
 pub mod eva;
 pub mod file_browser;
 pub mod file_previews;
@@ -158,7 +160,6 @@ impl Plugin for WidgetPlugin {
             app.add_plugins(bbui_motion::MotionPlugin);
         }
         actions::install_widget_systems(app);
-        eva::fonts::install(app.world_mut());
         app.register_widget::<Tag>()
             .register_widget::<Badge>()
             .register_widget::<KeyboardHint>()

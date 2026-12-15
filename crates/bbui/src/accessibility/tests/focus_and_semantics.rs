@@ -41,10 +41,8 @@ fn virtual_choice_tab_and_panel_expose_tab_roles() {
 #[test]
 fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
     use bbui_eva::overlays::{EmergencyHexOptions, emergency_hex_with};
-    use bbui_widgets::{
-        WidgetTree,
-        eva::{EvaTheme, EvaVisuals},
-    };
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::WidgetTree;
 
     let theme = EvaTheme::default();
     let visuals = EvaVisuals::default();
@@ -106,10 +104,8 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 #[test]
 fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
     use bbui_eva::telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with};
-    use bbui_widgets::{
-        WidgetTree,
-        eva::{EvaTheme, EvaVisuals},
-    };
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::WidgetTree;
 
     let theme = EvaTheme::default();
     let columns = [
@@ -919,8 +915,8 @@ pub(super) fn radio_and_dropdown_options_expose_and_route_individual_actions() {
 
 #[test]
 fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
+    use bbui_eva::EvaTheme;
     use bbui_eva::connectors::{ConnectorChanged, ConnectorLinkControl, EvaConnectors};
-    use bbui_widgets::eva::EvaTheme;
 
     let mut app = App::new();
     bbui_eva::accessibility::register(&mut app);
@@ -1082,11 +1078,11 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
 
 #[test]
 fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
+    use bbui_eva::EvaTheme;
     use bbui_eva::system_map::{
         EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapEvent, SystemMapNodeControl,
         system_map_triad,
     };
-    use bbui_widgets::eva::EvaTheme;
 
     let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
     let mut app = App::new();
@@ -1227,10 +1223,11 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
 #[test]
 fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
     use crate::BbuiPlugin;
+    use bbui_eva::EvaTheme;
     use bbui_eva::system_map::{
         EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
     };
-    use bbui_widgets::{WidgetTree, eva::EvaTheme};
+    use bbui_widgets::WidgetTree;
     use bevy::{
         asset::AssetPlugin,
         clipboard::ClipboardPlugin,
@@ -1330,10 +1327,11 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
 #[test]
 fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
     use crate::BbuiPlugin;
+    use bbui_eva::EvaTheme;
     use bbui_eva::flow::{
         EvaLogicFlow, FlowCell, FlowCellControl, FlowEvent, FlowGraph, FlowNode, FlowStack,
     };
-    use bbui_widgets::{WidgetTree, eva::EvaTheme};
+    use bbui_widgets::WidgetTree;
     use bevy::{
         asset::AssetPlugin,
         clipboard::ClipboardPlugin,

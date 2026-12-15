@@ -25,6 +25,7 @@ pub struct EvaPlugin;
 
 impl Plugin for EvaPlugin {
     fn build(&self, app: &mut App) {
+        crate::theme::install_fonts(app.world_mut());
         crate::accessibility::register(app);
         app.init_resource::<connectors::ConnectorLinkAccessibility>()
             .init_resource::<system_map::SystemMapNodeAccessibility>()

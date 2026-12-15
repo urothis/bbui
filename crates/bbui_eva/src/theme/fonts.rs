@@ -103,12 +103,12 @@ pub(crate) fn install(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{WidgetNode, WidgetPlugin, WidgetTree};
     use bbui_core::CorePlugin;
     use bbui_layout::LayoutPlugin;
     use bbui_style::StylePlugin;
     use bbui_text::TextPlugin;
     use bbui_text::UiFontFace;
+    use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
     use bevy_app::App;
     use bevy_text::FontCx;
 
@@ -122,6 +122,7 @@ mod tests {
             TextPlugin,
             WidgetPlugin,
         ));
+        install(app.world_mut());
         assert!(
             app.world_mut()
                 .resource_mut::<FontCx>()

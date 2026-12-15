@@ -1,6 +1,7 @@
 //! Independently packaged Eva visual compositions.
 
-pub use bbui_widgets::eva::*;
+mod theme;
+pub use theme::*;
 
 pub mod cards;
 pub mod charts;
@@ -39,7 +40,6 @@ pub mod signals;
 pub mod solenoid;
 pub mod waveform;
 
-mod theme;
 pub(crate) use theme::themed_for_entity;
 
 pub mod accessibility;
