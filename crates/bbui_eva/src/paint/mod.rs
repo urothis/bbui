@@ -4,7 +4,6 @@ use bbui_core::{UiChildren, UiNode, UiParent, UiVisible};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, DisplayList, DrawItem, Primitive};
 use bbui_style::Rgba;
-use bbui_style::UiThemeScope;
 use bbui_widgets::widget_paint_context;
 use bevy_ecs::prelude::*;
 
@@ -46,26 +45,22 @@ fn is_visible(world: &World, entity: Entity) -> bool {
 pub(crate) fn paint_changed<T: Component>(
     world: &mut World,
     painter: fn(&mut PaintEntityContext<'_>),
+    changed: &[Entity],
+    hierarchy: &[Entity],
     full: bool,
 ) {
-    let mut changed = world.query_filtered::<Entity, (
-        With<T>,
-        Or<(Changed<T>, Changed<bbui_layout::UiLayoutResult>)>,
-    )>();
-    let mut dirty: std::collections::HashSet<Entity> = if full {
+    if !full && hierarchy.is_empty() {
+        for &entity in changed {
+            paint_one(world, entity, painter);
+        }
+        return;
+    }
+    let mut dirty: std::collections::HashSet<Entity> = changed.iter().copied().collect();
+    if full {
         let mut all = world.query_filtered::<Entity, With<T>>();
-        all.iter(world).collect()
-    } else {
-        changed.iter(world).collect()
-    };
-    let mut hierarchy = world.query_filtered::<Entity, Or<(
-        Changed<UiNode>,
-        Changed<UiVisible>,
-        Changed<UiParent>,
-        Changed<UiChildren>,
-        Changed<UiThemeScope>,
-    )>>();
-    for root in hierarchy.iter(world) {
+        dirty.extend(all.iter(world));
+    }
+    for &root in hierarchy {
         let mut pending = vec![root];
         while let Some(entity) = pending.pop() {
             if world.get::<T>(entity).is_some() {
@@ -77,37 +72,41 @@ pub(crate) fn paint_changed<T: Component>(
         }
     }
     for entity in dirty {
-        let Some(paint_context) = widget_paint_context(world, entity) else {
-            world
-                .resource_mut::<DisplayList>()
-                .remove_widget_fragment(entity);
-            continue;
-        };
-        if !is_visible(world, entity) {
-            world
-                .resource_mut::<DisplayList>()
-                .remove_widget_fragment(entity);
-            continue;
-        }
-        let mut items = Vec::new();
-        let mut context = PaintEntityContext {
-            world,
-            entity,
-            rect: paint_context.rect,
-            clip: paint_context.clip,
-            z: paint_context.z,
-            output: &mut items,
-        };
-        painter(&mut context);
-        if items.is_empty() {
-            world
-                .resource_mut::<DisplayList>()
-                .remove_widget_fragment(entity);
-        } else {
-            world
-                .resource_mut::<DisplayList>()
-                .upsert_widget_fragment(paint_context.fragment(entity, items));
-        }
+        paint_one(world, entity, painter);
+    }
+}
+
+fn paint_one(world: &mut World, entity: Entity, painter: fn(&mut PaintEntityContext<'_>)) {
+    let Some(paint_context) = widget_paint_context(world, entity) else {
+        world
+            .resource_mut::<DisplayList>()
+            .remove_widget_fragment(entity);
+        return;
+    };
+    if !is_visible(world, entity) {
+        world
+            .resource_mut::<DisplayList>()
+            .remove_widget_fragment(entity);
+        return;
+    }
+    let mut items = Vec::new();
+    let mut context = PaintEntityContext {
+        world,
+        entity,
+        rect: paint_context.rect,
+        clip: paint_context.clip,
+        z: paint_context.z,
+        output: &mut items,
+    };
+    painter(&mut context);
+    if items.is_empty() {
+        world
+            .resource_mut::<DisplayList>()
+            .remove_widget_fragment(entity);
+    } else {
+        world
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment(paint_context.fragment(entity, items));
     }
 }
 

@@ -40,12 +40,13 @@ impl Plugin for EvaPlugin {
     }
 }
 
-#[derive(Resource, Default, Clone, Copy)]
+#[derive(Resource, Default)]
 struct EvaPaintDirty {
-    hex: bool,
-    solenoid: bool,
-    waveform: bool,
-    sync: bool,
+    hex: Vec<Entity>,
+    solenoid: Vec<Entity>,
+    waveform: Vec<Entity>,
+    sync: Vec<Entity>,
+    hierarchy: Vec<Entity>,
     full: bool,
 }
 
@@ -101,20 +102,14 @@ fn collect_eva_dirty(world: &mut World) {
     });
     if removed {
         *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
-            hex: true,
-            solenoid: true,
-            waveform: true,
-            sync: true,
             full: true,
+            ..Default::default()
         };
     } else if changed {
         if world.run_system_cached(collect_eva_dirty_query).is_err() {
             *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
-                hex: true,
-                solenoid: true,
-                waveform: true,
-                sync: true,
                 full: true,
+                ..Default::default()
             };
         }
     } else {
@@ -131,83 +126,93 @@ fn collect_eva_dirty_query(
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
     hierarchy: Query<Entity, HierarchyChanges>,
 ) {
-    let hierarchy_changed = !hierarchy.is_empty();
-    let dirty = EvaPaintDirty {
-        hex: !hex.is_empty() || hierarchy_changed,
-        solenoid: !solenoids.is_empty() || hierarchy_changed,
-        waveform: !waveforms.is_empty() || hierarchy_changed,
-        sync: !sync_views.is_empty() || hierarchy_changed,
+    *pending = EvaPaintDirty {
+        hex: hex.iter().collect(),
+        solenoid: solenoids.iter().collect(),
+        waveform: waveforms.iter().collect(),
+        sync: sync_views.iter().collect(),
+        hierarchy: hierarchy.iter().collect(),
         full: false,
     };
-    *pending = dirty;
 }
 
 fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
-    pending.hex || pending.solenoid || pending.waveform || pending.sync
+    pending.full
+        || !pending.hex.is_empty()
+        || !pending.solenoid.is_empty()
+        || !pending.waveform.is_empty()
+        || !pending.sync.is_empty()
+        || !pending.hierarchy.is_empty()
 }
 
 fn paint_eva_widgets(world: &mut World) {
-    let pending = *world.resource::<EvaPaintDirty>();
-    if pending.hex {
-        sync_hex_spread_tables(world);
+    let pending = std::mem::take(&mut *world.resource_mut::<EvaPaintDirty>());
+    if pending.full || !pending.hex.is_empty() || !pending.hierarchy.is_empty() {
+        if !pending.hex.is_empty() {
+            sync_hex_spread_tables(world, &pending.hex);
+        }
         paint::paint_changed::<hex_field::EvaHexField>(
             world,
             paint::paint_eva_hex_field,
+            &pending.hex,
+            &pending.hierarchy,
             pending.full,
         );
     }
-    if pending.solenoid {
+    if pending.full || !pending.solenoid.is_empty() || !pending.hierarchy.is_empty() {
         paint::paint_changed::<solenoid::EvaSolenoidGraph>(
             world,
             paint::paint_eva_solenoid,
+            &pending.solenoid,
+            &pending.hierarchy,
             pending.full,
         );
     }
-    if pending.waveform {
+    if pending.full || !pending.waveform.is_empty() || !pending.hierarchy.is_empty() {
         paint::paint_changed::<waveform::EvaWaveform>(
             world,
             paint::paint_eva_waveform,
+            &pending.waveform,
+            &pending.hierarchy,
             pending.full,
         );
     }
-    if pending.sync {
+    if pending.full || !pending.sync.is_empty() || !pending.hierarchy.is_empty() {
         paint::paint_changed::<signals::EvaSyncView>(
             world,
             paint::paint_eva_sync_view,
+            &pending.sync,
+            &pending.hierarchy,
             pending.full,
         );
     }
 }
 
-fn sync_hex_spread_tables(world: &mut World) {
+fn sync_hex_spread_tables(world: &mut World, changed: &[Entity]) {
     use hex_field::{EvaHexField, HexFieldMode, HexSpreadTable};
-    let mut query = world.query_filtered::<
-        (Entity, &EvaHexField, &UiLayoutResult),
-        Or<(Changed<EvaHexField>, Changed<UiLayoutResult>)>,
-    >();
-    let pending: Vec<_> = query
-        .iter(world)
-        .filter(|(_, field, layout)| {
-            field.mode == HexFieldMode::Spread
-                && layout.rect.width >= 160.0
-                && layout.rect.height >= 100.0
-        })
-        .map(|(entity, field, layout)| {
+    for &entity in changed {
+        let desired = (|| {
+            let field = world.get::<EvaHexField>(entity)?;
+            let layout = world.get::<UiLayoutResult>(entity)?;
+            if field.mode != HexFieldMode::Spread
+                || layout.rect.width < 160.0
+                || layout.rect.height < 100.0
+            {
+                return None;
+            }
             let (top, bottom) = field.band_heights(layout.rect.height);
             let size = [
                 (layout.rect.width - 4.0).round().max(1.0) as u32,
                 (layout.rect.height - top - bottom - 4.0).round().max(1.0) as u32,
             ];
-            (entity, size)
-        })
-        .filter(|(entity, size)| {
             world
-                .get::<HexSpreadTable>(*entity)
-                .is_none_or(|table| table.size != *size)
-        })
-        .collect();
-    for (entity, size) in pending {
-        world.entity_mut(entity).insert(HexSpreadTable::new(size));
+                .get::<HexSpreadTable>(entity)
+                .is_none_or(|table| table.size != size)
+                .then_some(size)
+        })();
+        if let Some(size) = desired {
+            world.entity_mut(entity).insert(HexSpreadTable::new(size));
+        }
     }
 }
 
