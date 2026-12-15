@@ -1,9 +1,11 @@
 use super::*;
-use crate::eva::system_map::{EvaSystemMap, MapGeometry, MapPlaced, MapStatus, MapVerdict};
-use bevy_text::{Justify, LetterSpacing};
+use crate::system_map::{EvaSystemMap, MapGeometry, MapPlaced, MapStatus, MapVerdict};
+use bbui_render::TextRenderStyle;
+use bbui_text::ui_default_text_font;
+use bevy_text::{Justify, LetterSpacing, LineBreak, LineHeight};
 
 #[derive(Clone, Copy)]
-pub(in crate::actions) struct MapFrame {
+pub(crate) struct MapFrame {
     pub rect: ClipRect,
     pub origin: [f32; 2],
     pub scale: f32,
@@ -25,7 +27,7 @@ impl MapFrame {
         }
     }
 }
-pub(in crate::actions) fn map_frame(map: &EvaSystemMap, rect: ClipRect) -> MapFrame {
+pub(crate) fn map_frame(map: &EvaSystemMap, rect: ClipRect) -> MapFrame {
     let geometry = map.geometry();
     let scale = (rect.width / geometry.size[0])
         .min(rect.height / geometry.size[1])
@@ -39,11 +41,7 @@ pub(in crate::actions) fn map_frame(map: &EvaSystemMap, rect: ClipRect) -> MapFr
         scale,
     }
 }
-pub(in crate::actions) fn map_hit(
-    map: &EvaSystemMap,
-    rect: ClipRect,
-    point: [f32; 2],
-) -> Option<usize> {
+pub(crate) fn map_hit(map: &EvaSystemMap, rect: ClipRect, point: [f32; 2]) -> Option<usize> {
     let frame = map_frame(map, rect);
     map.geometry()
         .placed
@@ -238,7 +236,7 @@ fn link_route(
     let (Some(a), Some(b)) = (geometry.placed_node(from_at), geometry.placed_node(to_at)) else {
         return None;
     };
-    let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
+    let triad = geometry.layout == crate::system_map::MapLayout::Triad;
     let cut_ratio = if triad { 0.42 } else { 0.4 };
     let from_anchor = if triad {
         triad_tube_anchor(a, b.center)
@@ -526,7 +524,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 ctx.dashed(4, a, b, 1.5, color);
             }
         } else {
-            let triad = geometry.layout == crate::eva::system_map::MapLayout::Triad;
+            let triad = geometry.layout == crate::system_map::MapLayout::Triad;
             ctx.out.push(item(
                 ctx.clip,
                 ctx.z + 4,
@@ -550,12 +548,12 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             map.colors.background
         };
         let size = if p.core {
-            if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+            if geometry.layout == crate::system_map::MapLayout::Triad {
                 20.0
             } else {
                 15.0
             }
-        } else if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+        } else if geometry.layout == crate::system_map::MapLayout::Triad {
             if map.compact { 18.0 } else { 22.0 }
         } else {
             if geometry.placed.len() > 24 {
@@ -586,7 +584,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         if let Some(value) = &node.value
             && has_value
         {
-            let value_size = if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+            let value_size = if geometry.layout == crate::system_map::MapLayout::Triad {
                 12.0
             } else {
                 9.0
@@ -616,7 +614,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 MapVerdict::Reject => map.colors.fail,
                 MapVerdict::Pending => map.colors.warn,
             };
-            if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+            if geometry.layout == crate::system_map::MapLayout::Triad {
                 let plaque_width = if map.compact { 26.0 } else { 30.0 };
                 let plaque_height = if map.compact { 50.0 } else { 66.0 };
                 let x = if p.verdict_side < 0 {
@@ -706,7 +704,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         }
         if status == MapStatus::Fail
             && !p.core
-            && geometry.layout == crate::eva::system_map::MapLayout::Triad
+            && geometry.layout == crate::system_map::MapLayout::Triad
         {
             for i in 0..9 {
                 let hash = breach_hash(&node.id, i);
@@ -740,7 +738,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
 fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry) {
     let frame = ctx.frame;
     let design = geometry.size;
-    let (x, y) = if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+    let (x, y) = if geometry.layout == crate::system_map::MapLayout::Triad {
         (14.0, 24.0)
     } else {
         (14.0, 17.0)
@@ -792,13 +790,13 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         );
     }
     if let Some(title) = &plate.title {
-        let size = if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+        let size = if geometry.layout == crate::system_map::MapLayout::Triad {
             if map.compact { 30.0 } else { 42.0 }
         } else {
             if map.compact { 30.0 } else { 38.0 }
         };
         let x = design[0]
-            - if geometry.layout == crate::eva::system_map::MapLayout::Triad {
+            - if geometry.layout == crate::system_map::MapLayout::Triad {
                 180.0
             } else {
                 190.0
@@ -832,11 +830,10 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         );
     }
 }
-pub(super) fn paint_eva_system_map_base(paint: &mut PaintEntityContext<'_>) {
-    let Some(crate::eva::system_map::MapBasePaint(map)) =
-        paint
-            .world
-            .get::<crate::eva::system_map::MapBasePaint>(paint.entity)
+pub(crate) fn paint_eva_system_map_base(paint: &mut PaintEntityContext<'_>) {
+    let Some(crate::system_map::MapBasePaint(map)) = paint
+        .world
+        .get::<crate::system_map::MapBasePaint>(paint.entity)
     else {
         return;
     };
@@ -862,7 +859,7 @@ pub(super) fn paint_eva_system_map_base(paint: &mut PaintEntityContext<'_>) {
     draw_plate(&mut ctx, map, geometry);
 }
 
-pub(super) fn paint_eva_system_map_packets(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_system_map_packets(paint: &mut PaintEntityContext<'_>) {
     let Some(map) = paint.world.get::<EvaSystemMap>(paint.entity) else {
         return;
     };
@@ -888,8 +885,8 @@ pub(super) fn paint_eva_system_map_packets(paint: &mut PaintEntityContext<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::system_map::{MapLayout, system_map_fleet, system_map_kubernetes};
-    use crate::eva::{EvaPreset, EvaTheme};
+    use crate::system_map::{MapLayout, system_map_fleet, system_map_kubernetes};
+    use crate::{EvaPreset, EvaTheme};
     use bbui_style::ThemeKind;
 
     #[test]

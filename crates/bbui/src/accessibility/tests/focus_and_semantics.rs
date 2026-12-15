@@ -931,6 +931,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
         .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
         .init_resource::<bbui_eva::flow::FlowProxyActions>()
         .add_message::<ConnectorChanged>()
+        .init_resource::<bbui_eva::system_map::SystemMapProxyActions>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
             Update,
@@ -1081,10 +1082,11 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
 
 #[test]
 fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
-    use bbui_widgets::eva::EvaTheme;
-    use bbui_widgets::eva::system_map::{
-        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
+    use bbui_eva::system_map::{
+        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapEvent, SystemMapNodeControl,
+        system_map_triad,
     };
+    use bbui_widgets::eva::EvaTheme;
 
     let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
     let mut app = App::new();
@@ -1095,13 +1097,15 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
         .init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
         .init_resource::<bbui_eva::flow::FlowProxyActions>()
+        .init_resource::<bbui_eva::system_map::SystemMapProxyActions>()
+        .add_message::<SystemMapEvent>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
         .add_systems(
             Update,
             (
                 route_accessibility_actions,
                 bbui_eva::accessibility::process_proxy_actions,
-                bbui_eva::connectors::process_connector_proxy_actions,
+                bbui_eva::system_map::process_system_map_proxy_actions,
                 bbui_widgets::actions::apply_widget_actions,
             )
                 .chain(),
@@ -1186,8 +1190,7 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
     );
     assert_eq!(
         app.world()
-            .resource::<bbui_widgets::actions::WidgetEventQueue>()
-            .0
+            .resource::<bevy::ecs::message::Messages<SystemMapEvent>>()
             .len(),
         2
     );
@@ -1213,17 +1216,18 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
     app.update();
     assert_eq!(
         app.world()
-            .resource::<bbui_widgets::actions::WidgetEventQueue>()
-            .0
-            .len(),
-        2
+            .get::<EvaSystemMap>(owner)
+            .unwrap()
+            .state
+            .selected,
+        None
     );
 }
 
 #[test]
 fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
     use crate::BbuiPlugin;
-    use bbui_widgets::eva::system_map::{
+    use bbui_eva::system_map::{
         EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
     };
     use bbui_widgets::{WidgetTree, eva::EvaTheme};

@@ -164,8 +164,7 @@ impl Plugin for WidgetPlugin {
             .register_widget::<KeyboardHint>()
             .register_widget::<Progress>()
             .register_widget::<ChoiceTabs>();
-        app.register_widget::<Combobox>()
-            .register_widget::<eva::system_map::EvaSystemMap>();
+        app.register_widget::<Combobox>();
         app.init_resource::<NodeGraphTypeRegistry>();
         file_previews::install(app);
         icon_assets::install(app);

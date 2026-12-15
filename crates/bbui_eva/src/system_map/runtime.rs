@@ -1,9 +1,48 @@
 use super::*;
-use crate::actions::paint::eva_system_map::{map_frame, map_hit};
-use crate::eva::system_map::{
+use crate::paint::system_map::{map_frame, map_hit};
+use crate::system_map::{
     MapBasePaint, MapStatus, MapTopology, SystemMapNodeAccessibility, SystemMapNodeControl,
 };
+use crate::view_sync::{
+    component_changed_tick as entity_component_changed_tick, set_enabled, set_layout_result,
+};
+use bbui_core::{
+    UiKeyCode, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEvents, UiVisible,
+    detach_from_parent, set_parent,
+};
+use bbui_layout::{Rect, UiLayoutResult};
+use bbui_render::ClipRect;
+use bbui_style::UiRole;
+use bbui_widgets::WidgetPaintOwner;
+use bevy::prelude::*;
 use std::sync::Arc;
+
+#[derive(Message, Debug, Clone, PartialEq)]
+pub enum SystemMapEvent {
+    Selected { target: Entity, id: Option<String> },
+}
+
+#[doc(hidden)]
+#[derive(Resource, Default)]
+pub struct SystemMapProxyActions(pub Vec<(Entity, usize)>);
+
+pub fn process_system_map_proxy_actions(world: &mut World) {
+    let actions = std::mem::take(&mut world.resource_mut::<SystemMapProxyActions>().0);
+    let mut emitted = Vec::new();
+    for (target, index) in actions {
+        select_system_map_index(world, target, index, &mut emitted);
+    }
+    world.write_message_batch(emitted);
+}
+
+pub(crate) fn process_system_map_input(world: &mut World) {
+    let events = world.resource::<UiRoutedEvents>().events.clone();
+    let mut emitted = Vec::new();
+    for event in &events {
+        process_system_map_event(world, event, &mut emitted);
+    }
+    world.write_message_batch(emitted);
+}
 
 #[derive(Resource, Default)]
 struct MapBaseItems(HashMap<Entity, MapBaseOwner>);
@@ -17,8 +56,8 @@ struct MapBaseOwner {
 #[cfg(test)]
 mod retained_tests {
     use super::*;
-    use crate::eva::system_map::{MapLayout, system_map_fleet};
-    use crate::eva::{EvaPreset, EvaTheme};
+    use crate::system_map::{MapLayout, system_map_fleet};
+    use crate::{EvaPreset, EvaTheme};
     use bbui_layout::Rect;
     use bbui_style::ThemeKind;
 
@@ -79,7 +118,7 @@ mod retained_tests {
 }
 
 /// Packet-only changes leave nodes, links, labels, and frames in a retained fragment.
-pub(super) fn sync_map_base_views(world: &mut World) {
+pub(crate) fn sync_map_base_views(world: &mut World) {
     world.init_resource::<MapBaseItems>();
     let mut query = world.query::<(Entity, &EvaSystemMap, &UiLayoutResult)>();
     let pending: Vec<_> = query
@@ -135,7 +174,13 @@ pub(super) fn sync_map_base_views(world: &mut World) {
         let child = match items.0.get(&owner).map(|previous| previous.child) {
             Some(child) if world.get_entity(child).is_ok() => child,
             _ => {
-                let child = world.spawn((UiNode, UiVisible(true))).id();
+                let child = world
+                    .spawn((
+                        UiNode,
+                        UiVisible(true),
+                        WidgetPaintOwner(std::any::TypeId::of::<MapBasePaint>()),
+                    ))
+                    .id();
                 let _ = set_parent(world, child, owner);
                 child
             }
@@ -165,7 +210,7 @@ struct SystemMapNodeOwner {
     statuses: Vec<MapStatus>,
     selected: Option<usize>,
     interactive: bool,
-    geometry: Option<(crate::eva::system_map::MapLayout, bool, u32)>,
+    geometry: Option<(crate::system_map::MapLayout, bool, u32)>,
     model_changed: Option<u32>,
     layout_changed: Option<u32>,
 }
@@ -177,7 +222,7 @@ struct SystemMapNodeItems {
 
 /// Update AccessKit nodes only when the painted map geometry or semantic state
 /// changes. Packet and flicker motion cannot churn the semantic child tree.
-pub(super) fn sync_system_map_node_views(world: &mut World) {
+pub(crate) fn sync_system_map_node_views(world: &mut World) {
     if !world.contains_resource::<SystemMapNodeAccessibility>() {
         return;
     }
@@ -333,7 +378,7 @@ fn select_system_map(
     target: Entity,
     position: Option<[f32; 2]>,
     key: Option<UiKeyCode>,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<SystemMapEvent>,
 ) -> bool {
     let Some(map) = world.get::<EvaSystemMap>(target) else {
         return false;
@@ -370,11 +415,11 @@ fn select_system_map(
     apply_system_map_selection(world, target, next, toggle, emitted)
 }
 
-pub(super) fn select_system_map_index(
+pub(crate) fn select_system_map_index(
     world: &mut World,
     target: Entity,
     index: usize,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<SystemMapEvent>,
 ) -> bool {
     if !world
         .get::<EvaSystemMap>(target)
@@ -390,7 +435,7 @@ fn apply_system_map_selection(
     target: Entity,
     next: Option<usize>,
     toggle: bool,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<SystemMapEvent>,
 ) -> bool {
     let Some(mut map) = world.get_mut::<EvaSystemMap>(target) else {
         return false;
@@ -407,15 +452,15 @@ fn apply_system_map_selection(
     if let Ok(chosen) = chosen
         && before != map.state.selected
     {
-        emitted.push(WidgetEvent::SystemMapSelected { target, id: chosen });
+        emitted.push(SystemMapEvent::Selected { target, id: chosen });
     }
     true
 }
 
-pub(super) fn process_system_map_event(
+pub(crate) fn process_system_map_event(
     world: &mut World,
     event: &UiRoutedEvent,
-    emitted: &mut Vec<WidgetEvent>,
+    emitted: &mut Vec<SystemMapEvent>,
 ) -> bool {
     match event {
         UiRoutedEvent::Click {
@@ -446,7 +491,7 @@ pub(super) fn process_system_map_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eva::{
+    use crate::{
         EvaPreset, EvaTheme,
         system_map::{MapAlert, MapLayout, MapNode, MapPlate, MapTopology, system_map_triad},
     };
@@ -493,7 +538,7 @@ mod tests {
         let Some(map) = world.get::<EvaSystemMap>(entity) else {
             panic!("mounted fixture");
         };
-        let frame = crate::actions::paint::eva_system_map::map_frame(
+        let frame = crate::paint::system_map::map_frame(
             map,
             ClipRect {
                 x: 0.0,
@@ -553,7 +598,7 @@ mod tests {
 
     #[test]
     fn semantic_nodes_keep_ids_and_bounds_through_map_state_changes() {
-        use crate::eva::system_map::{MapStatus, SystemMapNodeAccessibility, SystemMapNodeControl};
+        use crate::system_map::{MapStatus, SystemMapNodeAccessibility, SystemMapNodeControl};
         let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
         let mut world = World::new();
         world.init_resource::<SystemMapNodeAccessibility>();

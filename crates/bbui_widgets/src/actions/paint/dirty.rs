@@ -185,7 +185,6 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<MeterValue>,
         )>,
     >,
-    diagrams: Query<Entity, Or<(Changed<EvaSystemMap>, Changed<MapBasePaint>)>>,
     models_a: Query<
         Entity,
         Or<(
@@ -246,7 +245,6 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<crate::IconButtonAssetState>,
             Changed<crate::PanelGroup>,
             Changed<RadioOptionControl>,
-            Changed<SystemMapNodeControl>,
         )>,
     >,
     theme: Res<Theme>,
@@ -341,11 +339,6 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in &semantic_base {
         dirty.mark(UiDirtyDomain::Accessibility, entity);
     }
-    // Diagram paint changes independently of semantic children. Moving packets
-    // must not make AccessKit walk hundreds of unchanged Flow cells.
-    for entity in &diagrams {
-        dirty.mark(UiDirtyDomain::Paint, entity);
-    }
     for entity in controls
         .iter()
         .chain(&additional_controls)
@@ -401,8 +394,6 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Tag,
                 Badge,
                 KeyboardHint,
-                EvaSystemMap,
-                SystemMapNodeControl,
                 RadioGroup,
                 ChoiceTabs,
                 NumericField,

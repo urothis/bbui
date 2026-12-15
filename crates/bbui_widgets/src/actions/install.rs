@@ -59,12 +59,7 @@ pub fn install_widget_systems(app: &mut App) {
                 )
                     .chain(),
                 sync_menu_animations,
-                (
-                    sync_control_option_views,
-                    sync_map_base_views,
-                    sync_system_map_node_views,
-                )
-                    .chain(),
+                (sync_control_option_views,).chain(),
                 sync_file_browser_items,
                 sync_collection_views,
                 sync_data_table_views,
@@ -123,9 +118,6 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
-        EvaSystemMap,
-        MapBasePaint,
-        SystemMapNodeControl,
         MeterValue,
         RadioGroup,
         ChoiceTabs,

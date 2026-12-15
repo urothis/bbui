@@ -23,7 +23,6 @@ use crate::{
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
         NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
-    eva::system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
 };
@@ -839,10 +838,6 @@ mod events;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
-
-#[path = "actions/eva/system_map.rs"]
-mod eva_system_map;
-use eva_system_map::*;
 
 mod color_ramp;
 use color_ramp::*;

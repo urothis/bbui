@@ -15,49 +15,9 @@ use crate::{
     WidgetSpec,
 };
 
-mod registered;
-
-// Keep explicitly changed color roles when a host swaps a scoped preset.
-// Unmodified roles follow the new theme. This runs only in set_theme, never
-// during a host-clocked paint or animation frame.
-macro_rules! rebase_theme_colors {
-    ($current:expr, $old:expr, $new:expr; $($field:ident),+ $(,)?) => {{
-        let current = $current;
-        let old = $old;
-        let mut next = $new;
-        $(if current.$field != old.$field { next.$field = current.$field; })+
-        next
-    }};
-}
-pub(crate) use rebase_theme_colors;
-
 #[cfg(test)]
 mod theme_swap_tests {
     use super::*;
-
-    #[test]
-    fn cached_colors_follow_theme_changes_and_keep_overrides() {
-        let old = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
-        let new = EvaTheme::new(EvaPreset::Modern, ThemeKind::Light);
-        let custom = Rgba(0.17, 0.31, 0.53, 1.0);
-
-        let (topology, _) =
-            system_map::system_map_triad(system_map::MapAlert::Standby, &[]).expect("valid map");
-        let mut map = system_map::EvaSystemMap::new(
-            old.clone(),
-            topology,
-            system_map::MapLayout::Auto,
-            false,
-        );
-        map.colors.text = custom;
-        map.set_theme(new.clone());
-        assert_eq!(map.theme(), &new);
-        assert_eq!(map.colors.text, custom);
-        assert_eq!(
-            map.colors.background,
-            system_map::MapColors::from_theme(&new).background
-        );
-    }
 
     #[test]
     fn status_plate_foreground_override_reaches_both_labels() {
@@ -89,7 +49,6 @@ mod theme_swap_tests {
 #[path = "../../bbui_eva/src/controls.rs"]
 pub mod controls;
 pub(crate) mod fonts;
-pub mod system_map;
 #[cfg(test)]
 #[path = "../../bbui_eva/src/telemetry.rs"]
 pub mod telemetry;

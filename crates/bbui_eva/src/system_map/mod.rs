@@ -1,10 +1,15 @@
 //! Host-owned system topology, retained layouts, and stepped failure state.
 mod presets;
 use super::EvaTheme;
-use crate::WidgetNode;
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
-use bevy_ecs::prelude::{Component, Entity, Resource};
+use bbui_widgets::{WidgetDefinition, WidgetNode};
+use bevy_ecs::prelude::{Component, Entity, Resource, World};
+mod runtime;
 pub use presets::*;
+pub(crate) use runtime::*;
+pub use runtime::{SystemMapEvent, SystemMapProxyActions, process_system_map_proxy_actions};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -943,7 +948,7 @@ impl EvaSystemMap {
         if self.theme == theme {
             return;
         }
-        self.colors = crate::eva::rebase_theme_colors!(
+        self.colors = crate::rebase_theme_colors!(
             self.colors, MapColors::from_theme(&self.theme), MapColors::from_theme(&theme);
             background, ok, warn, fail, offline, idle, text, muted, frame, selected,
             ok_gradient, fail_gradient
@@ -1026,6 +1031,30 @@ impl EvaSystemMap {
         WidgetNode::widget(self)
             .with_role("group")
             .with_accessible_name(name)
+    }
+}
+
+impl WidgetDefinition for EvaSystemMap {
+    fn owns_paint() -> bool {
+        true
+    }
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(900.0), UiLength::Px(560.0))
+    }
+    fn validate(&self) -> Result<(), String> {
+        EvaSystemMap::validate(self).map_err(|error| format!("{error:?}"))
+    }
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(self.clone());
+        if self.interactive {
+            world
+                .entity_mut(entity)
+                .insert((UiFocusable, UiTabIndex(0)));
+        } else {
+            world
+                .entity_mut(entity)
+                .remove::<(UiFocusable, UiTabIndex)>();
+        }
     }
 }
 

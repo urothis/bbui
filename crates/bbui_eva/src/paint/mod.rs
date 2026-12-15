@@ -41,6 +41,9 @@ pub(crate) use connectors::{paint_eva_connector_wiring, paint_eva_connectors};
 pub(crate) mod logic_flow;
 pub(crate) use logic_flow::{paint_eva_logic_flow_base, paint_eva_logic_flow_packets};
 
+pub(crate) mod system_map;
+pub(crate) use system_map::{paint_eva_system_map_base, paint_eva_system_map_packets};
+
 mod level_bars;
 pub(crate) use level_bars::paint_eva_level_bars;
 

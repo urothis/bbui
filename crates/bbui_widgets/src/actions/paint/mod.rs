@@ -38,10 +38,6 @@ use entity_indicators::*;
 mod progress;
 use progress::*;
 
-#[path = "eva/system_map.rs"]
-pub(in crate::actions) mod eva_system_map;
-use eva_system_map::*;
-
 mod dirty;
 pub use dirty::collect_widget_paint;
 pub(super) use dirty::{collect_widget_paint_changes, styled_theme};

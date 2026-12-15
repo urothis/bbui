@@ -11,7 +11,6 @@ pub enum WidgetActionKind {
     ResetNumber,
     InsertText(String),
     ChooseOption(usize),
-    SystemMapSelect(usize),
     FileNavigateUp,
     FileNavigateTo(PathBuf),
     FileRefresh,
@@ -203,10 +202,6 @@ pub enum WidgetEvent {
     PopoverOpenRequested {
         target: Entity,
         open: bool,
-    },
-    SystemMapSelected {
-        target: Entity,
-        id: Option<String>,
     },
     ComboboxSelectionChanged {
         target: Entity,

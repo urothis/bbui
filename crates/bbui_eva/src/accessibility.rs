@@ -3,9 +3,8 @@
 use crate::connectors::ConnectorProxyActions;
 use crate::connectors::{CONNECTORS_TOTAL, ConnectorLinkControl};
 use crate::flow::{FlowCellControl, FlowProxyActions};
+use crate::system_map::{MapStatus, SystemMapNodeControl, SystemMapProxyActions};
 use accesskit::{Action, Node, Role, Toggled};
-use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
-use bbui_widgets::eva::system_map::{MapStatus, SystemMapNodeControl};
 use bevy::prelude::{App, Entity, MessageReader, Query, ResMut, World};
 
 pub fn register(app: &mut App) {
@@ -89,9 +88,9 @@ pub fn process_proxy_actions(
     links: Query<&ConnectorLinkControl>,
     nodes: Query<&SystemMapNodeControl>,
     cells: Query<&FlowCellControl>,
-    mut actions: ResMut<WidgetActionQueue>,
     mut connector_commands: ResMut<ConnectorProxyActions>,
     mut flow_commands: ResMut<FlowProxyActions>,
+    mut map_commands: ResMut<SystemMapProxyActions>,
 ) {
     for event in events.read() {
         match event.action {
@@ -113,10 +112,7 @@ pub fn process_proxy_actions(
                     && node.owner == event.owner
                     && node.enabled
                 {
-                    actions.push(WidgetAction::new(
-                        node.owner,
-                        WidgetActionKind::SystemMapSelect(node.index),
-                    ));
+                    map_commands.0.push((node.owner, node.index));
                 } else if let Ok(cell) = cells.get(event.target)
                     && cell.owner == event.owner
                     && cell.enabled
