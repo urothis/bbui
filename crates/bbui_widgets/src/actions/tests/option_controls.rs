@@ -166,6 +166,7 @@ pub(super) fn eva_tabs_reuse_choice_navigation_with_tab_semantics() {
         dpi_scale: 1.0,
     });
     assert!(world.get::<bbui_core::UiTabList>(owner).is_some());
+    world.entity_mut(owner).remove::<UiRole>();
     sync_control_option_views(&mut world);
     let options = world.resource::<WidgetControlOptionItems>().choice_tabs[&owner].clone();
     assert_eq!(options.len(), 3);
@@ -834,4 +835,52 @@ pub(super) fn choice_tab_motion_does_not_rebuild_accessible_options() {
             .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
             .is_none()
     );
+}
+
+#[test]
+fn dropdown_popup_metrics_control_bounds_without_a_theme_role() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 320.0),
+        1.0,
+    ));
+    let owner = WidgetTree::new(
+        WidgetNode::dropdown("UNIT", ["A", "B"], Some(0))
+            .with_component(crate::DropdownPopupMetrics::new(30.0, 2.0, 4.0, 230.0)),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: Rect::new(20.0, 30.0, 220.0, 36.0),
+        clip: None,
+        z: 2,
+        content_size: [220.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.world_mut().get_mut::<Dropdown>(owner).unwrap().open();
+    app.update();
+    let bounds = app
+        .world()
+        .get::<DropdownPopupState>(owner)
+        .unwrap()
+        .popup
+        .bounds;
+    assert_eq!(bounds.width, 230.0);
+    assert_eq!(bounds.height, 70.0);
+    let rows: Vec<_> = app
+        .world()
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<DropdownOptionControl>()
+                .filter(|option| option.owner == owner)
+                .map(|option| (option.index, entry.get::<UiHitBox>().unwrap().rect))
+        })
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.height, 30.0);
 }

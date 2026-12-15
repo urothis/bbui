@@ -48,7 +48,7 @@ pub use alert::{Alert, AlertAppearance, AlertSeverity};
 pub use attachment::{Attachment, AttachmentAxis, AttachmentStatus};
 pub use canvas::CanvasObjectControl;
 pub use canvas::{Canvas, CanvasObject, CanvasShape};
-pub use choice_tabs::{ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant};
+pub use choice_tabs::{ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant};
 pub use collections::{
     DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
     TableRow, TreeModel, TreeNode,
@@ -60,9 +60,9 @@ pub use commands::{
     PaletteActionText,
 };
 pub use controls::{
-    Button, Checkbox, CheckboxValue, Dropdown, IconButton, IconButtonAsset, IconButtonAssetState,
-    IconButtonAssetStatus, InputGroup, Label, RadioGroup, RadioRowMetrics, TextArea, TextField,
-    Tooltip, TooltipOptions, WidgetStatus,
+    Button, Checkbox, CheckboxValue, Dropdown, DropdownPopupMetrics, IconButton, IconButtonAsset,
+    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, RadioGroup, RadioRowMetrics,
+    TextArea, TextField, Tooltip, TooltipOptions, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -117,15 +117,16 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp,
-        Combobox, CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl,
-        DropdownPopupState, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
-        IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint, ListModel,
-        MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl,
-        NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket, NodeTypeDefinition,
-        NumberField, NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup,
-        PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle,
-        RadioGroup, RadioOptionControl, Slider, SocketDirection, SocketEditorDefinition, SocketId,
+        Button, Canvas, Checkbox, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
+        ChoiceTabsVariant, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
+        DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState, HsvColorEditor,
+        HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
+        InputGroup, LinkEndpoint, ListModel, MenuSession, NodeCategory, NodeGraph,
+        NodeGraphNodeControl, NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink,
+        NodeModel, NodeSocket, NodeTypeDefinition, NumberField, NumericExpressionVariables,
+        NumericField, PaneId, Panel, PanelGroup, PanelOrderStore, PreviewGrid, Progress,
+        ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, RadioOptionControl,
+        RadioRowMetrics, Slider, SocketDirection, SocketEditorDefinition, SocketId,
         SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow, SwitchGradient,
         SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea,
         TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects,

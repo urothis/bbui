@@ -322,6 +322,52 @@ impl RadioGroup {
     }
 }
 
+/// Optional geometry for a dropdown's popup list, shared by paint and hit testing.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct DropdownPopupMetrics {
+    pub row_height: f32,
+    pub row_gap: f32,
+    pub padding: f32,
+    pub min_width: f32,
+}
+
+impl DropdownPopupMetrics {
+    pub const fn new(row_height: f32, row_gap: f32, padding: f32, min_width: f32) -> Self {
+        Self {
+            row_height,
+            row_gap,
+            padding,
+            min_width,
+        }
+    }
+
+    pub fn bounded(self) -> Self {
+        Self {
+            row_height: if self.row_height.is_finite() {
+                self.row_height.max(1.0)
+            } else {
+                1.0
+            },
+            row_gap: if self.row_gap.is_finite() {
+                self.row_gap.max(0.0)
+            } else {
+                0.0
+            },
+            padding: if self.padding.is_finite() {
+                self.padding.max(0.0)
+            } else {
+                0.0
+            },
+            min_width: if self.min_width.is_finite() {
+                self.min_width.max(1.0)
+            } else {
+                1.0
+            },
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct Dropdown {

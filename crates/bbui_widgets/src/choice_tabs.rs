@@ -21,6 +21,13 @@ pub enum ChoiceTabsCorners {
     Square,
 }
 
+/// Accessibility semantics for the generated option controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChoiceTabSemantics {
+    Selection,
+    Tabs,
+}
+
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct ChoiceTabs {
@@ -28,6 +35,7 @@ pub struct ChoiceTabs {
     pub selected: usize,
     pub variant: ChoiceTabsVariant,
     pub corners: ChoiceTabsCorners,
+    pub semantics: ChoiceTabSemantics,
     pub enabled: bool,
     /// Optional selected fill for each option; the theme accent is the fallback.
     pub selected_colors: Vec<Option<Rgba>>,
@@ -60,6 +68,7 @@ impl ChoiceTabs {
             selected,
             variant: ChoiceTabsVariant::Pill,
             corners: ChoiceTabsCorners::Rounded,
+            semantics: ChoiceTabSemantics::Selection,
             enabled: true,
             selected_colors: Vec::new(),
             selected_foregrounds: Vec::new(),
@@ -75,6 +84,11 @@ impl ChoiceTabs {
 
     pub fn with_corners(mut self, corners: ChoiceTabsCorners) -> Self {
         self.corners = corners;
+        self
+    }
+
+    pub fn with_semantics(mut self, semantics: ChoiceTabSemantics) -> Self {
+        self.semantics = semantics;
         self
     }
 

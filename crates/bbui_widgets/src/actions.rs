@@ -5,17 +5,17 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use crate::{
-    Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxValue, ChoiceTabs, ChoiceTabsCorners,
-    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, CurveEditor, DataTable, Dropdown,
-    DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView, HsvColorEditor,
-    HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
-    IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
-    MenuControl, MenuDisplay, MenuItemControl, MeterValue, NodeCategory, NodeGraph, NodeGraphError,
-    NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
-    NumericFieldKind, NumericValue, Panel, PanelGroup, PopoverPanel, PreviewGrid, Progress,
-    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
-    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
-    WidgetTree,
+    Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxValue, ChoiceTabSemantics, ChoiceTabs,
+    ChoiceTabsCorners, ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, CurveEditor,
+    DataTable, Dropdown, DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState,
+    FileBrowser, FileSort, FileView, HsvColorEditor, HsvColorEditorState, HsvColorField,
+    IconButton, IconButtonAsset, IndicatorGradient, IndicatorTone, InputGroup, Interpolation,
+    KeyboardHint, Label, LinkEndpoint, ListModel, MenuControl, MenuDisplay, MenuItemControl,
+    MeterValue, NodeCategory, NodeGraph, NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeModel,
+    NodeSocket, NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel,
+    PanelGroup, PopoverPanel, PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId,
+    SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance, TextArea, TextField, Tooltip,
+    TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,

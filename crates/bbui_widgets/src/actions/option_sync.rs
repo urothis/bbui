@@ -20,6 +20,7 @@ fn option_views_need_scan(world: &mut World) -> bool {
         if !gate.initialized {
             gate.components = vec![
                 world.register_component::<Dropdown>(),
+                world.register_component::<DropdownPopupMetrics>(),
                 world.register_component::<RadioGroup>(),
                 world.register_component::<ChoiceTabs>(),
                 world.register_component::<UiLayoutRoot>(),
@@ -347,12 +348,14 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         dropdown_views
     {
-        let source_select = world
-            .get::<UiRole>(owner)
-            .is_some_and(|role| matches!(role.0.as_str(), "eva-select" | "eva-select-fui"));
-        let row_height = if source_select { 30.0 } else { row_height };
-        let row_gap = if source_select { 2.0 } else { 0.0 };
-        let list_padding = if source_select { 4.0 } else { 0.0 };
+        let popup_metrics = world
+            .get::<DropdownPopupMetrics>(owner)
+            .copied()
+            .map(DropdownPopupMetrics::bounded);
+        let row_height = popup_metrics.map_or(row_height, |metrics| metrics.row_height);
+        let row_gap = popup_metrics.map_or(0.0, |metrics| metrics.row_gap);
+        let list_padding = popup_metrics.map_or(0.0, |metrics| metrics.padding);
+        let min_width = popup_metrics.map_or(160.0, |metrics| metrics.min_width);
         let popup_height = |rows: usize| {
             row_height * rows as f32 + row_gap * rows.saturating_sub(1) as f32 + 2.0 * list_padding
         };
@@ -409,13 +412,7 @@ pub fn sync_control_option_views(world: &mut World) {
             popup_state.visible_count = visible_count;
             popup_state.popup.place(
                 viewport,
-                [
-                    layout
-                        .rect
-                        .width
-                        .max(if source_select { 230.0 } else { 160.0 }),
-                    requested_height,
-                ],
+                [layout.rect.width.max(min_width), requested_height],
                 side,
                 popup_margin,
             );
@@ -600,9 +597,7 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
-        let source_tabs = world
-            .get::<UiRole>(owner)
-            .is_some_and(|role| matches!(role.0.as_str(), "eva-tabs" | "eva-tabs-fui"));
+        let tab_semantics = tabs.semantics == ChoiceTabSemantics::Tabs;
         let theme = styled_theme(
             world,
             owner,
@@ -624,7 +619,7 @@ pub fn sync_control_option_views(world: &mut World) {
             .unwrap_or(layout.rect);
         let cell_width = layout.rect.width / tabs.options.len().max(1) as f32;
         for (index, entity) in entities.iter().copied().enumerate() {
-            if source_tabs {
+            if tab_semantics {
                 let selected = tabs.selected == index;
                 if world
                     .get::<UiTab>(entity)

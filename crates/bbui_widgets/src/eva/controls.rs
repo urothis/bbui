@@ -2,8 +2,9 @@
 
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, rgb};
 use crate::{
-    ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable, InputGroup, RadioGroup,
-    RadioRowMetrics, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
+    ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable,
+    DropdownPopupMetrics, InputGroup, RadioGroup, RadioRowMetrics, UiBorderEffect, UiEdgeGlow,
+    UiVisualEffects, WidgetNode, WidgetSpec,
 };
 use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -928,6 +929,7 @@ pub fn select(
         UiStyleValue::Scalar(14.0 * theme.font_scale),
     );
     node.with_role(if fui { "eva-select-fui" } else { "eva-select" })
+        .with_component(DropdownPopupMetrics::new(30.0, 2.0, 4.0, 230.0))
         .with_style(style)
         .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
         .with_letter_spacing(0.84 * theme.font_scale)
@@ -1069,7 +1071,8 @@ pub fn tabs(
 ) -> WidgetNode {
     let tabs = ChoiceTabs::new(options, selected)
         .with_variant(ChoiceTabsVariant::Underline)
-        .with_corners(ChoiceTabsCorners::Square);
+        .with_corners(ChoiceTabsCorners::Square)
+        .with_semantics(ChoiceTabSemantics::Tabs);
     let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
