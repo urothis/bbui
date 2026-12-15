@@ -749,10 +749,10 @@ pub fn popover_panel(
         effects.edge_glow = Some(UiEdgeGlow::solid(border, 12.0, 0.0).with_strength(glow_strength));
     }
     WidgetNode::popover_panel(
-        bbui_widgets::eva::controls::button(
+        crate::controls::button(
             theme,
             trigger_label,
-            bbui_widgets::eva::controls::ButtonVariant::Secondary,
+            crate::controls::ButtonVariant::Secondary,
             visuals,
         ),
         panel,

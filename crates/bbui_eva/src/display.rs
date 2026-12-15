@@ -2,13 +2,13 @@
 
 use super::disclosures::{DisclosureKind, EvaDisclosure};
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate, rgb};
-use crate::{
-    AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
-};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_render::{AlarmTapeMode, ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_widgets::{
+    AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CardVariant {
@@ -880,7 +880,6 @@ pub use super::status_plate;
 #[cfg(test)]
 mod source_readout_tests {
     use super::*;
-    use crate::eva::EvaPreset;
     use bbui_style::ThemeKind;
 
     #[test]
@@ -908,7 +907,7 @@ mod source_readout_tests {
         ));
         assert!(matches!(
             &node.children[1].children[0].children[0].spec,
-            crate::WidgetSpec::Label { text, .. } if text == "警報"
+            bbui_widgets::WidgetSpec::Label { text, .. } if text == "警報"
         ));
         assert_eq!(
             node.children[1].children[1].live_region,
@@ -956,7 +955,7 @@ mod source_readout_tests {
             node.children
                 .iter()
                 .map(|child| match &child.spec {
-                    crate::WidgetSpec::Panel { expanded, .. } => *expanded,
+                    bbui_widgets::WidgetSpec::Panel { expanded, .. } => *expanded,
                     _ => panic!("accordion children must be panels"),
                 })
                 .collect::<Vec<_>>()

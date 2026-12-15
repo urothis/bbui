@@ -28,6 +28,20 @@ pub enum ChoiceTabSemantics {
     Tabs,
 }
 
+/// Paint treatment for compact choices. These treatments are available to any theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChoiceTabsTreatment {
+    #[default]
+    Standard,
+    Segmented {
+        subtle: bool,
+    },
+    Rail {
+        subtle: bool,
+    },
+    LampBars,
+}
+
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct ChoiceTabs {
@@ -36,6 +50,7 @@ pub struct ChoiceTabs {
     pub variant: ChoiceTabsVariant,
     pub corners: ChoiceTabsCorners,
     pub semantics: ChoiceTabSemantics,
+    pub treatment: ChoiceTabsTreatment,
     pub enabled: bool,
     /// Optional selected fill for each option; the theme accent is the fallback.
     pub selected_colors: Vec<Option<Rgba>>,
@@ -69,6 +84,7 @@ impl ChoiceTabs {
             variant: ChoiceTabsVariant::Pill,
             corners: ChoiceTabsCorners::Rounded,
             semantics: ChoiceTabSemantics::Selection,
+            treatment: ChoiceTabsTreatment::Standard,
             enabled: true,
             selected_colors: Vec::new(),
             selected_foregrounds: Vec::new(),
@@ -89,6 +105,11 @@ impl ChoiceTabs {
 
     pub fn with_semantics(mut self, semantics: ChoiceTabSemantics) -> Self {
         self.semantics = semantics;
+        self
+    }
+
+    pub fn with_treatment(mut self, treatment: ChoiceTabsTreatment) -> Self {
+        self.treatment = treatment;
         self
     }
 

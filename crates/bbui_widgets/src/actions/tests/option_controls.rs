@@ -385,6 +385,7 @@ pub(super) fn eva_select_keeps_native_popup_with_source_trigger_text() {
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
+    app.world_mut().entity_mut(owner).remove::<UiRole>();
     app.world_mut().entity_mut(owner).insert(UiLayoutResult {
         window,
         rect: Rect::new(20.0, 30.0, 220.0, 36.0),
@@ -449,6 +450,7 @@ pub(super) fn eva_fui_select_uses_underlined_trigger_and_scoped_popup() {
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
+    app.world_mut().entity_mut(owner).remove::<UiRole>();
     let rect = Rect::new(20.0, 30.0, 220.0, 36.0);
     app.world_mut().entity_mut(owner).insert(UiLayoutResult {
         window,

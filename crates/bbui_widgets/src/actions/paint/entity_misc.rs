@@ -77,10 +77,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         if tabs.options.is_empty() {
             return true;
         }
-        if world
-            .get::<UiRole>(entity)
-            .is_some_and(|role| role.0 == "eva-countdown-tempo")
-        {
+        if tabs.treatment == ChoiceTabsTreatment::LampBars {
             let scale = (rect.height / 43.0).max(0.0);
             let inset = 5.0 * scale;
             let gap = 4.0 * scale;
@@ -155,18 +152,15 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         } else {
             0.0
         };
-        let source_segmented = world
-            .get::<UiRole>(entity)
-            .and_then(|role| match role.0.as_str() {
-                "eva-segmented" => Some(false),
-                "eva-segmented-fui" => Some(true),
-                _ => None,
-            });
+        let source_segmented = match tabs.treatment {
+            ChoiceTabsTreatment::Segmented { subtle } => Some(subtle),
+            _ => None,
+        };
         if let Some(fui) = source_segmented {
             let geometry = world
                 .get::<ChoiceTabGeometry>(entity)
                 .cloned()
-                .or_else(|| source_segmented_geometry(world, entity, &tabs, rect, theme));
+                .or_else(|| measured_segmented_geometry(world, entity, &tabs, rect, theme));
             let Some(geometry) = geometry else {
                 return true;
             };
@@ -306,9 +300,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
             return true;
         }
-        let source_tab_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(source_tab_role, Some("eva-tabs" | "eva-tabs-fui")) {
-            let fui = source_tab_role == Some("eva-tabs-fui");
+        if let ChoiceTabsTreatment::Rail { subtle: fui } = tabs.treatment {
             camera_items.push(item(
                 clip,
                 z,
@@ -636,11 +628,10 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
 
     if let Some(option) = world.get::<DropdownOptionControl>(entity) {
-        let select_role = world
-            .get::<UiRole>(option.owner)
-            .map(|role| role.0.as_str());
-        if matches!(select_role, Some("eva-select" | "eva-select-fui")) {
-            let fui = select_role == Some("eva-select-fui");
+        let select_treatment = world
+            .get::<Dropdown>(option.owner)
+            .map(|dropdown| dropdown.treatment);
+        if let Some(DropdownTreatment::Framed { subtle: fui }) = select_treatment {
             let owner_theme = styled_theme(world, option.owner, base_theme);
             let color = if !option.enabled {
                 owner_theme.disabled_surface
@@ -916,8 +907,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     }
     if let Some(dropdown) = world.get::<Dropdown>(entity) {
         let dropdown_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(dropdown_role, Some("eva-select" | "eva-select-fui")) {
-            let fui = dropdown_role == Some("eva-select-fui");
+        if let DropdownTreatment::Framed { subtle: fui } = dropdown.treatment {
             camera_items.push(item(
                 clip,
                 z,

@@ -110,8 +110,12 @@ mod theme_swap_tests {
 pub mod cards;
 pub mod charts;
 pub mod connectors;
+#[cfg(test)]
+#[path = "../../bbui_eva/src/controls.rs"]
 pub mod controls;
 pub mod disclosures;
+#[cfg(test)]
+#[path = "../../bbui_eva/src/display.rs"]
 pub mod display;
 pub mod flow;
 pub(crate) mod fonts;

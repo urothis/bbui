@@ -7,7 +7,6 @@ type OptionLayoutOwners = Or<(With<Dropdown>, With<RadioGroup>, With<ChoiceTabs>
 pub(super) struct OptionSyncGate {
     components: Vec<ComponentId>,
     layout_changes: Option<QueryState<Entity, OptionLayoutOwners>>,
-    role_owners: Option<QueryState<Entity, OptionLayoutOwners>>,
     last: Tick,
     initialized: bool,
     pub(super) removed: bool,
@@ -33,7 +32,6 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiFontFace>(),
             ];
             gate.layout_changes = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
-            gate.role_owners = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
             gate.initialized = true;
             gate.removed = false;
             gate.last = world.read_change_tick();
@@ -67,22 +65,8 @@ fn option_views_need_scan(world: &mut World) -> bool {
             .layout_changes
             .as_mut()
             .is_some_and(|query| widget_owner_layout_changed(world, query, last));
-        let role_changed = world
-            .components()
-            .component_id::<UiRole>()
-            .is_some_and(|id| ui_components_changed_since(world, &[id], last))
-            && gate.role_owners.as_mut().is_some_and(|owners| {
-                owners.iter(world).any(|entity| {
-                    world
-                        .get_entity(entity)
-                        .ok()
-                        .and_then(|entry| entry.get_change_ticks::<UiRole>())
-                        .is_some_and(|ticks| ticks.changed.is_newer_than(last, now))
-                })
-            });
         let changed = ui_components_changed_since(world, &gate.components, gate.last)
             || layout_changed
-            || role_changed
             || removed_owner
             || removed
             || world
@@ -256,7 +240,6 @@ pub fn sync_control_option_views(world: &mut World) {
                         != entity_component_changed_tick::<UiTextLayout>(world, owner)
                     || stamp.computed_style_changed
                         != entity_component_changed_tick::<UiComputedStyle>(world, owner)
-                    || stamp.role_changed != entity_component_changed_tick::<UiRole>(world, owner)
                     || stamp.theme_changed != theme_changed
                     || stamp.options_len != tabs.options.len()
                     || stamp.selected != tabs.selected
@@ -603,7 +586,7 @@ pub fn sync_control_option_views(world: &mut World) {
             owner,
             &world.get_resource::<Theme>().cloned().unwrap_or_default(),
         );
-        let geometry = source_segmented_geometry(world, owner, &tabs, layout.rect, &theme);
+        let geometry = measured_segmented_geometry(world, owner, &tabs, layout.rect, &theme);
         if world.get::<ChoiceTabGeometry>(owner) != geometry.as_ref() {
             if let Some(cells) = geometry.as_ref() {
                 world.entity_mut(owner).insert(cells.clone());
@@ -690,7 +673,6 @@ pub fn sync_control_option_views(world: &mut World) {
                 computed_style_changed: entity_component_changed_tick::<UiComputedStyle>(
                     world, owner,
                 ),
-                role_changed: entity_component_changed_tick::<UiRole>(world, owner),
                 theme_changed,
                 options_len: tabs.options.len(),
                 selected: tabs.selected,

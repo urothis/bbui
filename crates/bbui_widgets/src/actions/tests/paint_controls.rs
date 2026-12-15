@@ -434,6 +434,7 @@ pub(super) fn eva_fui_segmented_selection_is_a_subtle_tinted_surface() {
     ))
     .spawn(app.world_mut(), None)
     .unwrap();
+    app.world_mut().entity_mut(owner).remove::<UiRole>();
     app.world_mut().entity_mut(owner).insert(UiLayoutResult {
         window,
         rect: UiRect::new(10.0, 20.0, 300.0, 36.0),
@@ -640,10 +641,10 @@ fn countdown_tempo_lamp_bars_scale_with_density() {
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
     let owner = WidgetTree::new(
-        WidgetNode::choice_tabs(ChoiceTabs::new(
-            ["STOP", "SLOW", "NORMAL", "RACING", "DANGER"],
-            2,
-        ))
+        WidgetNode::choice_tabs(
+            ChoiceTabs::new(["STOP", "SLOW", "NORMAL", "RACING", "DANGER"], 2)
+                .with_treatment(crate::ChoiceTabsTreatment::LampBars),
+        )
         .with_role("eva-countdown-tempo"),
     )
     .spawn(app.world_mut(), None)
@@ -892,8 +893,7 @@ pub(super) fn eva_checkbox_row_paints_full_surface_and_source_box() {
         .world_mut()
         .spawn((
             UiNode,
-            UiRole("eva-checkbox-row".into()),
-            Checkbox::new("ENGINE", true),
+            Checkbox::new("ENGINE", true).with_treatment(crate::CheckboxTreatment::FramedRow),
             UiLayoutResult {
                 window,
                 rect: UiRect::new(10.0, 20.0, 240.0, 41.0),
@@ -943,7 +943,8 @@ pub(super) fn eva_radio_rows_paint_at_virtual_option_bounds() {
         .spawn((
             UiNode,
             UiRole("eva-radio-group".into()),
-            RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0)),
+            RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0))
+                .with_row_metrics(crate::RadioRowMetrics::new(20, 41, 8)),
             UiLayoutResult {
                 window,
                 rect: UiRect::new(10.0, 20.0, 240.0, 110.0),

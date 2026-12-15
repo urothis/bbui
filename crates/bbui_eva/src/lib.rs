@@ -2,6 +2,18 @@
 
 pub use bbui_widgets::eva::*;
 
+pub mod controls;
+pub mod display;
+
+fn rgb(hex: u32) -> bbui_style::Rgba {
+    bbui_style::Rgba(
+        ((hex >> 16) & 255) as f32 / 255.0,
+        ((hex >> 8) & 255) as f32 / 255.0,
+        (hex & 255) as f32 / 255.0,
+        1.0,
+    )
+}
+
 pub mod overlays;
 
 macro_rules! rebase_theme_colors {

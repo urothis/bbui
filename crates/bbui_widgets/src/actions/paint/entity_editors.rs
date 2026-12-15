@@ -261,7 +261,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             }
             return true;
         }
-        if switch_role == Some("eva-checkbox-row") {
+        if checkbox.treatment == CheckboxTreatment::FramedRow {
             let style = world.get::<UiComputedStyle>(entity);
             let scale = (rect.height / 41.0).clamp(0.5, 2.0);
             let border_width = style

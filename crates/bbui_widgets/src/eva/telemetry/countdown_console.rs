@@ -301,6 +301,7 @@ pub fn countdown_console(
         )
         .with_variant(ChoiceTabsVariant::Outline)
         .with_corners(ChoiceTabsCorners::Square)
+        .with_treatment(crate::ChoiceTabsTreatment::LampBars)
         .with_animated_selection(false),
     )
     .with_key("countdown-tempo")

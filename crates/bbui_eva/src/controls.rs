@@ -1,14 +1,24 @@
 //! Controls reuse BBUI input models and event routing with scoped visuals.
 
-use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, rgb};
-use crate::{
-    ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant, DataTable,
-    DropdownPopupMetrics, InputGroup, RadioGroup, RadioRowMetrics, UiBorderEffect, UiEdgeGlow,
-    UiVisualEffects, WidgetNode, WidgetSpec,
-};
+use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals};
 use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_widgets::{
+    Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
+    ChoiceTabsTreatment, ChoiceTabsVariant, DataTable, Dropdown, DropdownPopupMetrics,
+    DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics, UiBorderEffect, UiEdgeGlow,
+    UiVisualEffects, WidgetNode, WidgetSpec,
+};
 use std::collections::HashSet;
+
+fn rgb(hex: u32) -> bbui_style::Rgba {
+    bbui_style::Rgba(
+        ((hex >> 16) & 0xff) as f32 / 255.0,
+        ((hex >> 8) & 0xff) as f32 / 255.0,
+        (hex & 0xff) as f32 / 255.0,
+        1.0,
+    )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonVariant {
@@ -350,7 +360,10 @@ pub fn checkbox_row(
     let fui = theme.preset != EvaPreset::Original;
     let mut node = styled(
         theme,
-        WidgetNode::checkbox(label.clone(), checked).with_accessible_name(
+        WidgetNode::widget(
+            Checkbox::new(label.clone(), checked).with_treatment(CheckboxTreatment::FramedRow),
+        )
+        .with_accessible_name(
             japanese.map_or_else(|| label.clone(), |mark| format!("{label} {mark}")),
         ),
         EvaTone::Live,
@@ -793,13 +806,16 @@ pub fn segmented_control(
 ) -> WidgetNode {
     let tabs = ChoiceTabs::new(options, selected);
     let count = tabs.options.len();
-    let mut tabs =
-        tabs.with_variant(ChoiceTabsVariant::Outline)
-            .with_corners(if theme.corner_radius == 0.0 {
-                ChoiceTabsCorners::Square
-            } else {
-                ChoiceTabsCorners::Rounded
-            });
+    let mut tabs = tabs
+        .with_variant(ChoiceTabsVariant::Outline)
+        .with_treatment(ChoiceTabsTreatment::Segmented {
+            subtle: theme.preset != EvaPreset::Original,
+        })
+        .with_corners(if theme.corner_radius == 0.0 {
+            ChoiceTabsCorners::Square
+        } else {
+            ChoiceTabsCorners::Rounded
+        });
     if theme.preset == EvaPreset::Original {
         tabs = tabs
             .with_selected_foregrounds(std::iter::repeat_n(Some(theme.palette.background), count));
@@ -846,6 +862,9 @@ pub fn segmented_control_with_tones(
     });
     let mut tabs = ChoiceTabs::new(options.iter().map(|(label, _)| label.clone()), selected)
         .with_variant(ChoiceTabsVariant::Outline)
+        .with_treatment(ChoiceTabsTreatment::Segmented {
+            subtle: theme.preset != EvaPreset::Original,
+        })
         .with_corners(if theme.corner_radius == 0.0 {
             ChoiceTabsCorners::Square
         } else {
@@ -886,7 +905,11 @@ pub fn select(
     let fui = theme.preset != EvaPreset::Original;
     let mut node = styled(
         theme,
-        WidgetNode::dropdown(label, options, selected),
+        WidgetNode::widget(
+            Dropdown::new(options, selected)
+                .with_treatment(DropdownTreatment::Framed { subtle: fui }),
+        )
+        .with_component(Label::new(label)),
         EvaTone::Live,
         visuals,
         false,
@@ -1072,7 +1095,10 @@ pub fn tabs(
     let tabs = ChoiceTabs::new(options, selected)
         .with_variant(ChoiceTabsVariant::Underline)
         .with_corners(ChoiceTabsCorners::Square)
-        .with_semantics(ChoiceTabSemantics::Tabs);
+        .with_semantics(ChoiceTabSemantics::Tabs)
+        .with_treatment(ChoiceTabsTreatment::Rail {
+            subtle: theme.preset != EvaPreset::Original,
+        });
     let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
@@ -1295,7 +1321,7 @@ mod tests {
             ButtonVariant::Monolith,
         ] {
             let node = button(&theme, "EXECUTE", variant, &EvaVisuals::default());
-            assert!(matches!(node.spec, crate::WidgetSpec::Button { .. }));
+            assert!(matches!(node.spec, bbui_widgets::WidgetSpec::Button { .. }));
             assert!(node.enabled);
         }
     }
@@ -1308,11 +1334,11 @@ mod tests {
         assert_eq!(field.children.len(), 2);
         assert!(matches!(
             &field.children[0].spec,
-            crate::WidgetSpec::Label { text, .. } if text == "PILOT NAME"
+            bbui_widgets::WidgetSpec::Label { text, .. } if text == "PILOT NAME"
         ));
         assert!(matches!(
             &field.children[1].spec,
-            crate::WidgetSpec::TextField { label, value, .. }
+            bbui_widgets::WidgetSpec::TextField { label, value, .. }
                 if label.is_empty() && value == "Shinji"
         ));
         assert_eq!(
@@ -1324,7 +1350,7 @@ mod tests {
         let area = textarea(&theme, "REPORT", "Ready", &visuals);
         assert!(matches!(
             &area.children[1].spec,
-            crate::WidgetSpec::TextArea { label, value }
+            bbui_widgets::WidgetSpec::TextArea { label, value }
                 if label.is_empty() && value == "Ready"
         ));
         assert_eq!(area.children[1].accessible_name.as_deref(), Some("REPORT"));
@@ -1333,7 +1359,7 @@ mod tests {
         let grouped = input_with_clear_labeled(&theme, "DIRECTIVE", "", "Search", &visuals);
         assert!(matches!(
             &grouped.children[1].spec,
-            crate::WidgetSpec::InputGroup { .. }
+            bbui_widgets::WidgetSpec::InputGroup { .. }
         ));
         assert_eq!(
             grouped.children[1].accessible_name.as_deref(),
@@ -1403,10 +1429,15 @@ mod tests {
     fn checkbox_row_keeps_native_state_and_separate_japanese_label() {
         let theme = EvaTheme::default();
         let node = checkbox_row(&theme, "ENGINE", Some("機関"), true, &EvaVisuals::default());
-        assert!(matches!(
-            node.spec,
-            crate::WidgetSpec::Checkbox { checked: true, .. }
-        ));
+        let bbui_widgets::WidgetSpec::Registered(model) = &node.spec else {
+            panic!("native checkbox expected");
+        };
+        assert!(
+            model
+                .get::<Checkbox>()
+                .is_some_and(|checkbox| checkbox.is_checked()
+                    && checkbox.treatment == CheckboxTreatment::FramedRow)
+        );
         assert_eq!(node.role.as_deref(), Some("eva-checkbox-row"));
         assert_eq!(node.accessible_name.as_deref(), Some("ENGINE 機関"));
         assert_eq!(node.children.len(), 1);
@@ -1430,7 +1461,7 @@ mod tests {
         assert_eq!(node.layout.unwrap().size.height, UiLength::Px(110.0));
         assert_eq!(node.children.len(), 2);
         assert!(node.children.iter().all(|child| child.hit_test_exclude));
-        let crate::WidgetSpec::RadioGroup { group, .. } = node.spec else {
+        let bbui_widgets::WidgetSpec::RadioGroup { group, .. } = node.spec else {
             panic!("native radio group expected");
         };
         assert_eq!(group.options[0].trailing_label.as_deref(), Some("内部"));

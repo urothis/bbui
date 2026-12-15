@@ -139,8 +139,10 @@ fn paint_cell_radio_group(paint: RadioGroupPaint<'_>, output: &mut Vec<DrawItem>
         return;
     };
     let count = group.options.len();
-    let scale = (rect.height / (20.0 + count as f32 * 41.0 + count.saturating_sub(1) as f32 * 8.0))
-        .clamp(0.5, 2.0);
+    let total = f32::from(metrics.header)
+        + count as f32 * f32::from(metrics.row)
+        + count.saturating_sub(1) as f32 * f32::from(metrics.gap);
+    let scale = (rect.height / total.max(1.0)).max(0.0);
     let border_width = world
         .get::<UiComputedStyle>(entity)
         .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))

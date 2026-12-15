@@ -1,6 +1,6 @@
 use super::*;
 
-/// One measured source segmented layout shared by paint, virtual options, and owner clicks.
+/// One measured segmented layout shared by paint, virtual options, and owner clicks.
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub(super) struct ChoiceTabGeometry {
@@ -39,17 +39,18 @@ impl ChoiceTabGeometry {
     }
 }
 
-pub(super) fn source_segmented_geometry(
+pub(super) fn measured_segmented_geometry(
     world: &mut World,
     owner: Entity,
     tabs: &ChoiceTabs,
     rect: Rect,
     theme: &Theme,
 ) -> Option<ChoiceTabGeometry> {
-    let source = world
-        .get::<UiRole>(owner)
-        .is_some_and(|role| matches!(role.0.as_str(), "eva-segmented" | "eva-segmented-fui"));
-    if !source || tabs.options.is_empty() || rect.width <= 0.0 || rect.height <= 0.0 {
+    if !matches!(tabs.treatment, ChoiceTabsTreatment::Segmented { .. })
+        || tabs.options.is_empty()
+        || rect.width <= 0.0
+        || rect.height <= 0.0
+    {
         return None;
     }
     let inset = 1.5_f32.min(rect.width * 0.5);

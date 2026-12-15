@@ -1,9 +1,9 @@
 //! Reusable controls with interaction state independent of a particular input backend.
 
-use bbui_layout::Rect;
+use bbui_layout::{Rect, UiWheelHandled};
 use bbui_render::{ClipRect, DrawItem, Primitive};
 use bbui_style::{Rgba, Theme, ThemeColorToken};
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Component, Entity, World};
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +53,28 @@ pub struct Checkbox {
     pub enabled: bool,
     pub read_only: bool,
     pub status: WidgetStatus,
+    pub treatment: CheckboxTreatment,
+}
+
+/// Reusable checkbox paint treatment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CheckboxTreatment {
+    #[default]
+    Standard,
+    FramedRow,
+}
+
+impl crate::WidgetDefinition for Checkbox {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(220.0),
+            bbui_layout::UiLength::Px(41.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(self.clone());
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,7 +97,13 @@ impl Checkbox {
             enabled: true,
             read_only: false,
             status: WidgetStatus::Idle,
+            treatment: CheckboxTreatment::Standard,
         }
+    }
+
+    pub fn with_treatment(mut self, treatment: CheckboxTreatment) -> Self {
+        self.treatment = treatment;
+        self
     }
 
     pub fn is_checked(&self) -> bool {
@@ -288,6 +316,11 @@ impl RadioGroup {
         }
     }
 
+    pub fn with_row_metrics(mut self, metrics: RadioRowMetrics) -> Self {
+        self.row_metrics = Some(metrics);
+        self
+    }
+
     pub fn select(&mut self, index: usize) -> bool {
         if !self.enabled
             || !self.options.get(index).is_some_and(|option| option.enabled)
@@ -376,6 +409,32 @@ pub struct Dropdown {
     pub highlighted: Option<usize>,
     pub open: bool,
     pub enabled: bool,
+    pub treatment: DropdownTreatment,
+}
+
+/// Reusable paint treatment for dropdown triggers and their popup rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DropdownTreatment {
+    #[default]
+    Standard,
+    Framed {
+        subtle: bool,
+    },
+}
+
+impl crate::WidgetDefinition for Dropdown {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(230.0),
+            bbui_layout::UiLength::Px(36.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiWheelHandled));
+    }
 }
 
 impl Dropdown {
@@ -391,7 +450,13 @@ impl Dropdown {
             highlighted: selected,
             open: false,
             enabled: true,
+            treatment: DropdownTreatment::Standard,
         }
+    }
+
+    pub fn with_treatment(mut self, treatment: DropdownTreatment) -> Self {
+        self.treatment = treatment;
+        self
     }
 
     pub fn open(&mut self) {

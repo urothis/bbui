@@ -1,5 +1,8 @@
 //! Reusable, stateful controls and editor data models for Bevy applications.
 
+#[cfg(test)]
+extern crate self as bbui_widgets;
+
 use bbui_text::expression::{self, Error};
 use bevy_app::Update;
 use bevy_app::{App, Plugin};
@@ -48,7 +51,9 @@ pub use alert::{Alert, AlertAppearance, AlertSeverity};
 pub use attachment::{Attachment, AttachmentAxis, AttachmentStatus};
 pub use canvas::CanvasObjectControl;
 pub use canvas::{Canvas, CanvasObject, CanvasShape};
-pub use choice_tabs::{ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsVariant};
+pub use choice_tabs::{
+    ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
+};
 pub use collections::{
     DataTable, ListItem, ListModel, ListSelection, PreviewGrid, PreviewGridItem, TableColumn,
     TableRow, TreeModel, TreeNode,
@@ -60,9 +65,10 @@ pub use commands::{
     PaletteActionText,
 };
 pub use controls::{
-    Button, Checkbox, CheckboxValue, Dropdown, DropdownPopupMetrics, IconButton, IconButtonAsset,
-    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, RadioGroup, RadioRowMetrics,
-    TextArea, TextField, Tooltip, TooltipOptions, WidgetStatus,
+    Button, Checkbox, CheckboxTreatment, CheckboxValue, Dropdown, DropdownPopupMetrics,
+    DropdownTreatment, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
+    InputGroup, Label, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions,
+    WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -117,23 +123,23 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, Checkbox, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
-        ChoiceTabsVariant, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
-        DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState, HsvColorEditor,
-        HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
-        InputGroup, LinkEndpoint, ListModel, MenuSession, NodeCategory, NodeGraph,
-        NodeGraphNodeControl, NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink,
-        NodeModel, NodeSocket, NodeTypeDefinition, NumberField, NumericExpressionVariables,
-        NumericField, PaneId, Panel, PanelGroup, PanelOrderStore, PreviewGrid, Progress,
-        ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, RadioOptionControl,
-        RadioRowMetrics, Slider, SocketDirection, SocketEditorDefinition, SocketId,
-        SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow, SwitchGradient,
-        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea,
-        TextField, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects,
-        UiVisualEffects, WidgetActionQueue, WidgetEventQueue, WidgetPlugin, WidgetTree,
-        WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
-        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
-        edge_glow_strength_binding, progress_border_phase_binding,
+        Button, Canvas, Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs,
+        ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant, ColorRamp, Combobox,
+        CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl, DropdownPopupMetrics,
+        DropdownPopupState, DropdownTreatment, HsvColorEditor, HsvColorField, IconButton,
+        IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup, LinkEndpoint,
+        ListModel, MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl,
+        NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket,
+        NodeTypeDefinition, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
+        PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,
+        ProgressStyle, RadioGroup, RadioOptionControl, RadioRowMetrics, Slider, SocketDirection,
+        SocketEditorDefinition, SocketId, SocketPlacement, SocketType, SocketTypeDefinition,
+        SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals,
+        TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect, UiEdgeGlow,
+        UiEffectColor, UiTextEffects, UiVisualEffects, WidgetActionQueue, WidgetEventQueue,
+        WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation,
+        WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
+        edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
         switch_gradient_phase_binding,
