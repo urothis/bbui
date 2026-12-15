@@ -37,6 +37,7 @@ criterion.workspace = true
 stats_alloc.workspace = true
 
 [dev-dependencies]
+bbui_eva = { path = "../bbui_eva" }
 serde_json = "=1.0.154"
 
 [[bench]]

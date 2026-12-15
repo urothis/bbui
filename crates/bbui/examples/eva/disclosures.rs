@@ -1,10 +1,10 @@
 //! Source Accordion and Collapsible in Original, Modern, and Mono presets.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     display::{self, AccordionSection},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

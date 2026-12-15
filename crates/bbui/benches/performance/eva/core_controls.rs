@@ -1,8 +1,8 @@
-use bbui::eva::{
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     controls::{self, ButtonVariant, ToggleGroupModel},
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
@@ -136,7 +136,7 @@ fn bilingual_switch_scene(count: usize) -> (App, Entity) {
     let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let visuals = EvaVisuals::default();
     let nodes = (0..count).map(|index| {
-        bbui::eva::switch_row_with_japanese(
+        bbui_eva::switch_row_with_japanese(
             &theme,
             format!("POWER CIRCUIT {index}"),
             Some("電源回路"),
@@ -238,9 +238,9 @@ fn segmented_scene(count: usize) -> (App, Entity) {
         controls::segmented_control_with_tones(
             &theme,
             [
-                ("STANDBY".into(), bbui::eva::EvaTone::Live),
-                ("SYNC".into(), bbui::eva::EvaTone::Nominal),
-                ("CRITICAL".into(), bbui::eva::EvaTone::Danger),
+                ("STANDBY".into(), bbui_eva::EvaTone::Live),
+                ("SYNC".into(), bbui_eva::EvaTone::Nominal),
+                ("CRITICAL".into(), bbui_eva::EvaTone::Danger),
             ],
             0,
             &visuals,
@@ -394,11 +394,11 @@ pub fn bench(c: &mut Criterion) {
     let fui_theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
     let visuals = EvaVisuals::default();
     c.bench_function("eva/core_switch_row_build", |b| {
-        b.iter(|| black_box(bbui::eva::switch_row(&theme, "POWER", true, &visuals)))
+        b.iter(|| black_box(bbui_eva::switch_row(&theme, "POWER", true, &visuals)))
     });
     c.bench_function("eva/core_switch_bilingual_row_build", |b| {
         b.iter(|| {
-            black_box(bbui::eva::switch_row_with_japanese(
+            black_box(bbui_eva::switch_row_with_japanese(
                 &theme,
                 "POWER CIRCUIT",
                 Some("電源回路"),
@@ -483,9 +483,9 @@ pub fn bench(c: &mut Criterion) {
             let node = controls::segmented_control_with_tones(
                 &theme,
                 [
-                    ("STANDBY".into(), bbui::eva::EvaTone::Live),
-                    ("SYNC".into(), bbui::eva::EvaTone::Nominal),
-                    ("CRITICAL".into(), bbui::eva::EvaTone::Danger),
+                    ("STANDBY".into(), bbui_eva::EvaTone::Live),
+                    ("SYNC".into(), bbui_eva::EvaTone::Nominal),
+                    ("CRITICAL".into(), bbui_eva::EvaTone::Danger),
                 ],
                 selected_segment,
                 &visuals,

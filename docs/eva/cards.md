@@ -9,7 +9,7 @@
 | Chamber | code, name, `ChamberVote` | Native focusable button. Activation emits `WidgetEvent::Activated`; the host supplies the next vote state. |
 
 ```rust
-use bbui::eva::cards::{ChamberVote, EvaShowCard};
+use bbui_eva::cards::{ChamberVote, EvaShowCard};
 
 let card = EvaShowCard::chamber(
     &theme,

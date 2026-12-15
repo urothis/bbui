@@ -1,12 +1,12 @@
 //! GPU Hex Field variants in three Eva presets.
 
+use bbui::prelude::*;
 #[cfg(test)]
-use bbui::eva::hex_field::{HexRipple, HexSpreadCurve, spread_progress};
-use bbui::eva::{
+use bbui_eva::hex_field::{HexRipple, HexSpreadCurve, spread_progress};
+use bbui_eva::{
     EvaPreset, EvaTheme,
     hex_field::{EvaHexField, HexFieldBands, HexFieldMode, HexFieldTag},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

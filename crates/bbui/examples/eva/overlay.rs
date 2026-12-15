@@ -1,13 +1,13 @@
 //! Alarm, toast, popover, and tooltip surfaces across the three presets.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
+use bbui::widgets::PopoverPanelOptions;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     controls::{self, ButtonVariant},
     overlays::{self, AlarmLevel, EmergencyHexOptions, EmergencyHexTone},
 };
-use bbui::prelude::*;
-use bbui::toasts::{ToastCenter, ToastLifetime, ToastSeverity};
-use bbui::widgets::PopoverPanelOptions;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -132,7 +132,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, window: Entity) -> Wid
                 Some("照会"),
                 [
                     WidgetNode::label("CHANNEL STATUS: NOMINAL")
-                        .with_font_face(theme.typography.face(bbui::eva::EvaFontRole::Mono).clone())
+                        .with_font_face(theme.typography.face(bbui_eva::EvaFontRole::Mono).clone())
                         .with_height(UiLength::Px(20.0)),
                     controls::button(&theme, "DETAILS", ButtonVariant::Secondary, &plain)
                         .with_height(UiLength::Px(30.0)),

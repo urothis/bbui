@@ -40,7 +40,7 @@ fn virtual_choice_tab_and_panel_expose_tab_roles() {
 
 #[test]
 fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
-    use crate::eva::overlays::{EmergencyHexOptions, emergency_hex_with};
+    use bbui_eva::overlays::{EmergencyHexOptions, emergency_hex_with};
     use bbui_widgets::{
         WidgetTree,
         eva::{EvaTheme, EvaVisuals},
@@ -1074,10 +1074,10 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
 
 #[test]
 fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
-    use crate::eva::system_map::{
+    use bbui_widgets::eva::EvaTheme;
+    use bbui_widgets::eva::system_map::{
         EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
     };
-    use bbui_widgets::eva::EvaTheme;
 
     let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
     let mut app = App::new();
@@ -1203,11 +1203,9 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
 
 #[test]
 fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
-    use crate::{
-        BbuiPlugin,
-        eva::system_map::{
-            EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
-        },
+    use crate::BbuiPlugin;
+    use bbui_widgets::eva::system_map::{
+        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
     };
     use bbui_widgets::{WidgetTree, eva::EvaTheme};
     use bevy::{
@@ -1308,9 +1306,9 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
 
 #[test]
 fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
-    use crate::{
-        BbuiPlugin,
-        eva::flow::{EvaLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack},
+    use crate::BbuiPlugin;
+    use bbui_widgets::eva::flow::{
+        EvaLogicFlow, FlowCell, FlowCellControl, FlowGraph, FlowNode, FlowStack,
     };
     use bbui_widgets::{WidgetTree, eva::EvaTheme};
     use bevy::{

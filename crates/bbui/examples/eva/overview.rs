@@ -2,12 +2,12 @@
 //!
 //! Run with `cargo run -p bbui --example eva_gallery`.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     self as eva, EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     controls::{self, ButtonVariant},
     display::{self, CardVariant},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

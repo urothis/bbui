@@ -16,13 +16,13 @@ pub mod system_map;
 pub mod telemetry;
 pub mod waveform;
 
-use bbui::eva::{
+use bbui_core::CorePlugin;
+use bbui_core::{UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     controls::{self, ButtonVariant},
     display,
 };
-use bbui_core::CorePlugin;
-use bbui_core::{UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::StylePlugin;
 use bbui_style::ThemeKind;
@@ -63,7 +63,7 @@ pub fn bench(c: &mut Criterion) {
     let visuals = EvaVisuals::default();
     c.bench_function("eva/status_plate_build", |b| {
         b.iter(|| {
-            black_box(bbui::eva::status_plate(
+            black_box(bbui_eva::status_plate(
                 &theme,
                 black_box("SYNC"),
                 black_box("84.2%"),
@@ -79,8 +79,8 @@ pub fn bench(c: &mut Criterion) {
                 "SYSTEM STATUS",
                 [
                     controls::button(&theme, "INITIATE", ButtonVariant::Primary, &visuals),
-                    bbui::eva::progress(&theme, 0.68, EvaTone::Live, &visuals),
-                    bbui::eva::switch(&theme, "ARMED", true, &visuals),
+                    bbui_eva::progress(&theme, 0.68, EvaTone::Live, &visuals),
+                    bbui_eva::switch(&theme, "ARMED", true, &visuals),
                 ],
                 display::CardVariant::Episode,
                 &visuals,
@@ -132,7 +132,7 @@ fn scene(count: usize) -> (App, Entity) {
         ..Default::default()
     };
     let nodes = (0..count).map(|index| {
-        bbui::eva::status_plate(
+        bbui_eva::status_plate(
             &theme,
             format!("CHANNEL {index}"),
             "84.2%",

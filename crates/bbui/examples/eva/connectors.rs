@@ -1,14 +1,14 @@
 //! Source-ordered connector wall, coupling variant, and horizontal scroll previews.
 
+use bbui::prelude::*;
 #[cfg(test)]
-use bbui::eva::connectors::CONNECTORS_SWEEP_MS;
-use bbui::eva::{
+use bbui_eva::connectors::CONNECTORS_SWEEP_MS;
+use bbui_eva::{
     EvaPreset, EvaTheme,
     connectors::{
         ConnectorLabels, ConnectorPreset, ConnectorSeating, ConnectorVariant, EvaConnectors,
     },
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

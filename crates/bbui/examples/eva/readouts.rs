@@ -1,10 +1,10 @@
 //! Source-shaped Stat Tile and Status Plate variants with host-owned readings.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     display::{StatTileOptions, StatusPlateOptions, stat_tile_with, status_plate_with},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

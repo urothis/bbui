@@ -1,15 +1,15 @@
 //! Retained Eva line, bar, and area charts across three scoped presets.
 
+use bbui::prelude::*;
 #[cfg(test)]
-use bbui::eva::charts::{BarSpike, BarSpikePhase};
-use bbui::eva::{
+use bbui_eva::charts::{BarSpike, BarSpikePhase};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
     charts::{
         ChartCurve, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine, ChartValueFormatter,
         EvaChart,
     },
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

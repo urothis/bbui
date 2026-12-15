@@ -1,13 +1,13 @@
 //! Native Dialog and Alert Dialog over a host-updated Emergency wall.
 
-use bbui::eva::{
-    EvaPreset, EvaTheme, EvaVisuals,
-    overlays::{self, AlarmLevel},
-};
 use bbui::modal::ModalAction;
 #[cfg(test)]
 use bbui::modal::dismiss_dialog;
 use bbui::prelude::*;
+use bbui_eva::{
+    EvaPreset, EvaTheme, EvaVisuals,
+    overlays::{self, AlarmLevel},
+};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, Theme, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

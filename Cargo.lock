@@ -501,6 +501,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "bbui_core",
+ "bbui_eva",
  "bbui_layout",
  "bbui_macros",
  "bbui_media",
@@ -523,6 +524,20 @@ version = "0.1.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
+]
+
+[[package]]
+name = "bbui_eva"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_core",
+ "bbui_layout",
+ "bbui_motion",
+ "bbui_render",
+ "bbui_style",
+ "bbui_widgets",
+ "bevy",
 ]
 
 [[package]]

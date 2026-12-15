@@ -1,10 +1,10 @@
 //! Source variants of Eva Progress and Meter in all three presets.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     telemetry::{self, GaugeSize, MeterGaugeOptions, ProgressGaugeOptions},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

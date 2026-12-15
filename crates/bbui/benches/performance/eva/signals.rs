@@ -1,10 +1,10 @@
 use std::{hint::black_box, sync::Arc};
 
-use bbui::eva::{
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
     signals::{EvaSyncView, SyncChannel, SyncModel, SyncViewKind},
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;

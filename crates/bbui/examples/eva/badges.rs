@@ -1,10 +1,10 @@
 //! The six published Badge treatments across Original, Modern, and Mono.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     display::{BadgeVariant, badge_variant},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

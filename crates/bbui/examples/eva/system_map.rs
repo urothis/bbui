@@ -1,14 +1,14 @@
 //! Triad, cluster, and fleet layouts with host-clocked packets and failure cascade.
+use bbui::prelude::*;
 #[cfg(test)]
-use bbui::eva::system_map::{MapCascade, SYSTEM_MAP_STEP_MS};
-use bbui::eva::{
+use bbui_eva::system_map::{MapCascade, SYSTEM_MAP_STEP_MS};
+use bbui_eva::{
     EvaPreset, EvaTheme,
     system_map::{
         EvaSystemMap, MapAlert, MapLayout, system_map_fleet, system_map_kubernetes,
         system_map_triad,
     },
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

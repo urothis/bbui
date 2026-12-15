@@ -1,12 +1,12 @@
 //! Interactive host-owned countdown console using the published control layout.
 
-use bbui::eva::{
-    EvaPreset, EvaTheme, EvaVisuals,
-    telemetry::{self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo},
-};
 use bbui::prelude::*;
 use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetValue};
 use bbui_core::UiAccessibleName;
+use bbui_eva::{
+    EvaPreset, EvaTheme, EvaVisuals,
+    telemetry::{self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo},
+};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 #[cfg(test)]
-use bbui::eva::telemetry::CountdownConsoleLayout;
+use bbui_eva::telemetry::CountdownConsoleLayout;
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 430.0;

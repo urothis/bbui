@@ -712,9 +712,9 @@ pub fn show_emergency_takeover(
     theme: &EvaTheme,
     options: &EmergencyTakeoverOptions,
     visuals: &EvaVisuals,
-) -> Result<(), crate::modal::ModalError> {
+) -> Result<(), bbui::modal::ModalError> {
     let Some(window_state) = world.get::<Window>(window) else {
-        return Err(crate::modal::ModalError::MissingWindow);
+        return Err(bbui::modal::ModalError::MissingWindow);
     };
     let mut options = options.clone();
     options.open = true;

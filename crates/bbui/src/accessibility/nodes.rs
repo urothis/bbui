@@ -121,7 +121,7 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
             Toggled::False
         });
         node.set_position_in_set(link.index.saturating_add(1));
-        node.set_size_of_set(crate::eva::connectors::CONNECTORS_TOTAL);
+        node.set_size_of_set(bbui_widgets::eva::connectors::CONNECTORS_TOTAL);
         if !link.enabled {
             node.set_disabled();
         } else {

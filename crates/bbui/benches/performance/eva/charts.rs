@@ -1,11 +1,11 @@
-use bbui::eva::{
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
     charts::{
         BarSpike, BarSpikePhase, ChartKind, ChartRangeOption, ChartSeries, ChartValueFormatter,
         EvaChart,
     },
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;

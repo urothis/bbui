@@ -1,10 +1,10 @@
 //! Full-window Alert Flash using the native BBUI modal scope.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     overlays::{AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, show_alert_flash},
 };
-use bbui::prelude::*;
 use bbui_style::ThemeKind;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};

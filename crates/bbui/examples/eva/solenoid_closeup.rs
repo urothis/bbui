@@ -1,10 +1,10 @@
 //! A horizontal projected tube with a geometric neck and two winding faces.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme,
     solenoid::{EvaSolenoidGraph, SolenoidOrientation},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind};

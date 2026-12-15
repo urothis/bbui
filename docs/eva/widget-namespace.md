@@ -1,6 +1,6 @@
 # Eva widget namespace: source inventory and scope
 
-This is the scope draft for a public `bbui::eva` widget namespace, based on the [Eva UI overview](https://www.ff.bio/ui/evangelion), its [component index](https://www.ff.bio/ui/evangelion/components), [block index](https://www.ff.bio/ui/evangelion/blocks), and [published registry](https://www.ff.bio/r/eva-all.json), inspected on 11 December 2026. The site lists **41 components in five categories and one composed block**. Its aggregate registry lists specialized packages; the component index is the complete source for the conventional controls too. Of the 42 individual registry entries, 21 include source files and 21 point to base styling and documentation markup. The source states an [MIT license](https://www.ff.bio/ui/evangelion/docs/installation).
+This is the scope draft for a public `bbui_eva` widget namespace, based on the [Eva UI overview](https://www.ff.bio/ui/evangelion), its [component index](https://www.ff.bio/ui/evangelion/components), [block index](https://www.ff.bio/ui/evangelion/blocks), and [published registry](https://www.ff.bio/r/eva-all.json), inspected on 11 December 2026. The site lists **41 components in five categories and one composed block**. Its aggregate registry lists specialized packages; the component index is the complete source for the conventional controls too. Of the 42 individual registry entries, 21 include source files and 21 point to base styling and documentation markup. The source states an [MIT license](https://www.ff.bio/ui/evangelion/docs/installation).
 
 The inventory is a delivery checklist, not a claim that source parity is complete. “Restyle” means use an existing BBUI behavior model with a scoped Eva appearance. “Compose” means build a new public widget from existing BBUI parts. “Build” means add a new behavior, data model, or drawing path.
 
@@ -8,7 +8,7 @@ For retained `EvaSystemMap`, `EvaLogicFlow`, `EvaConnectors`, `EvaHexField`, `Ev
 
 ## Implementation status
 
-`bbui::eva` and `bbui_widgets::eva` now expose native adapters for the 41 published components and the Sync Block, with scoped Original, Modern, and Mono palettes in dark and light contexts. The adapters use host-owned state and existing BBUI input, focus, accessibility, and retained drawing paths. The [component visual coverage](visual-coverage.md) maps all 42 entries to native 60 Hz gallery captures. Coverage does not establish exact source parity; the [source audit](source-audit.md) records the remaining behavior, typography, visual effect, and performance gaps.
+`bbui_eva` and `bbui_widgets::eva` now expose native adapters for the 41 published components and the Sync Block, with scoped Original, Modern, and Mono palettes in dark and light contexts. The adapters use host-owned state and existing BBUI input, focus, accessibility, and retained drawing paths. The [component visual coverage](visual-coverage.md) maps all 42 entries to native 60 Hz gallery captures. Coverage does not establish exact source parity; the [source audit](source-audit.md) records the remaining behavior, typography, visual effect, and performance gaps.
 
 The dark preset tokens and square Modern corners now follow the published [Eva base registry](https://www.ff.bio/r/eva-ui.json), including Original amber/mint/red and Modern amber/vermilion/blue. The source has no light presets; BBUI's light palettes remain explicit adaptations. BBUI embeds licensed source font subsets of Barlow Condensed, Shippori Mincho, League Gothic, Newsreader, Share Tech Mono, Archivo, Courier Prime, Geist, and Geist Mono. The Mincho subset includes Japanese glyphs used by BBUI source examples in all three presets. Their registration happens when a widget first mounts a source face, with no idle-frame font scan or asset-root requirement. Button, Badge, shared controls, Stat Tile, Status Plate, and the three chart painters select source font roles. `EvaTheme::with_typography` accepts a per-role `UiFontFace` family and weight override. [Font provenance and regeneration](../../assets/fonts/eva/README.md) are documented separately. Other components still need their role-specific typography audit; hosts displaying arbitrary Japanese text can override the Mincho role with a full font.
 
@@ -27,7 +27,7 @@ The Progress and Meter parity slice uses the published [Progress implementation]
 The Stat Tile and Status Plate source pass uses the published [Stat Tile](https://www.ff.bio/r/eva-stat-tile.json), [Status Plate](https://www.ff.bio/r/eva-status-plate.json), and shared Sync stylesheet. Stat Tile accepts independent optional label, Japanese label, formatted value, unit, caption, and semantic value tone. The unit has its own type treatment, and no unsolicited live announcement is attached to frequently changing readings. Status Plate renders a single line with source default words for each tone, optional Japanese text, alert fill, and a polite live status that callers can disable. BBUI's existing GPU glyph gradient is an opt-in extension for the value; its animation is opt-in. The [readout gallery](../../crates/bbui/examples/eva/readouts.rs) includes dark and light screenshots of all three presets and a 120-frame host-owned value and gradient cycle. This pass also fixes plain labels being duplicated as text-editor prefixes during intrinsic measurement; editor prefixes remain intact. Source font families are still open across the namespace.
 
 ```rust
-use bbui::eva::{EvaPreset, EvaTheme, EvaVisuals, telemetry};
+use bbui_eva::{EvaPreset, EvaTheme, EvaVisuals, telemetry};
 use bbui_style::ThemeKind;
 
 let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
@@ -142,7 +142,7 @@ Emergency Hex release Criterion measurements (`cargo bench -p bbui --bench perfo
 The host can start one strike when an alarm arrives, sample the source curve during its 220 ms life, then stop publishing changes. Pass `reduced_motion` to settle immediately:
 
 ```rust
-use bbui::eva::overlays::{
+use bbui_eva::overlays::{
     EmergencyHexOptions, EmergencyHexTone, emergency_hex_strike_progress, emergency_hex_with,
 };
 
@@ -248,7 +248,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 
 ## Shared implementation contract
 
-1. **Namespace and themes.** The public namespace is `bbui::eva`. Lower-level controls live in `bbui_widgets::eva`, while modal and toast adapters stay in `bbui`, which already owns those plugins; this follows the existing crate dependency direction. All entries reuse BBUI input routing, layout and motion. One component tree accepts Original, Modern or Mono appearances via scoped semantic tokens. The source [themes](https://www.ff.bio/ui/evangelion/docs/theming) change color, typography and finish without forking behavior.
+1. **Namespace and themes.** The public namespace is `bbui_eva`. Its overlay compositions use BBUI's modal and toast services. The remaining widget models and runtime are being extracted from `bbui_widgets::eva` into this package. All entries reuse BBUI input routing, layout and motion. One component tree accepts Original, Modern or Mono appearances via scoped semantic tokens. The source [themes](https://www.ff.bio/ui/evangelion/docs/theming) change color, typography and finish without forking behavior.
 2. **Data and events.** Hosts own telemetry values, graph topology, countdown time and actions. Widgets accept typed snapshots and ordered updates where streaming matters. Shared sync readings feed Phase Plot, Scope, Offset Strips and Sync Block without each widget running a separate simulation. Local deterministic simulators are examples only.
 3. **GPU work.** Animated chart, field, scope, waveform and map geometry uses retained GPU drawing and bounded buffers. Layout and data changes may rebuild geometry; a steady animation must not reshape text, rebuild a mask or upload a whole model every frame. Benchmarks cover cold, one-change, idle and animated paths at multiple data sizes.
 4. **Motion and access.** The source uses a shared 500 ms alert beat, short ease-out moves and no more than three flashes per second; every looping effect needs reduced-motion and offscreen behavior ([motion rules](https://www.ff.bio/ui/evangelion/docs/motion-and-sound)). State must remain legible without color or motion. Controls retain keyboard/focus behavior and changing status uses appropriate live regions.

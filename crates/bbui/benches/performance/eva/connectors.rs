@@ -1,4 +1,5 @@
-use bbui::eva::{
+use bbui_core::{CorePlugin, UiChildren, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme,
     connectors::{
         ConnectorAutoplay, ConnectorCouplingMotion, ConnectorCouplingSample, ConnectorLabels,
@@ -6,7 +7,6 @@ use bbui::eva::{
         ConnectorVariant, EvaConnectors, connector_order,
     },
 };
-use bbui_core::{CorePlugin, UiChildren, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_render::{DisplayList, Primitive};
 use bbui_style::{StylePlugin, ThemeKind};

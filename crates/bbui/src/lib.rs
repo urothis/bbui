@@ -7,7 +7,6 @@ pub mod chrome;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
 mod cursor_bridge;
-pub mod eva;
 mod input_bridge;
 pub mod modal;
 pub mod toasts;

@@ -15,7 +15,7 @@ use bbui_widgets::{
     menus::MenuEntry,
 };
 
-use crate::{
+use bbui::{
     modal::{ModalAction, ModalDialog, ModalDialogAppearance},
     toasts::{
         Toast, ToastAppearance, ToastCenter, ToastMotion, ToastOverlayAppearance, ToastSeverity,
@@ -1195,7 +1195,7 @@ mod tests {
 
     #[test]
     fn source_toast_preserves_native_dismiss_key_and_live_message() {
-        use crate::toasts::ToastLifetime;
+        use bbui::toasts::ToastLifetime;
         use bevy::ecs::world::World;
         let mut world = World::new();
         let window = world.spawn_empty().id();

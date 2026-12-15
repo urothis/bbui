@@ -1,10 +1,10 @@
 //! Front/rear projected solenoid graph compared directly with the supplied screen references.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme,
     solenoid::{EvaSolenoidGraph, SolenoidCallout, SolenoidOrientation},
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

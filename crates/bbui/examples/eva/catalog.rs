@@ -1,8 +1,8 @@
 //! Animated visual coverage for Eva display and data adapters.
 
-use bbui::eva::{EvaPreset, EvaTheme, EvaVisuals, controls, display};
 use bbui::prelude::*;
 use bbui::widgets::{AlertSeverity, DataTable, TableColumn, TableRow};
+use bbui_eva::{EvaPreset, EvaTheme, EvaVisuals, controls, display};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, Theme, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

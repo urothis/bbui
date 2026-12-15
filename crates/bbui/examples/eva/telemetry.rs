@@ -1,13 +1,13 @@
 //! Host-fed Eva countdown, meter, and level-bar gallery.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     telemetry::{
         self, CountdownPower, CountdownReading, LevelBarColumn, LevelBarsOptions, LevelChannel,
         MeterReading,
     },
 };
-use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};

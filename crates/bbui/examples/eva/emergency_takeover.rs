@@ -1,13 +1,13 @@
 //! Full-viewport Emergency wall preview from the published source contract.
 
-use bbui::eva::{
+use bbui::prelude::*;
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     overlays::{
         EmergencyPulse, EmergencyTakeoverHandle, EmergencyTakeoverOptions, EmergencyWallOptions,
         show_emergency_takeover,
     },
 };
-use bbui::prelude::*;
 use bbui_style::ThemeKind;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};

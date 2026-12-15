@@ -3,7 +3,7 @@
 The [published Emergency source](https://www.ff.bio/ui/evangelion/components/emergency) combines a seeded honeycomb wall with a full-window alert dialog. BBUI keeps the host in control of time and open state.
 
 ```rust
-use bbui::eva::overlays::{
+use bbui_eva::overlays::{
     EmergencyOrigin, EmergencyPulse, EmergencyTakeoverHandle,
     EmergencyTakeoverOptions, show_emergency_takeover,
 };

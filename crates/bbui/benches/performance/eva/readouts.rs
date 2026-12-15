@@ -1,8 +1,8 @@
-use bbui::eva::{
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone, EvaVisuals,
     display::{StatTileOptions, StatusPlateOptions, stat_tile_with, status_plate_with},
 };
-use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;

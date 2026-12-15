@@ -1,4 +1,7 @@
-use bbui::eva::{
+use bbui::modal::ModalAction;
+use bbui::toasts::{ToastCenter, ToastLifetime, ToastOverlayAppearance, ToastSeverity};
+use bbui_core::{CorePlugin, UiKey, UiNode};
+use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
     overlays::{
         self, AlarmLevel, AlertFlashHandle, AlertFlashOptions, AlertFlashVariant,
@@ -6,9 +9,6 @@ use bbui::eva::{
         EmergencyTakeoverOptions,
     },
 };
-use bbui::modal::ModalAction;
-use bbui::toasts::{ToastCenter, ToastLifetime, ToastOverlayAppearance, ToastSeverity};
-use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
@@ -26,7 +26,7 @@ pub fn bench(c: &mut Criterion) {
         b.iter(|| {
             black_box(overlays::dialog_appearance(
                 &theme,
-                bbui::eva::EvaTone::Danger,
+                bbui_eva::EvaTone::Danger,
                 &visuals,
             ))
         })
