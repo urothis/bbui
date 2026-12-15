@@ -9,18 +9,15 @@ use accesskit::{
     Role, SortDirection, Toggled,
 };
 use bbui_core::{
-    UiAccessibleName, UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable,
-    UiHitBox, UiLivePoliteness, UiLiveRegion, UiModalScopes, UiNode, UiParent, UiTab, UiTabList,
-    UiVisible,
+    AccessibilityNodeProviders, AccessibleProxyAction, UiAccessibleName, UiAccessibleProxy,
+    UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
+    UiLivePoliteness, UiLiveRegion, UiModalScopes, UiNode, UiParent, UiTab, UiTabList, UiVisible,
 };
 use bbui_layout::UiLayoutResult;
 use bbui_render::UiWorldSurface;
 use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
-use bbui_widgets::eva::connectors::ConnectorLinkControl;
-use bbui_widgets::eva::flow::FlowCellControl;
-use bbui_widgets::eva::system_map::SystemMapNodeControl;
 use bbui_widgets::{
     Button, Canvas, CanvasObjectControl, Checkbox, CheckboxValue, ChoiceTabs,
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,
@@ -456,9 +453,7 @@ pub struct AccessControlQueries<'w, 's> {
     radios: Query<'w, 's, &'static RadioGroup>,
     choice_tabs: Query<'w, 's, &'static ChoiceTabs>,
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
-    connector_links: Query<'w, 's, &'static ConnectorLinkControl>,
-    system_map_nodes: Query<'w, 's, &'static SystemMapNodeControl>,
-    flow_cells: Query<'w, 's, &'static FlowCellControl>,
+    proxies: Query<'w, 's, &'static UiAccessibleProxy>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
@@ -516,6 +511,7 @@ pub fn route_accessibility_actions(
     link_selection: Option<ResMut<AccessibilityLinkSelection>>,
     mut focus: ResMut<UiFocus>,
     mut actions: ResMut<WidgetActionQueue>,
+    mut proxy_actions: Option<MessageWriter<AccessibleProxyAction>>,
 ) {
     let mut link_selection = link_selection;
     for request in requests.read() {
@@ -573,9 +569,7 @@ pub fn route_accessibility_actions(
                     .get(target)
                     .map(|option| option.owner)
             })
-            .or_else(|_| controls.connector_links.get(target).map(|link| link.owner))
-            .or_else(|_| controls.system_map_nodes.get(target).map(|node| node.owner))
-            .or_else(|_| controls.flow_cells.get(target).map(|cell| cell.owner))
+            .or_else(|_| controls.proxies.get(target).map(|proxy| proxy.owner))
             .unwrap_or(target);
         match request.action {
             Action::Focus => {
@@ -583,11 +577,16 @@ pub fn route_accessibility_actions(
                     focus.state_mut(layout.window).focused = Some(focus_target);
                     focus.focused = Some(focus_target);
                 }
-                if let Ok(link) = controls.connector_links.get(target) {
-                    actions.push(WidgetAction::new(
-                        link.owner,
-                        WidgetActionKind::ConnectorFocus(link.index),
-                    ));
+                if let Ok(proxy) = controls.proxies.get(target)
+                    && proxy.enabled
+                {
+                    if let Some(writer) = proxy_actions.as_mut() {
+                        writer.write(AccessibleProxyAction {
+                            target,
+                            owner: proxy.owner,
+                            action: Action::Focus,
+                        });
+                    }
                 }
                 // The map owns the keyboard focus; individual semantic nodes
                 // still expose their bounds and direct Click action.
@@ -617,26 +616,15 @@ pub fn route_accessibility_actions(
                             WidgetActionKind::ChooseOption(option.index),
                         ));
                     }
-                } else if let Ok(link) = controls.connector_links.get(target) {
-                    if link.enabled {
-                        actions.push(WidgetAction::new(
-                            link.owner,
-                            WidgetActionKind::ConnectorToggle(link.index),
-                        ));
-                    }
-                } else if let Ok(node) = controls.system_map_nodes.get(target) {
-                    if node.enabled {
-                        actions.push(WidgetAction::new(
-                            node.owner,
-                            WidgetActionKind::SystemMapSelect(node.index),
-                        ));
-                    }
-                } else if let Ok(cell) = controls.flow_cells.get(target) {
-                    if cell.enabled {
-                        actions.push(WidgetAction::new(
-                            cell.owner,
-                            WidgetActionKind::LogicFlowToggleCell(cell.id.clone()),
-                        ));
+                } else if let Ok(proxy) = controls.proxies.get(target) {
+                    if proxy.enabled {
+                        if let Some(writer) = proxy_actions.as_mut() {
+                            writer.write(AccessibleProxyAction {
+                                target,
+                                owner: proxy.owner,
+                                action: request.action,
+                            });
+                        }
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {
                     if header.sortable {

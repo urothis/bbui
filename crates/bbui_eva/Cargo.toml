@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+accesskit.workspace = true
 bevy.workspace = true
 bevy_ecs.workspace = true
 bevy_text = { version = "=0.20.1", default-features = false }

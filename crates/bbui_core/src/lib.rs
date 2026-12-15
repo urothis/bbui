@@ -8,12 +8,16 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SystemSet;
 use bevy_ecs::{lifecycle::Remove, observer::On};
 
+pub mod accessibility;
 pub mod geometry;
 pub mod history;
 pub mod input;
 pub mod invalidation;
 pub mod search;
 
+pub use accessibility::{
+    AccessibilityNodeProviders, AccessibleProxyAction, register_accessibility_node_provider,
+};
 pub use geometry::UiRect;
 pub use history::{TextSelection, UiEditContext, UiHistory, UiHistoryRestore, UiValue};
 pub use input::{
@@ -194,6 +198,15 @@ impl Default for UiLiveRegion {
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct UiFocusable;
+
+/// A virtual accessible child whose focus and activation belong to a widget owner.
+/// The owning package interprets routed actions using its own typed model.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct UiAccessibleProxy {
+    pub owner: Entity,
+    pub enabled: bool,
+}
 
 /// Send Tab to the focused control instead of moving focus. Terminals use it
 /// for shell completion and full-screen applications.

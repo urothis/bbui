@@ -925,7 +925,9 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
     };
 
     let mut app = App::new();
+    bbui_eva::accessibility::register(&mut app);
     app.add_message::<ActionRequest>()
+        .add_message::<crate::AccessibleProxyAction>()
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
@@ -933,6 +935,7 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
             Update,
             (
                 route_accessibility_actions,
+                bbui_eva::accessibility::process_proxy_actions,
                 bbui_widgets::actions::apply_widget_actions,
             )
                 .chain(),
@@ -979,6 +982,12 @@ fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
             },
         ))
         .id();
+    app.world_mut()
+        .entity_mut(link)
+        .insert(bbui_core::UiAccessibleProxy {
+            owner,
+            enabled: true,
+        });
     sync_accessibility(app.world_mut());
     let node = &app.world().get::<AccessibilityNode>(link).unwrap().0;
     assert_eq!(node.role(), Role::Button);
@@ -1079,7 +1088,9 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
 
     let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
     let mut app = App::new();
+    bbui_eva::accessibility::register(&mut app);
     app.add_message::<ActionRequest>()
+        .add_message::<crate::AccessibleProxyAction>()
         .init_resource::<UiFocus>()
         .init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
@@ -1087,6 +1098,7 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
             Update,
             (
                 route_accessibility_actions,
+                bbui_eva::accessibility::process_proxy_actions,
                 bbui_widgets::actions::apply_widget_actions,
             )
                 .chain(),
@@ -1138,6 +1150,12 @@ fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
             },
         ))
         .id();
+    app.world_mut()
+        .entity_mut(child)
+        .insert(bbui_core::UiAccessibleProxy {
+            owner,
+            enabled: true,
+        });
     sync_accessibility(app.world_mut());
     let node = &app.world().get::<AccessibilityNode>(child).unwrap().0;
     assert_eq!(node.role(), Role::Button);
@@ -1223,7 +1241,7 @@ fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
             ..Default::default()
         })
         .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
-        .add_plugins(BbuiPlugin);
+        .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin));
     let window = app.world_mut().spawn(Window::default()).id();
     let root = app
         .world_mut()
@@ -1338,7 +1356,7 @@ fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
             ..Default::default()
         })
         .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
-        .add_plugins(BbuiPlugin);
+        .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin));
     let window = app.world_mut().spawn(Window::default()).id();
     let root = app
         .world_mut()

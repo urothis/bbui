@@ -22,6 +22,10 @@ pub struct EvaPlugin;
 
 impl Plugin for EvaPlugin {
     fn build(&self, app: &mut App) {
+        crate::accessibility::register(app);
+        app.init_resource::<bbui_widgets::eva::connectors::ConnectorLinkAccessibility>()
+            .init_resource::<bbui_widgets::eva::system_map::SystemMapNodeAccessibility>()
+            .init_resource::<bbui_widgets::eva::flow::FlowCellAccessibility>();
         app.init_resource::<EvaPaintDirty>()
             .init_resource::<EvaPaintSummaryGate>()
             .register_widget::<hex_field::EvaHexField>()
@@ -38,6 +42,14 @@ impl Plugin for EvaPlugin {
             .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
             .add_message::<crate::ChartRangeChanged>()
+            .add_message::<bbui_core::AccessibleProxyAction>()
+            .add_systems(
+                Update,
+                crate::accessibility::process_proxy_actions
+                    .in_set(UiSystems::Widgets)
+                    .after(bbui_widgets::actions::process_routed_widget_events)
+                    .before(bbui_widgets::actions::apply_widget_actions),
+            )
             .add_systems(
                 Update,
                 crate::disclosures::sync_changed_disclosures.in_set(UiSystems::Style),

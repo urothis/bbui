@@ -39,6 +39,7 @@ pub mod waveform;
 mod theme;
 pub(crate) use theme::themed_for_entity;
 
+pub mod accessibility;
 mod input;
 mod paint;
 mod runtime;

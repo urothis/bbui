@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 mod accessibility;
+pub use bbui_core::{AccessibleProxyAction, register_accessibility_node_provider};
 pub mod chrome;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
@@ -34,9 +35,6 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);
-        app.init_resource::<bbui_widgets::eva::connectors::ConnectorLinkAccessibility>();
-        app.init_resource::<bbui_widgets::eva::system_map::SystemMapNodeAccessibility>();
-        app.init_resource::<bbui_widgets::eva::flow::FlowCellAccessibility>();
         #[cfg(feature = "terminal")]
         app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);
@@ -46,6 +44,7 @@ impl Plugin for BbuiPlugin {
         app.init_resource::<accessibility::AccessibilityLinkSelection>();
         app.init_resource::<accessibility::AccessibilitySyncCache>();
         app.add_message::<bevy::a11y::ActionRequest>();
+        app.add_message::<AccessibleProxyAction>();
         app.add_systems(
             Update,
             accessibility::route_accessibility_actions

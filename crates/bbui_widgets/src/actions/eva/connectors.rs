@@ -289,6 +289,13 @@ pub(super) fn sync_connector_link_views(world: &mut World) {
             if world.get::<ConnectorLinkControl>(entity) != Some(&state) {
                 world.entity_mut(entity).insert(state);
             }
+            let proxy = bbui_core::UiAccessibleProxy {
+                owner,
+                enabled: wall.interactive,
+            };
+            if world.get::<bbui_core::UiAccessibleProxy>(entity) != Some(&proxy) {
+                world.entity_mut(entity).insert(proxy);
+            }
             set_enabled(world, entity, wall.interactive);
             let bounds = connector_link_bounds(
                 frame,

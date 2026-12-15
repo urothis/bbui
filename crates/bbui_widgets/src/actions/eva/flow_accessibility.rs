@@ -138,6 +138,13 @@ pub(super) fn sync_flow_cell_views(world: &mut World) {
                         if world.get::<FlowCellControl>(entity) != Some(&control) {
                             world.entity_mut(entity).insert(control);
                         }
+                        let proxy = bbui_core::UiAccessibleProxy {
+                            owner,
+                            enabled: flow.interactive,
+                        };
+                        if world.get::<bbui_core::UiAccessibleProxy>(entity) != Some(&proxy) {
+                            world.entity_mut(entity).insert(proxy);
+                        }
                     }
                 }
                 previous.breached = flow.breached;
@@ -199,6 +206,13 @@ pub(super) fn sync_flow_cell_views(world: &mut World) {
                             world.entity_mut(entity).insert(control);
                         }
                         set_enabled(world, entity, flow.interactive);
+                        let proxy = bbui_core::UiAccessibleProxy {
+                            owner,
+                            enabled: flow.interactive,
+                        };
+                        if world.get::<bbui_core::UiAccessibleProxy>(entity) != Some(&proxy) {
+                            world.entity_mut(entity).insert(proxy);
+                        }
                         if let Some(bounds) = flow_element_rect(&flow, frame, id) {
                             let rect = Rect::new(bounds.x, bounds.y, bounds.width, bounds.height);
                             set_visible(world, entity, rect.intersection(clip).is_some());

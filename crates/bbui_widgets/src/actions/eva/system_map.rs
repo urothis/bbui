@@ -292,6 +292,13 @@ pub(super) fn sync_system_map_node_views(world: &mut World) {
                 if world.get::<SystemMapNodeControl>(entity) != Some(&control) {
                     world.entity_mut(entity).insert(control);
                 }
+                let proxy = bbui_core::UiAccessibleProxy {
+                    owner,
+                    enabled: map.interactive,
+                };
+                if world.get::<bbui_core::UiAccessibleProxy>(entity) != Some(&proxy) {
+                    world.entity_mut(entity).insert(proxy);
+                }
                 set_enabled(world, entity, map.interactive);
                 if let Some(placed) = map.geometry().placed_node(index) {
                     let bounds = frame.box_at(placed.center, placed.size);

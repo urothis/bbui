@@ -39,6 +39,12 @@ fn set_numeric_range(node: &mut Node, field: &NumericField) {
 
 pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     let label = world.get::<Label>(entity).map(|label| label.text.clone());
+    if let Some(node) = world
+        .get_resource::<AccessibilityNodeProviders>()
+        .and_then(|providers| providers.build(world, entity))
+    {
+        return Some(node);
+    }
     if world
         .get::<bbui_style::UiRole>(entity)
         .is_some_and(|role| role.0 == "img")
@@ -105,76 +111,6 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         } else {
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
-        }
-        return Some(node);
-    }
-    if let Some(link) = world.get::<ConnectorLinkControl>(entity) {
-        let mut node = Node::new(Role::Button);
-        node.set_label(format!(
-            "{} {}",
-            link.code,
-            if link.seated { "seated" } else { "severed" }
-        ));
-        node.set_toggled(if link.seated {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
-        node.set_position_in_set(link.index.saturating_add(1));
-        node.set_size_of_set(bbui_widgets::eva::connectors::CONNECTORS_TOTAL);
-        if !link.enabled {
-            node.set_disabled();
-        } else {
-            node.add_action(Action::Focus);
-            node.add_action(Action::Click);
-        }
-        return Some(node);
-    }
-    if let Some(map_node) = world.get::<SystemMapNodeControl>(entity) {
-        let mut node = Node::new(Role::Button);
-        let status = match map_node.status {
-            bbui_widgets::eva::system_map::MapStatus::Ok => "ok",
-            bbui_widgets::eva::system_map::MapStatus::Warn => "warning",
-            bbui_widgets::eva::system_map::MapStatus::Fail => "failed",
-            bbui_widgets::eva::system_map::MapStatus::Offline => "offline",
-            bbui_widgets::eva::system_map::MapStatus::Idle => "idle",
-        };
-        node.set_label(format!("{}: {}", map_node.label, status));
-        node.set_toggled(if map_node.selected {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
-        node.set_position_in_set(map_node.index.saturating_add(1));
-        node.set_size_of_set(map_node.count);
-        if !map_node.enabled {
-            node.set_disabled();
-        } else {
-            node.add_action(Action::Focus);
-            node.add_action(Action::Click);
-        }
-        return Some(node);
-    }
-    if let Some(cell) = world.get::<FlowCellControl>(entity) {
-        let mut node = Node::new(Role::Switch);
-        node.set_label(format!(
-            "{}: {}",
-            cell.label,
-            if cell.breached { "breach" } else { "ok" }
-        ));
-        node.set_toggled(if cell.breached {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
-        node.set_selected(cell.selected);
-        node.set_position_in_set(cell.index.saturating_add(1));
-        node.set_size_of_set(cell.count);
-        if !cell.enabled {
-            node.set_disabled();
-        } else {
-            node.add_action(Action::Focus);
-            node.add_action(Action::Click);
         }
         return Some(node);
     }

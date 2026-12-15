@@ -522,6 +522,7 @@ dependencies = [
 name = "bbui_core"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "bevy_app",
  "bevy_ecs",
 ]
@@ -530,6 +531,7 @@ dependencies = [
 name = "bbui_eva"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "bbui",
  "bbui_core",
  "bbui_layout",
