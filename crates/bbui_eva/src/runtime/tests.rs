@@ -94,6 +94,17 @@ fn hex_field_mounts_and_repaints_through_package_plugin() {
             .kind,
         ThemeKind::Dark
     );
+    app.world_mut().entity_mut(root).remove::<UiThemeScope>();
+    app.update();
+    let item = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items[0];
+    let base = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    assert!(matches!(
+        item.primitive,
+        bbui_render::Primitive::RoundedRect { color, .. }
+            if color == hex_field::HexFieldColors::from_theme(&base).background
+    ));
+    app.update();
+    assert!(!app.world().resource::<EvaPaintDirty>().full);
 }
 
 #[test]

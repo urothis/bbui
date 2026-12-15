@@ -46,13 +46,20 @@ fn is_visible(world: &World, entity: Entity) -> bool {
 pub(crate) fn paint_changed<T: Component>(
     world: &mut World,
     painter: fn(&mut PaintEntityContext<'_>),
+    full: bool,
 ) {
     let mut changed = world.query_filtered::<Entity, (
         With<T>,
         Or<(Changed<T>, Changed<bbui_layout::UiLayoutResult>)>,
     )>();
-    let mut dirty: std::collections::HashSet<Entity> = changed.iter(world).collect();
+    let mut dirty: std::collections::HashSet<Entity> = if full {
+        let mut all = world.query_filtered::<Entity, With<T>>();
+        all.iter(world).collect()
+    } else {
+        changed.iter(world).collect()
+    };
     let mut hierarchy = world.query_filtered::<Entity, Or<(
+        Changed<UiNode>,
         Changed<UiVisible>,
         Changed<UiParent>,
         Changed<UiChildren>,
