@@ -1,8 +1,14 @@
 use super::*;
-use crate::eva::charts::{BarSpikePhase, ChartCurve, ChartKind, EvaChart};
-use crate::eva::{EvaFontRole, EvaPreset, EvaTheme};
+use crate::charts::{BarSpikePhase, ChartCurve, ChartKind, EvaChart};
+use crate::{EvaFontRole, EvaPreset, EvaTheme};
+use bbui_core::UiFocus;
+use bbui_layout::UiLayoutResult;
+use bbui_style::Theme;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
-use bevy_text::FontSource;
+use bbui_widgets::actions::{
+    measured_text_width_with_font, styled_text_primitive, widget_paint_theme,
+};
+use bevy_text::{FontSource, LetterSpacing, LineHeight, TextFont};
 
 fn line(
     output: &mut Vec<DrawItem>,
@@ -267,7 +273,7 @@ fn bar_spike_sample(
     }
 }
 
-pub(super) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
+pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
     let title_width = measured_chart_title_width(paint.world, paint.entity);
     let Some(chart) = paint.world.get::<EvaChart>(paint.entity) else {
         return;
@@ -289,12 +295,13 @@ pub(super) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
     let focused = paint
         .world
         .get_resource::<UiFocus>()
-        .and_then(|focus| focus.state(paint.layout.window))
+        .and_then(|focus| focus.state(paint.world.get::<UiLayoutResult>(paint.entity)?.window))
         .is_some_and(|state| state.focused == Some(paint.entity));
+    let ui_theme = widget_paint_theme(paint.world, paint.entity);
     let output = &mut *paint.output;
     let typeface = ChartTypeface {
         eva: &chart.theme,
-        ui: paint.theme,
+        ui: &ui_theme,
     };
     output.push(item(
         clip,
@@ -1209,7 +1216,7 @@ pub(super) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
 #[cfg(test)]
 mod source_curve_tests {
     use super::{bar_spike_sample, monotone_tangents};
-    use crate::eva::{
+    use crate::{
         EvaPreset, EvaTheme, EvaTone,
         charts::{BarSpike, BarSpikePhase, ChartKind, ChartSeries, EvaChart},
     };

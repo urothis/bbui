@@ -135,7 +135,6 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
-        EvaChart,
         EvaConnectors,
         ConnectorWiringPaint,
         EvaLogicFlow,

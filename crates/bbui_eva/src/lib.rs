@@ -3,6 +3,7 @@
 pub use bbui_widgets::eva::*;
 
 pub mod cards;
+pub mod charts;
 pub mod controls;
 pub mod disclosures;
 pub mod display;
@@ -41,5 +42,5 @@ pub(crate) use theme::themed_for_entity;
 mod input;
 mod paint;
 mod runtime;
-pub use input::HexFieldClicked;
+pub use input::{ChartRangeChanged, HexFieldClicked};
 pub use runtime::EvaPlugin;

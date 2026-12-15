@@ -1,5 +1,6 @@
 //! Package-owned input and retained paint scheduling.
 
+use crate::charts::EvaChart;
 use crate::{
     HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, paint,
     signals, solenoid, telemetry, waveform,
@@ -29,12 +30,14 @@ impl Plugin for EvaPlugin {
             .register_widget::<signals::EvaSyncView>()
             .register_widget::<EvaShowCard>()
             .register_widget::<EvaDisclosure>()
+            .register_widget::<EvaChart>()
             .add_observer(crate::disclosures::on_disclosure_insert)
             .add_observer(crate::disclosures::on_disclosure_remove)
             .register_widget::<telemetry::SevenSegmentReadout>()
             .register_widget::<telemetry::LevelBarsPaint>()
             .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
+            .add_message::<crate::ChartRangeChanged>()
             .add_systems(
                 Update,
                 crate::disclosures::sync_changed_disclosures.in_set(UiSystems::Style),
@@ -42,6 +45,14 @@ impl Plugin for EvaPlugin {
             .add_systems(
                 Update,
                 input::process_hex_input
+                    .in_set(UiSystems::Widgets)
+                    .after(bbui_widgets::actions::process_routed_widget_events)
+                    .before(bbui_widgets::actions::collect_widget_paint)
+                    .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty()),
+            )
+            .add_systems(
+                Update,
+                input::process_chart_input
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::collect_widget_paint)
@@ -65,6 +76,7 @@ struct EvaPaintDirty {
     sync: Vec<Entity>,
     cards: Vec<Entity>,
     disclosures: Vec<Entity>,
+    charts: Vec<Entity>,
     digits: Vec<Entity>,
     bars: Vec<Entity>,
     hierarchy: Vec<Entity>,
@@ -90,7 +102,7 @@ type HierarchyChanges = Or<(
 )>;
 
 fn collect_eva_dirty(world: &mut World) {
-    let (changed, removed, focus_cards) =
+    let (changed, removed, focus_cards, focus_charts) =
         world.resource_scope(|world, mut gate: Mut<EvaPaintSummaryGate>| {
             if !gate.initialized {
                 gate.components = vec![
@@ -100,6 +112,7 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<signals::EvaSyncView>(),
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
+                    world.register_component::<EvaChart>(),
                     world.register_component::<Panel>(),
                     world.register_component::<telemetry::SevenSegmentReadout>(),
                     world.register_component::<telemetry::LevelBarsPaint>(),
@@ -113,11 +126,11 @@ fn collect_eva_dirty(world: &mut World) {
                 ];
                 gate.initialized = true;
                 gate.last = world.read_change_tick();
-                return (true, false, Vec::new());
+                return (true, false, Vec::new(), Vec::new());
             }
             let changed = ui_components_changed_since(world, &gate.components, gate.last);
             let now = world.read_change_tick();
-            let focus_cards = if world
+            let (focus_cards, focus_charts) = if world
                 .get_resource_change_ticks::<UiFocus>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now))
             {
@@ -126,16 +139,20 @@ fn collect_eva_dirty(world: &mut World) {
                     .into_iter()
                     .flat_map(|focus| focus.windows.values().filter_map(|state| state.focused))
                     .collect();
-                let dirty = gate
-                    .focused
-                    .symmetric_difference(&current)
-                    .copied()
-                    .filter(|entity| world.get::<EvaShowCard>(*entity).is_some())
-                    .collect();
+                let mut cards = Vec::new();
+                let mut charts = Vec::new();
+                for entity in gate.focused.symmetric_difference(&current).copied() {
+                    if world.get::<EvaShowCard>(entity).is_some() {
+                        cards.push(entity);
+                    }
+                    if world.get::<EvaChart>(entity).is_some() {
+                        charts.push(entity);
+                    }
+                }
                 gate.focused = current;
-                dirty
+                (cards, charts)
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
             let removed = [
                 world.component_id::<UiNode>(),
@@ -150,7 +167,7 @@ fn collect_eva_dirty(world: &mut World) {
             .flatten()
             .any(|component| world.removed_with_id(component).next().is_some());
             gate.last = world.read_change_tick();
-            (changed, removed, focus_cards)
+            (changed, removed, focus_cards, focus_charts)
         });
     if removed {
         *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
@@ -168,9 +185,14 @@ fn collect_eva_dirty(world: &mut World) {
             .resource_mut::<EvaPaintDirty>()
             .cards
             .extend(focus_cards);
+        world
+            .resource_mut::<EvaPaintDirty>()
+            .charts
+            .extend(focus_charts);
     } else {
         *world.resource_mut::<EvaPaintDirty>() = EvaPaintDirty {
             cards: focus_cards,
+            charts: focus_charts,
             ..Default::default()
         };
     }
@@ -195,6 +217,7 @@ fn collect_eva_dirty_query(
             )>,
         ),
     >,
+    charts: Query<Entity, PaintChanges<EvaChart>>,
     digits: Query<Entity, PaintChanges<telemetry::SevenSegmentReadout>>,
     bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
@@ -206,6 +229,7 @@ fn collect_eva_dirty_query(
         sync: sync_views.iter().collect(),
         cards: cards.iter().collect(),
         disclosures: disclosures.iter().collect(),
+        charts: charts.iter().collect(),
         digits: digits.iter().collect(),
         bars: bars.iter().collect(),
         hierarchy: hierarchy.iter().collect(),
@@ -221,6 +245,7 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.sync.is_empty()
         || !pending.cards.is_empty()
         || !pending.disclosures.is_empty()
+        || !pending.charts.is_empty()
         || !pending.digits.is_empty()
         || !pending.bars.is_empty()
         || !pending.hierarchy.is_empty()
@@ -281,6 +306,15 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_disclosure,
             &pending.disclosures,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.charts.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<EvaChart>(
+            world,
+            paint::paint_eva_chart,
+            &pending.charts,
             &pending.hierarchy,
             pending.full,
         );

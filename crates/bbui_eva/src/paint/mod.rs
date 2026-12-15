@@ -32,6 +32,9 @@ pub(crate) use show_card::paint_show_card;
 mod disclosure;
 pub(crate) use disclosure::paint_eva_disclosure;
 
+mod chart;
+pub(crate) use chart::paint_eva_chart;
+
 mod level_bars;
 pub(crate) use level_bars::paint_eva_level_bars;
 

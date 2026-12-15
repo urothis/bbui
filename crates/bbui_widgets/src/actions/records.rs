@@ -235,11 +235,6 @@ pub enum WidgetEvent {
         id: String,
         seated: bool,
     },
-    ChartRangeChanged {
-        target: Entity,
-        before: Option<usize>,
-        after: usize,
-    },
     ComboboxSelectionChanged {
         target: Entity,
         before: Vec<usize>,

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(in crate::actions) fn styled_text_primitive(
+pub fn styled_text_primitive(
     clip: ClipRect,
     origin: [f32; 2],
     text: String,
@@ -102,7 +102,7 @@ pub(in crate::actions) fn measured_text_width(
     measured_text_width_with_font(world, Some(entity), text, &font, letter_spacing, font_size)
 }
 
-pub(in crate::actions) fn measured_text_width_with_font(
+pub fn measured_text_width_with_font(
     world: &mut World,
     entity: Option<Entity>,
     text: &str,

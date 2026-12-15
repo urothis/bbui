@@ -35,33 +35,3 @@ macro_rules! register_interactive {
 register_interactive!(super::connectors::EvaConnectors, 1060.0, 520.0);
 register_interactive!(super::flow::EvaLogicFlow, 900.0, 560.0);
 register_interactive!(super::system_map::EvaSystemMap, 900.0, 560.0);
-
-impl WidgetDefinition for super::charts::EvaChart {
-    fn default_layout(&self) -> UiLayoutNode {
-        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
-    }
-
-    fn validate(&self) -> Result<(), String> {
-        super::charts::EvaChart::validate(self).map_err(|error| format!("{error:?}"))
-    }
-
-    fn insert(&self, world: &mut World, entity: Entity) {
-        for face in [
-            &self.theme.typography.action,
-            &self.theme.typography.mincho,
-            &self.theme.typography.mono,
-            &self.theme.typography.wide,
-        ] {
-            super::fonts::register_if_used(world, face);
-        }
-        world.entity_mut(entity).insert(self.clone());
-        if self.range_options.is_empty() {
-            world.entity_mut(entity).remove::<UiFocusable>();
-            world.entity_mut(entity).remove::<UiTabIndex>();
-        } else {
-            world
-                .entity_mut(entity)
-                .insert((UiFocusable, UiTabIndex(0)));
-        }
-    }
-}

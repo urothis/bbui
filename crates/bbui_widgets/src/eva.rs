@@ -107,7 +107,6 @@ mod theme_swap_tests {
     }
 }
 
-pub mod charts;
 pub mod connectors;
 #[cfg(test)]
 #[path = "../../bbui_eva/src/controls.rs"]

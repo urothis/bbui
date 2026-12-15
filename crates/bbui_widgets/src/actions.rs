@@ -24,7 +24,6 @@ use crate::{
         NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
     eva::{
-        charts::EvaChart,
         connectors::{ConnectorLinkControl, ConnectorWiringPaint, EvaConnectors},
         flow::{EvaLogicFlow, FlowBasePaint, FlowCellControl},
         system_map::{EvaSystemMap, MapBasePaint, SystemMapNodeControl},
@@ -33,8 +32,8 @@ use crate::{
     menus::{PopupSide, PopupState},
 };
 use bbui_core::{
-    TextSelection, UiAccessibleName, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled,
-    UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
+    TextSelection, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
+    UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
     UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
@@ -845,9 +844,6 @@ mod events;
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
 
-#[path = "actions/eva/chart.rs"]
-mod eva_chart;
-use eva_chart::*;
 #[path = "actions/eva/connectors.rs"]
 mod eva_connectors;
 use eva_connectors::*;
@@ -959,6 +955,7 @@ use text_sync::*;
 
 mod paint;
 pub use paint::collect_widget_paint;
+pub use paint::text::{measured_text_width_with_font, styled_text_primitive};
 use paint::*;
 pub use paint::{FittedText, paint_fitted_text};
 

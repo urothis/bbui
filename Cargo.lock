@@ -540,6 +540,7 @@ dependencies = [
  "bbui_widgets",
  "bevy",
  "bevy_ecs",
+ "bevy_text",
 ]
 
 [[package]]

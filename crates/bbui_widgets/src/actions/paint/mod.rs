@@ -38,10 +38,6 @@ use entity_indicators::*;
 mod progress;
 use progress::*;
 
-#[path = "eva/chart.rs"]
-mod eva_chart;
-use eva_chart::*;
-
 #[path = "eva/connectors.rs"]
 mod eva_connectors;
 #[path = "eva/logic_flow.rs"]
@@ -98,5 +94,5 @@ pub(super) use curve::*;
 mod node_graph;
 pub(super) use node_graph::*;
 
-mod text;
+pub(super) mod text;
 pub(super) use text::*;

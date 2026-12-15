@@ -1110,3 +1110,362 @@ fn eva_disclosure_publishes_only_its_changed_panel_fragment() {
             .contains_key(&first)
     );
 }
+
+use bbui_core::UiRect;
+use bbui_render::Primitive;
+use bevy_text::LetterSpacing;
+
+#[test]
+fn eva_chart_idle_and_one_snapshot_change_are_local() {
+    use crate::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, ChartValueFormatter, EvaChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy::time::Time;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let formatter_calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&formatter_calls);
+    let formatter = ChartValueFormatter::new(move |value| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        format!("{value:.1} units")
+    });
+    let mut charts = Vec::new();
+    for index in 0..48 {
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            (0..24).map(|value| value.to_string()).collect(),
+            vec![ChartSeries::new("LINK", vec![50.0; 24], EvaTone::Live)],
+        )
+        .expect("valid chart");
+        if index == 24 {
+            chart.y_formatter = Some(formatter.clone());
+        }
+        charts.push(
+            app.world_mut()
+                .spawn((
+                    UiNode,
+                    chart,
+                    UiLayoutResult {
+                        window: Entity::PLACEHOLDER,
+                        rect: UiRect::new(0.0, index as f32 * 250.0, 360.0, 240.0),
+                        clip: None,
+                        z: 1,
+                        content_size: [360.0, 240.0],
+                        dpi_scale: 1.0,
+                    },
+                ))
+                .id(),
+        );
+    }
+    app.update();
+    app.update();
+    let formatted_at_first_paint = formatter_calls.load(Ordering::Relaxed);
+    assert!(formatted_at_first_paint > 0);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert_eq!(
+        formatter_calls.load(Ordering::Relaxed),
+        formatted_at_first_paint
+    );
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+    app.world_mut()
+        .resource_mut::<bbui_core::UiFocus>()
+        .state_mut(Entity::PLACEHOLDER)
+        .focused = Some(charts[0]);
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![charts[0]]
+    );
+    app.world_mut()
+        .resource_mut::<bbui_core::UiFocus>()
+        .state_mut(Entity::PLACEHOLDER)
+        .focused = None;
+    app.update();
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![charts[0]]
+    );
+    let changed = charts[24];
+    app.world_mut()
+        .get_mut::<EvaChart>(changed)
+        .unwrap()
+        .set_values(0, vec![75.0; 24])
+        .expect("valid update");
+    app.update();
+    assert!(formatter_calls.load(Ordering::Relaxed) > formatted_at_first_paint);
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![changed]
+    );
+    assert_eq!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_fragments()
+            .len(),
+        48
+    );
+    app.world_mut()
+        .get_mut::<EvaChart>(changed)
+        .unwrap()
+        .set_hovered_sample(Some(4))
+        .expect("valid hover");
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert!(fragment.items.iter().any(|item| {
+        matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "LINK 75.0 units")
+    }));
+    {
+        let mut chart = app.world_mut().get_mut::<EvaChart>(changed).unwrap();
+        chart.dots = true;
+        chart.limit = Some(70.0);
+    }
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::Ellipse { .. }))
+            .count(),
+        24
+    );
+    assert!(fragment.items.iter().any(|item| {
+        matches!(&item.primitive, Primitive::TextWrapped { text, .. } if text == "NEAR LIMIT")
+    }));
+    app.world_mut().get_mut::<EvaChart>(changed).unwrap().kind = ChartKind::Area;
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&changed];
+    assert_eq!(
+        fragment
+            .items
+            .iter()
+            .filter(|item| matches!(item.primitive, Primitive::BezierArea { .. }))
+            .count(),
+        23
+    );
+    assert_eq!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes(),
+        vec![changed]
+    );
+}
+
+#[test]
+fn eva_original_bar_highlights_use_capsules_and_settle_without_repaint() {
+    use crate::{
+        EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, EvaChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::{StylePlugin, ThemeKind};
+    use bbui_text::TextPlugin;
+    use bevy::time::Time;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(Time::<()>::default());
+    let mut chart = EvaChart::new(
+        ChartKind::Bar,
+        EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+        ["A", "B", "C", "D"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        vec![ChartSeries::new(
+            "CORE",
+            vec![45.0, 65.0, 48.0, 54.0],
+            EvaTone::Live,
+        )],
+    )
+    .unwrap();
+    chart.highlight = vec![1];
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            chart,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: UiRect::new(0.0, 0.0, 360.0, 240.0),
+                clip: None,
+                z: 1,
+                content_size: [360.0, 240.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&entity];
+    assert!(fragment.items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedLinearGradient { radius: 0.0, .. }
+    )));
+    assert!(fragment.items.iter().any(
+        |item| matches!(item.primitive, Primitive::RoundedRect { radius, .. } if radius > 4.0)
+    ));
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .take_widget_fragment_changes();
+    app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .take_widget_fragment_changes()
+            .is_empty()
+    );
+}
+
+#[test]
+fn eva_chart_headings_use_source_faces_and_measured_spacing() {
+    use crate::{
+        EvaFontRole, EvaPreset, EvaTheme, EvaTone,
+        charts::{ChartKind, ChartSeries, EvaChart},
+    };
+    use bbui_core::CorePlugin;
+    use bbui_layout::LayoutPlugin;
+    use bbui_style::StylePlugin;
+    use bbui_style::ThemeKind;
+    use bbui_text::TextPlugin;
+    use bevy_text::FontSource;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
+    let Ok(mut chart) = EvaChart::new(
+        ChartKind::Line,
+        theme.clone(),
+        vec!["A".into(), "B".into()],
+        vec![ChartSeries::new("CORE", vec![40.0, 60.0], EvaTone::Live)],
+    ) else {
+        panic!("fixed chart fixture must be valid");
+    };
+    chart.annotations.title = Some("ENERGY OUTPUT".into());
+    chart.annotations.title_jp = Some("出力".into());
+    let owner = WidgetTree::new(chart.view())
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 360.0, 240.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let fragment = &app.world().resource::<DisplayList>().widget_fragments()[&owner];
+    let (title_x, title_font) = fragment
+        .items
+        .iter()
+        .find_map(|item| match &item.primitive {
+            Primitive::TextWrapped {
+                origin,
+                text,
+                style: Some(style),
+                ..
+            } if text == "ENERGY OUTPUT" => style.font.clone().map(|font| (origin[0], font)),
+            _ => None,
+        })
+        .unwrap();
+    let (japanese_x, japanese_font) = fragment
+        .items
+        .iter()
+        .find_map(|item| match &item.primitive {
+            Primitive::TextWrapped {
+                origin,
+                text,
+                style: Some(style),
+                ..
+            } if text == "出力" => style.font.clone().map(|font| (origin[0], font)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        title_font.font,
+        FontSource::list([
+            FontSource::Family(
+                theme
+                    .typography
+                    .face(EvaFontRole::Wide)
+                    .family
+                    .clone()
+                    .into()
+            ),
+            FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+        ])
+    );
+    assert_eq!(
+        japanese_font.font,
+        FontSource::list([
+            FontSource::Family(
+                theme
+                    .typography
+                    .face(EvaFontRole::Mincho)
+                    .family
+                    .clone()
+                    .into()
+            ),
+            FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+        ])
+    );
+    let width = bbui_widgets::actions::measured_text_width_with_font(
+        app.world_mut(),
+        None,
+        "ENERGY OUTPUT",
+        &title_font,
+        LetterSpacing::Px(0.9),
+        18.0,
+    );
+    assert!((japanese_x - title_x - width - 10.0).abs() < 0.01);
+}

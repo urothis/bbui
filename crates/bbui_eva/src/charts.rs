@@ -3,9 +3,12 @@
 //! layout changes.
 
 use super::{EvaTheme, EvaTone};
-use crate::WidgetNode;
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
+use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Entity, World};
 use std::{fmt, sync::Arc};
 
 /// Host-supplied Y formatter, sampled only when a retained chart fragment is
@@ -270,7 +273,7 @@ impl EvaChart {
 
     /// The published defaults use compact thousands. Expanded Area values
     /// are percentages and bypass the formatter, matching the source.
-    pub(crate) fn formatted_y(&self, value: f32) -> String {
+    pub fn formatted_y(&self, value: f32) -> String {
         if self.kind == ChartKind::Area && self.expanded {
             return format!("{:.0}%", value.round());
         }
@@ -411,12 +414,7 @@ impl EvaChart {
         Ok(())
     }
 
-    pub(crate) fn range_button_bounds(
-        &self,
-        origin: [f32; 2],
-        size: [f32; 2],
-        index: usize,
-    ) -> [f32; 4] {
+    pub fn range_button_bounds(&self, origin: [f32; 2], size: [f32; 2], index: usize) -> [f32; 4] {
         let gap = 3.0;
         let count = self.range_options.len().max(1) as f32;
         let desired_width = self
@@ -443,7 +441,7 @@ impl EvaChart {
         Ok(())
     }
 
-    pub(crate) fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
+    pub fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
         let header_height = if self.range_options.is_empty() {
             16.0
         } else {
@@ -514,13 +512,13 @@ impl EvaChart {
             .with_accessible_name(name)
     }
 
-    pub(crate) fn visible_start(&self) -> usize {
+    pub fn visible_start(&self) -> usize {
         self.labels
             .len()
             .saturating_sub(self.range_points.unwrap_or(self.labels.len()).max(2))
     }
 
-    pub(crate) fn y_max(&self, start: usize) -> f32 {
+    pub fn y_max(&self, start: usize) -> f32 {
         if self.expanded {
             return 100.0;
         }
@@ -849,5 +847,40 @@ mod tests {
             BarSpikePhase::sample_source(0.0, 12, true),
             BarSpikePhase::Live { tick: 0 }
         );
+    }
+}
+
+impl WidgetDefinition for EvaChart {
+    fn owns_paint() -> bool {
+        true
+    }
+
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(360.0), UiLength::Px(240.0))
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        EvaChart::validate(self).map_err(|error| format!("{error:?}"))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        for face in [
+            &self.theme.typography.action,
+            &self.theme.typography.mincho,
+            &self.theme.typography.mono,
+            &self.theme.typography.wide,
+        ] {
+            bbui_text::register_ui_font_face_if_used(world, face);
+        }
+        world.entity_mut(entity).insert(self.clone());
+        if self.range_options.is_empty() {
+            world
+                .entity_mut(entity)
+                .remove::<(UiFocusable, UiTabIndex)>();
+        } else {
+            world
+                .entity_mut(entity)
+                .insert((UiFocusable, UiTabIndex(0)));
+        }
     }
 }

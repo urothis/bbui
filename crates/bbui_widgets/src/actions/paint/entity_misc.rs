@@ -29,10 +29,6 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         paint_eva_connectors(paint);
         return true;
     }
-    if paint.world.get::<EvaChart>(paint.entity).is_some() {
-        paint_eva_chart(paint);
-        return true;
-    }
     if let Some(image) = paint
         .world
         .get::<crate::declarative::WidgetImage>(paint.entity)

@@ -1,6 +1,5 @@
 //! Source typefaces are registered only when an Eva face is mounted.
 
-use bbui_text::UiFontFace;
 use bevy_ecs::world::World;
 
 pub(super) const BARLOW_MEDIUM: &str = "BBUI Eva Barlow Condensed Medium";
@@ -101,10 +100,6 @@ pub(crate) fn install(world: &mut World) {
     }
 }
 
-pub(crate) fn register_if_used(world: &mut World, face: &UiFontFace) {
-    bbui_text::register_ui_font_face_if_used(world, face);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +108,7 @@ mod tests {
     use bbui_layout::LayoutPlugin;
     use bbui_style::StylePlugin;
     use bbui_text::TextPlugin;
+    use bbui_text::UiFontFace;
     use bevy_app::App;
     use bevy_text::FontCx;
 
