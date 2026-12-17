@@ -1,5 +1,5 @@
 //! Retained BBUI viewport and package-owned 3D scene lifecycle.
-use super::scan::{TopoTerrainMaterial, configure, extension};
+use super::scan::{TopoTerrainMaterial, configure, extension, height_bounds};
 use super::*;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,6 +166,7 @@ impl TopoScene {
         world.resource_mut::<NextTopoLayer>().0 = layer;
         let render_layer = bevy::camera::visibility::RenderLayers::from_layers(&[layer]);
         let mesh = terrain_mesh(grid, style)?;
+        let bounds = height_bounds(&mesh)?;
         let contour = contour_mesh(grid, style)?;
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
         let contour_mesh = world.resource_mut::<Assets<Mesh>>().add(contour);
@@ -197,7 +198,7 @@ impl TopoScene {
                         cull_mode: None,
                         ..default()
                     },
-                    extension: extension(style),
+                    extension: extension(style, bounds),
                 });
         let camera = world
             .spawn((
@@ -436,17 +437,27 @@ impl TopoScene {
         style: &TopoStyle,
     ) -> Result<(), TopoError> {
         let next = terrain_mesh(grid, style)?;
+        let bounds = height_bounds(&next)?;
         let next_contours = contour_mesh(grid, style)?;
-        let mut assets = world.resource_mut::<Assets<Mesh>>();
-        let Some(mut mesh) = assets.get_mut(&self.mesh) else {
-            return Err(TopoError::InvalidSettings);
-        };
-        *mesh = next;
-        drop(mesh);
-        let Some(mut contours) = assets.get_mut(&self.contour_mesh) else {
-            return Err(TopoError::InvalidSettings);
-        };
-        *contours = next_contours;
+        {
+            let mut assets = world.resource_mut::<Assets<Mesh>>();
+            {
+                let Some(mut mesh) = assets.get_mut(&self.mesh) else {
+                    return Err(TopoError::InvalidSettings);
+                };
+                *mesh = next;
+            }
+            let Some(mut contours) = assets.get_mut(&self.contour_mesh) else {
+                return Err(TopoError::InvalidSettings);
+            };
+            *contours = next_contours;
+        }
+        world
+            .resource_mut::<Assets<TopoTerrainMaterial>>()
+            .get_mut(self.terrain_material.id())
+            .ok_or(TopoError::InvalidSettings)?
+            .extension
+            .height_bounds = Vec4::new(bounds.0, bounds.1, 0.0, 0.0);
         Ok(())
     }
 
@@ -597,7 +608,30 @@ mod tests {
             .get(scene.terrain_material.id())
             .unwrap();
         assert_eq!(material.extension.params.x, 0.5);
+        assert_eq!(
+            material.extension.height_bounds.x,
+            material.extension.height_bounds.y
+        );
         assert_eq!(world.get::<Mesh3d>(scene.terrain).unwrap().0.id(), mesh);
+        scene
+            .set_spikes(
+                &mut world,
+                &ElevationGrid::flat(),
+                &style,
+                &[TopoSpike {
+                    position: [0.0, 0.0],
+                    amplitude: 1.0,
+                    ..Default::default()
+                }],
+            )
+            .unwrap();
+        let bounds = world
+            .resource::<Assets<TopoTerrainMaterial>>()
+            .get(scene.terrain_material.id())
+            .unwrap()
+            .extension
+            .height_bounds;
+        assert!(bounds.y > bounds.x, "spike must extend scan height range");
         assert!(pulse.set_phase(&mut world, f32::NAN).is_err());
         assert_eq!(
             world

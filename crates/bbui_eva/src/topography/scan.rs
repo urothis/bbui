@@ -4,6 +4,7 @@
 use bevy::{
     asset::{Asset, AssetId, Assets},
     math::Vec4,
+    mesh::{Mesh, VertexAttributeValues},
     pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin, PbrPlugin, StandardMaterial},
     prelude::{App, World},
     reflect::TypePath,
@@ -20,6 +21,9 @@ pub(crate) struct TopoScanExtension {
     pub params: Vec4,
     #[uniform(101)]
     pub color: Vec4,
+    /// Lowest and highest elevations in the retained terrain mesh.
+    #[uniform(102)]
+    pub height_bounds: Vec4,
 }
 
 impl MaterialExtension for TopoScanExtension {
@@ -42,7 +46,7 @@ pub(crate) fn register(app: &mut App) {
 pub struct TopoScanPulseStyle {
     pub color: Option<bbui_style::Rgba>,
     pub strength: f32,
-    /// Half-width of the soft edge as a fraction of the camera viewport height.
+    /// Half-width of the soft edge as a fraction of the terrain height range.
     pub width: f32,
 }
 
@@ -51,7 +55,7 @@ impl Default for TopoScanPulseStyle {
         Self {
             color: None,
             strength: 1.0,
-            width: 0.025,
+            width: 0.06,
         }
     }
 }
@@ -107,11 +111,29 @@ impl TopoScanPulse {
     }
 }
 
-pub(crate) fn extension(style: &TopoStyle) -> TopoScanExtension {
+pub(crate) fn height_bounds(mesh: &Mesh) -> Result<(f32, f32), TopoError> {
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        return Err(TopoError::InvalidSettings);
+    };
+    let (low, high) = positions
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |bounds, position| {
+            (bounds.0.min(position[1]), bounds.1.max(position[1]))
+        });
+    if !low.is_finite() || !high.is_finite() {
+        return Err(TopoError::InvalidSettings);
+    }
+    Ok((low, high))
+}
+
+pub(crate) fn extension(style: &TopoStyle, bounds: (f32, f32)) -> TopoScanExtension {
     let color = style.colors.contour_major;
     TopoScanExtension {
         params: Vec4::ZERO,
         color: Vec4::new(color.0, color.1, color.2, color.3),
+        height_bounds: Vec4::new(bounds.0, bounds.1, 0.0, 0.0),
     }
 }
 

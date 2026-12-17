@@ -365,31 +365,31 @@ fn terrain_scan_shader_renders_surface() {
         "terrain shader missing; green region mean was {mean}"
     );
     let pulse = app.world().resource::<GalleryPulses>().0[0].expect("original scan pulse");
-    let mut scan_rows = Vec::new();
-    for (index, phase) in [0.17, 0.5, 0.84].into_iter().enumerate() {
+    let mut bright_regions = Vec::new();
+    for (index, phase) in [40.0 / 119.0, 100.0 / 119.0].into_iter().enumerate() {
         pulse
             .set_phase(app.world_mut(), phase)
             .expect("valid phase");
         app.update();
         app.update();
         let pixels = capture::read_frame(&mut app, &target, 998 + index);
-        let (count, row) = (285..630)
-            .map(|y| {
-                let count = (50..410)
-                    .filter(|&x| {
-                        let offset = y * stride + x * 4;
-                        pixels[offset] > 165 && pixels[offset + 1] > 210 && pixels[offset + 2] > 130
-                    })
-                    .count();
-                (count, y)
-            })
-            .max()
-            .expect("scan region has rows");
-        assert!(count > 100, "scan phase {phase} was not visible");
-        scan_rows.push(row);
+        let bright_count = |x0: usize, x1: usize, y0: usize, y1: usize| {
+            (y0..y1)
+                .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let offset = y * stride + x * 4;
+                    pixels[offset] > 165 && pixels[offset + 1] > 210 && pixels[offset + 2] > 130
+                })
+                .count()
+        };
+        bright_regions.push((
+            bright_count(320, 380, 365, 415),
+            bright_count(230, 380, 520, 610),
+        ));
     }
     assert!(
-        scan_rows[0] + 90 < scan_rows[1] && scan_rows[1] + 90 < scan_rows[2],
-        "scan must travel down the map's Y axis: {scan_rows:?}"
+        bright_regions[0].0 > bright_regions[1].0 + 150
+            && bright_regions[1].1 > bright_regions[0].1 + 300,
+        "scan must light the peak before the basin: {bright_regions:?}"
     );
 }
