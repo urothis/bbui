@@ -1,4 +1,5 @@
 import bevy_pbr::render::{
+    mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
@@ -21,9 +22,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var out: FragmentOutput;
     out.color = pbr_input.material.base_color;
     if topo_scan_params.w > 0.5 {
-        let scan_z = -5.25 + topo_scan_params.x * 10.5;
-        let distance = abs(in.world_position.z - scan_z);
-        let width = topo_scan_params.z;
+        // Camera-space Y gives a horizontal band that travels top to bottom
+        // across the visible terrain. Only this terrain material is shaded.
+        let scan_y = view.viewport.y + (0.12 + topo_scan_params.x * 0.78) * view.viewport.w;
+        let distance = abs(in.position.y - scan_y);
+        let width = topo_scan_params.z * view.viewport.w;
         let core = exp(-pow(distance / max(width * 0.16, 0.008), 2.0));
         let halo = exp(-pow(distance / width, 2.0));
         let energy = (core * 0.88 + halo * 0.26) * topo_scan_params.y;

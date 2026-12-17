@@ -42,7 +42,7 @@ pub(crate) fn register(app: &mut App) {
 pub struct TopoScanPulseStyle {
     pub color: Option<bbui_style::Rgba>,
     pub strength: f32,
-    /// World-space half-width of the soft edge around the scan line.
+    /// Half-width of the soft edge as a fraction of the camera viewport height.
     pub width: f32,
 }
 
@@ -51,7 +51,7 @@ impl Default for TopoScanPulseStyle {
         Self {
             color: None,
             strength: 1.0,
-            width: 0.28,
+            width: 0.025,
         }
     }
 }
@@ -61,7 +61,7 @@ impl TopoScanPulseStyle {
         if !self.strength.is_finite()
             || !(0.0..=2.0).contains(&self.strength)
             || !self.width.is_finite()
-            || !(0.05..=1.5).contains(&self.width)
+            || !(0.004..=0.15).contains(&self.width)
             || self
                 .color
                 .is_some_and(|c| ![c.0, c.1, c.2, c.3].iter().all(|v| v.is_finite()))

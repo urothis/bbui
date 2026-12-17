@@ -364,4 +364,32 @@ fn terrain_scan_shader_renders_surface() {
         mean > 100,
         "terrain shader missing; green region mean was {mean}"
     );
+    let pulse = app.world().resource::<GalleryPulses>().0[0].expect("original scan pulse");
+    let mut scan_rows = Vec::new();
+    for (index, phase) in [0.17, 0.5, 0.84].into_iter().enumerate() {
+        pulse
+            .set_phase(app.world_mut(), phase)
+            .expect("valid phase");
+        app.update();
+        app.update();
+        let pixels = capture::read_frame(&mut app, &target, 998 + index);
+        let (count, row) = (285..630)
+            .map(|y| {
+                let count = (50..410)
+                    .filter(|&x| {
+                        let offset = y * stride + x * 4;
+                        pixels[offset] > 165 && pixels[offset + 1] > 210 && pixels[offset + 2] > 130
+                    })
+                    .count();
+                (count, y)
+            })
+            .max()
+            .expect("scan region has rows");
+        assert!(count > 100, "scan phase {phase} was not visible");
+        scan_rows.push(row);
+    }
+    assert!(
+        scan_rows[0] + 90 < scan_rows[1] && scan_rows[1] + 90 < scan_rows[2],
+        "scan must travel down the map's Y axis: {scan_rows:?}"
+    );
 }
