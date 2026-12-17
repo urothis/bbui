@@ -6,7 +6,7 @@ use bbui_eva::{
     topography::{
         EvaTopoMap, Landform, LayerKind, ProceduralTerrain, TopoInteraction, TopoLayer, TopoMarker,
         TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone,
-        TopoZone, ZoneShape,
+        TopoView, TopoZone, ZoneShape,
     },
 };
 use bbui_layout::Rect;
@@ -23,7 +23,10 @@ const CAPTURE_PREFIX: &str = "topography-gallery";
 const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
 #[derive(Resource, Default)]
-struct GalleryPulses([Option<Entity>; 3]);
+struct GalleryPulses([Option<TopoScanPulse>; 3]);
+
+#[derive(Resource, Default)]
+struct GalleryLayers(Vec<(Entity, Vec<Entity>, Option<bool>)>);
 
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     let mut s = UiInlineStyle::default();
@@ -38,6 +41,7 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
 )]
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     world.init_resource::<GalleryPulses>();
+    world.init_resource::<GalleryLayers>();
     let background = if kind == ThemeKind::Dark {
         Rgba(0.025, 0.025, 0.03, 1.0)
     } else {
@@ -126,12 +130,34 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             )
             .expect("zone");
         if name == "MODERN" {
-            let mut layer = TopoLayer::new("sensor-grid", LayerKind::Grid);
-            layer.tilt_degrees = 16.0;
-            layer.opacity = 0.22;
+            let show_layers = std::env::var("BBUI_EVA_TOPO_VIEW").is_ok_and(|view| view == "stack");
+            let mut heatmap = TopoLayer::new("thermal-field", LayerKind::Heatmap);
+            heatmap.offset_y = Some(3.0);
+            heatmap.relief = 0.15;
+            heatmap.scale = 0.9;
+            heatmap.density = 64;
+            heatmap.opacity = 0.35;
+            heatmap.tone = TopoTone::Blue;
+            let mut grid = TopoLayer::new("sensor-grid", LayerKind::Grid);
+            grid.offset_y = Some(5.0);
+            grid.tilt_degrees = 12.0;
+            grid.scale = 0.9;
+            grid.opacity = 0.32;
             scene
-                .set_layers(world, &surface, &style, &[layer])
+                .set_layers(world, &surface, &style, &[heatmap, grid])
                 .expect("layer");
+            let layers = scene.layer_entities().to_vec();
+            for &layer in &layers {
+                world.entity_mut(layer).insert(if show_layers {
+                    Visibility::Visible
+                } else {
+                    Visibility::Hidden
+                });
+            }
+            world
+                .resource_mut::<GalleryLayers>()
+                .0
+                .push((scene.camera, layers, Some(show_layers)));
         }
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
         map.title = format!("{name} / TERRAIN");
@@ -193,6 +219,30 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     WidgetTree::new(gallery)
         .spawn(world, Some(root))
         .expect("mount map gallery");
+    if let Ok(name) = std::env::var("BBUI_EVA_TOPO_VIEW") {
+        let view = match name.as_str() {
+            "top" => Some(TopoView::Top),
+            "low" => Some(TopoView::Low),
+            "stack" => Some(TopoView::Stack),
+            _ => None,
+        };
+        if let Some(view) = view {
+            let maps: Vec<_> = world
+                .query::<(Entity, &EvaTopoMap)>()
+                .iter(world)
+                .map(|(entity, map)| (entity, map.camera))
+                .collect();
+            for (entity, camera) in maps {
+                if let Some(mut state) = world.get_mut::<TopoInteraction>(entity) {
+                    state.set_view(view);
+                    let transform = state.transform();
+                    if let Some(mut camera) = world.get_mut::<Transform>(camera) {
+                        *camera = transform;
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn setup(world: &mut World) {
@@ -213,10 +263,14 @@ fn animate(world: &mut World, frame: usize) {
         .iter(world)
         .map(|(entity, map)| (entity, map.camera))
         .collect();
-    for (entity, camera) in maps {
+    for &(entity, camera) in &maps {
         let yaw = 0.4 + seconds * 4.0_f32.to_radians();
         let transform = if let Some(mut interaction) = world.get_mut::<TopoInteraction>(entity) {
-            interaction.yaw = yaw;
+            interaction.yaw = if interaction.view == TopoView::Top {
+                0.0
+            } else {
+                yaw
+            };
             interaction.transform()
         } else {
             continue;
@@ -225,9 +279,38 @@ fn animate(world: &mut World, frame: usize) {
             *camera = transform;
         }
     }
+    let layer_updates: Vec<_> = {
+        let layers = world.resource::<GalleryLayers>();
+        layers
+            .0
+            .iter()
+            .filter_map(|(camera, entities, shown)| {
+                let view = maps.iter().find(|(_, current)| current == camera)?.0;
+                let show = world.get::<TopoInteraction>(view)?.view == TopoView::Stack;
+                (*shown != Some(show)).then(|| (*camera, entities.clone(), show))
+            })
+            .collect()
+    };
+    for (camera, entities, show) in layer_updates {
+        for entity in entities {
+            world.entity_mut(entity).insert(if show {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
+        }
+        if let Some((_, _, last)) = world
+            .resource_mut::<GalleryLayers>()
+            .0
+            .iter_mut()
+            .find(|(current, _, _)| *current == camera)
+        {
+            *last = Some(show);
+        }
+    }
     let pulses = world.resource::<GalleryPulses>().0;
     for pulse in pulses.into_iter().flatten() {
-        let _ = TopoScanPulse::set_phase(world, pulse, phase);
+        let _ = pulse.set_phase(world, phase);
     }
 }
 
@@ -256,3 +339,29 @@ fn main() {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter"]
+fn terrain_scan_shader_renders_surface() {
+    let (mut app, target) = capture::new_app(ThemeKind::Dark);
+    for _ in 0..10 {
+        app.update();
+    }
+    animate(app.world_mut(), 60);
+    app.update();
+    app.update();
+    let pixels = capture::read_frame(&mut app, &target, 997);
+    let stride = ((WIDTH as usize * 4).div_ceil(256)) * 256;
+    let mut green = 0usize;
+    for y in 430..460 {
+        for x in 130..280 {
+            green += pixels[y * stride + x * 4 + 1] as usize;
+        }
+    }
+    let mean = green / ((460 - 430) * (280 - 130));
+    assert!(
+        mean > 100,
+        "terrain shader missing; green region mean was {mean}"
+    );
+}

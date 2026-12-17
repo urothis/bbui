@@ -19,9 +19,9 @@ impl Default for TopoInteraction {
         Self {
             view: TopoView::Perspective,
             yaw: 22.0_f32.to_radians(),
-            pitch: 0.52,
-            distance: 13.0,
-            center: Vec3::new(0.0, 0.75, 0.0),
+            pitch: TopoView::Perspective.camera_preset().0,
+            distance: TopoView::Perspective.camera_preset().1,
+            center: Vec3::new(0.0, TopoView::Perspective.camera_preset().2, 0.0),
             drag: None,
             selected_marker_id: None,
             hovered_marker_id: None,
@@ -32,14 +32,13 @@ impl Default for TopoInteraction {
 impl TopoInteraction {
     pub fn set_view(&mut self, view: TopoView) {
         self.view = view;
-        let (pitch, distance) = match view {
-            TopoView::Perspective => (0.52, 13.0),
-            TopoView::Top => (1.55, 13.0),
-            TopoView::Low => (0.22, 12.0),
-            TopoView::Stack => (0.75, 18.0),
-        };
+        let (pitch, distance, target_y) = view.camera_preset();
         self.pitch = pitch;
         self.distance = distance;
+        self.center = Vec3::new(0.0, target_y, 0.0);
+        if view == TopoView::Top {
+            self.yaw = 0.0;
+        }
     }
     pub fn transform(&self) -> Transform {
         let direction = Vec3::new(

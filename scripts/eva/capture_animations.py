@@ -263,6 +263,11 @@ def main() -> None:
                 if raw.size != size:
                     raise RuntimeError(f"{path}: expected {size}, got {raw.size}")
                 frames.append(raw.convert("RGB"))
+        if args.topography:
+            from PIL import ImageStat
+            terrain = ImageStat.Stat(frames[60].crop((130, 430, 280, 460))).mean
+            if terrain[1] < 95:
+                raise RuntimeError("Topographic Map terrain shader did not render in frame 60")
         if args.charts:
             # The Modern area chart's 24/12/6 controls occupy this strip.
             range_strip = (680, 820, 820, 846)

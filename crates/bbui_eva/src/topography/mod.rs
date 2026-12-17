@@ -11,6 +11,9 @@ use crate::{EvaTheme, rgb};
 
 mod decor;
 pub use decor::*;
+mod scan;
+pub(crate) use scan::register as register_scan_material;
+pub use scan::{TopoScanPulse, TopoScanPulseStyle};
 
 pub const MIN_RESOLUTION: usize = 48;
 pub const MAX_RESOLUTION: usize = 256;
@@ -440,6 +443,18 @@ pub enum TopoView {
     Top,
     Low,
     Stack,
+}
+
+impl TopoView {
+    /// Source camera angles and targets with distance scaled to BBUI's viewport.
+    pub fn camera_preset(self) -> (f32, f32, f32) {
+        match self {
+            Self::Perspective => (38.0_f32.to_radians(), 16.0, 0.25),
+            Self::Top => (88.5_f32.to_radians(), 19.0, 0.0),
+            Self::Low => (22.0_f32.to_radians(), 15.0, 0.35),
+            Self::Stack => (24.0_f32.to_radians(), 19.0, 1.75),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

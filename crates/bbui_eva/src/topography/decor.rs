@@ -165,7 +165,7 @@ fn rgba(c: Rgba) -> [f32; 4] {
     [c.0, c.1, c.2, c.3]
 }
 
-pub(super) fn mesh(positions: Vec<[f32; 3]>, colors: Vec<[f32; 4]>, indices: Vec<u32>) -> Mesh {
+fn mesh(positions: Vec<[f32; 3]>, colors: Vec<[f32; 4]>, indices: Vec<u32>) -> Mesh {
     let mut out = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -448,7 +448,7 @@ pub fn layer_mesh(
                 / (chosen.range[1] - chosen.range[0]).max(0.0001);
             let y = base_y + elevation * layer.relief;
             positions.push([x * 5.0 * layer.scale, y, z * 5.0 * layer.scale]);
-            let color = match layer.kind {
+            let mut color = match layer.kind {
                 LayerKind::Heatmap => super::mix(muted, c, elevation),
                 LayerKind::Grid => {
                     if row % 4 == 0 || col % 4 == 0 {
@@ -465,6 +465,7 @@ pub fn layer_mesh(
                     }
                 }
             };
+            color[3] = layer.opacity;
             colors.push(color);
         }
     }

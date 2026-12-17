@@ -115,6 +115,7 @@ impl Plugin for EvaPlugin {
             ),
         );
         crate::gpu::register(app);
+        crate::topography::register_scan_material(app);
         crate::theme::install_fonts(app.world_mut());
         crate::accessibility::register(app);
         app.init_resource::<connectors::ConnectorLinkAccessibility>()

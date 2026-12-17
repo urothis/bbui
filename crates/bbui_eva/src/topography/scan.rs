@@ -1,0 +1,133 @@
+//! GPU scan shading for the terrain surface. Only a small material uniform
+//! changes while the host advances the scan; the terrain mesh stays retained.
+
+use bevy::{
+    asset::{Asset, AssetId, Assets},
+    math::Vec4,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin, PbrPlugin, StandardMaterial},
+    prelude::{App, World},
+    reflect::TypePath,
+    render::{RenderApp, render_resource::AsBindGroup},
+    shader::ShaderRef,
+};
+
+use super::{TopoError, TopoStyle};
+
+#[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
+pub(crate) struct TopoScanExtension {
+    /// Phase, strength, width, enabled.
+    #[uniform(100)]
+    pub params: Vec4,
+    #[uniform(101)]
+    pub color: Vec4,
+}
+
+impl MaterialExtension for TopoScanExtension {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://bbui_eva/topography/scan.wesl".into()
+    }
+}
+
+pub(crate) type TopoTerrainMaterial = ExtendedMaterial<StandardMaterial, TopoScanExtension>;
+
+pub(crate) fn register(app: &mut App) {
+    app.init_resource::<Assets<TopoTerrainMaterial>>();
+    if app.get_sub_app(RenderApp).is_some() && app.is_plugin_added::<PbrPlugin>() {
+        bevy::asset::embedded_asset!(app, "scan.wesl");
+        app.add_plugins(MaterialPlugin::<TopoTerrainMaterial>::default());
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopoScanPulseStyle {
+    pub color: Option<bbui_style::Rgba>,
+    pub strength: f32,
+    /// World-space half-width of the soft edge around the scan line.
+    pub width: f32,
+}
+
+impl Default for TopoScanPulseStyle {
+    fn default() -> Self {
+        Self {
+            color: None,
+            strength: 1.0,
+            width: 0.28,
+        }
+    }
+}
+
+impl TopoScanPulseStyle {
+    fn validate(self) -> Result<(), TopoError> {
+        if !self.strength.is_finite()
+            || !(0.0..=2.0).contains(&self.strength)
+            || !self.width.is_finite()
+            || !(0.05..=1.5).contains(&self.width)
+            || self
+                .color
+                .is_some_and(|c| ![c.0, c.1, c.2, c.3].iter().all(|v| v.is_finite()))
+        {
+            return Err(TopoError::InvalidSettings);
+        }
+        Ok(())
+    }
+}
+
+/// A typed handle to the terrain scan uniform; it never uploads terrain
+/// vertices as phase changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopoScanPulse {
+    material: AssetId<TopoTerrainMaterial>,
+}
+
+impl TopoScanPulse {
+    pub(crate) fn new(material: AssetId<TopoTerrainMaterial>) -> Self {
+        Self { material }
+    }
+
+    pub fn set_phase(self, world: &mut World, phase: f32) -> Result<(), TopoError> {
+        if !phase.is_finite() || !(0.0..=1.0).contains(&phase) {
+            return Err(TopoError::InvalidSettings);
+        }
+        let Some(current) = world
+            .resource::<Assets<TopoTerrainMaterial>>()
+            .get(self.material)
+            .map(|material| material.extension.params.x)
+        else {
+            return Err(TopoError::InvalidSettings);
+        };
+        if current == phase {
+            return Ok(());
+        }
+        let mut materials = world.resource_mut::<Assets<TopoTerrainMaterial>>();
+        let Some(mut material) = materials.get_mut(self.material) else {
+            return Err(TopoError::InvalidSettings);
+        };
+        material.extension.params.x = phase;
+        Ok(())
+    }
+}
+
+pub(crate) fn extension(style: &TopoStyle) -> TopoScanExtension {
+    let color = style.colors.contour_major;
+    TopoScanExtension {
+        params: Vec4::ZERO,
+        color: Vec4::new(color.0, color.1, color.2, color.3),
+    }
+}
+
+pub(crate) fn configure(
+    world: &mut World,
+    material_id: AssetId<TopoTerrainMaterial>,
+    style: &TopoStyle,
+    pulse: TopoScanPulseStyle,
+) -> Result<TopoScanPulse, TopoError> {
+    pulse.validate()?;
+    let color = pulse.color.unwrap_or(style.colors.contour_major);
+    let mut materials = world.resource_mut::<Assets<TopoTerrainMaterial>>();
+    let Some(mut material) = materials.get_mut(material_id) else {
+        return Err(TopoError::InvalidSettings);
+    };
+    material.extension.params = Vec4::new(0.0, pulse.strength, pulse.width, 1.0);
+    material.extension.color = Vec4::new(color.0, color.1, color.2, color.3);
+    Ok(TopoScanPulse::new(material_id))
+}

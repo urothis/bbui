@@ -1538,33 +1538,53 @@ fn topographic_view_controls_work_without_connectors_mounted() {
         .unwrap();
     app.update();
     let rect = app.world().get::<UiLayoutResult>(map).unwrap().rect;
-    let position = [
-        rect.x + rect.width - 200.0 + 48.0 + 10.0,
-        rect.y + 58.0 + 12.0,
-    ];
-    let mut queue = app.world_mut().resource_mut::<bbui_core::UiInputQueue>();
-    queue.push(bbui_core::UiInputEvent::PointerMove {
-        window,
-        position,
-        time_seconds: 0.0,
-    });
-    queue.push(bbui_core::UiInputEvent::PointerButton {
-        window,
-        button: UiPointerButton::Primary,
-        pressed: true,
-        position,
-        time_seconds: 0.01,
-    });
-    queue.push(bbui_core::UiInputEvent::PointerButton {
-        window,
-        button: UiPointerButton::Primary,
-        pressed: false,
-        position,
-        time_seconds: 0.02,
-    });
-    app.update();
-    assert_eq!(
-        app.world().get::<TopoInteraction>(map).unwrap().view,
-        TopoView::Top
-    );
+    let views = crate::topography::chrome::TopoChromeGeometry::new(
+        app.world().get::<EvaTopoMap>(map).unwrap(),
+        rect,
+    )
+    .views
+    .unwrap();
+    for (step, (index, expected)) in [
+        (1, TopoView::Top),
+        (2, TopoView::Low),
+        (3, TopoView::Stack),
+        (0, TopoView::Perspective),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let button = views[index];
+        let position = [
+            button.x + button.width * 0.5,
+            button.y + button.height * 0.5,
+        ];
+        let time = step as f64;
+        let mut queue = app.world_mut().resource_mut::<bbui_core::UiInputQueue>();
+        queue.push(bbui_core::UiInputEvent::PointerMove {
+            window,
+            position,
+            time_seconds: time,
+        });
+        queue.push(bbui_core::UiInputEvent::PointerButton {
+            window,
+            button: UiPointerButton::Primary,
+            pressed: true,
+            position,
+            time_seconds: time + 0.01,
+        });
+        queue.push(bbui_core::UiInputEvent::PointerButton {
+            window,
+            button: UiPointerButton::Primary,
+            pressed: false,
+            position,
+            time_seconds: time + 0.02,
+        });
+        app.update();
+        let state = app.world().get::<TopoInteraction>(map).unwrap();
+        assert_eq!(state.view, expected);
+        assert_eq!(
+            *app.world().get::<Transform>(camera).unwrap(),
+            state.transform()
+        );
+    }
 }
