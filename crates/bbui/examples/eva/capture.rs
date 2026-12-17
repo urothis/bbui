@@ -362,7 +362,8 @@ fn measure_gallery_frame_throughput() {
     for item in app.world().resource::<bbui_render::DisplayList>().items() {
         let slot = match &item.primitive {
             bbui_render::Primitive::Line { .. } => 0,
-            bbui_render::Primitive::SlantedBar { .. } => 1,
+            bbui_render::Primitive::SlantedBar { .. }
+            | bbui_render::Primitive::PolygonBar { .. } => 1,
             bbui_render::Primitive::BezierGradient { .. } => 2,
             bbui_render::Primitive::TextWrapped { .. } => 3,
             _ => 4,
@@ -401,7 +402,7 @@ fn measure_gallery_frame_throughput() {
         readback.as_secs_f64() * 1000.0,
     );
     println!(
-        "primitive counts: line {}, slanted bar {}, gradient curve {}, text {}, other {}",
+        "primitive counts: line {}, GPU bar {}, gradient curve {}, text {}, other {}",
         primitive_counts[0],
         primitive_counts[1],
         primitive_counts[2],

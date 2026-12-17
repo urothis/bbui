@@ -141,6 +141,29 @@ impl MapPaint<'_> {
             },
         ));
     }
+    fn polygon_bar(
+        &mut self,
+        level: i32,
+        start: [f32; 2],
+        end: [f32; 2],
+        width: f32,
+        slants: [f32; 2],
+        color: Rgba,
+    ) {
+        self.out.push(item(
+            self.clip,
+            self.z + level,
+            Primitive::PolygonBar {
+                start,
+                end,
+                width: width * self.frame.scale,
+                slant_start: slants[0] * self.frame.scale,
+                slant_end: slants[1] * self.frame.scale,
+                start_color: color,
+                end_color: color,
+            },
+        ));
+    }
     fn text(
         &mut self,
         level: i32,
@@ -334,21 +357,18 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     / len;
                 let near = p(0.5 - gap * 0.5);
                 let far = p(0.5 + gap * 0.5);
-                draw_bar(ctx, tube_from, near, color);
-                draw_bar(ctx, far, tube_to, color);
-                let normal = [
-                    -dy / len * half_width * frame.scale,
-                    dx / len * half_width * frame.scale,
-                ];
-                for end in [near, far] {
-                    ctx.line(
-                        3,
-                        [end[0] - normal[0], end[1] - normal[1]],
-                        [end[0] + normal[0], end[1] + normal[1]],
-                        1.0,
-                        color,
-                    );
-                }
+                let slant = half_width * 1.4;
+                let near_length = (near[0] - tube_from[0]).hypot(near[1] - tube_from[1]);
+                let far_length = (tube_to[0] - far[0]).hypot(tube_to[1] - far[1]);
+                ctx.polygon_bar(
+                    2,
+                    tube_from,
+                    near,
+                    width,
+                    [0.0, slant.min(near_length / frame.scale)],
+                    color,
+                );
+                ctx.polygon_bar(2, far, tube_to, width, [slant.min(far_length / frame.scale), 0.0], color);
             }
             MapStatus::Offline => ctx.dashed(2, from, to, 1.0, color),
             _ => {
@@ -1020,7 +1040,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_cluster_and_fleet_links_keep_their_centerline() {
+    fn failed_cluster_and_fleet_links_keep_aligned_slanted_stubs() {
         for (topology, state) in [
             system_map_kubernetes(&[]).expect("kubernetes fixture"),
             system_map_fleet(&[], None).expect("fleet fixture"),
@@ -1065,19 +1085,28 @@ mod tests {
             let solid: Vec<_> = output
                 .iter()
                 .filter_map(|item| match item.primitive {
-                    Primitive::Line {
-                        from, to, width, ..
-                    } if width > 1.0 => Some((from, to)),
+                    Primitive::PolygonBar {
+                        start,
+                        end,
+                        slant_start,
+                        slant_end,
+                        ..
+                    } => Some((start, end, slant_start, slant_end)),
                     _ => None,
                 })
                 .collect();
             assert_eq!(solid.len(), 2, "failure keeps two channel halves");
             assert_eq!(solid[0].0, a);
+            assert_eq!(solid[0].2, 0.0);
+            assert!(solid[0].3 > 0.0 && solid[1].2 > 0.0);
+            assert_eq!(solid[1].3, 0.0);
             assert_eq!(solid[1].1, b);
-            for point in [solid[0].1, solid[1].0] {
-                let cross = (point[0] - a[0]) * (b[1] - a[1]) - (point[1] - a[1]) * (b[0] - a[0]);
-                assert!(cross.abs() < 0.01, "failure gap moved off the channel axis");
-            }
+            let cross = (solid[1].0[0] - a[0]) * (b[1] - a[1])
+                - (solid[1].0[1] - a[1]) * (b[0] - a[0]);
+            assert!(
+                cross.abs() < 0.01,
+                "far stub must parallel the original route"
+            );
         }
     }
 }

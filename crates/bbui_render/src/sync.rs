@@ -237,6 +237,7 @@ pub(super) fn spawn_incremental_item(
             Primitive::Bezier { .. }
             | Primitive::BezierGradient { .. }
             | Primitive::SlantedBar { .. }
+            | Primitive::PolygonBar { .. }
             | Primitive::BezierArea { .. },
             Some(_),
         ) => bezier_material_values(item),

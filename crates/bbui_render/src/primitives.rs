@@ -180,6 +180,17 @@ pub enum Primitive {
         start_color: Rgba,
         end_color: Rgba,
     },
+    /// A straight bar whose positive-normal side is cut at each end. The
+    /// shape stays in the batched curve path, including angled sever gaps.
+    PolygonBar {
+        start: [f32; 2],
+        end: [f32; 2],
+        width: f32,
+        slant_start: f32,
+        slant_end: f32,
+        start_color: Rgba,
+        end_color: Rgba,
+    },
     /// GPU-filled area below a cubic curve with evenly spaced x controls,
     /// clipped at `baseline_y`.
     BezierArea {
@@ -399,6 +410,23 @@ impl UiPaint {
                 start: *start,
                 end: *end,
                 height: *height,
+                start_color: *start_color,
+                end_color: *end_color,
+            },
+            Primitive::PolygonBar {
+                start,
+                end,
+                width,
+                slant_start,
+                slant_end,
+                start_color,
+                end_color,
+            } => Primitive::PolygonBar {
+                start: *start,
+                end: *end,
+                width: *width,
+                slant_start: *slant_start,
+                slant_end: *slant_end,
                 start_color: *start_color,
                 end_color: *end_color,
             },

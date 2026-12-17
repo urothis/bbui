@@ -224,6 +224,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                     | Primitive::BezierGradient { .. }
                     | Primitive::Line { .. }
                     | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
             ) {
                 start += 1;
                 continue;
@@ -257,6 +258,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                             | Primitive::BezierGradient { .. }
                             | Primitive::Line { .. }
                             | Primitive::SlantedBar { .. }
+                            | Primitive::PolygonBar { .. }
                     )
                     || !valid_clip(next_item.clip)
                     || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
@@ -417,6 +419,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 Primitive::Bezier { .. }
                 | Primitive::BezierGradient { .. }
                 | Primitive::SlantedBar { .. }
+                | Primitive::PolygonBar { .. }
                 | Primitive::BezierArea { .. },
                 Some(_),
             ) => bezier_material_values(item),

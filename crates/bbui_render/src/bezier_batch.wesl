@@ -34,6 +34,24 @@ fn srgb_to_linear(rgb: vec3<f32>) -> vec3<f32> {
     );
 }
 
+fn polygon_bar_edge(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let edge = b - a;
+    return -(edge.x * (point.y - a.y) - edge.y * (point.x - a.x))
+        / max(length(edge), 0.000001);
+}
+
+fn polygon_bar_distance(point: vec2<f32>, start: vec2<f32>, end: vec2<f32>,
+    half_width: f32, slant_start: f32, slant_end: f32) -> f32 {
+    let along = normalize(end - start);
+    let normal = vec2<f32>(-along.y, along.x) * half_width;
+    let p0 = start + normal + along * slant_start;
+    let p1 = end + normal - along * slant_end;
+    let p2 = end - normal;
+    let p3 = start - normal;
+    return min(min(polygon_bar_edge(point, p0, p1), polygon_bar_edge(point, p1, p2)),
+        min(polygon_bar_edge(point, p2, p3), polygon_bar_edge(point, p3, p0)));
+}
+
 fn composite_curve(
     accumulated: vec4<f32>,
     distance: f32,
@@ -114,7 +132,16 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
             );
             current_width = curves[curve_base + 8u];
             current_cap_style = curves[curve_base + 9u];
-            if current_cap_style > 1.5 {
+            if current_cap_style > 2.5 {
+                let start = vec2<f32>(curves[curve_base + 10u], curves[curve_base + 12u]);
+                let end = vec2<f32>(curves[curve_base + 11u], curves[curve_base + 13u]);
+                let span = end - start;
+                let projection = dot(point - start, span) / max(dot(span, span), 0.000001);
+                let inside = polygon_bar_distance(point, start, end, current_width * 0.5,
+                    curves[curve_base + 14u], curves[curve_base + 15u]);
+                current_distance = current_width * 0.5 - inside;
+                current_fraction = clamp(projection, 0.0, 1.0);
+            } else if current_cap_style > 1.5 {
                 let start = vec2<f32>(curves[curve_base + 10u], curves[curve_base + 12u]);
                 let end = vec2<f32>(curves[curve_base + 11u], curves[curve_base + 13u]);
                 let span = end - start;

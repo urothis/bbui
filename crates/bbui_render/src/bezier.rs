@@ -103,6 +103,29 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
                 1.0,
             )
         }
+        Primitive::PolygonBar {
+            start,
+            end,
+            width,
+            start_color,
+            end_color,
+            ..
+        } => {
+            let third = [(end[0] - start[0]) / 3.0, (end[1] - start[1]) / 3.0];
+            (
+                [
+                    *start,
+                    [start[0] + third[0], start[1] + third[1]],
+                    [end[0] - third[0], end[1] - third[1]],
+                    *end,
+                ],
+                *width,
+                *start_color,
+                *end_color,
+                None,
+                3.0,
+            )
+        }
         Primitive::BezierArea {
             points,
             baseline_y,
@@ -132,6 +155,25 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
     {
         return None;
     }
+    let (slant_start, slant_end) = if let Primitive::PolygonBar {
+        slant_start,
+        slant_end,
+        ..
+    } = &item.primitive
+    {
+        let length = (points[3][0] - points[0][0]).hypot(points[3][1] - points[0][1]);
+        if !slant_start.is_finite()
+            || !slant_end.is_finite()
+            || *slant_start < 0.0
+            || *slant_end < 0.0
+            || *slant_start + *slant_end > length
+        {
+            return None;
+        }
+        (*slant_start, *slant_end)
+    } else {
+        (0.0, 0.0)
+    };
     if baseline_y.is_some()
         && !(points[0][0] < points[1][0]
             && points[1][0] < points[2][0]
@@ -185,8 +227,26 @@ pub(super) fn bezier_material_values(item: &DrawItem) -> Option<BezierMaterialVa
     let local = points.map(|point| [point[0] - rect.x, point[1] - rect.y]);
     Some(BezierMaterialValues {
         rect,
-        points_01: Vec4::new(local[0][0], local[0][1], local[1][0], local[1][1]),
-        points_23: Vec4::new(local[2][0], local[2][1], local[3][0], local[3][1]),
+        points_01: Vec4::new(
+            local[0][0],
+            local[0][1],
+            if cap_style > 2.5 {
+                slant_start
+            } else {
+                local[1][0]
+            },
+            local[1][1],
+        ),
+        points_23: Vec4::new(
+            if cap_style > 2.5 {
+                slant_end
+            } else {
+                local[2][0]
+            },
+            local[2][1],
+            local[3][0],
+            local[3][1],
+        ),
         color: Vec4::new(
             color.0.clamp(0.0, 1.0),
             color.1.clamp(0.0, 1.0),
@@ -318,6 +378,21 @@ pub(super) fn build_bezier_batch_values(
                     1.0,
                 )
             }
+            Primitive::PolygonBar {
+                start, end, width, ..
+            } => {
+                let third = [(end[0] - start[0]) / 3.0, (end[1] - start[1]) / 3.0];
+                (
+                    [
+                        *start,
+                        [start[0] + third[0], start[1] + third[1]],
+                        [end[0] - third[0], end[1] - third[1]],
+                        *end,
+                    ],
+                    *width,
+                    3.0,
+                )
+            }
             _ => return None,
         };
         let curve_index = u32::try_from(curve_index).ok()?;
@@ -336,8 +411,16 @@ pub(super) fn build_bezier_batch_values(
             points[3][0] - rect.x,
             points[0][1] - rect.y,
             points[3][1] - rect.y,
-            0.0,
-            0.0,
+            if let Primitive::PolygonBar { slant_start, .. } = &item.primitive {
+                *slant_start
+            } else {
+                0.0
+            },
+            if let Primitive::PolygonBar { slant_end, .. } = &item.primitive {
+                *slant_end
+            } else {
+                0.0
+            },
         ]);
         let mut previous = cubic_bezier_point(points, 0.0);
         // Straight lines and square-ended slabs shade analytically from their
@@ -592,6 +675,54 @@ mod overlay_tests {
         assert_eq!(values.style.w, 1.0);
         assert!(values.rect.x < 10.0 && values.rect.x + values.rect.width > 88.0);
         assert!(values.rect.y < 17.0 && values.rect.y + values.rect.height > 68.0);
+    }
+
+    #[test]
+    fn polygon_bar_slants_are_validated_and_batched_with_lines() {
+        let clip = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 80.0,
+        };
+        let bar = DrawItem {
+            clip,
+            z: 1,
+            primitive: Primitive::PolygonBar {
+                start: [10.0, 30.0],
+                end: [88.0, 55.0],
+                width: 12.0,
+                slant_start: 3.0,
+                slant_end: 5.0,
+                start_color: Rgba(1.0, 0.3, 0.0, 1.0),
+                end_color: Rgba(1.0, 0.3, 0.0, 1.0),
+            },
+        };
+        let single = bezier_material_values(&bar).expect("valid slanted polygon");
+        assert_eq!(single.style.w, 3.0);
+        assert_eq!(single.points_01.z, 3.0);
+        assert_eq!(single.points_23.x, 5.0);
+        let line = DrawItem {
+            clip,
+            z: 1,
+            primitive: Primitive::Line {
+                from: [10.0, 10.0],
+                to: [88.0, 10.0],
+                width: 2.0,
+                color: Rgba(1.0, 0.3, 0.0, 1.0),
+            },
+        };
+        let batch = build_bezier_batch_values(&[line, bar.clone()], clip).expect("valid batch");
+        assert_eq!(batch.curves.len(), 32);
+        assert_eq!(batch.curves[16 + 9], 3.0);
+        assert_eq!(&batch.curves[16 + 14..16 + 16], &[3.0, 5.0]);
+        assert_eq!(batch.segments.len(), 8);
+
+        let mut invalid = bar;
+        if let Primitive::PolygonBar { slant_end, .. } = &mut invalid.primitive {
+            *slant_end = 100.0;
+        }
+        assert!(bezier_material_values(&invalid).is_none());
     }
 
     #[test]

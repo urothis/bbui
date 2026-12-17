@@ -48,6 +48,24 @@ fn srgb_to_linear(rgb: vec3<f32>) -> vec3<f32> {
     );
 }
 
+fn polygon_bar_edge(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let edge = b - a;
+    return -(edge.x * (point.y - a.y) - edge.y * (point.x - a.x))
+        / max(length(edge), 0.000001);
+}
+
+fn polygon_bar_distance(point: vec2<f32>, start: vec2<f32>, end: vec2<f32>,
+    half_width: f32, slant_start: f32, slant_end: f32) -> f32 {
+    let along = normalize(end - start);
+    let normal = vec2<f32>(-along.y, along.x) * half_width;
+    let p0 = start + normal + along * slant_start;
+    let p1 = end + normal - along * slant_end;
+    let p2 = end - normal;
+    let p3 = start - normal;
+    return min(min(polygon_bar_edge(point, p0, p1), polygon_bar_edge(point, p1, p2)),
+        min(polygon_bar_edge(point, p2, p3), polygon_bar_edge(point, p3, p0)));
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let point = input.uv * input.size;
@@ -68,6 +86,17 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
         let alpha = mix(color.a, end_color.a, fraction);
         return vec4<f32>(rgb, alpha * top_coverage * bottom_coverage);
+    }
+    if style.w > 2.5 {
+        let start = points_01.xy;
+        let end = points_23.zw;
+        let inside = polygon_bar_distance(point, start, end, style.x * 0.5,
+            points_01.z, points_23.x);
+        let aa = max(fwidth(inside), 0.25);
+        let fraction = clamp(dot(point - start, end - start) / max(dot(end - start, end - start), 0.000001), 0.0, 1.0);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * smoothstep(-aa, aa, inside));
     }
     if style.w > 0.5 {
         let start = points_01.xy;

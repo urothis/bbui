@@ -143,6 +143,7 @@ pub(super) fn sync_widget_fragments(
                             | Primitive::BezierGradient { .. }
                             | Primitive::Line { .. }
                             | Primitive::SlantedBar { .. }
+                            | Primitive::PolygonBar { .. }
                     ) {
                         start += 1;
                         continue;
@@ -160,6 +161,7 @@ pub(super) fn sync_widget_fragments(
                                     | Primitive::BezierGradient { .. }
                                     | Primitive::Line { .. }
                                     | Primitive::SlantedBar { .. }
+                                    | Primitive::PolygonBar { .. }
                             )
                             || !valid_clip(next_item.clip)
                             || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
@@ -415,6 +417,7 @@ pub(super) fn sync_widget_fragments(
                         | Primitive::BezierGradient { .. }
                         | Primitive::Line { .. }
                         | Primitive::SlantedBar { .. }
+                        | Primitive::PolygonBar { .. }
                 ) && item.z == batch.first_z
                     && entry.desired.target_camera == old_batch_key.clip.target_camera
                     && ClipGroupKey::new(item.clip, entry.desired.target_camera)
@@ -532,6 +535,7 @@ pub(super) fn sync_widget_fragments(
                         | Primitive::BezierGradient { .. }
                         | Primitive::Line { .. }
                         | Primitive::SlantedBar { .. }
+                        | Primitive::PolygonBar { .. }
                 ) || next_item.z != first_z
                     || entries[end].desired.target_camera != clip.target_camera
                     || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera) != clip
@@ -546,6 +550,7 @@ pub(super) fn sync_widget_fragments(
                     | Primitive::BezierGradient { .. }
                     | Primitive::Line { .. }
                     | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
             ) || !valid_clip(item.clip)
                 || end - start < 2
             {
@@ -693,6 +698,7 @@ pub(super) fn sync_widget_fragments(
                     Primitive::Bezier { .. }
                     | Primitive::BezierGradient { .. }
                     | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
                     | Primitive::BezierArea { .. },
                     Some(_),
                 ) => bezier_material_values(&item),

@@ -64,6 +64,7 @@ pub(super) fn sync_widget_fragment_bezier_group(
                     | Primitive::BezierGradient { .. }
                     | Primitive::Line { .. }
                     | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
             );
         let mut end = start + 1;
         if can_batch {
@@ -77,6 +78,7 @@ pub(super) fn sync_widget_fragment_bezier_group(
                             | Primitive::BezierGradient { .. }
                             | Primitive::Line { .. }
                             | Primitive::SlantedBar { .. }
+                            | Primitive::PolygonBar { .. }
                     )
                     || !valid_clip(item.clip)
                     || Some(ClipGroupKey::new(item.clip, desired.target_camera)) != clip
