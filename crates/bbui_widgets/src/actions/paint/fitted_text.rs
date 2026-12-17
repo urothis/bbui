@@ -25,6 +25,43 @@ pub fn paint_fitted_text(
     theme: &Theme,
     output: &mut Vec<DrawItem>,
 ) {
+    paint_fitted_text_with_measurement(world, clip, z, text, theme, output, None);
+}
+
+/// Paint with a glyph width already measured by the caller for layout.
+/// This avoids reshaping and a second cache lookup when the width also sets
+/// an adjacent column's geometry.
+pub fn paint_fitted_text_with_measured_width(
+    world: &mut World,
+    clip: ClipRect,
+    z: i32,
+    text: FittedText<'_>,
+    measured_width: f32,
+    theme: &Theme,
+    output: &mut Vec<DrawItem>,
+) {
+    paint_fitted_text_with_measurement(
+        world,
+        clip,
+        z,
+        text,
+        theme,
+        output,
+        measured_width
+            .is_finite()
+            .then_some(measured_width.max(0.0)),
+    );
+}
+
+fn paint_fitted_text_with_measurement(
+    world: &mut World,
+    clip: ClipRect,
+    z: i32,
+    text: FittedText<'_>,
+    theme: &Theme,
+    output: &mut Vec<DrawItem>,
+    measured_width: Option<f32>,
+) {
     let font = TextFont {
         font: FontSource::list([
             FontSource::Family(text.face.family.clone().into()),
@@ -35,8 +72,10 @@ pub fn paint_fitted_text(
     };
     let letter_spacing = LetterSpacing::Px(text.spacing);
     let mut origin = text.origin;
-    let measured = (!text.wrap).then(|| {
-        measured_text_width_with_font(world, None, text.text, &font, letter_spacing, text.size)
+    let measured = measured_width.or_else(|| {
+        (!text.wrap).then(|| {
+            measured_text_width_with_font(world, None, text.text, &font, letter_spacing, text.size)
+        })
     });
     let scale_x = measured.map_or(text.scale_x, |width| {
         if width > text.width && text.width > 0.0 {

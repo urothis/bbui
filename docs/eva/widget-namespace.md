@@ -194,11 +194,11 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 
 | Source widget | BBUI starting point | Work |
 | --- | --- | --- |
-| [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | `display::accordion_with_japanese`, native `Panel` | Implemented: numbered source rows, optional Japanese marks, single/multiple expansion, native reveal and accessibility. |
+| [Accordion](https://www.ff.bio/ui/evangelion/components/accordion) | `display::accordion_with_japanese`, native `Panel` | Implemented: numbered source rows, optional Japanese marks, measured source grid columns for the title and Japanese text, single/multiple expansion, native reveal and accessibility. |
 | [Alert](https://www.ff.bio/ui/evangelion/components/alert) | `Alert`, `AlertAppearance` | Implemented: source severity banners with semantic severity and accessible live regions. |
 | [Badge](https://www.ff.bio/ui/evangelion/components/badge) | `Badge`, `Tag` | Implemented: six published treatments, boxed in Original and bare in Modern/Mono, with semantic palette, per-widget color/gradient overrides, and source type roles. |
 | [Card](https://www.ff.bio/ui/evangelion/components/card) | `EvaShowCard`, native `Button` for Chamber | Implemented: typed Episode, Monolith, and Chamber cards with host-owned vote state, glyph outline, and optional GPU gradient border. See [card API and benchmarks](cards.md). |
-| [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | `display::collapsible_with_japanese`, native `Panel` | Implemented: file eyebrow, title, separate action target, native animated reveal and persistent state. |
+| [Collapsible](https://www.ff.bio/ui/evangelion/components/collapsible) | `display::collapsible_with_japanese`, native `Panel` | Implemented: file eyebrow, title fitted to the source head/action gap, separate action target, native animated reveal and persistent state. |
 | [Stat Tile](https://www.ff.bio/ui/evangelion/components/stat-tile) | `Label`, `Panel` | Implemented: optional key, value, separately styled unit, and caption with host-owned readings. |
 | [Status Plate](https://www.ff.bio/ui/evangelion/components/status-plate) | `Badge`, `Alert`, live-region support | Implemented: state plate with polite announcements and text/shape state cues. |
 

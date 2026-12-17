@@ -4,15 +4,56 @@ use crate::{
     disclosures::{DisclosureKind, EvaDisclosure},
 };
 use bbui_style::Theme;
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bbui_widgets::{
     Panel,
-    actions::{FittedText, paint_fitted_text, widget_paint_theme},
+    actions::{
+        FittedText, measured_text_width_with_font, paint_fitted_text,
+        paint_fitted_text_with_measured_width, widget_paint_theme,
+    },
 };
+use bevy_text::{FontSource, LetterSpacing, TextFont};
 
 struct DisclosureGeometry {
     pub rect: Rect,
     pub clip: ClipRect,
     pub z: i32,
+}
+
+fn accordion_text_columns(
+    world: &mut World,
+    rect: Rect,
+    density: f32,
+    font_scale: f32,
+    japanese: &str,
+    face: &bbui_text::UiFontFace,
+) -> (f32, f32, f32, f32) {
+    // Source grid: 14px outer padding, 28px number, 16px chevron, and
+    // three 10px gaps. The Japanese column is sized by its actual glyphs.
+    let remaining = (rect.width - 102.0 * density).max(0.0);
+    let measured_japanese_width = if japanese.is_empty() {
+        0.0
+    } else {
+        let size = 15.0 * font_scale;
+        let font = TextFont {
+            font: FontSource::list([
+                FontSource::Family(face.family.clone().into()),
+                FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+            ]),
+            weight: bevy_text::FontWeight(face.weight),
+            ..TextFont::from_font_size(size)
+        };
+        measured_text_width_with_font(world, None, japanese, &font, LetterSpacing::default(), size)
+    };
+    let japanese_width = (measured_japanese_width * 0.78).min(remaining);
+    let title_width = remaining - japanese_width;
+    let japanese_x = rect.x + rect.width - 40.0 * density - japanese_width;
+    (
+        title_width,
+        japanese_x,
+        japanese_width,
+        measured_japanese_width,
+    )
 }
 
 pub(crate) fn paint_eva_disclosure(paint: &mut PaintEntityContext<'_>) {
@@ -73,6 +114,15 @@ fn paint_disclosure(
             japanese,
             last,
         } => {
+            let (title_width, japanese_x, japanese_width, measured_japanese_width) =
+                accordion_text_columns(
+                    world,
+                    rect,
+                    scale,
+                    disclosure.theme.font_scale,
+                    japanese,
+                    disclosure.theme.typography.face(EvaFontRole::Mincho),
+                );
             if panel.state.target_expanded && !fui {
                 output.push(item(
                     clip,
@@ -128,35 +178,37 @@ fn paint_disclosure(
                 theme,
                 output,
             );
-            paint_fitted_text(
-                world,
-                clip,
-                z + 2,
-                FittedText {
-                    text: &panel.title,
-                    origin: [rect.x + 52.0 * scale, rect.y + 12.0 * scale],
-                    width: (rect.width - 214.0 * scale).max(50.0),
-                    size: 16.0 * disclosure.theme.font_scale,
-                    color: title_color,
-                    face: disclosure.theme.typography.face(EvaFontRole::Action),
-                    centered: false,
-                    scale_x: 1.0,
-                    spacing: 0.8,
-                    outline: 0.0,
-                    wrap: false,
-                },
-                theme,
-                output,
-            );
-            if !japanese.is_empty() {
+            if title_width > 0.0 {
                 paint_fitted_text(
                     world,
                     clip,
                     z + 2,
                     FittedText {
+                        text: &panel.title,
+                        origin: [rect.x + 52.0 * scale, rect.y + 12.0 * scale],
+                        width: title_width,
+                        size: 16.0 * disclosure.theme.font_scale,
+                        color: title_color,
+                        face: disclosure.theme.typography.face(EvaFontRole::Action),
+                        centered: false,
+                        scale_x: 1.0,
+                        spacing: 0.8,
+                        outline: 0.0,
+                        wrap: false,
+                    },
+                    theme,
+                    output,
+                );
+            }
+            if !japanese.is_empty() && japanese_width > 0.0 {
+                paint_fitted_text_with_measured_width(
+                    world,
+                    clip,
+                    z + 2,
+                    FittedText {
                         text: japanese,
-                        origin: [rect.x + rect.width - 156.0 * scale, rect.y + 13.0 * scale],
-                        width: 112.0 * scale,
+                        origin: [japanese_x, rect.y + 13.0 * scale],
+                        width: japanese_width,
                         size: 15.0 * disclosure.theme.font_scale,
                         color: accent,
                         face: disclosure.theme.typography.face(EvaFontRole::Mincho),
@@ -166,6 +218,7 @@ fn paint_disclosure(
                         outline: 0.0,
                         wrap: false,
                     },
+                    measured_japanese_width,
                     theme,
                     output,
                 );
@@ -215,6 +268,7 @@ fn paint_disclosure(
             reveal_label,
             conceal_label,
         } => {
+            let heading_width = (rect.width - 132.0 * scale).max(0.0);
             if disclosure.visuals.gradient.len() >= 2 {
                 output.push(item(
                     clip,
@@ -237,7 +291,7 @@ fn paint_disclosure(
                     output,
                 );
             }
-            if !japanese.is_empty() {
+            if !japanese.is_empty() && heading_width > 0.0 {
                 paint_fitted_text(
                     world,
                     clip,
@@ -245,7 +299,7 @@ fn paint_disclosure(
                     FittedText {
                         text: japanese,
                         origin: [rect.x + 14.0 * scale, rect.y + 12.0 * scale],
-                        width: rect.width - 132.0 * scale,
+                        width: heading_width,
                         size: 12.0 * disclosure.theme.font_scale,
                         color: accent,
                         face: disclosure.theme.typography.face(EvaFontRole::Mincho),
@@ -259,26 +313,28 @@ fn paint_disclosure(
                     output,
                 );
             }
-            paint_fitted_text(
-                world,
-                clip,
-                z + 2,
-                FittedText {
-                    text: &panel.title,
-                    origin: [rect.x + 14.0 * scale, rect.y + 29.0 * scale],
-                    width: rect.width - 160.0 * scale,
-                    size: 17.0 * disclosure.theme.font_scale,
-                    color: ink,
-                    face: disclosure.theme.typography.face(EvaFontRole::Action),
-                    centered: false,
-                    scale_x: 1.0,
-                    spacing: 1.0,
-                    outline: 0.0,
-                    wrap: false,
-                },
-                theme,
-                output,
-            );
+            if heading_width > 0.0 {
+                paint_fitted_text(
+                    world,
+                    clip,
+                    z + 2,
+                    FittedText {
+                        text: &panel.title,
+                        origin: [rect.x + 14.0 * scale, rect.y + 29.0 * scale],
+                        width: heading_width,
+                        size: 17.0 * disclosure.theme.font_scale,
+                        color: ink,
+                        face: disclosure.theme.typography.face(EvaFontRole::Action),
+                        centered: false,
+                        scale_x: 1.0,
+                        spacing: 1.0,
+                        outline: 0.0,
+                        wrap: false,
+                    },
+                    theme,
+                    output,
+                );
+            }
             let action = Rect {
                 x: rect.x + rect.width - 106.0 * scale,
                 y: rect.y + 17.0 * scale,
@@ -363,5 +419,45 @@ fn push_rect_outline_with_width(
                 color,
             },
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accordion_grid_sizes_japanese_by_glyphs_and_leaves_title_space() {
+        let mut world = World::new();
+        let theme = crate::EvaTheme::default();
+        let face = theme.typography.face(EvaFontRole::Mincho);
+        let wide = Rect {
+            x: 20.0,
+            y: 0.0,
+            width: 540.0,
+            height: 42.0,
+        };
+        let (title, jp_x, jp_width, _) =
+            accordion_text_columns(&mut world, wide, 1.0, 1.0, "起動制御", face);
+        assert!(title > 300.0);
+        assert!(jp_width > 0.0);
+        assert!((wide.x + 52.0 + title + 10.0 - jp_x).abs() < 0.01);
+        assert!((jp_x + jp_width - (wide.x + wide.width - 40.0)).abs() < 0.01);
+
+        let narrow = Rect {
+            width: 220.0,
+            ..wide
+        };
+        let (narrow_title, narrow_jp_x, narrow_jp_width, _) =
+            accordion_text_columns(&mut world, narrow, 1.0, 1.0, "起動制御", face);
+        assert!(narrow_title < title);
+        assert!(narrow_title >= 0.0);
+        assert!(narrow_jp_width <= jp_width);
+        assert!((narrow.x + 52.0 + narrow_title + 10.0 - narrow_jp_x).abs() < 0.01);
+
+        let (plain_title, _, plain_jp_width, _) =
+            accordion_text_columns(&mut world, narrow, 1.0, 1.0, "", face);
+        assert_eq!(plain_jp_width, 0.0);
+        assert_eq!(plain_title, 118.0);
     }
 }

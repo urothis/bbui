@@ -941,7 +941,7 @@ mod paint;
 pub use paint::collect_widget_paint;
 pub use paint::text::{measured_text_width_with_font, styled_text_primitive};
 use paint::*;
-pub use paint::{FittedText, paint_fitted_text};
+pub use paint::{FittedText, paint_fitted_text, paint_fitted_text_with_measured_width};
 
 #[cfg(test)]
 #[path = "actions/tests.rs"]
