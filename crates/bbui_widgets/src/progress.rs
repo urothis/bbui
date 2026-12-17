@@ -12,6 +12,11 @@ pub struct MeterValue {
     pub max: f32,
 }
 
+/// Human-readable meter value announced alongside its numeric range.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct MeterValueText(pub String);
+
 /// Colors across the filled part of a progress bar.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum ProgressFill {

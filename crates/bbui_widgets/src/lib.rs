@@ -111,7 +111,7 @@ pub use panels::{
 };
 pub use popover_panel::{PopoverPanel, PopoverPanelOptions};
 pub use progress::{
-    MeterValue, Progress, ProgressCorners, ProgressFill, ProgressStyle,
+    MeterValue, MeterValueText, Progress, ProgressCorners, ProgressFill, ProgressStyle,
     progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,
     progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
 };

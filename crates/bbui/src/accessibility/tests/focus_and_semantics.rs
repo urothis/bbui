@@ -81,7 +81,7 @@ fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
 
 #[test]
 fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
-    use bbui_widgets::{MeterValue, WidgetNode, WidgetTree};
+    use bbui_widgets::{MeterValue, MeterValueText, WidgetNode, WidgetTree};
 
     let mut world = World::new();
     let value = WidgetNode::label("34")
@@ -90,12 +90,14 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
             min: 0.0,
             max: 80.0,
         })
-        .with_accessible_name("Disk 1, below threshold");
+        .with_component(MeterValueText("43%, below threshold".into()))
+        .with_accessible_name("Disk 1");
     let root = WidgetTree::new(value).spawn(&mut world, None).unwrap();
     sync_accessibility(&mut world);
     let node = &world.get::<AccessibilityNode>(root).unwrap().0;
     assert_eq!(node.role(), Role::Meter);
-    assert_eq!(node.label(), Some("Disk 1, below threshold"));
+    assert_eq!(node.label(), Some("Disk 1"));
+    assert_eq!(node.value(), Some("43%, below threshold"));
     assert_eq!(node.numeric_value(), Some(34.0));
     assert_eq!(node.min_numeric_value(), Some(0.0));
     assert_eq!(node.max_numeric_value(), Some(80.0));
@@ -103,7 +105,7 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 
 #[test]
 fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
-    use bbui_eva::telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with};
+    use bbui_eva::telemetry::{LevelBarColumn, LevelBarsHandle, LevelBarsOptions, level_bars_with};
     use bbui_eva::{EvaTheme, EvaVisuals};
     use bbui_widgets::WidgetTree;
 
@@ -127,24 +129,46 @@ fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
         },
     ];
     let mut world = World::new();
-    let node = level_bars_with(
-        &theme,
-        &columns,
-        &LevelBarsOptions::default(),
-        &EvaVisuals::default(),
-    )
-    .unwrap();
-    WidgetTree::new(node).spawn(&mut world, None).unwrap();
+    let options = LevelBarsOptions {
+        threshold: Some(55.0),
+        ..Default::default()
+    };
+    let node = level_bars_with(&theme, &columns, &options, &EvaVisuals::default()).unwrap();
+    let root = WidgetTree::new(node).spawn(&mut world, None).unwrap();
     sync_accessibility(&mut world);
-    let meters = world
+    let meters: Vec<_> = world
         .iter_entities()
         .filter_map(|entry| {
             entry
                 .get::<AccessibilityNode>()
                 .filter(|node| node.0.role() == Role::Meter)
+                .map(|node| {
+                    (
+                        node.0.label().unwrap_or_default().to_owned(),
+                        node.0.value().unwrap_or_default().to_owned(),
+                    )
+                })
         })
-        .count();
-    assert_eq!(meters, 2);
+        .collect();
+    assert!(meters.contains(&("One".into(), "18%, below threshold".into())));
+    assert!(meters.contains(&("Two".into(), "62%".into())));
+    let mut bound = LevelBarsHandle::bind(
+        &world,
+        root,
+        &columns,
+        &options,
+        &theme,
+        &EvaVisuals::default(),
+    )
+    .unwrap();
+    assert_eq!(bound.set_value(&mut world, 0, 70.0), Ok(true));
+    sync_accessibility(&mut world);
+    let updated = world
+        .iter_entities()
+        .filter_map(|entry| entry.get::<AccessibilityNode>())
+        .find(|node| node.0.role() == Role::Meter && node.0.label() == Some("One"))
+        .unwrap();
+    assert_eq!(updated.0.value(), Some("70%"));
 }
 
 #[test]

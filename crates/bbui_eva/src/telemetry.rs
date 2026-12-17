@@ -5,7 +5,9 @@ use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::WidgetDefinition;
-use bbui_widgets::{MeterValue, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode};
+use bbui_widgets::{
+    MeterValue, MeterValueText, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode,
+};
 use bevy_ecs::prelude::{Component, Entity, World};
 
 #[path = "telemetry/countdown_console.rs"]
@@ -459,6 +461,15 @@ struct ResolvedLevelBar {
     below_threshold: bool,
 }
 
+fn level_meter_text(value: f32, max: f32, below_threshold: bool) -> String {
+    let percentage = ((value / max).clamp(0.0, 1.0) * 100.0).round();
+    if below_threshold {
+        format!("{percentage:.0}%, below threshold")
+    } else {
+        format!("{percentage:.0}%")
+    }
+}
+
 fn resolve_level_bar(
     theme: &EvaTheme,
     value: f32,
@@ -564,11 +575,6 @@ pub fn level_bars_with(
         paint.colors[index] = resolved.color;
         paint.gradient_allowed[index] = resolved.gradient_allowed;
         let name = column.label.as_deref().unwrap_or(&column.id);
-        let status = if resolved.below_threshold {
-            ", below threshold"
-        } else {
-            ""
-        };
         let value_node = if options.show_values {
             WidgetNode::label(format!("{:.0}", column.value))
                 .with_style(text(resolved.color, 11.0 * theme.font_scale))
@@ -587,7 +593,12 @@ pub fn level_bars_with(
                     min: 0.0,
                     max,
                 })
-                .with_accessible_name(format!("{name}: {:.1} of {max:.1}{status}", column.value)),
+                .with_component(MeterValueText(level_meter_text(
+                    column.value,
+                    max,
+                    resolved.below_threshold,
+                )))
+                .with_accessible_name(name),
         );
         if options.labels {
             labels.push(

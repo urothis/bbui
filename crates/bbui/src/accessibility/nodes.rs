@@ -750,6 +750,9 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         node.set_numeric_value(f64::from(meter.value));
         node.set_min_numeric_value(f64::from(meter.min));
         node.set_max_numeric_value(f64::from(meter.max));
+        if let Some(text) = world.get::<MeterValueText>(entity) {
+            node.set_value(text.0.clone());
+        }
         return Some(node);
     }
     if let Some(progress) = world.get::<Progress>(entity) {

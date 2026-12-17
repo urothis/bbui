@@ -17,7 +17,6 @@ pub enum LevelBarsUpdateError {
 #[derive(Debug, Clone)]
 struct BoundColumn {
     key: String,
-    name: String,
     entity: Entity,
     value: f32,
     max: f32,
@@ -96,18 +95,16 @@ impl LevelBarsHandle {
                 visuals,
                 max,
             );
-            let status = if resolved.below_threshold {
-                ", below threshold"
-            } else {
-                ""
-            };
-            let accessible = format!("{name}: {:.1} of {max:.1}{status}", column.value);
+            let value_text = level_meter_text(column.value, max, resolved.below_threshold);
             if world
                 .get::<MeterValue>(entity)
                 .is_none_or(|meter| meter.max != max || meter.value != column.value.clamp(0.0, max))
                 || world
                     .get::<UiAccessibleName>(entity)
-                    .is_none_or(|current| current.0 != accessible)
+                    .is_none_or(|current| current.0 != name)
+                || world
+                    .get::<MeterValueText>(entity)
+                    .is_none_or(|current| current.0 != value_text)
                 || (options.show_values
                     && (world
                         .get::<Label>(entity)
@@ -121,7 +118,6 @@ impl LevelBarsHandle {
             }
             bound.push(BoundColumn {
                 key,
-                name,
                 entity,
                 value: column.value,
                 max,
@@ -167,6 +163,7 @@ impl LevelBarsHandle {
                 .get::<MeterValue>(column.entity)
                 .is_none_or(|meter| meter.max != column.max)
             || world.get::<UiAccessibleName>(column.entity).is_none()
+            || world.get::<MeterValueText>(column.entity).is_none()
             || (self.options.show_values
                 && (world.get::<Label>(column.entity).is_none()
                     || world.get::<UiInlineStyle>(column.entity).is_none()))
@@ -205,16 +202,11 @@ impl LevelBarsHandle {
         {
             meter.value = meter_value;
         }
-        let status = if resolved.below_threshold {
-            ", below threshold"
-        } else {
-            ""
-        };
-        let accessible = format!("{}: {value:.1} of {:.1}{status}", column.name, column.max);
-        if let Some(mut name) = world.get_mut::<UiAccessibleName>(column.entity)
-            && name.0 != accessible
+        let value_text = level_meter_text(value, column.max, resolved.below_threshold);
+        if let Some(mut text) = world.get_mut::<MeterValueText>(column.entity)
+            && text.0 != value_text
         {
-            name.0 = accessible;
+            text.0 = value_text;
         }
         if self.options.show_values {
             let displayed = format!("{value:.0}");
@@ -309,7 +301,13 @@ mod tests {
             world
                 .get::<UiAccessibleName>(first)
                 .map(|name| name.0.as_str()),
-            Some("ALPHA: 70.0 of 100.0")
+            Some("ALPHA")
+        );
+        assert_eq!(
+            world
+                .get::<MeterValueText>(first)
+                .map(|text| text.0.as_str()),
+            Some("70%")
         );
         assert_eq!(
             world
@@ -388,7 +386,13 @@ mod tests {
             world
                 .get::<UiAccessibleName>(value_entity)
                 .map(|name| name.0.as_str()),
-            Some("signal: 150.0 of 200.0")
+            Some("signal")
+        );
+        assert_eq!(
+            world
+                .get::<MeterValueText>(value_entity)
+                .map(|text| text.0.as_str()),
+            Some("75%")
         );
         columns[0].value = 150.0;
         let expected = level_bars_with(&theme, &columns, &options, &visuals).expect("valid bars");
