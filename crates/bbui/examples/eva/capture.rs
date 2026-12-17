@@ -84,26 +84,29 @@ pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
 
 pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (App, Handle<Image>) {
     let mut app = App::new();
-    app.add_plugins(
-        DefaultPlugins
-            .set(WindowPlugin {
-                primary_window: None,
-                exit_condition: ExitCondition::DontExit,
+    let plugins = DefaultPlugins
+        .set(WindowPlugin {
+            primary_window: None,
+            exit_condition: ExitCondition::DontExit,
+            ..default()
+        })
+        .set(RenderPlugin {
+            render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                force_fallback_adapter: false,
                 ..default()
-            })
-            .set(RenderPlugin {
-                render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
-                    force_fallback_adapter: false,
-                    ..default()
-                })),
-                ..default()
-            })
-            .disable::<WinitPlugin>()
-            .disable::<bevy::pbr::PbrPlugin>(),
-    )
-    .add_plugins(BbuiPlugin)
-    .add_plugins(bbui_eva::EvaPlugin)
-    .init_resource::<Frames>();
+            })),
+            ..default()
+        })
+        .disable::<WinitPlugin>();
+    let plugins = if CAPTURE_PREFIX == "topography-gallery" {
+        plugins
+    } else {
+        plugins.disable::<bevy::pbr::PbrPlugin>()
+    };
+    app.add_plugins(plugins)
+        .add_plugins(BbuiPlugin)
+        .add_plugins(bbui_eva::EvaPlugin)
+        .init_resource::<Frames>();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::ZERO,
     ));

@@ -143,3 +143,6 @@ pub(crate) use solenoid::paint_eva_solenoid;
 
 mod waveform;
 pub(crate) use waveform::paint_eva_waveform;
+
+mod topography;
+pub(crate) use topography::paint_eva_topo_map;

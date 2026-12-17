@@ -12,6 +12,7 @@ pub mod display;
 pub mod flow;
 pub mod system_map;
 pub mod telemetry;
+pub mod topography;
 
 fn rgb(hex: u32) -> bbui_style::Rgba {
     bbui_style::Rgba(

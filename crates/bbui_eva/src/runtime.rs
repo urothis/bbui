@@ -133,6 +133,7 @@ impl Plugin for EvaPlugin {
             .register_widget::<hex_field::EvaHexField>()
             .register_widget::<solenoid::EvaSolenoidGraph>()
             .register_widget::<waveform::EvaWaveform>()
+            .register_widget::<crate::topography::EvaTopoMap>()
             .register_widget::<signals::EvaSyncView>()
             .register_widget::<EvaShowCard>()
             .register_widget::<EvaDisclosure>()
@@ -146,6 +147,9 @@ impl Plugin for EvaPlugin {
             .register_widget::<telemetry::LevelBarsPaint>()
             .add_observer(crate::disclosures::on_panel_insert)
             .add_message::<HexFieldClicked>()
+            .add_message::<crate::topography::TopoMarkerSelected>()
+            .add_message::<crate::topography::TopoViewChanged>()
+            .add_message::<crate::topography::TopoFullscreenRequested>()
             .add_message::<crate::ChartRangeChanged>()
             .add_message::<connectors::ConnectorChanged>()
             .add_message::<flow::FlowEvent>()
@@ -158,6 +162,15 @@ impl Plugin for EvaPlugin {
                     .in_set(UiSystems::Widgets)
                     .after(bbui_widgets::actions::process_routed_widget_events)
                     .before(bbui_widgets::actions::apply_widget_actions),
+            )
+            .add_systems(
+                Update,
+                crate::topography::process_topo_input
+                    .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty())
+                    .in_set(EvaViewSet::Widgets)
+                    .in_set(UiSystems::Widgets)
+                    .after(crate::accessibility::process_proxy_actions)
+                    .before(bbui_widgets::actions::collect_widget_paint),
             )
             .add_systems(
                 Update,
@@ -259,6 +272,7 @@ struct EvaPaintDirty {
     hex: Vec<Entity>,
     solenoid: Vec<Entity>,
     waveform: Vec<Entity>,
+    topography: Vec<Entity>,
     sync: Vec<Entity>,
     cards: Vec<Entity>,
     disclosures: Vec<Entity>,
@@ -302,6 +316,7 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<hex_field::EvaHexField>(),
                     world.register_component::<solenoid::EvaSolenoidGraph>(),
                     world.register_component::<waveform::EvaWaveform>(),
+                    world.register_component::<crate::topography::EvaTopoMap>(),
                     world.register_component::<signals::EvaSyncView>(),
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
@@ -412,6 +427,17 @@ fn collect_eva_dirty_query(
     hex: Query<Entity, PaintChanges<hex_field::EvaHexField>>,
     solenoids: Query<Entity, PaintChanges<solenoid::EvaSolenoidGraph>>,
     waveforms: Query<Entity, PaintChanges<waveform::EvaWaveform>>,
+    topography: Query<
+        Entity,
+        (
+            With<crate::topography::EvaTopoMap>,
+            Or<(
+                Changed<crate::topography::EvaTopoMap>,
+                Changed<crate::topography::TopoInteraction>,
+                Changed<UiLayoutResult>,
+            )>,
+        ),
+    >,
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
     cards: Query<Entity, PaintChanges<EvaShowCard>>,
     disclosures: Query<
@@ -442,6 +468,7 @@ fn collect_eva_dirty_query(
         hex: hex.iter().collect(),
         solenoid: solenoids.iter().collect(),
         waveform: waveforms.iter().collect(),
+        topography: topography.iter().collect(),
         sync: sync_views.iter().collect(),
         cards: cards.iter().collect(),
         disclosures: disclosures.iter().collect(),
@@ -507,6 +534,15 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_waveform,
             &pending.waveform,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.topography.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<crate::topography::EvaTopoMap>(
+            world,
+            paint::paint_eva_topo_map,
+            &pending.topography,
             &pending.hierarchy,
             pending.full,
         );

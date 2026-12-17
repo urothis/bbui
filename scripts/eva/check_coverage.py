@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
+import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -13,16 +17,58 @@ from capture_animations import encoded_durations, frame_count_for
 
 ROOT = Path(__file__).resolve().parents[2]
 AUDIT = ROOT / "docs/eva/source-audit.md"
+MANIFEST = ROOT / "docs/eva/source-manifest.json"
 COVERAGE = ROOT / "docs/eva/visual-coverage.md"
 CLIP = re.compile(r"\(\.\./visuals/eva/animations/([^)]+\.webp)\)")
 
 
-def audited_components() -> list[str]:
-    return [
-        match.group(1)
+def audited_components() -> dict[str, str]:
+    return {
+        match.group(1): match.group(2)
         for line in AUDIT.read_text().splitlines()
-        if (match := re.match(r"\| \[([^]]+)\]\(https://www\.ff\.bio/", line))
-    ]
+        if (match := re.match(r"\| \[([^]]+)\]\((https://www\.ff\.bio/ui/evangelion/(?:components|blocks)/[^)]+)\)", line))
+    }
+
+
+def source_inventory() -> tuple[dict[str, str], int]:
+    manifest = json.loads(MANIFEST.read_text())
+    rows = manifest["components"] + manifest["blocks"]
+    if len(manifest["components"]) != 42 or len(manifest["blocks"]) != 1:
+        raise ValueError("source manifest must have 42 components and one block")
+    inventory = {row["name"]: row["url"] for row in rows}
+    if len(inventory) != len(rows):
+        raise ValueError("duplicate source manifest name")
+    if any(row.get("parity") not in {"open", "verified"} for row in rows):
+        raise ValueError("every source entry needs explicit open/verified parity")
+    return inventory, sum(row["parity"] == "verified" for row in rows)
+
+
+class SourceLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            return
+        href = dict(attrs).get("href") or ""
+        if re.fullmatch(r"/ui/evangelion/(?:components|blocks)/[a-z-]+", href):
+            self.links.add("https://www.ff.bio" + href)
+
+
+def check_upstream(inventory: dict[str, str]) -> list[str]:
+    with urllib.request.urlopen("https://www.ff.bio/ui/evangelion", timeout=20) as response:
+        html = response.read().decode("utf-8")
+    links = SourceLinks()
+    links.feed(html)
+    if not links.links:
+        return ["source navigation could not be parsed"]
+    errors = []
+    for url in sorted(links.links - set(inventory.values())):
+        errors.append(f"untracked source entry: {url}")
+    for url in sorted(set(inventory.values()) - links.links):
+        errors.append(f"manifest entry missing upstream: {url}")
+    return errors
 
 
 def mapped_components() -> dict[str, list[str]]:
@@ -37,12 +83,20 @@ def mapped_components() -> dict[str, list[str]]:
     return mapped
 
 
-def check() -> list[str]:
+def check(*, upstream: bool = False) -> list[str]:
     errors: list[str] = []
+    inventory, verified = source_inventory()
     audited = audited_components()
     mapped = mapped_components()
-    if len(audited) != 42 or len(set(audited)) != 42:
-        errors.append(f"source audit has {len(audited)} rows, expected 42 unique entries")
+    if upstream:
+        errors.extend(check_upstream(inventory))
+    for name in sorted(inventory.keys() - audited.keys()):
+        errors.append(f"source entry missing from audit: {name}")
+    for name in sorted(audited.keys() - inventory.keys()):
+        errors.append(f"audit entry absent from source manifest: {name}")
+    for name in sorted(inventory.keys() & audited.keys()):
+        if inventory[name] != audited[name]:
+            errors.append(f"source URL mismatch: {name}")
     for name in sorted(set(audited) - mapped.keys()):
         errors.append(f"missing visual coverage: {name}")
     for name in sorted(mapped.keys() - set(audited)):
@@ -104,13 +158,18 @@ def check() -> list[str]:
                     image.verify()
             except (OSError, ValueError) as error:
                 errors.append(f"invalid screenshot {screenshot.name}: {error}")
-    print(f"{len(audited)} audited components; {len(mapped)} coverage rows; "
+    print(f"{len(inventory)} source entries; {len(audited)} audit rows; "
+          f"{verified} source-verified; {len(mapped)} coverage rows; "
           f"{len(gallery_clips)} gallery clips")
     return errors
 
 
 if __name__ == "__main__":
-    failures = check()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check-upstream", action="store_true",
+                        help="compare the committed source manifest with the live source navigation")
+    args = parser.parse_args()
+    failures = check(upstream=args.check_upstream)
     for failure in failures:
         print(f"FAIL: {failure}")
     raise SystemExit(bool(failures))

@@ -1500,3 +1500,71 @@ fn eva_chart_headings_use_source_faces_and_measured_spacing() {
     );
     assert!((japanese_x - title_x - width - 10.0).abs() < 0.01);
 }
+
+#[test]
+fn topographic_view_controls_work_without_connectors_mounted() {
+    use crate::topography::{EvaTopoMap, TopoInteraction, TopoView};
+    use bbui_layout::UiLayoutResult;
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let camera = app
+        .world_mut()
+        .spawn((
+            Camera3d::default(),
+            Camera::default(),
+            Transform::default(),
+            GlobalTransform::default(),
+        ))
+        .id();
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 600.0), 1.0),
+        ))
+        .id();
+    let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+    let map = WidgetTree::new(EvaTopoMap::new(theme, camera).view())
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    app.update();
+    let rect = app.world().get::<UiLayoutResult>(map).unwrap().rect;
+    let position = [
+        rect.x + rect.width - 200.0 + 48.0 + 10.0,
+        rect.y + 58.0 + 12.0,
+    ];
+    let mut queue = app.world_mut().resource_mut::<bbui_core::UiInputQueue>();
+    queue.push(bbui_core::UiInputEvent::PointerMove {
+        window,
+        position,
+        time_seconds: 0.0,
+    });
+    queue.push(bbui_core::UiInputEvent::PointerButton {
+        window,
+        button: UiPointerButton::Primary,
+        pressed: true,
+        position,
+        time_seconds: 0.01,
+    });
+    queue.push(bbui_core::UiInputEvent::PointerButton {
+        window,
+        button: UiPointerButton::Primary,
+        pressed: false,
+        position,
+        time_seconds: 0.02,
+    });
+    app.update();
+    assert_eq!(
+        app.world().get::<TopoInteraction>(map).unwrap().view,
+        TopoView::Top
+    );
+}

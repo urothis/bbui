@@ -137,6 +137,10 @@ name = "eva_telemetry_gallery"
 path = "examples/eva/telemetry.rs"
 
 [[example]]
+name = "eva_topography_gallery"
+path = "examples/eva/topography.rs"
+
+[[example]]
 name = "eva_waveform_gallery"
 path = "examples/eva/waveform.rs"
 

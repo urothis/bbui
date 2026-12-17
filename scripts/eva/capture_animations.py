@@ -119,6 +119,7 @@ def main() -> None:
     parser.add_argument("--signals", action="store_true", help="capture the signal gallery")
     parser.add_argument("--sync-block", action="store_true", help="capture the sync block gallery")
     parser.add_argument("--waveform", action="store_true", help="capture the waveform gallery")
+    parser.add_argument("--topography", action="store_true", help="capture the native 3D Topographic Map gallery")
     parser.add_argument("--solenoid", action="store_true", help="capture the projected solenoid graph gallery")
     parser.add_argument("--solenoid-closeup", action="store_true", help="capture the horizontal solenoid closeup")
     parser.add_argument("--hex-field", action="store_true", help="capture the hex field gallery")
@@ -139,7 +140,7 @@ def main() -> None:
     parser.add_argument("--release", action="store_true", help="capture with the optimized renderer build")
     args = parser.parse_args()
     profile_args = ["--release"] if args.release else []
-    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
+    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.topography, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
         parser.error("choose one gallery")
     if args.emergency_takeover:
         example, size, prefix = "eva_emergency_takeover_gallery", (1280, 900), "emergency-takeover-gallery"
@@ -171,6 +172,8 @@ def main() -> None:
         example, size, prefix = "eva_connectors_gallery", (1320, 2080), "connectors-gallery"
     elif args.hex_field:
         example, size, prefix = "eva_hex_field_gallery", (1280, 800), "hex-field-gallery"
+    elif args.topography:
+        example, size, prefix = "eva_topography_gallery", (1320, 720), "topography-gallery"
     elif args.waveform:
         example, size, prefix = "eva_waveform_gallery", (1280, 800), "waveform-gallery"
     elif args.solenoid:
@@ -199,7 +202,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.solenoid or args.solenoid_closeup or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
+            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.topography or args.solenoid or args.solenoid_closeup or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
             batches = ([(start, min(start + 40, frame_count)) for start in range(0, frame_count, 40)] if batched else [(0, frame_count)])
             for start, end in batches:
                 subprocess.run(
@@ -283,7 +286,7 @@ def main() -> None:
             verify_solenoid_silhouette(prefix, frames[0])
         durations = [(17, 17, 16)[index % 3] for index in range(frame_count)]
         output.parent.mkdir(parents=True, exist_ok=True)
-        if args.waveform or args.solenoid or args.solenoid_closeup:
+        if args.waveform or args.topography or args.solenoid or args.solenoid_closeup:
             encode_preserving_samples(frames, durations, output, lossless=False, quality=86)
         else:
             frames[0].save(

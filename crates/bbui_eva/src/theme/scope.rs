@@ -1,6 +1,6 @@
 //! Inherited semantic and typed Eva theme resolution.
 
-use crate::{EvaTheme, hex_field, signals, solenoid, waveform};
+use crate::{EvaTheme, hex_field, signals, solenoid, topography, waveform};
 use bevy_ecs::prelude::{Entity, World};
 
 pub(crate) trait EvaThemed: Clone {
@@ -36,6 +36,15 @@ impl EvaThemed for waveform::EvaWaveform {
 }
 
 impl EvaThemed for signals::EvaSyncView {
+    fn eva_theme(&self) -> &EvaTheme {
+        &self.theme
+    }
+    fn set_eva_theme(&mut self, theme: EvaTheme) {
+        self.theme = theme;
+    }
+}
+
+impl EvaThemed for topography::EvaTopoMap {
     fn eva_theme(&self) -> &EvaTheme {
         &self.theme
     }

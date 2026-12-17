@@ -1,0 +1,267 @@
+//! Native pointer, keyboard, camera, and marker selection flow.
+use super::chrome::{TopoChromeGeometry, TopoChromeHit};
+use super::*;
+
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct TopoInteraction {
+    pub view: TopoView,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    pub center: Vec3,
+    drag: Option<bbui_core::UiPointerButton>,
+    pub selected_marker_id: Option<String>,
+    pub hovered_marker_id: Option<String>,
+}
+
+impl Default for TopoInteraction {
+    fn default() -> Self {
+        Self {
+            view: TopoView::Perspective,
+            yaw: 22.0_f32.to_radians(),
+            pitch: 0.52,
+            distance: 13.0,
+            center: Vec3::new(0.0, 0.75, 0.0),
+            drag: None,
+            selected_marker_id: None,
+            hovered_marker_id: None,
+        }
+    }
+}
+
+impl TopoInteraction {
+    pub fn set_view(&mut self, view: TopoView) {
+        self.view = view;
+        let (pitch, distance) = match view {
+            TopoView::Perspective => (0.52, 13.0),
+            TopoView::Top => (1.55, 13.0),
+            TopoView::Low => (0.22, 12.0),
+            TopoView::Stack => (0.75, 18.0),
+        };
+        self.pitch = pitch;
+        self.distance = distance;
+    }
+    pub fn transform(&self) -> Transform {
+        let direction = Vec3::new(
+            self.yaw.sin() * self.pitch.cos(),
+            self.pitch.sin(),
+            self.yaw.cos() * self.pitch.cos(),
+        );
+        Transform::from_translation(self.center + direction * self.distance)
+            .looking_at(self.center, Vec3::Y)
+    }
+}
+
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TopoFullscreenRequested {
+    pub target: Entity,
+}
+
+fn hit_marker(
+    map: &EvaTopoMap,
+    layout: &bbui_layout::UiLayoutResult,
+    camera: &Camera,
+    transform: &GlobalTransform,
+    position: [f32; 2],
+) -> Option<String> {
+    if map.tooltip == TopoTooltip::Off {
+        return None;
+    }
+    let top = if map.header { 58.0 } else { 0.0 };
+    let rect = layout.rect;
+    let local = Vec2::new(position[0] - rect.x - 2.0, position[1] - rect.y - top);
+    if local.x < 0.0
+        || local.y < 0.0
+        || local.x >= rect.width - 4.0
+        || local.y >= rect.height - top - 2.0
+    {
+        return None;
+    }
+    map.markers
+        .iter()
+        .filter_map(|marker| {
+            let projected = camera
+                .world_to_viewport(transform, marker.world_position)
+                .ok()?;
+            let distance = projected.distance(local);
+            (distance <= 18.0).then_some((distance, marker.id.clone()))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
+}
+
+pub(crate) fn process_topo_input(
+    routed: Res<bbui_core::UiRoutedEvents>,
+    mut maps: Query<(
+        &EvaTopoMap,
+        &bbui_layout::UiLayoutResult,
+        &mut TopoInteraction,
+    )>,
+    mut cameras: Query<(&Camera, &GlobalTransform, &mut Transform), With<Camera3d>>,
+    mut selected: MessageWriter<TopoMarkerSelected>,
+    mut view_changed: MessageWriter<TopoViewChanged>,
+    mut fullscreen: MessageWriter<TopoFullscreenRequested>,
+) {
+    use bbui_core::{UiKeyCode, UiPointerButton, UiRoutedEvent, UiWheelUnit};
+    for event in &routed.events {
+        let target = match event {
+            UiRoutedEvent::PointerDown { target, .. }
+            | UiRoutedEvent::PointerMoved { target, .. }
+            | UiRoutedEvent::PointerUp { target, .. }
+            | UiRoutedEvent::PointerCancel { target, .. }
+            | UiRoutedEvent::Wheel { target, .. }
+            | UiRoutedEvent::Key { target, .. }
+            | UiRoutedEvent::Click { target, .. } => *target,
+            _ => continue,
+        };
+        let Ok((map, layout, mut state)) = maps.get_mut(target) else {
+            continue;
+        };
+        let mut changed = false;
+        match event {
+            UiRoutedEvent::PointerDown {
+                button, position, ..
+            } if inside(layout.rect, *position)
+                && TopoChromeGeometry::new(map, layout.rect)
+                    .hit(*position)
+                    .is_none() =>
+            {
+                state.drag = Some(*button);
+            }
+            UiRoutedEvent::PointerMoved {
+                delta, dragging, ..
+            } if *dragging => match state.drag {
+                Some(UiPointerButton::Primary | UiPointerButton::Secondary) => {
+                    state.yaw -= delta[0] * 0.007;
+                    state.pitch = (state.pitch + delta[1] * 0.007).clamp(0.08, 1.56);
+                    changed = true;
+                }
+                Some(UiPointerButton::Middle) => {
+                    let right = Vec3::new(state.yaw.cos(), 0.0, -state.yaw.sin());
+                    let up = Vec3::Y;
+                    let distance = state.distance;
+                    state.center += (-right * delta[0] + up * delta[1]) * distance * 0.002;
+                    changed = true;
+                }
+                _ => {}
+            },
+            UiRoutedEvent::PointerUp { .. } | UiRoutedEvent::PointerCancel { .. } => {
+                state.drag = None
+            }
+            UiRoutedEvent::Wheel {
+                position,
+                delta,
+                unit,
+                modifiers,
+                ..
+            } if inside(layout.rect, *position) && (modifiers.control || modifiers.super_key) => {
+                let amount = if *unit == UiWheelUnit::Pixels {
+                    delta[1] / 60.0
+                } else {
+                    delta[1]
+                };
+                state.distance = (state.distance * (-amount * 0.11).exp()).clamp(2.5, 35.0);
+                changed = true;
+            }
+            UiRoutedEvent::Key {
+                key, pressed: true, ..
+            } => {
+                if let UiKeyCode::Character(key @ ('1' | '2' | '3' | '4')) = key {
+                    let view = match key {
+                        '1' => TopoView::Perspective,
+                        '2' => TopoView::Top,
+                        '3' => TopoView::Low,
+                        _ => TopoView::Stack,
+                    };
+                    if state.view != view {
+                        state.set_view(view);
+                        view_changed.write(TopoViewChanged { target, view });
+                        changed = true;
+                    }
+                } else {
+                    if *key == UiKeyCode::Character('f') && map.fullscreen {
+                        fullscreen.write(TopoFullscreenRequested { target });
+                        continue;
+                    }
+                    match key {
+                        UiKeyCode::ArrowLeft => state.yaw -= 0.08,
+                        UiKeyCode::ArrowRight => state.yaw += 0.08,
+                        UiKeyCode::ArrowUp => state.pitch = (state.pitch + 0.08).min(1.56),
+                        UiKeyCode::ArrowDown => state.pitch = (state.pitch - 0.08).max(0.08),
+                        UiKeyCode::Character('+') => {
+                            state.distance = (state.distance * 0.89).max(2.5)
+                        }
+                        UiKeyCode::Character('-') => {
+                            state.distance = (state.distance * 1.12).min(35.0)
+                        }
+                        _ => continue,
+                    }
+                    changed = true;
+                }
+            }
+            _ => {}
+        }
+        if let Ok((camera, global, mut transform)) = cameras.get_mut(map.camera) {
+            if changed {
+                *transform = state.transform();
+            }
+            match event {
+                UiRoutedEvent::Click {
+                    position,
+                    button: UiPointerButton::Primary,
+                    ..
+                } if inside(layout.rect, *position) => {
+                    if let Some(action) = TopoChromeGeometry::new(map, layout.rect).hit(*position) {
+                        match action {
+                            TopoChromeHit::Fullscreen => {
+                                fullscreen.write(TopoFullscreenRequested { target });
+                            }
+                            TopoChromeHit::ZoomIn => {
+                                state.distance = (state.distance * 0.8).max(2.5);
+                                *transform = state.transform();
+                            }
+                            TopoChromeHit::ZoomOut => {
+                                state.distance = (state.distance * 1.25).min(35.0);
+                                *transform = state.transform();
+                            }
+                            TopoChromeHit::View(view) => {
+                                if state.view != view {
+                                    state.set_view(view);
+                                    *transform = state.transform();
+                                    view_changed.write(TopoViewChanged { target, view });
+                                }
+                            }
+                        }
+                    } else {
+                        let id = hit_marker(map, layout, camera, global, *position);
+                        if state.selected_marker_id != id {
+                            state.selected_marker_id = id.clone();
+                            selected.write(TopoMarkerSelected { target, id });
+                        }
+                    }
+                }
+                UiRoutedEvent::PointerMoved {
+                    position,
+                    dragging: false,
+                    ..
+                } if map.tooltip == TopoTooltip::Hover => {
+                    let id = hit_marker(map, layout, camera, global, *position);
+                    if state.hovered_marker_id != id {
+                        state.hovered_marker_id = id;
+                    }
+                }
+                UiRoutedEvent::PointerCancel { .. } => {
+                    state.hovered_marker_id = None;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn inside(rect: bbui_layout::Rect, position: [f32; 2]) -> bool {
+    position[0] >= rect.x
+        && position[1] >= rect.y
+        && position[0] < rect.x + rect.width
+        && position[1] < rect.y + rect.height
+}
