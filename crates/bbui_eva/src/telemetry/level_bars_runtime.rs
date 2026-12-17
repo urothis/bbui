@@ -30,9 +30,8 @@ struct BoundColumn {
 pub struct LevelBarsHandle {
     cells: Entity,
     columns: Vec<BoundColumn>,
-    theme: EvaTheme,
-    options: LevelBarsOptions,
-    visuals: EvaVisuals,
+    resolution: LevelBarResolution,
+    show_values: bool,
 }
 
 fn painted_cells(node: &WidgetNode) -> Option<LevelBarsPaint> {
@@ -77,6 +76,7 @@ impl LevelBarsHandle {
         if *paint != expected_paint {
             return Err(LevelBarsUpdateError::StaleMount);
         }
+        let resolution = LevelBarResolution::new(theme, options, visuals);
         let mut bound = Vec::with_capacity(columns.len());
         for column in columns {
             let key = format!("{}:value", column.id);
@@ -90,15 +90,8 @@ impl LevelBarsHandle {
                 .as_ref()
                 .and_then(EvaContent::as_text)
                 .unwrap_or(&column.id);
-            let resolved = resolve_level_bar(
-                theme,
-                column.value,
-                column.tone,
-                column.color,
-                options,
-                visuals,
-                max,
-            );
+            let resolved =
+                resolve_level_bar(&resolution, column.value, column.tone, column.color, max);
             let value_text = level_meter_text(column.value, max, resolved.below_threshold);
             if world
                 .get::<MeterValue>(entity)
@@ -132,9 +125,8 @@ impl LevelBarsHandle {
         Ok(Self {
             cells,
             columns: bound,
-            theme: theme.clone(),
-            options: options.clone(),
-            visuals: visuals.clone(),
+            resolution,
+            show_values: options.show_values,
         })
     }
 
@@ -158,7 +150,7 @@ impl LevelBarsHandle {
             .get::<UiKey>(self.cells)
             .is_none_or(|key| key.0 != "level-cells")
             || world.get::<LevelBarsPaint>(self.cells).is_none_or(|paint| {
-                usize::from(paint.count) != count || paint.segments != self.options.segments
+                usize::from(paint.count) != count || paint.segments != self.resolution.segments
             })
             || world
                 .get::<UiKey>(column.entity)
@@ -168,7 +160,7 @@ impl LevelBarsHandle {
                 .is_none_or(|meter| meter.max != column.max)
             || world.get::<UiAccessibleName>(column.entity).is_none()
             || world.get::<MeterValueText>(column.entity).is_none()
-            || (self.options.show_values
+            || (self.show_values
                 && (world.get::<Label>(column.entity).is_none()
                     || world.get::<UiInlineStyle>(column.entity).is_none()))
         {
@@ -178,12 +170,10 @@ impl LevelBarsHandle {
             return Ok(false);
         }
         let resolved = resolve_level_bar(
-            &self.theme,
+            &self.resolution,
             value,
             column.tone,
             column.color,
-            &self.options,
-            &self.visuals,
             column.max,
         );
         let paint_changed = world
@@ -212,7 +202,7 @@ impl LevelBarsHandle {
         {
             text.0 = value_text;
         }
-        if self.options.show_values {
+        if self.show_values {
             let displayed = format!("{value:.0}");
             if let Some(mut label) = world.get_mut::<Label>(column.entity)
                 && label.text != displayed

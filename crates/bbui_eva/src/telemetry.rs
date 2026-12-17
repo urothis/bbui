@@ -1,6 +1,6 @@
 //! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
 
-use super::{EvaContent, EvaFontRole, EvaTheme, EvaTone, EvaVisuals, plate};
+use super::{EvaContent, EvaFontRole, EvaPalette, EvaTheme, EvaTone, EvaVisuals, plate};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -461,6 +461,27 @@ struct ResolvedLevelBar {
     below_threshold: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct LevelBarResolution {
+    segments: u8,
+    max: f32,
+    threshold: Option<f32>,
+    accent: Option<Rgba>,
+    palette: EvaPalette,
+}
+
+impl LevelBarResolution {
+    fn new(theme: &EvaTheme, options: &LevelBarsOptions, visuals: &EvaVisuals) -> Self {
+        Self {
+            segments: options.segments,
+            max: options.max,
+            threshold: options.threshold,
+            accent: visuals.accent,
+            palette: theme.palette,
+        }
+    }
+}
+
 fn level_meter_text(value: f32, max: f32, below_threshold: bool) -> String {
     let percentage = ((value / max).clamp(0.0, 1.0) * 100.0).round();
     if below_threshold {
@@ -471,18 +492,16 @@ fn level_meter_text(value: f32, max: f32, below_threshold: bool) -> String {
 }
 
 fn resolve_level_bar(
-    theme: &EvaTheme,
+    config: &LevelBarResolution,
     value: f32,
     tone: Option<EvaTone>,
     color: Option<Rgba>,
-    options: &LevelBarsOptions,
-    visuals: &EvaVisuals,
     max: f32,
 ) -> ResolvedLevelBar {
     let fraction = (value / max).clamp(0.0, 1.0);
-    let below_threshold = options
+    let below_threshold = config
         .threshold
-        .is_some_and(|threshold| fraction < threshold / options.max);
+        .is_some_and(|threshold| fraction < threshold / config.max);
     let resolved_tone = tone.unwrap_or(if below_threshold {
         EvaTone::Danger
     } else {
@@ -492,15 +511,15 @@ fn resolve_level_bar(
         active: if value <= 0.0 {
             0
         } else {
-            (fraction * f32::from(options.segments)).round().max(1.0) as u8
+            (fraction * f32::from(config.segments)).round().max(1.0) as u8
         },
         color: color
-            .or(visuals.accent)
-            .unwrap_or(theme.palette.tone(resolved_tone)),
+            .or(config.accent)
+            .unwrap_or(config.palette.tone(resolved_tone)),
         gradient_allowed: !below_threshold
             && tone.is_none()
             && color.is_none()
-            && visuals.accent.is_none(),
+            && config.accent.is_none(),
         below_threshold,
     }
 }
@@ -551,6 +570,7 @@ pub fn level_bars_with(
     };
     let mut values = Vec::with_capacity(columns.len());
     let mut labels = Vec::with_capacity(columns.len());
+    let resolution = LevelBarResolution::new(theme, options, visuals);
     for (index, column) in columns.iter().enumerate() {
         if column.id.is_empty() || !column.value.is_finite() {
             return Err(LevelBarsError::InvalidColumn(index));
@@ -562,15 +582,7 @@ pub fn level_bars_with(
         if !max.is_finite() || max <= 0.0 {
             return Err(LevelBarsError::InvalidColumn(index));
         }
-        let resolved = resolve_level_bar(
-            theme,
-            column.value,
-            column.tone,
-            column.color,
-            options,
-            visuals,
-            max,
-        );
+        let resolved = resolve_level_bar(&resolution, column.value, column.tone, column.color, max);
         paint.active[index] = resolved.active;
         paint.colors[index] = resolved.color;
         paint.gradient_allowed[index] = resolved.gradient_allowed;
