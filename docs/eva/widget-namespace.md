@@ -210,7 +210,7 @@ The mounted cases include BBUI's normal update systems, not GPU submission or pr
 | [Emergency Hex](https://www.ff.bio/ui/evangelion/components/emergency-hex) | GPU hex tile and source font role | Implemented: 200:173.2 flat-top polygon, triangle marks, red/amber/grey tones, Original fill, Modern/Mono outline and lit, opt-in grain strength with hard-light blend, source-width text stretch, host-clocked one-shot strike, decorative image semantics. Exact fractal-noise pattern remains open; optional tile gradients use the retained GPU mask. |
 | [Emergency](https://www.ff.bio/ui/evangelion/components/emergency) | Overlay plus Emergency Hex | Implemented: host-clocked full-window alarm wall with native acknowledge and focus scope. |
 | [Popover](https://www.ff.bio/ui/evangelion/components/popover) | `WidgetNode::popover_panel`, content overlay | Implemented: host-controlled anchored panel with arbitrary child widgets, source gap, viewport flip, and open-change events. Source entry/exit motion remains open. |
-| [Toast](https://www.ff.bio/ui/evangelion/components/toast) | `bbui::toasts::Toast` | Implemented: source toast appearance through the native lifecycle and dismiss actions. |
+| [Toast](https://www.ff.bio/ui/evangelion/components/toast) | `bbui::toasts::Toast` | Implemented: source toast appearance through the native lifecycle and dismiss actions. `toast_view_with_marks` and `floating_toast_view_with_marks` accept host-owned Japanese labels per toast; ordinary cards use status semantics and emergency cards use alert semantics. |
 | [Tooltip](https://www.ff.bio/ui/evangelion/components/tooltip) | `Tooltip` | Implemented: source focus and hover hint with native dwell behavior. |
 
 ## Navigation (1)

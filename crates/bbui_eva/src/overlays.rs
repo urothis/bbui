@@ -485,7 +485,18 @@ pub fn toast_view(
     theme: &EvaTheme,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
-    let render = |toast: &Toast| source_toast(theme, toast, visuals);
+    toast_view_with_marks(center, window, theme, visuals, |_| None)
+}
+
+/// Render source toast cards with host-owned Japanese marks per message.
+pub fn toast_view_with_marks(
+    center: &ToastCenter,
+    window: Entity,
+    theme: &EvaTheme,
+    visuals: &EvaVisuals,
+    mark_for: impl Fn(&Toast) -> Option<String>,
+) -> WidgetNode {
+    let render = |toast: &Toast| source_toast(theme, toast, visuals, mark_for(toast));
     center.view_with_slots(
         window,
         &toast_appearance(theme, visuals),
@@ -520,7 +531,20 @@ pub fn floating_toast_view(
     visuals: &EvaVisuals,
     overlay: &ToastOverlayAppearance,
 ) -> WidgetNode {
-    let render = |toast: &Toast| source_toast(theme, toast, visuals);
+    floating_toast_view_with_marks(center, window, content, theme, visuals, overlay, |_| None)
+}
+
+/// Floating source toast stack with host-owned Japanese marks per message.
+pub fn floating_toast_view_with_marks(
+    center: &mut ToastCenter,
+    window: Entity,
+    content: WidgetNode,
+    theme: &EvaTheme,
+    visuals: &EvaVisuals,
+    overlay: &ToastOverlayAppearance,
+    mark_for: impl Fn(&Toast) -> Option<String>,
+) -> WidgetNode {
+    let render = |toast: &Toast| source_toast(theme, toast, visuals, mark_for(toast));
     center.floating_view_with_slots(
         window,
         content,
@@ -533,7 +557,12 @@ pub fn floating_toast_view(
     )
 }
 
-fn source_toast(theme: &EvaTheme, toast: &Toast, visuals: &EvaVisuals) -> WidgetNode {
+fn source_toast(
+    theme: &EvaTheme,
+    toast: &Toast,
+    visuals: &EvaVisuals,
+    japanese_override: Option<String>,
+) -> WidgetNode {
     let (tone, japanese, label, urgent) = match toast.severity {
         ToastSeverity::Info => (EvaTone::Live, "報", "Info", false),
         ToastSeverity::Success => (EvaTone::Nominal, "完", "Success", false),
@@ -607,12 +636,12 @@ fn source_toast(theme: &EvaTheme, toast: &Toast, visuals: &EvaVisuals) -> Widget
         .with_width(UiLength::Fill(1.0))
         .with_gap(3.0 * theme.density);
     let mut node = WidgetNode::row([
-        WidgetNode::label(japanese)
+        WidgetNode::label(japanese_override.unwrap_or_else(|| japanese.to_owned()))
             .with_key(format!("toast:jp:{}", toast.id))
             .with_style(jp_style)
             .with_font_face(theme.typography.face(EvaFontRole::Mincho).clone())
             .with_label_horizontal_scale(0.76)
-            .with_width(UiLength::Px(22.0 * theme.density))
+            .with_width(UiLength::Auto)
             .with_role("presentation"),
         body,
         WidgetNode::button("×")
@@ -623,7 +652,7 @@ fn source_toast(theme: &EvaTheme, toast: &Toast, visuals: &EvaVisuals) -> Widget
             .with_accessible_name(format!("Dismiss {label} toast")),
     ])
     .with_key(format!("toast:{}", toast.id))
-    .with_role("alert")
+    .with_role(if urgent { "alert" } else { "status" })
     .with_accessible_name(format!("{label}: {}", toast.message))
     .with_style(card_style)
     .with_padding(UiEdges::horizontal_vertical(
@@ -1264,6 +1293,30 @@ mod tests {
                 .0
                 .get(&UiStyleProperty::BorderWidth),
             Some(&UiStyleValue::Scalar(1.0))
+        );
+        assert_eq!(stack.children[0].role.as_deref(), Some("alert"));
+        let stack = toast_view_with_marks(&center, window, &theme, &EvaVisuals::default(), |_| {
+            Some("使徒識別".into())
+        });
+        let mark = &stack.children[0].children[0];
+        assert!(matches!(
+            &mark.spec,
+            bbui_widgets::WidgetSpec::Label { text, .. } if text == "使徒識別"
+        ));
+        assert_eq!(mark.layout.as_ref().unwrap().size.width, UiLength::Auto);
+        let mut success_center = ToastCenter::default();
+        success_center.post(
+            window,
+            ToastSeverity::Success,
+            None,
+            "System nominal",
+            ToastLifetime::Persistent,
+        );
+        let success = toast_view(&success_center, window, &theme, &EvaVisuals::default());
+        assert_eq!(success.children[0].role.as_deref(), Some("status"));
+        assert_eq!(
+            success.children[0].children[1].children[0].live_region,
+            Some(UiLiveRegion::polite().atomic())
         );
     }
 

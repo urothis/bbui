@@ -61,7 +61,16 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, window: Entity) -> Wid
         "Telemetry stream nominal",
         ToastLifetime::Persistent,
     );
-    let mut toast = overlays::toast_view(&toasts, window, &theme, &plain);
+    let mut toast = overlays::toast_view_with_marks(&toasts, window, &theme, &plain, |toast| {
+        Some(
+            match toast.severity {
+                ToastSeverity::Success => "使徒識別",
+                ToastSeverity::Warning => "警報",
+                _ => "報告",
+            }
+            .to_owned(),
+        )
+    });
     toast = toast.with_height(UiLength::Px(250.0));
     WidgetNode::column([
         WidgetNode::label(name.to_uppercase())
