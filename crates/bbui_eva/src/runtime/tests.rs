@@ -5,7 +5,22 @@ use bbui_core::{CorePlugin, UiNode, UiPointerButton, UiRoutedEvent, UiRoutedEven
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_style::{StylePlugin, Theme, ThemeKind, UiThemeScope};
 use bbui_text::TextPlugin;
-use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
+use bbui_widgets::{SwitchRoleRegistry, WidgetNode, WidgetPlugin, WidgetTree};
+
+#[test]
+fn eva_registers_source_switch_motion_without_per_entity_attachment() {
+    let mut app = App::new();
+    app.add_plugins((WidgetPlugin, EvaPlugin));
+    let registry = app.world().resource::<SwitchRoleRegistry>();
+    for role in [
+        "switch/eva",
+        "switch-square/eva",
+        "switch-row/eva",
+        "switch-row-square/eva",
+    ] {
+        assert_eq!(registry.get(role).unwrap().duration.as_millis(), 120);
+    }
+}
 
 #[test]
 fn hex_field_mounts_and_repaints_through_package_plugin() {

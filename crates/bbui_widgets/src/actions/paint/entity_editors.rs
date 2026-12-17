@@ -50,13 +50,10 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
 
     if let Some(mut checkbox) = world.get::<Checkbox>(entity).cloned() {
         checkbox.enabled &= enabled;
-        let switch_role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        if matches!(
-            switch_role,
-            Some("switch" | "switch-square" | "switch-row" | "switch-row-square")
-        ) {
-            let row = matches!(switch_role, Some("switch-row" | "switch-row-square"));
-            let square = matches!(switch_role, Some("switch-square" | "switch-row-square"));
+        let switch_shape = world
+            .get::<UiRole>(entity)
+            .and_then(|role| switch_role_shape(&role.0));
+        if let Some((row, square)) = switch_shape {
             let has_subtitle = row
                 && world
                     .get::<UiChildren>(entity)

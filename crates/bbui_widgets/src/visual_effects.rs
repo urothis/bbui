@@ -3,11 +3,12 @@
 use bbui_core::UiDirtyDomain;
 use bbui_motion::{MotionBinding, MotionCurve};
 use bbui_style::{Rgba, Theme, ThemeColorToken};
-use bevy_ecs::prelude::{Component, World};
+use bevy_ecs::prelude::{Component, Resource, World};
+use std::collections::HashMap;
 use std::time::Duration;
 
 /// Optional timing for one native switch's thumb and track transition.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct SwitchMotion {
     pub duration: Duration,
     pub curve: MotionCurve,
@@ -16,6 +17,33 @@ pub struct SwitchMotion {
 impl SwitchMotion {
     pub const fn new(duration: Duration, curve: MotionCurve) -> Self {
         Self { duration, curve }
+    }
+}
+
+/// Source or theme packages register timing under a namespaced switch role.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct SwitchRoleRegistry(HashMap<String, SwitchMotion>);
+
+impl SwitchRoleRegistry {
+    pub fn register(&mut self, role: impl Into<String>, motion: SwitchMotion) {
+        self.0.insert(role.into(), motion);
+    }
+
+    pub fn get(&self, role: &str) -> Option<SwitchMotion> {
+        self.0.get(role).copied()
+    }
+}
+
+/// Recognize a built-in switch shape with an optional package suffix after `/`.
+pub(crate) fn switch_role_shape(role: &str) -> Option<(bool, bool)> {
+    let suffix = role.strip_prefix("switch")?;
+    let shape = suffix.split_once('/').map_or(suffix, |(shape, _)| shape);
+    match shape {
+        "" => Some((false, false)),
+        "-square" => Some((false, true)),
+        "-row" => Some((true, false)),
+        "-row-square" => Some((true, true)),
+        _ => None,
     }
 }
 
@@ -413,8 +441,6 @@ pub struct SwitchVisuals {
     pub track_outline: Option<SwitchOutline>,
     pub thumb_outline: Option<SwitchOutline>,
     pub track_glow: Option<SwitchGlow>,
-    /// Optional thumb and track timing, evaluated only while this switch changes.
-    pub motion: Option<SwitchMotion>,
     /// Palette rotation in turns; animate with `switch_gradient_phase_binding`.
     pub gradient_phase: f32,
 }

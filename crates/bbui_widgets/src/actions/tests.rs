@@ -14,6 +14,7 @@ fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
         let mut world = World::new();
         world.insert_resource(Theme::default());
         world.init_resource::<UiDirty>();
+        world.init_resource::<SwitchRoleRegistry>();
         let switch = world
             .spawn((Checkbox::new("", true), UiRole(role.into())))
             .id();
@@ -41,6 +42,7 @@ fn settled_switch_has_no_idle_work() {
     let mut world = World::new();
     world.insert_resource(Theme::default());
     world.init_resource::<UiDirty>();
+    world.init_resource::<SwitchRoleRegistry>();
     let switch = world
         .spawn((Checkbox::new("", true), UiRole("switch".into())))
         .id();

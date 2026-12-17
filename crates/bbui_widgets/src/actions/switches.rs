@@ -20,26 +20,30 @@ fn changed_switch_entities(changed: Query<Entity, ChangedSwitchFilter>) -> Vec<E
     changed.iter().collect()
 }
 
-pub(super) fn switch_work_items(world: &mut World) -> Vec<(Entity, f32)> {
+pub(super) fn switch_work_items(world: &mut World) -> Vec<(Entity, f32, Option<SwitchMotion>)> {
     let Ok(targets) = world.run_system_cached(changed_switch_entities) else {
         return Vec::new();
     };
     targets
         .into_iter()
         .filter_map(|entity| {
-            let is_switch = world.get::<UiRole>(entity).is_some_and(|role| {
-                matches!(
-                    role.0.as_str(),
-                    "switch" | "switch-square" | "switch-row" | "switch-row-square"
-                )
-            });
-            if !is_switch {
+            let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
+            if !role.is_some_and(|role| switch_role_shape(role).is_some()) {
                 world.entity_mut(entity).remove::<SwitchAnimating>();
                 return None;
             }
-            world
-                .get::<Checkbox>(entity)
-                .map(|checkbox| (entity, f32::from(checkbox.is_checked())))
+            let motion = role.and_then(|role| {
+                world
+                    .get_resource::<SwitchRoleRegistry>()
+                    .and_then(|registry| registry.get(role))
+            });
+            world.get::<Checkbox>(entity).map(|checkbox| {
+                (
+                    entity,
+                    f32::from(checkbox.is_checked()),
+                    world.get::<SwitchMotion>(entity).copied().or(motion),
+                )
+            })
         })
         .collect()
 }
@@ -59,10 +63,7 @@ pub(super) fn sync_switch_animations(world: &mut World) {
         .get_resource::<bevy_time::Time>()
         .map(bevy_time::Time::delta_secs)
         .unwrap_or(1.0 / 60.0);
-    for (entity, target) in switches {
-        let motion = world
-            .get::<SwitchVisuals>(entity)
-            .and_then(|visuals| visuals.motion);
+    for (entity, target, motion) in switches {
         let duration = motion
             .map_or(spec.duration, |motion| motion.duration)
             .as_secs_f32()
@@ -117,22 +118,31 @@ mod tests {
 
     #[test]
     fn source_motion_override_finishes_in_120_ms_and_idle_switches_do_no_work() {
+        assert_eq!(
+            switch_role_shape("switch-row-square/eva"),
+            Some((true, true))
+        );
+        assert_eq!(
+            switch_role_shape("switch-square/lcars"),
+            Some((false, true))
+        );
+        assert_eq!(switch_role_shape("unknown/eva"), None);
         let mut world = World::new();
         world.init_resource::<Theme>();
         world.init_resource::<UiDirty>();
+        world.init_resource::<SwitchRoleRegistry>();
         world.insert_resource(bevy_time::Time::<()>::default());
         let motion = SwitchMotion::new(
             Duration::from_millis(120),
             bbui_motion::MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap(),
         );
+        world
+            .resource_mut::<SwitchRoleRegistry>()
+            .register("switch/source", motion);
         let entity = world
             .spawn((
                 Checkbox::new("POWER", false),
-                UiRole("switch".into()),
-                SwitchVisuals {
-                    motion: Some(motion),
-                    ..Default::default()
-                },
+                UiRole("switch/source".into()),
             ))
             .id();
         sync_switch_animations(&mut world);
@@ -153,5 +163,16 @@ mod tests {
         assert_eq!(world.get::<SwitchAnimation>(entity).unwrap().progress, 1.0);
         assert!(world.get::<SwitchAnimating>(entity).is_none());
         assert!(switch_work_items(&mut world).is_empty());
+        world.entity_mut(entity).insert(SwitchMotion::new(
+            Duration::from_millis(240),
+            bbui_motion::MotionCurve::Linear,
+        ));
+        assert!(world.get_mut::<Checkbox>(entity).unwrap().toggle());
+        world
+            .resource_mut::<bevy_time::Time>()
+            .advance_by(Duration::from_millis(60));
+        sync_switch_animations(&mut world);
+        let overridden = world.get::<SwitchAnimation>(entity).unwrap().progress;
+        assert!((overridden - 0.75).abs() < 0.001);
     }
 }

@@ -16,7 +16,7 @@ use bbui_layout::UiLayoutResult;
 use bbui_render::DisplayList;
 use bbui_render::UiPaint;
 use bbui_style::UiThemeScope;
-use bbui_widgets::{Panel, WidgetRegistrationExt};
+use bbui_widgets::{Panel, SwitchRoleRegistry, WidgetRegistrationExt};
 use bevy::prelude::*;
 use bevy_ecs::{
     change_detection::Tick,
@@ -105,6 +105,19 @@ fn eva_widget_work(
 
 impl Plugin for EvaPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<SwitchRoleRegistry>();
+        {
+            let motion = crate::theme::source_switch_motion();
+            let mut registry = app.world_mut().resource_mut::<SwitchRoleRegistry>();
+            for role in [
+                "switch/eva",
+                "switch-square/eva",
+                "switch-row/eva",
+                "switch-row-square/eva",
+            ] {
+                registry.register(role, motion);
+            }
+        }
         app.configure_sets(
             Update,
             (

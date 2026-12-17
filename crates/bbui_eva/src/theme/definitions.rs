@@ -25,6 +25,10 @@ static SOURCE_SWITCH_MOTION: LazyLock<SwitchMotion> = LazyLock::new(|| {
     )
 });
 
+pub(crate) fn source_switch_motion() -> SwitchMotion {
+    *SOURCE_SWITCH_MOTION
+}
+
 #[cfg(test)]
 mod theme_swap_tests {
     use super::*;
@@ -567,7 +571,6 @@ pub fn switch(
         track_gradient: Some(track_gradient),
         thumb_gradient: Some(thumb_gradient),
         track_outline: Some(track_outline),
-        motion: Some(*SOURCE_SWITCH_MOTION),
         ..Default::default()
     };
     let strength = visuals.glow_strength.unwrap_or(theme.glow_strength);
@@ -591,6 +594,11 @@ pub fn switch(
     };
     node.with_style(style)
         .with_switch_visuals(switch_visuals)
+        .with_role(if theme.corner_radius == 0.0 {
+            "switch-square/eva"
+        } else {
+            "switch/eva"
+        })
         .with_width(UiLength::Px(44.0 * theme.density))
         .with_height(UiLength::Px(22.0 * theme.density))
 }
@@ -655,9 +663,9 @@ pub fn switch_row_with_japanese(
     );
     let mut node = node
         .with_role(if theme.corner_radius == 0.0 {
-            "switch-row-square"
+            "switch-row-square/eva"
         } else {
-            "switch-row"
+            "switch-row/eva"
         })
         .with_style(style)
         .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
@@ -711,7 +719,7 @@ mod tests {
         assert_eq!(node.layout.unwrap().size.width, UiLength::Px(44.0));
         assert_eq!(node.layout.unwrap().size.height, UiLength::Px(22.0));
         let effects = node.component::<SwitchVisuals>().cloned().unwrap();
-        assert_eq!(effects.motion.unwrap().duration, Duration::from_millis(120));
+        assert_eq!(source_switch_motion().duration, Duration::from_millis(120));
         assert_eq!(
             effects.track_gradient.unwrap().on,
             vec![UiEffectColor::Fixed(theme.palette.nominal.with_alpha(0.22))]
@@ -751,7 +759,7 @@ mod tests {
     fn source_switch_row_keeps_one_native_checkbox_hit_target() {
         let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let row = switch_row(&theme, "POWER", true, &EvaVisuals::default());
-        assert_eq!(row.role.as_deref(), Some("switch-row-square"));
+        assert_eq!(row.role.as_deref(), Some("switch-row-square/eva"));
         assert_eq!(row.layout.unwrap().size.height, UiLength::Px(45.0));
         assert!(row.children.is_empty());
         assert_eq!(row.accessible_name.as_deref(), Some("POWER"));

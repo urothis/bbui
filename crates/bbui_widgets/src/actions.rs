@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
+use crate::visual_effects::switch_role_shape;
 use crate::{
     Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment,
     CheckboxValue, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment,
@@ -15,9 +16,9 @@ use crate::{
     MenuItemControl, MeterValue, NodeCategory, NodeGraph, NodeGraphError, NodeGraphTypeRegistry,
     NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField, NumericFieldKind,
     NumericValue, Panel, PanelGroup, PanelHeaderLayout, PopoverPanel, PreviewGrid, Progress,
-    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag,
-    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
-    WidgetPaintOwner, WidgetTree,
+    RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchMotion,
+    SwitchRoleRegistry, SwitchVisuals, Tag, TagAppearance, TextArea, TextField, Tooltip, TreeModel,
+    UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
