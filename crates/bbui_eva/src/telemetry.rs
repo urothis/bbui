@@ -384,7 +384,7 @@ pub struct LevelBarColumn {
 /// Source variants share one host-owned drawing path.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelBarsOptions {
-    pub segments: u8,
+    pub segments: u16,
     pub max: f32,
     pub threshold: Option<f32>,
     pub threshold_line: bool,
@@ -429,8 +429,8 @@ pub enum LevelBarsError {
 #[component(summary_tick)]
 pub struct LevelBarsPaint {
     pub count: usize,
-    pub segments: u8,
-    pub active: SmallVec<[u8; 16]>,
+    pub segments: u16,
+    pub active: SmallVec<[u16; 16]>,
     pub colors: SmallVec<[Rgba; 16]>,
     pub gradient_allowed: SmallVec<[bool; 16]>,
     pub track: Rgba,
@@ -455,7 +455,7 @@ impl WidgetDefinition for LevelBarsPaint {
 
 #[derive(Debug, Clone, Copy)]
 struct ResolvedLevelBar {
-    active: u8,
+    active: u16,
     color: Rgba,
     gradient_allowed: bool,
     below_threshold: bool,
@@ -463,7 +463,7 @@ struct ResolvedLevelBar {
 
 #[derive(Debug, Clone, Copy)]
 struct LevelBarResolution {
-    segments: u8,
+    segments: u16,
     max: f32,
     threshold: Option<f32>,
     accent: Option<Rgba>,
@@ -511,7 +511,7 @@ fn resolve_level_bar(
         active: if value <= 0.0 {
             0
         } else {
-            (fraction * f32::from(config.segments)).round().max(1.0) as u8
+            (fraction * f32::from(config.segments)).round().max(1.0) as u16
         },
         color: color
             .or(config.accent)
@@ -535,7 +535,7 @@ pub fn level_bars_with(
     if columns.is_empty() {
         return Err(LevelBarsError::Empty);
     }
-    if !(1..=24).contains(&options.segments) {
+    if options.segments == 0 {
         return Err(LevelBarsError::InvalidSegments);
     }
     if !options.max.is_finite() || options.max <= 0.0 {
@@ -1039,6 +1039,25 @@ mod level_bars_tests {
         assert_eq!(paint.colors.len(), 40);
         assert_eq!(paint.active[39], 3);
         assert_eq!(cells.children.len(), 40);
+
+        let many_segments = level_bars_with(
+            &theme,
+            &columns,
+            &LevelBarsOptions {
+                segments: 128,
+                ..Default::default()
+            },
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let many_cells = many_segments
+            .children
+            .iter()
+            .find(|child| child.component::<LevelBarsPaint>().is_some())
+            .unwrap();
+        let many_paint = many_cells.component::<LevelBarsPaint>().unwrap();
+        assert_eq!(many_paint.segments, 128);
+        assert_eq!(many_paint.active[39], 50);
 
         let legacy = (0..40)
             .map(|index| LevelChannel {

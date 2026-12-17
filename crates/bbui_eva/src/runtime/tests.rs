@@ -829,6 +829,36 @@ fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
         item.primitive,
         Primitive::RoundedRect { rect, .. } if rect.x > 1600.0
     )));
+
+    app.world_mut()
+        .get_mut::<LevelBarsPaint>(entity)
+        .unwrap()
+        .segments = 128;
+    {
+        let mut layout = app.world_mut().get_mut::<UiLayoutResult>(entity).unwrap();
+        layout.rect = Rect::new(0.0, 0.0, 1668.0, 1150.0);
+        layout.clip = Some(Rect::new(1368.0, 900.0, 300.0, 214.0));
+    }
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items.len() <= 9 * 25,
+        "vertical clipping must bound emitted cells"
+    );
+    assert!(items.len() >= 7 * 20);
+
+    {
+        let mut layout = app.world_mut().get_mut::<UiLayoutResult>(entity).unwrap();
+        layout.rect = Rect::new(0.0, 0.0, 1668.0, 50.0);
+        layout.clip = Some(Rect::new(0.0, 0.0, 300.0, 50.0));
+    }
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        items.len() <= 40 * 2,
+        "subpixel cells must use bounded paint"
+    );
+    assert!(items.len() >= 40);
 }
 
 #[test]

@@ -165,6 +165,41 @@ pub fn bench(c: &mut Criterion) {
             wide_app.update();
         })
     });
+    if let Some(mut paint) = wide_app
+        .world_mut()
+        .get_mut::<telemetry::LevelBarsPaint>(wide_entity)
+    {
+        paint.segments = 128;
+    }
+    if let Some(mut layout) = wide_app.world_mut().get_mut::<UiLayoutResult>(wide_entity) {
+        layout.rect = Rect::new(0.0, 0.0, 1668.0, 1150.0);
+        layout.clip = Some(Rect::new(1368.0, 900.0, 300.0, 214.0));
+    }
+    wide_app.update();
+    assert!(
+        wide_app
+            .world()
+            .resource::<DisplayList>()
+            .widget_fragments()[&wide_entity]
+            .items
+            .len()
+            <= 9 * 25
+    );
+    c.bench_function("eva/level_bars_40x128_clipped_idle", |b| {
+        b.iter(|| wide_app.update())
+    });
+    c.bench_function("eva/level_bars_40x128_clipped_change", |b| {
+        b.iter(|| {
+            wide_tick = wide_tick.wrapping_add(1);
+            if let Some(mut paint) = wide_app
+                .world_mut()
+                .get_mut::<telemetry::LevelBarsPaint>(wide_entity)
+            {
+                paint.active[38] = if wide_tick.is_multiple_of(2) { 7 } else { 17 };
+            }
+            wide_app.update();
+        })
+    });
     let (mut level_idle, _) = level_scene(12);
     c.bench_function("eva/level_bars_idle_12", |b| b.iter(|| level_idle.update()));
     let (mut level_changed, target) = level_scene(12);
