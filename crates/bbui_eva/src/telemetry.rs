@@ -9,6 +9,7 @@ use bbui_widgets::{
     MeterValue, MeterValueText, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode,
 };
 use bevy_ecs::prelude::{Component, Entity, World};
+use smallvec::SmallVec;
 
 #[path = "telemetry/countdown_console.rs"]
 mod countdown_console;
@@ -380,7 +381,7 @@ pub struct LevelBarColumn {
     pub color: Option<Rgba>,
 }
 
-/// Source variants share one bounded, host-owned drawing path.
+/// Source variants share one host-owned drawing path.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelBarsOptions {
     pub segments: u8,
@@ -416,7 +417,6 @@ impl Default for LevelBarsOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelBarsError {
     Empty,
-    TooManyColumns,
     InvalidSegments,
     InvalidMax,
     InvalidThreshold,
@@ -424,15 +424,15 @@ pub enum LevelBarsError {
     DuplicateId(usize),
 }
 
-/// Fixed-size paint data avoids allocating or reconciling a widget per cell.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
+/// One paint component avoids allocating or reconciling a widget per cell.
+#[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct LevelBarsPaint {
-    pub count: u8,
+    pub count: usize,
     pub segments: u8,
-    pub active: [u8; 16],
-    pub colors: [Rgba; 16],
-    pub gradient_allowed: [bool; 16],
+    pub active: SmallVec<[u8; 16]>,
+    pub colors: SmallVec<[Rgba; 16]>,
+    pub gradient_allowed: SmallVec<[bool; 16]>,
     pub track: Rgba,
     pub threshold: Option<f32>,
     pub threshold_color: Rgba,
@@ -449,7 +449,7 @@ impl WidgetDefinition for LevelBarsPaint {
     }
 
     fn insert(&self, world: &mut World, entity: Entity) {
-        world.entity_mut(entity).insert(*self);
+        world.entity_mut(entity).insert(self.clone());
     }
 }
 
@@ -535,9 +535,6 @@ pub fn level_bars_with(
     if columns.is_empty() {
         return Err(LevelBarsError::Empty);
     }
-    if columns.len() > 16 {
-        return Err(LevelBarsError::TooManyColumns);
-    }
     if !(1..=24).contains(&options.segments) {
         return Err(LevelBarsError::InvalidSegments);
     }
@@ -550,11 +547,11 @@ pub fn level_bars_with(
         return Err(LevelBarsError::InvalidThreshold);
     }
     let mut paint = LevelBarsPaint {
-        count: columns.len() as u8,
+        count: columns.len(),
         segments: options.segments,
-        active: [0; 16],
-        colors: [theme.palette.nominal; 16],
-        gradient_allowed: [false; 16],
+        active: SmallVec::from_elem(0, columns.len()),
+        colors: SmallVec::from_elem(theme.palette.nominal, columns.len()),
+        gradient_allowed: SmallVec::from_elem(false, columns.len()),
         track: theme.palette.raised,
         threshold: options
             .threshold
@@ -570,12 +567,21 @@ pub fn level_bars_with(
     };
     let mut values = Vec::with_capacity(columns.len());
     let mut labels = Vec::with_capacity(columns.len());
+    // Small source groups avoid a hash allocation; large host groups must not
+    // spend quadratic time validating stable IDs.
+    let mut seen =
+        (columns.len() > 16).then(|| std::collections::HashSet::with_capacity(columns.len()));
     let resolution = LevelBarResolution::new(theme, options, visuals);
     for (index, column) in columns.iter().enumerate() {
         if column.id.is_empty() || !column.value.is_finite() {
             return Err(LevelBarsError::InvalidColumn(index));
         }
-        if columns[..index].iter().any(|prior| prior.id == column.id) {
+        let duplicate = if let Some(seen) = &mut seen {
+            !seen.insert(column.id.as_str())
+        } else {
+            columns[..index].iter().any(|prior| prior.id == column.id)
+        };
+        if duplicate {
             return Err(LevelBarsError::DuplicateId(index));
         }
         let max = column.max.unwrap_or(options.max);
@@ -714,7 +720,6 @@ pub fn level_bars(
     }
     let columns = channels
         .iter()
-        .take(8)
         .enumerate()
         .map(|(index, channel)| LevelBarColumn {
             id: format!("{index}:{}", channel.id),
@@ -951,7 +956,7 @@ mod level_bars_tests {
         let paint = node
             .children
             .iter()
-            .find_map(|child| child.component::<LevelBarsPaint>().copied())
+            .find_map(|child| child.component::<LevelBarsPaint>().cloned())
             .unwrap();
         assert_eq!(paint.colors[0], theme.palette.danger);
         assert_eq!(paint.colors[1], theme.palette.danger);
@@ -969,7 +974,7 @@ mod level_bars_tests {
         let gradient_paint = gradient_node
             .children
             .iter()
-            .find_map(|child| child.component::<LevelBarsPaint>().copied())
+            .find_map(|child| child.component::<LevelBarsPaint>().cloned())
             .unwrap();
         assert!(
             !gradient_paint.gradient_allowed[0],
@@ -1000,6 +1005,69 @@ mod level_bars_tests {
         assert_eq!(
             level_bars_with(&theme, &columns(), &invalid, &EvaVisuals::default()),
             Err(LevelBarsError::InvalidSegments)
+        );
+    }
+
+    #[test]
+    fn level_bars_accept_more_than_sixteen_columns_without_truncation() {
+        let theme = EvaTheme::default();
+        let columns = (0..40)
+            .map(|index| LevelBarColumn {
+                id: format!("channel-{index}"),
+                label: None,
+                value: index as f32,
+                max: None,
+                tone: None,
+                color: None,
+            })
+            .collect::<Vec<_>>();
+        let node = level_bars_with(
+            &theme,
+            &columns,
+            &LevelBarsOptions::default(),
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let cells = node
+            .children
+            .iter()
+            .find(|child| child.component::<LevelBarsPaint>().is_some())
+            .unwrap();
+        let paint = cells.component::<LevelBarsPaint>().unwrap();
+        assert_eq!(paint.count, 40);
+        assert_eq!(paint.active.len(), 40);
+        assert_eq!(paint.colors.len(), 40);
+        assert_eq!(paint.active[39], 3);
+        assert_eq!(cells.children.len(), 40);
+
+        let legacy = (0..40)
+            .map(|index| LevelChannel {
+                id: index.to_string(),
+                label: format!("C{index}"),
+                level: index as f32 / 40.0,
+            })
+            .collect::<Vec<_>>();
+        let adapted = level_bars(&theme, &legacy, 0.5, &EvaVisuals::default());
+        let adapted_cells = adapted
+            .children
+            .iter()
+            .find(|child| child.component::<LevelBarsPaint>().is_some())
+            .unwrap();
+        assert_eq!(
+            adapted_cells.component::<LevelBarsPaint>().unwrap().count,
+            40
+        );
+
+        let mut duplicate = columns;
+        duplicate[39].id = duplicate[4].id.clone();
+        assert_eq!(
+            level_bars_with(
+                &theme,
+                &duplicate,
+                &LevelBarsOptions::default(),
+                &EvaVisuals::default(),
+            ),
+            Err(LevelBarsError::DuplicateId(39))
         );
     }
 }

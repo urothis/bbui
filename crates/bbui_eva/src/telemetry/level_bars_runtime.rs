@@ -36,7 +36,7 @@ pub struct LevelBarsHandle {
 
 fn painted_cells(node: &WidgetNode) -> Option<LevelBarsPaint> {
     node.component::<LevelBarsPaint>()
-        .copied()
+        .cloned()
         .or_else(|| node.children.iter().find_map(painted_cells))
 }
 
@@ -150,7 +150,11 @@ impl LevelBarsHandle {
             .get::<UiKey>(self.cells)
             .is_none_or(|key| key.0 != "level-cells")
             || world.get::<LevelBarsPaint>(self.cells).is_none_or(|paint| {
-                usize::from(paint.count) != count || paint.segments != self.resolution.segments
+                paint.count != count
+                    || paint.segments != self.resolution.segments
+                    || paint.active.len() != count
+                    || paint.colors.len() != count
+                    || paint.gradient_allowed.len() != count
             })
             || world
                 .get::<UiKey>(column.entity)
@@ -314,7 +318,7 @@ mod tests {
         let expected_paint = expected
             .children
             .iter()
-            .find_map(|child| child.component::<LevelBarsPaint>().copied())
+            .find_map(|child| child.component::<LevelBarsPaint>().cloned())
             .expect("painted cells");
         assert_eq!(
             world.get::<LevelBarsPaint>(handle.cells),

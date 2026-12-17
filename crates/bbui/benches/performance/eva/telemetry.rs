@@ -1,13 +1,14 @@
 use bbui_core::{CorePlugin, UiAccessibleName, UiKey, UiNode};
 use bbui_eva::{
-    EvaPreset, EvaTheme, EvaVisuals,
+    EvaPlugin, EvaPreset, EvaTheme, EvaVisuals,
     telemetry::{
         self, CountdownConsoleOptions, CountdownPower, CountdownReading, CountdownTempo,
         LevelBarColumn, LevelBarsOptions, LevelChannel, MeterReading,
     },
 };
-use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
-use bbui_style::{StylePlugin, ThemeKind};
+use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+use bbui_render::DisplayList;
+use bbui_style::{Rgba, StylePlugin, ThemeKind};
 use bbui_text::TextPlugin;
 use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::{app::App, ecs::entity::Entity, time::Time};
@@ -81,6 +82,87 @@ pub fn bench(c: &mut Criterion) {
                 &large_options,
                 &visuals,
             ))
+        })
+    });
+    let wide_columns = (0..40)
+        .map(|index| LevelBarColumn {
+            id: format!("wide-{index}"),
+            label: Some(format!("W{index}").into()),
+            value: 20.0 + index as f32,
+            max: None,
+            tone: None,
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    c.bench_function("eva/level_bars_40x24_build", |b| {
+        b.iter(|| {
+            black_box(telemetry::level_bars_with(
+                &theme,
+                black_box(&wide_columns),
+                &large_options,
+                &visuals,
+            ))
+        })
+    });
+    let mut wide_app = App::new();
+    wide_app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    wide_app.insert_resource(Time::<()>::default());
+    let wide_entity = wide_app
+        .world_mut()
+        .spawn((
+            UiNode,
+            telemetry::LevelBarsPaint {
+                count: 40,
+                segments: 24,
+                active: std::iter::repeat_n(12, 40).collect(),
+                colors: std::iter::repeat_n(Rgba(0.2, 0.8, 0.5, 1.0), 40).collect(),
+                gradient_allowed: std::iter::repeat_n(false, 40).collect(),
+                track: Rgba(0.08, 0.1, 0.11, 1.0),
+                threshold: None,
+                threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
+                gradient: None,
+            },
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: Rect::new(0.0, 0.0, 1668.0, 214.0),
+                clip: Some(Rect::new(1368.0, 0.0, 300.0, 214.0)),
+                z: 1,
+                content_size: [1668.0, 214.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    wide_app.update();
+    assert!(
+        wide_app
+            .world()
+            .resource::<DisplayList>()
+            .widget_fragments()[&wide_entity]
+            .items
+            .len()
+            <= 9 * 24
+    );
+    c.bench_function("eva/level_bars_40x24_clipped_idle", |b| {
+        b.iter(|| wide_app.update())
+    });
+    let mut wide_tick = 0u64;
+    c.bench_function("eva/level_bars_40x24_clipped_change", |b| {
+        b.iter(|| {
+            wide_tick = wide_tick.wrapping_add(1);
+            if let Some(mut paint) = wide_app
+                .world_mut()
+                .get_mut::<telemetry::LevelBarsPaint>(wide_entity)
+            {
+                paint.active[38] = if wide_tick.is_multiple_of(2) { 7 } else { 17 };
+            }
+            wide_app.update();
         })
     });
     let (mut level_idle, _) = level_scene(12);

@@ -706,9 +706,9 @@ fn eva_level_bars_idle_and_one_channel_change_are_local() {
     let bars = LevelBarsPaint {
         count: 8,
         segments: 12,
-        active: [6; 16],
-        colors: [Rgba(0.2, 0.8, 0.5, 1.0); 16],
-        gradient_allowed: [false; 16],
+        active: smallvec::SmallVec::from_elem(6, 8),
+        colors: smallvec::SmallVec::from_elem(Rgba(0.2, 0.8, 0.5, 1.0), 8),
+        gradient_allowed: smallvec::SmallVec::from_elem(false, 8),
         track: Rgba(0.08, 0.10, 0.11, 1.0),
         threshold: Some(0.55),
         threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
@@ -719,7 +719,7 @@ fn eva_level_bars_idle_and_one_channel_change_are_local() {
             app.world_mut()
                 .spawn((
                     UiNode,
-                    bars,
+                    bars.clone(),
                     UiLayoutResult {
                         window: Entity::PLACEHOLDER,
                         rect: Rect::new(0.0, index as f32 * 120.0, 326.0, 106.0),
@@ -762,6 +762,73 @@ fn eva_level_bars_idle_and_one_channel_change_are_local() {
             .len(),
         12
     );
+}
+
+#[test]
+fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
+    use crate::telemetry::LevelBarsPaint;
+    use bbui_layout::UiLayoutResult;
+    use bbui_style::Rgba;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    app.insert_resource(bevy::time::Time::<()>::default());
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            LevelBarsPaint {
+                count: 40,
+                segments: 8,
+                active: smallvec::SmallVec::from_elem(4, 40),
+                colors: smallvec::SmallVec::from_elem(Rgba(0.2, 0.8, 0.5, 1.0), 40),
+                gradient_allowed: smallvec::SmallVec::from_elem(false, 40),
+                track: Rgba(0.08, 0.1, 0.11, 1.0),
+                threshold: None,
+                threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
+                gradient: None,
+            },
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: Rect::new(0.0, 0.0, 1668.0, 70.0),
+                clip: Some(Rect::new(0.0, 0.0, 300.0, 70.0)),
+                z: 1,
+                content_size: [1668.0, 70.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let fragments = app.world().resource::<DisplayList>().widget_fragments();
+    let items = &fragments[&entity].items;
+    assert!(
+        items.len() <= 8 * 8,
+        "the clipped view must not paint all 40 columns"
+    );
+    assert!(
+        items.len() >= 7 * 8,
+        "the clipped view must paint its visible columns"
+    );
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(entity)
+        .unwrap()
+        .clip = Some(Rect::new(1368.0, 0.0, 300.0, 70.0));
+    app.update();
+    let fragments = app.world().resource::<DisplayList>().widget_fragments();
+    let items = &fragments[&entity].items;
+    assert!(items.len() <= 9 * 8);
+    assert!(items.len() >= 7 * 8, "scrolling must paint the far columns");
+    assert!(items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedRect { rect, .. } if rect.x > 1600.0
+    )));
 }
 
 #[test]

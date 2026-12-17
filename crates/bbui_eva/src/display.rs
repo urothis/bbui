@@ -736,15 +736,19 @@ pub fn stat_tile_with(
     .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join(" ");
-    WidgetNode::column(lines)
+    let node = WidgetNode::column(lines)
         .with_gap(if original { 2.0 } else { 4.0 } * theme.density)
         .with_padding(UiEdges {
             left: if original { 12.0 } else { 16.0 } * theme.density,
             top: if original { 8.0 } else { 12.0 } * theme.density,
             right: if original { 12.0 } else { 16.0 } * theme.density,
             bottom: if original { 9.0 } else { 12.0 } * theme.density,
-        })
-        .with_accessible_name(name)
+        });
+    if name.is_empty() {
+        node
+    } else {
+        node.with_accessible_name(name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -888,8 +892,10 @@ pub fn status_plate_with(
         top: 5.0 * theme.density,
         right: if original { 10.0 } else { 9.0 } * theme.density,
         bottom: if original { 4.0 } else { 5.0 } * theme.density,
-    })
-    .with_accessible_name(name);
+    });
+    if !name.is_empty() {
+        node = node.with_accessible_name(name);
+    }
     if options.live {
         node = node
             .with_role("status")
@@ -937,6 +943,16 @@ mod source_readout_tests {
             plate.children[0].children[0].spec,
             bbui_widgets::WidgetSpec::Button { .. }
         ));
+
+        let unlabeled = stat_tile_with(
+            &theme,
+            &StatTileOptions {
+                value: Some(WidgetNode::button("Inspect only").into()),
+                ..Default::default()
+            },
+            &EvaVisuals::default(),
+        );
+        assert!(unlabeled.accessible_name.is_none());
     }
 
     #[test]
