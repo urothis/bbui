@@ -330,8 +330,8 @@ fn waveform_retains_three_gpu_tubes_and_repaints_on_host_changes() {
         .readout = true;
     app.update();
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
-    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "PHASE")));
-    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "+12°")));
+    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, style: Some(_), .. } if text == "PHASE")));
+    assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, style: Some(_), .. } if text == "+12°")));
 }
 
 #[test]

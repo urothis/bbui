@@ -1,5 +1,35 @@
 use super::*;
 use crate::waveform::EvaWaveform;
+use crate::{EvaFontRole, EvaPreset, EvaTheme};
+use bbui_style::Theme;
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bbui_widgets::actions::{styled_text_primitive, widget_paint_theme};
+use bevy_text::{FontSource, Justify, LetterSpacing, LineHeight, TextFont};
+
+#[derive(Clone, Copy)]
+enum WaveTextRole {
+    Title,
+    Subtitle,
+    ReadoutLabel,
+    ReadoutValue,
+    Axis,
+    Legend,
+}
+
+fn wave_text_spec(theme: &EvaTheme, role: WaveTextRole) -> (EvaFontRole, f32, f32) {
+    let fui = theme.preset != EvaPreset::Original;
+    match role {
+        WaveTextRole::Title if fui => (EvaFontRole::Wide, 18.0, 0.9),
+        WaveTextRole::Title => (EvaFontRole::Action, 17.0, 0.68),
+        WaveTextRole::Subtitle if fui => (EvaFontRole::Wide, 12.0, 0.0),
+        WaveTextRole::Subtitle => (EvaFontRole::Mono, 12.0, 0.0),
+        WaveTextRole::ReadoutLabel => (EvaFontRole::Mono, 10.0, 1.0),
+        WaveTextRole::ReadoutValue => (EvaFontRole::Mono, 20.0, 0.0),
+        WaveTextRole::Axis if fui => (EvaFontRole::Wide, 9.0, 0.0),
+        WaveTextRole::Axis => (EvaFontRole::Action, 11.0, 0.0),
+        WaveTextRole::Legend => (EvaFontRole::Mono, 11.0, 0.66),
+    }
+}
 
 fn wave_line(
     output: &mut Vec<DrawItem>,
@@ -22,6 +52,10 @@ fn wave_line(
     ));
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "paint geometry and source font role are independent inputs"
+)]
 fn wave_text(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
@@ -29,16 +63,38 @@ fn wave_text(
     origin: [f32; 2],
     text: impl Into<String>,
     color: Rgba,
+    eva: &EvaTheme,
+    ui: &Theme,
+    role: WaveTextRole,
 ) {
-    output.push(item(
-        clip,
-        z,
-        Primitive::Text {
-            origin,
-            text: text.into(),
-            color,
-        },
-    ));
+    let (face_role, size, spacing) = wave_text_spec(eva, role);
+    let face = eva.typography.face(face_role);
+    let mut primitive = styled_text_primitive(clip, origin, text.into(), color, ui, false);
+    if let Primitive::TextWrapped {
+        max_width,
+        style: Some(style),
+        ..
+    } = &mut primitive
+    {
+        style.font = Some(TextFont {
+            font: FontSource::list([
+                FontSource::Family(face.family.clone().into()),
+                FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+            ]),
+            weight: bevy_text::FontWeight(face.weight),
+            ..TextFont::from_font_size(size * eva.font_scale)
+        });
+        style.line_height = Some(LineHeight::RelativeToFont(1.0));
+        style.letter_spacing = LetterSpacing::Px(spacing * eva.font_scale);
+        if matches!(
+            role,
+            WaveTextRole::ReadoutLabel | WaveTextRole::ReadoutValue
+        ) {
+            *max_width = 96.0;
+            style.justify = Justify::Right;
+        }
+    }
+    output.push(item(clip, z, primitive));
 }
 
 struct WaveTubeSpec {
@@ -95,6 +151,7 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
     }
     let clip = paint.clip;
     let z = paint.z;
+    let ui_theme = widget_paint_theme(paint.world, paint.entity);
     let output = &mut *paint.output;
     let colors = wave.colors;
     let palette = wave.theme.palette;
@@ -132,6 +189,9 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 [rect.x + 12.0, rect.y + 10.0],
                 title.clone(),
                 palette.text,
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::Title,
             );
         }
         if let Some(subtitle) = &wave.subtitle {
@@ -142,23 +202,55 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 [rect.x + 12.0, rect.y + 31.0],
                 subtitle.clone(),
                 palette.muted,
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::Subtitle,
             );
         }
         if wave.readout || wave.readout_label.is_some() || wave.readout_value.is_some() {
-            let x = rect.x + rect.width - 112.0;
+            let panel = ClipRect {
+                x: rect.x + rect.width - 120.0,
+                y: rect.y + 6.0,
+                width: 108.0,
+                height: 46.0,
+            };
+            output.push(item(
+                clip,
+                z + 4,
+                Primitive::RoundedBorder {
+                    rect: panel,
+                    radius: wave.theme.corner_radius,
+                    width: if wave.theme.preset == EvaPreset::Mono
+                        && wave.phase.abs() > wave.tolerance
+                    {
+                        2.0
+                    } else {
+                        1.0
+                    },
+                    color: if wave.phase.abs() > wave.tolerance {
+                        colors.offset_alert
+                    } else {
+                        palette.border
+                    },
+                },
+            ));
+            let x = panel.x + 6.0;
             wave_text(
                 output,
                 clip,
                 z + 5,
-                [x, rect.y + 7.0],
+                [x, panel.y + 5.0],
                 wave.readout_label.as_deref().unwrap_or("PHASE"),
                 palette.muted,
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::ReadoutLabel,
             );
             wave_text(
                 output,
                 clip,
                 z + 5,
-                [x, rect.y + 27.0],
+                [x, panel.y + 20.0],
                 format!(
                     "{}{}",
                     wave.readout_value
@@ -171,11 +263,20 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 } else {
                     colors.signal[0]
                 },
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::ReadoutValue,
             );
         }
     }
-    let top = rect.y + if has_header { 61.0 } else { 12.0 };
-    let bottom = if wave.axis { 27.0 } else { 12.0 } + if wave.legend { 22.0 } else { 0.0 };
+    let top = rect.y + if has_header { 61.0 } else { 0.0 } + if wave.rails { 24.0 } else { 12.0 };
+    let bottom = if wave.axis {
+        30.0
+    } else if wave.rails {
+        14.0
+    } else {
+        12.0
+    } + if wave.legend { 22.0 } else { 0.0 };
     let plot = ClipRect {
         x: rect.x + 12.0,
         y: top,
@@ -212,16 +313,21 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
         }
     }
     if wave.rails {
-        for y in [plot.y, plot.y + plot.height] {
-            wave_line(
-                output,
+        for y in [plot.y - 2.0, plot.y + plot.height - 1.0] {
+            output.push(item(
                 clip,
                 z + 3,
-                [plot.x, y],
-                [plot.x + plot.width, y],
-                colors.rail,
-                1.0,
-            );
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: plot.x,
+                        y,
+                        width: plot.width,
+                        height: wave.rail_height,
+                    },
+                    radius: 0.0,
+                    color: colors.rail,
+                },
+            ));
         }
     }
     let drift = if wave.reference {
@@ -334,6 +440,9 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                     .cloned()
                     .unwrap_or_else(|| format!("{tick:+}")),
                 colors.scale,
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::Axis,
             );
         }
     }
@@ -357,7 +466,17 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 color,
                 2.0,
             );
-            wave_text(output, clip, z + 5, [x + 16.0, y], label, palette.muted);
+            wave_text(
+                output,
+                clip,
+                z + 5,
+                [x + 16.0, y],
+                label,
+                palette.muted,
+                &wave.theme,
+                &ui_theme,
+                WaveTextRole::Legend,
+            );
         };
         if wave.legend_items.is_empty() {
             for (index, &(label, color)) in entries.iter().enumerate() {

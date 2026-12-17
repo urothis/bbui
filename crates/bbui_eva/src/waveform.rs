@@ -1,6 +1,6 @@
 //! Retained, host-clocked dual-phase waveform.
 
-use super::EvaTheme;
+use super::{EvaPreset, EvaTheme};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
 use bbui_widgets::{WidgetDefinition, WidgetNode};
@@ -22,6 +22,63 @@ pub struct WaveformColors {
 impl WaveformColors {
     pub fn from_theme(theme: &EvaTheme) -> Self {
         let p = theme.palette;
+        if theme.kind == bbui_style::ThemeKind::Dark {
+            let color = |hex: u32, alpha: f32| {
+                Rgba(
+                    ((hex >> 16) & 255) as f32 / 255.0,
+                    ((hex >> 8) & 255) as f32 / 255.0,
+                    (hex & 255) as f32 / 255.0,
+                    alpha,
+                )
+            };
+            return match theme.preset {
+                EvaPreset::Original => Self {
+                    background: color(0x060405, 1.0),
+                    grid: color(0xf4e8dc, 0.72),
+                    carrier: color(0xaf1610, 0.42),
+                    signal: [
+                        color(0x487cff, 0.9),
+                        color(0xd84eb4, 0.9),
+                        color(0xf86024, 0.92),
+                    ],
+                    offset_ok: color(0xf06e34, 0.65),
+                    offset_alert: color(0xe31c18, 0.92),
+                    reference: [color(0x5ee39b, 0.92), color(0x32e8d8, 0.85)],
+                    rail: color(0xf4e8dc, 1.0),
+                    scale: color(0xf4e8dc, 1.0),
+                },
+                EvaPreset::Modern => Self {
+                    background: Rgba(0.0, 0.0, 0.0, 0.0),
+                    grid: color(0x9f9fa9, 0.5),
+                    carrier: color(0x7e1f10, 0.5),
+                    signal: [
+                        color(0x5a69c4, 0.85),
+                        color(0xe8441f, 0.8),
+                        color(0xd5b465, 0.9),
+                    ],
+                    offset_ok: color(0x826b3a, 0.8),
+                    offset_alert: color(0xe0361c, 0.95),
+                    reference: [color(0x9e9c96, 0.85), color(0xd8d4cc, 0.8)],
+                    rail: color(0x8c2810, 1.0),
+                    scale: color(0x9f9fa9, 1.0),
+                },
+                EvaPreset::Mono => Self {
+                    background: Rgba(0.0, 0.0, 0.0, 0.0),
+                    grid: color(0x9c9c9c, 0.5),
+                    carrier: color(0x464646, 0.6),
+                    signal: [
+                        color(0x6e6e6e, 0.9),
+                        color(0xaaaaaa, 0.85),
+                        color(0xf0f0f0, 0.92),
+                    ],
+                    offset_ok: color(0x8a8a8a, 0.8),
+                    offset_alert: color(0xffffff, 0.95),
+                    reference: [color(0x8c8c8c, 0.85), color(0xdcdcdc, 0.8)],
+                    rail: color(0x6a6a6a, 1.0),
+                    scale: color(0x9c9c9c, 1.0),
+                },
+            };
+        }
         Self {
             background: p.surface,
             grid: p.grid,
@@ -117,6 +174,8 @@ pub struct EvaWaveform {
     pub ticks: WaveformTicks,
     pub grid: bool,
     pub rails: bool,
+    /// Thickness of the two canvas rails in logical pixels.
+    pub rail_height: f32,
     pub header: bool,
     pub title: Option<String>,
     pub subtitle: Option<String>,
@@ -143,11 +202,23 @@ impl EvaWaveform {
             self.colors, WaveformColors::from_theme(&self.theme), WaveformColors::from_theme(&theme);
             background, grid, carrier, signal, offset_ok, offset_alert, reference, rail, scale
         );
+        if self.rail_height == Self::preset_rail_height(self.theme.preset) {
+            self.rail_height = Self::preset_rail_height(theme.preset);
+        }
         self.theme = theme;
+    }
+
+    fn preset_rail_height(preset: EvaPreset) -> f32 {
+        if preset == EvaPreset::Original {
+            3.0
+        } else {
+            1.0
+        }
     }
 
     pub fn new(theme: EvaTheme) -> Self {
         let colors = WaveformColors::from_theme(&theme);
+        let rail_height = Self::preset_rail_height(theme.preset);
         Self {
             theme,
             phase: 12.0,
@@ -162,6 +233,7 @@ impl EvaWaveform {
             ticks: WaveformTicks::default(),
             grid: true,
             rails: true,
+            rail_height,
             header: true,
             title: None,
             subtitle: None,
@@ -186,6 +258,8 @@ impl EvaWaveform {
             || !(0.0..=0.5).contains(&self.amplitude)
             || !self.cycles.is_finite()
             || !(0.25..=8.0).contains(&self.cycles)
+            || !self.rail_height.is_finite()
+            || !(0.5..=12.0).contains(&self.rail_height)
         {
             return Err(WaveformError::InvalidGeometry);
         }
@@ -299,6 +373,41 @@ impl WidgetDefinition for EvaWaveform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rail_thickness_follows_source_preset_and_preserves_host_override() {
+        let dark = bbui_style::ThemeKind::Dark;
+        let original = EvaTheme::new(EvaPreset::Original, dark);
+        let modern = EvaTheme::new(EvaPreset::Modern, dark);
+        let mono = EvaTheme::new(EvaPreset::Mono, dark);
+        let mut wave = EvaWaveform::new(original);
+        assert_eq!(wave.rail_height, 3.0);
+        wave.set_theme(modern);
+        assert_eq!(wave.rail_height, 1.0);
+        wave.rail_height = 5.0;
+        wave.set_theme(mono);
+        assert_eq!(wave.rail_height, 5.0);
+        assert!(wave.validate().is_ok());
+        wave.rail_height = f32::NAN;
+        assert_eq!(wave.validate(), Err(WaveformError::InvalidGeometry));
+    }
+
+    #[test]
+    fn dark_source_palette_and_host_colors_survive_theme_change() {
+        let dark = bbui_style::ThemeKind::Dark;
+        let mut wave = EvaWaveform::new(EvaTheme::new(EvaPreset::Original, dark));
+        assert_eq!(
+            wave.colors.rail,
+            Rgba(244.0 / 255.0, 232.0 / 255.0, 220.0 / 255.0, 1.0)
+        );
+        wave.colors.signal[0] = Rgba(0.1, 0.2, 0.3, 1.0);
+        wave.set_theme(EvaTheme::new(EvaPreset::Modern, dark));
+        assert_eq!(wave.colors.signal[0], Rgba(0.1, 0.2, 0.3, 1.0));
+        assert_eq!(
+            wave.colors.rail,
+            Rgba(140.0 / 255.0, 40.0 / 255.0, 16.0 / 255.0, 1.0)
+        );
+    }
 
     #[test]
     fn host_clock_respects_pause_and_wraps() {
