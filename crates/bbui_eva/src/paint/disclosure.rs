@@ -114,6 +114,7 @@ fn paint_disclosure(
             japanese,
             last,
         } => {
+            let compact = rect.width < 300.0 * scale;
             let (title_width, japanese_x, japanese_width, measured_japanese_width) =
                 accordion_text_columns(
                     world,
@@ -164,7 +165,10 @@ fn paint_disclosure(
                 z + 2,
                 FittedText {
                     text: number,
-                    origin: [rect.x + 14.0 * scale, rect.y + 15.0 * scale],
+                    origin: [
+                        rect.x + 14.0 * scale,
+                        rect.y + if compact { 5.0 } else { 15.0 } * scale,
+                    ],
                     width: 28.0 * scale,
                     size: 12.0 * disclosure.theme.font_scale,
                     color: accent,
@@ -178,15 +182,23 @@ fn paint_disclosure(
                 theme,
                 output,
             );
-            if title_width > 0.0 {
+            let compact_title_width = (rect.width - 28.0 * scale).max(0.0);
+            if title_width > 0.0 || compact_title_width > 0.0 {
                 paint_fitted_text(
                     world,
                     clip,
                     z + 2,
                     FittedText {
                         text: &panel.title,
-                        origin: [rect.x + 52.0 * scale, rect.y + 12.0 * scale],
-                        width: title_width,
+                        origin: [
+                            rect.x + if compact { 14.0 } else { 52.0 } * scale,
+                            rect.y + if compact { 22.0 } else { 12.0 } * scale,
+                        ],
+                        width: if compact {
+                            compact_title_width
+                        } else {
+                            title_width
+                        },
                         size: 16.0 * disclosure.theme.font_scale,
                         color: title_color,
                         face: disclosure.theme.typography.face(EvaFontRole::Action),
@@ -207,7 +219,14 @@ fn paint_disclosure(
                     z + 2,
                     FittedText {
                         text: japanese,
-                        origin: [japanese_x, rect.y + 13.0 * scale],
+                        origin: [
+                            if compact {
+                                rect.x + 50.0 * scale
+                            } else {
+                                japanese_x
+                            },
+                            rect.y + if compact { 5.0 } else { 13.0 } * scale,
+                        ],
                         width: japanese_width,
                         size: 15.0 * disclosure.theme.font_scale,
                         color: accent,
@@ -233,7 +252,10 @@ fn paint_disclosure(
                     } else {
                         "▸"
                     },
-                    origin: [rect.x + rect.width - 29.0 * scale, rect.y + 13.0 * scale],
+                    origin: [
+                        rect.x + rect.width - 29.0 * scale,
+                        rect.y + if compact { 5.0 } else { 13.0 } * scale,
+                    ],
                     width: 16.0 * scale,
                     size: 13.0 * disclosure.theme.font_scale,
                     color: accent,
@@ -268,6 +290,7 @@ fn paint_disclosure(
             reveal_label,
             conceal_label,
         } => {
+            let compact = rect.width < 300.0 * scale;
             let heading_width = (rect.width - 132.0 * scale).max(0.0);
             if disclosure.visuals.gradient.len() >= 2 {
                 output.push(item(
@@ -322,14 +345,14 @@ fn paint_disclosure(
                         text: &panel.title,
                         origin: [rect.x + 14.0 * scale, rect.y + 29.0 * scale],
                         width: heading_width,
-                        size: 17.0 * disclosure.theme.font_scale,
+                        size: if compact { 14.0 } else { 17.0 } * disclosure.theme.font_scale,
                         color: ink,
                         face: disclosure.theme.typography.face(EvaFontRole::Action),
                         centered: false,
                         scale_x: 1.0,
                         spacing: 1.0,
                         outline: 0.0,
-                        wrap: false,
+                        wrap: compact,
                     },
                     theme,
                     output,

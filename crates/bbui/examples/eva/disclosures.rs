@@ -25,7 +25,7 @@ fn label(text: &str, color: Rgba, size: f32) -> WidgetNode {
     WidgetNode::label(text).with_style(style)
 }
 
-fn column(preset: EvaPreset, name: &str, kind: ThemeKind) -> WidgetNode {
+fn column(preset: EvaPreset, name: &str, kind: ThemeKind, narrow: bool) -> WidgetNode {
     let theme = EvaTheme::new(preset, kind);
     let visuals = EvaVisuals::default();
     let sections = [
@@ -36,7 +36,11 @@ fn column(preset: EvaPreset, name: &str, kind: ThemeKind) -> WidgetNode {
             japanese: "絶対領域".into(),
             expanded: true,
             content: vec![label(
-                "FIELD CONTAINMENT / ACTIVE",
+                if narrow {
+                    "FIELD ACTIVE"
+                } else {
+                    "FIELD CONTAINMENT / ACTIVE"
+                },
                 theme.palette.text,
                 13.0,
             )],
@@ -90,6 +94,11 @@ fn column(preset: EvaPreset, name: &str, kind: ThemeKind) -> WidgetNode {
 }
 
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
+    let viewport_width = world
+        .get::<Window>(window)
+        .map(|window| window.resolution.width())
+        .unwrap_or(WIDTH);
+    let narrow = viewport_width < 600.0;
     let background = if kind == ThemeKind::Dark {
         Rgba(0.035, 0.04, 0.04, 1.0)
     } else {
@@ -104,10 +113,10 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .spawn((
             UiNode,
             UiLayoutNode {
-                padding: UiEdges::all(28.0),
+                padding: UiEdges::all(if narrow { 16.0 } else { 28.0 }),
                 ..default()
             },
-            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, WIDTH, HEIGHT), 1.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, viewport_width, HEIGHT), 1.0),
             UiPaint(Primitive::RoundedRect {
                 rect: ClipRect {
                     x: 0.0,
@@ -120,14 +129,36 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }),
         ))
         .id();
-    let gallery = WidgetNode::column([
-        label("EVA / SOURCE DISCLOSURES", foreground, 26.0).with_height(UiLength::Px(41.0)),
-        WidgetNode::row([
-            column(EvaPreset::Original, "ORIGINAL", kind),
-            column(EvaPreset::Modern, "MODERN", kind),
-            column(EvaPreset::Mono, "MONO", kind),
+    let presets = if narrow {
+        WidgetNode::column([
+            column(EvaPreset::Original, "ORIGINAL", kind, true)
+                .with_width(UiLength::Px((viewport_width - 32.0).max(0.0))),
+            column(EvaPreset::Modern, "MODERN", kind, true)
+                .with_width(UiLength::Px((viewport_width - 32.0).max(0.0))),
+            column(EvaPreset::Mono, "MONO", kind, true)
+                .with_width(UiLength::Px((viewport_width - 32.0).max(0.0))),
         ])
-        .with_gap(22.0),
+        .with_gap(30.0)
+    } else {
+        WidgetNode::row([
+            column(EvaPreset::Original, "ORIGINAL", kind, false),
+            column(EvaPreset::Modern, "MODERN", kind, false),
+            column(EvaPreset::Mono, "MONO", kind, false),
+        ])
+        .with_gap(22.0)
+    };
+    let gallery = WidgetNode::column([
+        label(
+            if narrow {
+                "EVA / DISCLOSURES"
+            } else {
+                "EVA / SOURCE DISCLOSURES"
+            },
+            foreground,
+            if narrow { 18.0 } else { 26.0 },
+        )
+        .with_height(UiLength::Px(41.0)),
+        presets,
     ])
     .with_gap(18.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
@@ -177,3 +208,29 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "writes narrow dark/light GPU screenshots"]
+fn capture_narrow_gallery() {
+    let output = std::env::var_os("BBUI_EVA_CAPTURE_OUTPUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/visuals/eva/examples")
+        });
+    std::fs::create_dir_all(&output).expect("create narrow disclosure output");
+    for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let (mut app, target) = capture::new_app_with_size(kind, 280, 1800);
+        for _ in 0..10 {
+            app.update();
+        }
+        let bytes = capture::read_frame(&mut app, &target, 0);
+        capture::save_png_with_size(
+            &output.join(format!("disclosures-narrow-{name}.png")),
+            &bytes,
+            280,
+            1800,
+        );
+    }
+}

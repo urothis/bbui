@@ -28,7 +28,7 @@ fn disclosure(theme: &EvaTheme, index: usize) -> WidgetNode {
     .with_key(format!("accordion:{index}"))
 }
 
-fn scene(count: usize) -> (App, Entity) {
+fn scene(count: usize, width: f32) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -44,7 +44,7 @@ fn scene(count: usize) -> (App, Entity) {
         .world_mut()
         .spawn((
             UiNode,
-            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 1280.0, 800.0), 1.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, width, 800.0), 1.0),
             UiLayoutNode::column(4.0),
         ))
         .id();
@@ -72,9 +72,9 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("eva/disclosure_build_three", |b| {
         b.iter(|| black_box(disclosure(&theme, 0)))
     });
-    let (mut idle, _) = scene(8);
+    let (mut idle, _) = scene(8, 1280.0);
     c.bench_function("eva/disclosure_idle_eight", |b| b.iter(|| idle.update()));
-    let (mut changed, target) = scene(8);
+    let (mut changed, target) = scene(8, 1280.0);
     let mut expanded = false;
     c.bench_function("eva/disclosure_toggle_one_of_24", |b| {
         b.iter(|| {
@@ -83,6 +83,21 @@ pub fn bench(c: &mut Criterion) {
                 panel.set_expanded(expanded);
             }
             changed.update();
+        })
+    });
+    let (mut compact_idle, _) = scene(8, 280.0);
+    c.bench_function("eva/disclosure_compact_idle_eight", |b| {
+        b.iter(|| compact_idle.update())
+    });
+    let (mut compact_changed, compact_target) = scene(8, 280.0);
+    let mut compact_expanded = false;
+    c.bench_function("eva/disclosure_compact_toggle_one_of_24", |b| {
+        b.iter(|| {
+            compact_expanded = !compact_expanded;
+            if let Some(mut panel) = compact_changed.world_mut().get_mut::<Panel>(compact_target) {
+                panel.set_expanded(compact_expanded);
+            }
+            compact_changed.update();
         })
     });
 }

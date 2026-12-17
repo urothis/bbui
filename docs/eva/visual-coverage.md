@@ -17,11 +17,11 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Slider | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Switch | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Toggle Group | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
-| Accordion | [disclosures](../visuals/eva/animations/disclosures-gallery.webp) |
+| Accordion | [disclosures](../visuals/eva/animations/disclosures-gallery.webp) · [narrow dark](../visuals/eva/examples/disclosures-narrow-dark.png) · [narrow light](../visuals/eva/examples/disclosures-narrow-light.png) |
 | Alert | [catalog](../visuals/eva/animations/catalog-gallery.webp) |
 | Badge | [badges](../visuals/eva/animations/badges-gallery.webp) |
 | Card | [cards](../visuals/eva/animations/cards-gallery.webp) |
-| Collapsible | [disclosures](../visuals/eva/animations/disclosures-gallery.webp) |
+| Collapsible | [disclosures](../visuals/eva/animations/disclosures-gallery.webp) · [narrow dark](../visuals/eva/examples/disclosures-narrow-dark.png) · [narrow light](../visuals/eva/examples/disclosures-narrow-light.png) |
 | Stat Tile | [readouts](../visuals/eva/animations/readouts-gallery.webp) |
 | Status Plate | [readouts](../visuals/eva/animations/readouts-gallery.webp) |
 | Alert Dialog | [modals](../visuals/eva/animations/modal-gallery.webp) |
