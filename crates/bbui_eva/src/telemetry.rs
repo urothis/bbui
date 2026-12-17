@@ -1,6 +1,6 @@
 //! Host-fed telemetry readouts. Values change only when the host supplies a new snapshot.
 
-use super::{EvaFontRole, EvaTheme, EvaTone, EvaVisuals, plate};
+use super::{EvaContent, EvaFontRole, EvaTheme, EvaTone, EvaVisuals, plate};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -373,7 +373,7 @@ pub struct LevelChannel {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelBarColumn {
     pub id: String,
-    pub label: Option<String>,
+    pub label: Option<EvaContent>,
     pub value: f32,
     pub max: Option<f32>,
     pub tone: Option<EvaTone>,
@@ -387,8 +387,8 @@ pub struct LevelBarsOptions {
     pub max: f32,
     pub threshold: Option<f32>,
     pub threshold_line: bool,
-    pub threshold_label: Option<String>,
-    pub label: Option<String>,
+    pub threshold_label: Option<EvaContent>,
+    pub label: Option<EvaContent>,
     pub labels: bool,
     /// BBUI extension: show numeric values above cells. The source default is off.
     pub show_values: bool,
@@ -574,7 +574,11 @@ pub fn level_bars_with(
         paint.active[index] = resolved.active;
         paint.colors[index] = resolved.color;
         paint.gradient_allowed[index] = resolved.gradient_allowed;
-        let name = column.label.as_deref().unwrap_or(&column.id);
+        let name = column
+            .label
+            .as_ref()
+            .and_then(EvaContent::as_text)
+            .unwrap_or(&column.id);
         let value_node = if options.show_values {
             WidgetNode::label(format!("{:.0}", column.value))
                 .with_style(text(resolved.color, 11.0 * theme.font_scale))
@@ -601,10 +605,18 @@ pub fn level_bars_with(
                 .with_accessible_name(name),
         );
         if options.labels {
+            let key = format!("{}:label", column.id);
+            let label = match &column.label {
+                Some(EvaContent::Node(node)) => WidgetNode::row([(**node).clone()]).with_key(key),
+                Some(EvaContent::Text(text_value)) => WidgetNode::label(text_value.clone())
+                    .with_key(key)
+                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale)),
+                None => WidgetNode::label("")
+                    .with_key(key)
+                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale)),
+            };
             labels.push(
-                WidgetNode::label(column.label.clone().unwrap_or_default())
-                    .with_key(format!("{}:label", column.id))
-                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale))
+                label
                     .with_width(UiLength::Px(30.0 * theme.density))
                     .with_height(UiLength::Px(16.0 * theme.density)),
             );
@@ -627,10 +639,24 @@ pub fn level_bars_with(
     if options.label.is_some() || options.threshold_label.is_some() {
         content.push(
             WidgetNode::row([
-                WidgetNode::label(options.label.clone().unwrap_or_default())
-                    .with_style(text(theme.palette.live, 11.0 * theme.font_scale)),
-                WidgetNode::label(options.threshold_label.clone().unwrap_or_default())
-                    .with_style(text(theme.palette.danger, 10.0 * theme.font_scale)),
+                options.label.as_ref().map_or_else(
+                    || WidgetNode::label(""),
+                    |content| {
+                        content.styled_node(|text_value| {
+                            WidgetNode::label(text_value)
+                                .with_style(text(theme.palette.live, 11.0 * theme.font_scale))
+                        })
+                    },
+                ),
+                options.threshold_label.as_ref().map_or_else(
+                    || WidgetNode::label(""),
+                    |content| {
+                        content.styled_node(|text_value| {
+                            WidgetNode::label(text_value)
+                                .with_style(text(theme.palette.danger, 10.0 * theme.font_scale))
+                        })
+                    },
+                ),
             ])
             .with_gap(12.0 * theme.density),
         );
@@ -652,7 +678,7 @@ pub fn level_bars_with(
         options
             .accessible_name
             .as_deref()
-            .or(options.label.as_deref())
+            .or(options.label.as_ref().and_then(EvaContent::as_text))
             .unwrap_or("Level bars"),
     ))
 }
@@ -680,7 +706,7 @@ pub fn level_bars(
         .enumerate()
         .map(|(index, channel)| LevelBarColumn {
             id: format!("{index}:{}", channel.id),
-            label: Some(channel.label.clone()),
+            label: Some(channel.label.clone().into()),
             value: if channel.level.is_finite() {
                 channel.level.clamp(0.0, 1.0) * 100.0
             } else {
@@ -699,8 +725,8 @@ pub fn level_bars(
     let options = LevelBarsOptions {
         segments: 12,
         threshold: Some(normalized_threshold),
-        threshold_label: Some(format!("MIN {normalized_threshold:.0}%")),
-        label: Some("CHANNEL LEVELS".to_owned()),
+        threshold_label: Some(format!("MIN {normalized_threshold:.0}%").into()),
+        label: Some("CHANNEL LEVELS".into()),
         box_frame: true,
         show_values: true,
         ..Default::default()
@@ -834,6 +860,53 @@ mod countdown_tests {
 #[cfg(test)]
 mod level_bars_tests {
     use super::*;
+    use bbui_widgets::WidgetTree;
+
+    #[test]
+    fn composed_level_labels_keep_meter_names_and_native_child_actions() {
+        let theme = EvaTheme::default();
+        let columns = [LevelBarColumn {
+            id: "main".into(),
+            label: Some(
+                WidgetNode::button("Inspect")
+                    .with_key("inspect-main")
+                    .into(),
+            ),
+            value: 34.0,
+            max: None,
+            tone: None,
+            color: None,
+        }];
+        let options = LevelBarsOptions {
+            label: Some(WidgetNode::label("POWER").into()),
+            ..Default::default()
+        };
+        let node = level_bars_with(&theme, &columns, &options, &EvaVisuals::default()).unwrap();
+        assert_eq!(node.accessible_name.as_deref(), Some("Level bars"));
+        let mut world = World::new();
+        let root = WidgetTree::new(node).spawn(&mut world, None).unwrap();
+        let handle = LevelBarsHandle::bind(
+            &world,
+            root,
+            &columns,
+            &options,
+            &theme,
+            &EvaVisuals::default(),
+        );
+        assert!(handle.is_ok());
+        assert!(world.iter_entities().any(|entity| {
+            entity
+                .get::<bbui_core::UiKey>()
+                .is_some_and(|key| key.0 == "inspect-main")
+                && entity.get::<bbui_widgets::Button>().is_some()
+        }));
+        assert!(world.iter_entities().any(|entity| {
+            entity
+                .get::<bbui_core::UiAccessibleName>()
+                .is_some_and(|name| name.0 == "main")
+                && entity.get::<MeterValue>().is_some()
+        }));
+    }
 
     fn columns() -> Vec<LevelBarColumn> {
         [
@@ -845,7 +918,7 @@ mod level_bars_tests {
         .into_iter()
         .map(|(id, value, max)| LevelBarColumn {
             id: id.to_owned(),
-            label: Some(id.to_owned()),
+            label: Some(id.to_owned().into()),
             value,
             max,
             tone: None,

@@ -65,7 +65,7 @@ fn level_variant(theme: &EvaTheme, preset: EvaPreset, frame: usize) -> WidgetNod
     let columns = (0..count)
         .map(|index| LevelBarColumn {
             id: format!("disk-{index}"),
-            label: (preset != EvaPreset::Original).then(|| format!("D{}", index + 1)),
+            label: (preset != EvaPreset::Original).then(|| format!("D{}", index + 1).into()),
             value: (values[index] + phase.sin() * 5.0).clamp(0.0, 100.0),
             max: (preset == EvaPreset::Mono && index == 2).then_some(80.0),
             tone: (preset == EvaPreset::Modern && index == 0).then_some(EvaTone::Secondary),

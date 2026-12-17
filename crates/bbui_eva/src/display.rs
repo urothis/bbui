@@ -2,7 +2,7 @@
 use crate::gpu_paint::AlarmTapeMode;
 
 use super::disclosures::{DisclosureKind, EvaDisclosure};
-use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate, rgb};
+use super::{EvaContent, EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate, rgb};
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
@@ -598,11 +598,11 @@ pub fn stat_tile(
 /// Use `Some("")` for `caption` to reserve its source-sized line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StatTileOptions {
-    pub label: Option<String>,
-    pub label_jp: Option<String>,
-    pub value: Option<String>,
-    pub unit: Option<String>,
-    pub caption: Option<String>,
+    pub label: Option<EvaContent>,
+    pub label_jp: Option<EvaContent>,
+    pub value: Option<EvaContent>,
+    pub unit: Option<EvaContent>,
+    pub caption: Option<EvaContent>,
     pub tone: EvaTone,
     /// Opt-in motion for `visuals.gradient`; omitted keeps a glyph gradient static.
     pub gradient_cycle_seconds: Option<f32>,
@@ -624,8 +624,8 @@ pub fn stat_tile_with(
     if options.label.is_some() || options.label_jp.is_some() {
         let mut heading = Vec::with_capacity(2);
         if let Some(label) = &options.label {
-            heading.push(
-                WidgetNode::label(label.clone())
+            heading.push(label.styled_node(|text| {
+                WidgetNode::label(text)
                     .with_style(readout_text(
                         visuals.foreground.unwrap_or(if original {
                             theme.palette.live
@@ -637,12 +637,12 @@ pub fn stat_tile_with(
                     .with_font_face(label_face.clone())
                     .with_letter_spacing(
                         if original { 12.0 * 0.08 } else { 10.0 * 0.12 } * theme.font_scale,
-                    ),
-            );
+                    )
+            }));
         }
         if let Some(jp) = &options.label_jp {
-            heading.push(
-                WidgetNode::label(jp.clone())
+            heading.push(jp.styled_node(|text| {
+                WidgetNode::label(text)
                     .with_style(readout_text(
                         visuals.foreground.unwrap_or(theme.palette.muted),
                         if original { 10.0 } else { 9.0 } * theme.font_scale,
@@ -650,8 +650,8 @@ pub fn stat_tile_with(
                     .with_font_face(theme.typography.face(EvaFontRole::Mincho).clone())
                     .with_letter_spacing(
                         if original { 10.0 * 0.08 } else { 9.0 * 0.12 } * theme.font_scale,
-                    ),
-            );
+                    )
+            }));
         }
         lines.push(
             WidgetNode::inline(heading)
@@ -676,13 +676,17 @@ pub fn stat_tile_with(
             if !original {
                 style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.05));
             }
-            let mut value_node = WidgetNode::label(readout.clone())
-                .with_style(style)
-                .with_font_face(theme.typography.face(EvaFontRole::Display).clone())
-                .with_letter_spacing(
-                    if original { 40.0 * 0.01 } else { 30.0 * -0.02 } * theme.font_scale,
-                );
-            if let [first, second, third, fourth, ..] = visuals.gradient.as_slice() {
+            let mut value_node = readout.styled_node(|text| {
+                WidgetNode::label(text)
+                    .with_style(style)
+                    .with_font_face(theme.typography.face(EvaFontRole::Display).clone())
+                    .with_letter_spacing(
+                        if original { 40.0 * 0.01 } else { 30.0 * -0.02 } * theme.font_scale,
+                    )
+            });
+            if matches!(readout, EvaContent::Text(_))
+                && let [first, second, third, fourth, ..] = visuals.gradient.as_slice()
+            {
                 value_node = value_node.with_text_effects(
                     UiTextEffects::gradient([*first, *second, *third, *fourth])
                         .with_cycle(options.gradient_cycle_seconds.unwrap_or(0.0)),
@@ -693,14 +697,14 @@ pub fn stat_tile_with(
             )));
         }
         if let Some(unit) = &options.unit {
-            value.push(
-                WidgetNode::label(unit.clone())
+            value.push(unit.styled_node(|text| {
+                WidgetNode::label(text)
                     .with_style(readout_text(
                         visuals.foreground.unwrap_or(theme.palette.muted),
                         if original { 15.0 } else { 12.0 } * theme.font_scale,
                     ))
-                    .with_font_face(label_face.clone()),
-            );
+                    .with_font_face(label_face.clone())
+            }));
         }
         lines.push(
             WidgetNode::inline(value)
@@ -711,21 +715,21 @@ pub fn stat_tile_with(
         );
     }
     if let Some(caption) = &options.caption {
-        lines.push(
-            WidgetNode::label(caption.clone())
+        lines.push(caption.styled_node(|text| {
+            WidgetNode::label(text)
                 .with_style(readout_text(
                     visuals.foreground.unwrap_or(theme.palette.muted),
                     if original { 11.0 } else { 10.0 } * theme.font_scale,
                 ))
                 .with_font_face(theme.typography.face(EvaFontRole::Mono).clone())
-                .with_height(UiLength::Px(14.0 * theme.density)),
-        );
+                .with_height(UiLength::Px(14.0 * theme.density))
+        }));
     }
     let name = [
-        options.label.as_deref(),
-        options.label_jp.as_deref(),
-        options.value.as_deref(),
-        options.unit.as_deref(),
+        options.label.as_ref().and_then(EvaContent::as_text),
+        options.label_jp.as_ref().and_then(EvaContent::as_text),
+        options.value.as_ref().and_then(EvaContent::as_text),
+        options.unit.as_ref().and_then(EvaContent::as_text),
     ]
     .into_iter()
     .flatten()
@@ -747,10 +751,10 @@ pub fn stat_tile_with(
 pub struct StatusPlateOptions {
     pub tone: EvaTone,
     /// `None` uses the tone's published default word.
-    pub label: Option<String>,
+    pub label: Option<EvaContent>,
     /// Hide the default word, including when `label` is absent.
     pub hide_label: bool,
-    pub label_jp: Option<String>,
+    pub label_jp: Option<EvaContent>,
     pub live: bool,
 }
 
@@ -797,11 +801,13 @@ pub fn status_plate_with(
     let word = if options.hide_label {
         None
     } else {
-        Some(options.label.clone().unwrap_or_else(|| match options.tone {
-            EvaTone::Nominal => "NOMINAL".into(),
-            EvaTone::Caution => "WARNING".into(),
-            EvaTone::Danger => "ALERT".into(),
-            _ => "STANDBY".into(),
+        Some(options.label.clone().unwrap_or_else(|| {
+            EvaContent::from(match options.tone {
+                EvaTone::Nominal => "NOMINAL",
+                EvaTone::Caution => "WARNING",
+                EvaTone::Danger => "ALERT",
+                _ => "STANDBY",
+            })
         }))
     };
     let accent = visuals.accent.unwrap_or(match options.tone {
@@ -821,19 +827,19 @@ pub fn status_plate_with(
         });
     let mut pieces = Vec::with_capacity(2);
     if let Some(label) = &word {
-        pieces.push(
-            WidgetNode::label(label.clone())
+        pieces.push(label.styled_node(|text| {
+            WidgetNode::label(text)
                 .with_style(readout_text(
                     ink,
                     if original { 15.0 } else { 10.0 } * theme.font_scale,
                 ))
                 .with_font_face(label_face.clone())
-                .with_letter_spacing(1.2 * theme.font_scale),
-        );
+                .with_letter_spacing(1.2 * theme.font_scale)
+        }));
     }
     if let Some(jp) = &options.label_jp {
-        pieces.push(
-            WidgetNode::label(jp.clone())
+        pieces.push(jp.styled_node(|text| {
+            WidgetNode::label(text)
                 .with_style(readout_text(
                     ink,
                     if original { 13.0 } else { 11.0 } * theme.font_scale,
@@ -841,8 +847,8 @@ pub fn status_plate_with(
                 .with_font_face(theme.typography.face(EvaFontRole::Mincho).clone())
                 .with_letter_spacing(
                     if original { 13.0 * 0.08 } else { 11.0 * 0.12 } * theme.font_scale,
-                ),
-        );
+                )
+        }));
     }
     let mut appearance = visuals.clone();
     appearance.border.get_or_insert(
@@ -861,11 +867,14 @@ pub fn status_plate_with(
         } else {
             theme.palette.background.with_alpha(0.0)
         });
-    let name = [word.as_deref(), options.label_jp.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let name = [
+        word.as_ref().and_then(EvaContent::as_text),
+        options.label_jp.as_ref().and_then(EvaContent::as_text),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ");
     let mut node = plate(
         &theme
             .clone()
@@ -895,6 +904,40 @@ pub use super::status_plate;
 mod source_readout_tests {
     use super::*;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn source_readout_slots_accept_native_widgets_without_turning_them_into_text() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let value = WidgetNode::button("Inspect").with_key("inspect-action");
+        let tile = stat_tile_with(
+            &theme,
+            &StatTileOptions {
+                label: Some("SYSTEM".into()),
+                value: Some(value.into()),
+                ..Default::default()
+            },
+            &EvaVisuals::default(),
+        );
+        assert_eq!(tile.accessible_name.as_deref(), Some("SYSTEM"));
+        assert_eq!(
+            tile.children[1].children[0].key.as_deref(),
+            Some("inspect-action")
+        );
+
+        let plate = status_plate_with(
+            &theme,
+            &StatusPlateOptions {
+                label: Some(WidgetNode::button("Acknowledge").into()),
+                ..Default::default()
+            },
+            &EvaVisuals::default(),
+        );
+        assert_eq!(plate.children[0].children.len(), 1);
+        assert!(matches!(
+            plate.children[0].children[0].spec,
+            bbui_widgets::WidgetSpec::Button { .. }
+        ));
+    }
 
     #[test]
     fn alert_uses_source_rail_and_live_description() {
@@ -1165,7 +1208,7 @@ mod source_readout_tests {
             &StatTileOptions {
                 label_jp: Some("同期".into()),
                 unit: Some("%".into()),
-                caption: Some(String::new()),
+                caption: Some(String::new().into()),
                 ..Default::default()
             },
             &EvaVisuals::default(),

@@ -60,7 +60,7 @@ pub fn bench(c: &mut Criterion) {
     let large_columns = (0..16)
         .map(|index| LevelBarColumn {
             id: format!("disk-{index}"),
-            label: Some(format!("D{index}")),
+            label: Some(format!("D{index}").into()),
             value: 20.0 + index as f32 * 4.0,
             max: None,
             tone: None,
@@ -141,7 +141,7 @@ pub fn bench(c: &mut Criterion) {
     let bound_columns = (0..8)
         .map(|index| LevelBarColumn {
             id: format!("{index}:channel-{index}"),
-            label: Some(format!("C{index}")),
+            label: Some(format!("C{index}").into()),
             value: 75.0,
             max: None,
             tone: None,

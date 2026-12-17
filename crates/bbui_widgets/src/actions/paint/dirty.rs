@@ -113,6 +113,7 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
     frame_treatment_removals: RemovedComponents<'w, 's, ControlFrameTreatment>,
     centered_fit_removals: RemovedComponents<'w, 's, CenteredTextFit>,
+    meter_value_text_removals: RemovedComponents<'w, 's, MeterValueText>,
     children: Query<'w, 's, &'static UiChildren>,
 }
 
@@ -344,6 +345,9 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.centered_fit_removals.read() {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
+    for entity in invalidations.meter_value_text_removals.read() {
+        dirty.mark(UiDirtyDomain::Accessibility, entity);
+    }
     for entity in &base {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -466,6 +470,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 world.register_component::<TableHeaderFace>(),
                 world.register_component::<ControlFrameTreatment>(),
                 world.register_component::<CenteredTextFit>(),
+                world.register_component::<MeterValueText>(),
             ];
             gate.initialized = true;
             world

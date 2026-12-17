@@ -42,8 +42,8 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, frame: usize) -> Widge
             &theme,
             &StatusPlateOptions {
                 tone,
-                label: label.map(str::to_owned),
-                label_jp: jp.map(str::to_owned),
+                label: label.map(Into::into),
+                label_jp: jp.map(Into::into),
                 live,
                 ..Default::default()
             },
@@ -88,7 +88,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, frame: usize) -> Widge
         tile(StatTileOptions {
             label: Some("SYNC RATIO".into()),
             label_jp: Some("同期率".into()),
-            value: Some(format!("{ratio:.1}")),
+            value: Some(format!("{ratio:.1}").into()),
             unit: Some("%".into()),
             caption: Some("MEAN COS Δφ".into()),
             tone: phase_tone,
@@ -97,9 +97,9 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, frame: usize) -> Widge
         .with_key(format!("ratio:{name}")),
         tile(StatTileOptions {
             label: Some("OFFSET".into()),
-            value: Some(format!("+{:.1}", phase * 36.0)),
+            value: Some(format!("+{:.1}", phase * 36.0).into()),
             unit: Some("°".into()),
-            caption: Some(String::new()),
+            caption: Some(String::new().into()),
             tone: EvaTone::Caution,
             ..Default::default()
         })

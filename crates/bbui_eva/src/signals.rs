@@ -491,7 +491,7 @@ impl EvaSyncBlock {
                         &super::display::StatTileOptions {
                             label: Some("SYNC RATIO".into()),
                             label_jp: Some("同期率".into()),
-                            value: Some(format!("{:.1}", readout.ratio_percent)),
+                            value: Some(format!("{:.1}", readout.ratio_percent).into()),
                             unit: Some("%".into()),
                             caption: Some("MEAN COS Δφ".into()),
                             ..Default::default()
@@ -503,9 +503,9 @@ impl EvaSyncBlock {
                         &super::display::StatTileOptions {
                             label: Some("WORST OFFSET".into()),
                             label_jp: Some("最大偏差".into()),
-                            value: Some(format!("{:+.1}", readout.worst_degrees)),
+                            value: Some(format!("{:+.1}", readout.worst_degrees).into()),
                             unit: Some("°".into()),
-                            caption: worst_caption,
+                            caption: worst_caption.map(Into::into),
                             tone: if state == SyncState::Locked {
                                 EvaTone::Neutral
                             } else {
@@ -520,9 +520,9 @@ impl EvaSyncBlock {
                         &super::display::StatTileOptions {
                             label: Some("DRIFT RATE".into()),
                             label_jp: Some("偏差速度".into()),
-                            value: Some(format!("{:+.1}", readout.drift_degrees_per_second)),
+                            value: Some(format!("{:+.1}", readout.drift_degrees_per_second).into()),
                             unit: Some("°/s".into()),
-                            caption: Some(fastest.clone()),
+                            caption: Some(fastest.clone().into()),
                             ..Default::default()
                         },
                         &visuals,
@@ -532,12 +532,13 @@ impl EvaSyncBlock {
                         &super::display::StatTileOptions {
                             label: Some("OUT OF PHASE".into()),
                             label_jp: Some("逸脱".into()),
-                            value: Some(format!(
-                                "{}/{}",
-                                readout.out_of_phase,
-                                self.model.channels.len()
-                            )),
-                            caption: Some(format!("LIMIT ±{:.0}°", self.model.threshold_degrees)),
+                            value: Some(
+                                format!("{}/{}", readout.out_of_phase, self.model.channels.len())
+                                    .into(),
+                            ),
+                            caption: Some(
+                                format!("LIMIT ±{:.0}°", self.model.threshold_degrees).into(),
+                            ),
                             tone: if state == SyncState::Lost {
                                 EvaTone::Danger
                             } else {

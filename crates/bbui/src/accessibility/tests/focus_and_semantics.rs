@@ -104,6 +104,39 @@ fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
 }
 
 #[test]
+fn eva_composed_readout_keeps_nested_button_accessible() {
+    use bbui_eva::display::{StatTileOptions, stat_tile_with};
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let root = WidgetTree::new(stat_tile_with(
+        &EvaTheme::default(),
+        &StatTileOptions {
+            label: Some("SYSTEM".into()),
+            value: Some(WidgetNode::button("Inspect").with_key("inspect").into()),
+            ..Default::default()
+        },
+        &EvaVisuals::default(),
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(root).unwrap().0.label(),
+        Some("SYSTEM")
+    );
+    assert!(world.iter_entities().any(|entry| {
+        entry
+            .get::<bbui_core::UiKey>()
+            .is_some_and(|key| key.0 == "inspect")
+            && entry.get::<AccessibilityNode>().is_some_and(|node| {
+                node.0.role() == Role::Button && node.0.label() == Some("Inspect")
+            })
+    }));
+}
+
+#[test]
 fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
     use bbui_eva::telemetry::{LevelBarColumn, LevelBarsHandle, LevelBarsOptions, level_bars_with};
     use bbui_eva::{EvaTheme, EvaVisuals};

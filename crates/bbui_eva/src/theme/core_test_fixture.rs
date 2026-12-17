@@ -7,6 +7,10 @@ pub use definitions::*;
 #[path = "fonts.rs"]
 mod fonts;
 
+#[path = "../content.rs"]
+mod content;
+pub use content::EvaContent;
+
 #[path = "../controls.rs"]
 pub mod controls;
 

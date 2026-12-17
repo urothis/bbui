@@ -3,6 +3,9 @@
 mod theme;
 pub use theme::*;
 
+mod content;
+pub use content::EvaContent;
+
 pub mod cards;
 pub mod charts;
 pub mod connectors;

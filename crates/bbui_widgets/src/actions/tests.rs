@@ -9,6 +9,34 @@ use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
 
 #[test]
+fn removing_meter_value_text_invalidates_accessibility_only() {
+    let mut world = World::new();
+    let meter = world
+        .spawn((
+            UiNode,
+            MeterValue {
+                value: 34.0,
+                min: 0.0,
+                max: 80.0,
+            },
+            MeterValueText("43%, below threshold".into()),
+        ))
+        .id();
+    collect_widget_paint_changes(&mut world);
+    world.resource_mut::<UiDirty>().take(UiDirtyDomain::Paint);
+    world
+        .resource_mut::<UiDirty>()
+        .take(UiDirtyDomain::Accessibility);
+    world.clear_trackers();
+
+    world.entity_mut(meter).remove::<MeterValueText>();
+    collect_widget_paint_changes(&mut world);
+    let dirty = world.resource::<UiDirty>();
+    assert!(dirty.is_marked(UiDirtyDomain::Accessibility, meter));
+    assert!(!dirty.is_marked(UiDirtyDomain::Paint, meter));
+}
+
+#[test]
 fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
     for role in ["switch", "switch-square", "switch-row", "switch-row-square"] {
         let mut world = World::new();

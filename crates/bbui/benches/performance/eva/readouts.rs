@@ -15,7 +15,7 @@ fn stat(value: f32) -> StatTileOptions {
     StatTileOptions {
         label: Some("SYNC RATIO".into()),
         label_jp: Some("同期率".into()),
-        value: Some(format!("{value:.1}")),
+        value: Some(format!("{value:.1}").into()),
         unit: Some("%".into()),
         caption: Some("MEAN COS Δφ".into()),
         tone: EvaTone::Nominal,

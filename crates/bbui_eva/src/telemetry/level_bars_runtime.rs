@@ -85,7 +85,11 @@ impl LevelBarsHandle {
                 .copied()
                 .ok_or(LevelBarsUpdateError::StaleMount)?;
             let max = column.max.unwrap_or(options.max);
-            let name = column.label.clone().unwrap_or_else(|| column.id.clone());
+            let name = column
+                .label
+                .as_ref()
+                .and_then(EvaContent::as_text)
+                .unwrap_or(&column.id);
             let resolved = resolve_level_bar(
                 theme,
                 column.value,
