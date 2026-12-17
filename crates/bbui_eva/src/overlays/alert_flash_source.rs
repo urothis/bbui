@@ -68,7 +68,7 @@ impl AlertFlashOptions {
         self.open
             && self
                 .duration
-                .is_some_and(|duration| self.elapsed >= duration)
+                .is_some_and(|duration| !duration.is_zero() && self.elapsed >= duration)
     }
 
     /// The source handles Escape only for a full-window flash.
@@ -1180,6 +1180,12 @@ mod tests {
         assert!(!options.escape_requests_completion());
         options.open = false;
         assert!(!options.completion_due());
+        options.open = true;
+        options.duration = Some(Duration::ZERO);
+        assert!(
+            !options.completion_due(),
+            "source treats zero as no timeout"
+        );
     }
 
     #[test]
@@ -1208,6 +1214,17 @@ mod tests {
         assert_eq!(options.frame().blink, 0.06);
         options.rate = Some(3.0);
         assert_eq!(options.frame().blink, 0.06);
+    }
+
+    #[test]
+    fn centered_word_stays_put_while_its_alarm_beat_continues() {
+        let mut options = AlertFlashOptions::new(AlertFlashVariant::Danger, [800.0, 450.0]);
+        options.align = AlertFlashAlign::Center;
+        options.elapsed = Duration::from_millis(300);
+        let frame = options.frame();
+        assert_eq!(frame.scroll, 0.0);
+        assert_eq!(frame.drift, 0.0);
+        assert_eq!(frame.blink, 0.06);
     }
 
     #[test]

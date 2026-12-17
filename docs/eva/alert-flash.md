@@ -8,6 +8,8 @@ Call `show_alert_flash(world, window, &theme, &options, &visuals)` for a full-wi
 
 For 60 Hz motion, mount the card once and bind `AlertFlashHandle` to its entity after the first layout update. Pass a new `elapsed` snapshot to `handle.advance(world, &options)` on each host clock tick. The handle updates retained GPU tape parameters, text opacity, and layout translations; it measures the marquee's word advance from the mounted text instead of estimating glyph width. Rebuild and rebind when the variant, wording, alignment, theme, or visuals change. A window-bound handle reconciles the card by key when the window is resized; an embedded card still needs remounting if its viewport changes. Stop clock ticks while the card is closed or the application is idle.
 
+A zero duration is treated as no timeout, matching the published `duration` behavior. The Modern Danger gallery card demonstrates centered alignment: its word stays fixed while its blink remains active. The local dark GPU still and frame 45 were inspected after this change; the checked-in gallery media awaits the final recapture.
+
 The source caps blinking at three cycles per second. Reduced motion makes tapes, words, and plates still and fully visible; the inverse caution surface stays hidden. A zero speed or center alignment stops the marquee while allowing the variant's blink or fade behavior.
 
 The Japanese plate labels use the registered Shippori Mincho face. Their layout reserves the full source font height and the published plate padding, then centers BBUI's 0.76-width glyph treatment within the plate. This keeps the glyphs fully visible in both contained cards and full-window takeovers.

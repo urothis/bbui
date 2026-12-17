@@ -4,7 +4,9 @@ use bbui::prelude::*;
 use bbui_core::UiKey;
 use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
-    overlays::{AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, alert_flash_source},
+    overlays::{
+        AlertFlashAlign, AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, alert_flash_source,
+    },
 };
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -15,9 +17,10 @@ use std::time::Duration;
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 900.0;
+const CENTER_KEY: &str = "flash:card:Modern:Danger";
 
 #[derive(Resource, Default)]
-struct GalleryMotion(Vec<(AlertFlashVariant, AlertFlashHandle)>);
+struct GalleryMotion(Vec<(AlertFlashVariant, AlertFlashAlign, AlertFlashHandle)>);
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "alert-flash-gallery";
 #[cfg(test)]
@@ -70,12 +73,24 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     let content = WidgetNode::column(columns.into_iter().map(|(preset, name)| {
         let theme = EvaTheme::new(preset, kind);
         WidgetNode::column([
-            label(name, text, 20.0).with_height(UiLength::Px(28.0)),
+            label(
+                if preset == EvaPreset::Modern {
+                    "MODERN / CENTER DANGER"
+                } else {
+                    name
+                },
+                text,
+                20.0,
+            )
+            .with_height(UiLength::Px(28.0)),
             WidgetNode::row(variants.into_iter().map(|(variant, _)| {
                 let mut options = AlertFlashOptions::new(variant, [390.0, 240.0]);
                 options.contained = true;
-                alert_flash_source(&theme, &options, &EvaVisuals::default())
-                    .with_key(format!("flash:card:{preset:?}:{variant:?}"))
+                let key = format!("flash:card:{preset:?}:{variant:?}");
+                if key == CENTER_KEY {
+                    options.align = AlertFlashAlign::Center;
+                }
+                alert_flash_source(&theme, &options, &EvaVisuals::default()).with_key(key)
             }))
             .with_gap(8.0)
             .with_height(UiLength::Px(240.0)),
@@ -115,20 +130,30 @@ fn advance_gallery(world: &mut World, elapsed: Duration) {
                 } else {
                     return None;
                 };
-                key.starts_with("flash:card:")
-                    .then_some((entry.id(), variant))
+                key.starts_with("flash:card:").then_some((
+                    entry.id(),
+                    variant,
+                    if key == CENTER_KEY {
+                        AlertFlashAlign::Center
+                    } else {
+                        AlertFlashAlign::Marquee
+                    },
+                ))
             })
             .collect();
         GalleryMotion(
             targets
                 .into_iter()
-                .map(|(entity, variant)| (variant, AlertFlashHandle::bind(world, entity)))
+                .map(|(entity, variant, align)| {
+                    (variant, align, AlertFlashHandle::bind(world, entity))
+                })
                 .collect(),
         )
     });
-    for (variant, handle) in &mut motion.0 {
+    for (variant, align, handle) in &mut motion.0 {
         let mut options = AlertFlashOptions::new(*variant, [390.0, 240.0]);
         options.contained = true;
+        options.align = *align;
         options.elapsed = elapsed;
         handle.advance(world, &options);
     }

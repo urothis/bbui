@@ -20,6 +20,7 @@ AUDIT = ROOT / "docs/eva/source-audit.md"
 MANIFEST = ROOT / "docs/eva/source-manifest.json"
 COVERAGE = ROOT / "docs/eva/visual-coverage.md"
 CLIP = re.compile(r"\(\.\./visuals/eva/animations/([^)]+\.webp)\)")
+STILL = re.compile(r"\(\.\./visuals/eva/examples/([a-z0-9-]+\.png)\)")
 
 
 def audited_components() -> dict[str, str]:
@@ -158,6 +159,18 @@ def check(*, upstream: bool = False) -> list[str]:
                     image.verify()
             except (OSError, ValueError) as error:
                 errors.append(f"invalid screenshot {screenshot.name}: {error}")
+    for name in sorted(set(STILL.findall(COVERAGE.read_text()))):
+        screenshot = ROOT / "docs/visuals/eva/examples" / name
+        if not screenshot.is_file():
+            errors.append(f"missing linked screenshot: {name}")
+            continue
+        try:
+            with Image.open(screenshot) as image:
+                if image.width <= 0 or image.height <= 0:
+                    errors.append(f"empty linked screenshot: {name}")
+                image.verify()
+        except (OSError, ValueError) as error:
+            errors.append(f"invalid linked screenshot {name}: {error}")
     print(f"{len(inventory)} source entries; {len(audited)} audit rows; "
           f"{verified} source-verified; {len(mapped)} coverage rows; "
           f"{len(gallery_clips)} gallery clips")

@@ -4,7 +4,7 @@ This table tracks animation evidence for the [42-component inventory](widget-nam
 
 The 43 rows reference 22 distinct WebP files, and the foundation gallery adds a 23rd clip. Each standard clip has 120 samples over two seconds; Connectors has 180 over three seconds, and Emergency takeover has 240 over four seconds. Individual frame delays are 16 or 17 ms. Every referenced clip changes on at least one frame transition; shared gallery motion does not prove that every static component within it animates.
 
-Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks the 43-row mapping, every referenced WebP and dark/light screenshot, decoded frame count, and encoded 60 Hz durations against the capture script. Use `python3 scripts/eva/capture_animations.py --release --<gallery>` for optimized native Vulkan recaptures; omit the gallery flag for the overview.
+Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks the 43-row mapping, every referenced WebP, gallery dark/light screenshots, additional screenshots linked in this index, decoded frame count, and encoded 60 Hz durations against the capture script. Use `python3 scripts/eva/capture_animations.py --release --<gallery>` for optimized native Vulkan recaptures; omit the gallery flag for the overview.
 
 | Component | Animation |
 | --- | --- |
