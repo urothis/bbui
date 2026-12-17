@@ -826,6 +826,25 @@ pub fn radio_group_with_japanese(
     node
 }
 
+/// Source-style Radio Group with stable values separate from display labels.
+/// The host maps native `WidgetValue::Option` indices through `EvaOptionValues`.
+pub fn radio_group_by_value(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    options: impl IntoIterator<Item = (String, String, Option<String>)>,
+    selected_value: Option<&str>,
+    visuals: &EvaVisuals,
+) -> Result<WidgetNode, EvaOptionError> {
+    let mut values = Vec::new();
+    let mut labels = Vec::new();
+    for (value, label, mark) in options {
+        values.push(value);
+        labels.push((label, mark));
+    }
+    let (values, selected) = option_values(values, selected_value)?;
+    Ok(radio_group_with_japanese(theme, label, labels, selected, visuals).with_component(values))
+}
+
 pub fn segmented_control(
     theme: &EvaTheme,
     options: impl IntoIterator<Item = impl Into<String>>,
@@ -923,62 +942,76 @@ pub fn segmented_control_with_tones(
     node
 }
 
-/// Stable source values attached to a native dropdown for host event mapping.
+/// Stable source values attached to a native option control for host event mapping.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub struct EvaSelectValues(pub Vec<String>);
+pub struct EvaOptionValues(Vec<String>);
 
-impl EvaSelectValues {
+impl EvaOptionValues {
+    pub fn values(&self) -> &[String] {
+        &self.0
+    }
+
     pub fn value_at(&self, index: Option<usize>) -> Option<&str> {
         index.and_then(|index| self.0.get(index).map(String::as_str))
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EvaSelectError {
+pub enum EvaOptionError {
     DuplicateValue(String),
     UnknownSelection(String),
 }
 
-impl std::fmt::Display for EvaSelectError {
+impl std::fmt::Display for EvaOptionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::DuplicateValue(value) => write!(f, "duplicate select value: {value}"),
-            Self::UnknownSelection(value) => write!(f, "unknown select value: {value}"),
+            Self::DuplicateValue(value) => write!(f, "duplicate option value: {value}"),
+            Self::UnknownSelection(value) => write!(f, "unknown option value: {value}"),
         }
     }
 }
 
-impl std::error::Error for EvaSelectError {}
+impl std::error::Error for EvaOptionError {}
 
-/// Source-style Select with stable option values separate from display labels.
-/// The host maps native `WidgetValue::Option` indices through `EvaSelectValues`.
-pub fn select_by_value(
-    theme: &EvaTheme,
-    label: impl Into<String>,
-    options: impl IntoIterator<Item = (String, String)>,
+fn option_values(
+    values: Vec<String>,
     selected_value: Option<&str>,
-    visuals: &EvaVisuals,
-) -> Result<WidgetNode, EvaSelectError> {
-    let mut seen = HashSet::new();
-    let mut values = Vec::new();
-    let mut labels = Vec::new();
-    for (value, label) in options {
-        if !seen.insert(value.clone()) {
-            return Err(EvaSelectError::DuplicateValue(value));
+) -> Result<(EvaOptionValues, Option<usize>), EvaOptionError> {
+    let mut seen = HashSet::with_capacity(values.len());
+    for value in &values {
+        if !seen.insert(value.as_str()) {
+            return Err(EvaOptionError::DuplicateValue(value.clone()));
         }
-        values.push(value);
-        labels.push(label);
     }
     let selected = match selected_value {
         Some(value) => Some(
             values
                 .iter()
                 .position(|candidate| candidate == value)
-                .ok_or_else(|| EvaSelectError::UnknownSelection(value.to_owned()))?,
+                .ok_or_else(|| EvaOptionError::UnknownSelection(value.to_owned()))?,
         ),
         None => None,
     };
-    Ok(select(theme, label, labels, selected, visuals).with_component(EvaSelectValues(values)))
+    Ok((EvaOptionValues(values), selected))
+}
+
+/// Source-style Select with stable option values separate from display labels.
+/// The host maps native `WidgetValue::Option` indices through `EvaOptionValues`.
+pub fn select_by_value(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    options: impl IntoIterator<Item = (String, String)>,
+    selected_value: Option<&str>,
+    visuals: &EvaVisuals,
+) -> Result<WidgetNode, EvaOptionError> {
+    let mut values = Vec::new();
+    let mut labels = Vec::new();
+    for (value, label) in options {
+        values.push(value);
+        labels.push(label);
+    }
+    let (values, selected) = option_values(values, selected_value)?;
+    Ok(select(theme, label, labels, selected, visuals).with_component(values))
 }
 
 pub fn select(
@@ -1468,13 +1501,25 @@ mod tests {
             &EvaVisuals::default(),
         )
         .unwrap();
-        let values = node.component::<EvaSelectValues>().unwrap();
+        let values = node.component::<EvaOptionValues>().unwrap();
         assert_eq!(values.value_at(Some(1)), Some("falcon-07"));
         assert_eq!(values.value_at(None), None);
         let WidgetSpec::Registered(model) = &node.spec else {
             panic!("native dropdown expected");
         };
         assert_eq!(model.get::<Dropdown>().unwrap().selected, Some(1));
+        let cleared = select_by_value(
+            &theme,
+            "ASSIGNMENT",
+            options.clone(),
+            None,
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let WidgetSpec::Registered(cleared_model) = &cleared.spec else {
+            panic!("native dropdown expected");
+        };
+        assert_eq!(cleared_model.get::<Dropdown>().unwrap().selected, None);
         let relabeled = select_by_value(
             &theme,
             "ASSIGNMENT",
@@ -1498,7 +1543,7 @@ mod tests {
         assert_eq!(world.get::<Dropdown>(root).unwrap().selected, Some(1));
         assert_eq!(
             world
-                .get::<EvaSelectValues>(root)
+                .get::<EvaOptionValues>(root)
                 .unwrap()
                 .value_at(Some(1)),
             Some("falcon-07")
@@ -1512,7 +1557,7 @@ mod tests {
                 &EvaVisuals::default(),
             )
             .unwrap_err(),
-            EvaSelectError::UnknownSelection("missing".into())
+            EvaOptionError::UnknownSelection("missing".into())
         );
         assert_eq!(
             select_by_value(
@@ -1523,7 +1568,57 @@ mod tests {
                 &EvaVisuals::default(),
             )
             .unwrap_err(),
-            EvaSelectError::DuplicateValue("same".into())
+            EvaOptionError::DuplicateValue("same".into())
+        );
+    }
+
+    #[test]
+    fn source_radio_values_map_native_option_events_to_stable_ids() {
+        let theme = EvaTheme::default();
+        let node = radio_group_by_value(
+            &theme,
+            "POWER",
+            [
+                ("internal".into(), "INTERNAL".into(), Some("内部".into())),
+                ("external".into(), "EXTERNAL".into(), Some("外部".into())),
+            ],
+            Some("external"),
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            node.component::<EvaOptionValues>()
+                .unwrap()
+                .value_at(Some(1)),
+            Some("external")
+        );
+        let WidgetSpec::RadioGroup { group, .. } = &node.spec else {
+            panic!("native radio group expected");
+        };
+        assert_eq!(group.selected, Some(1));
+        assert_eq!(group.options[1].trailing_label.as_deref(), Some("外部"));
+        let cleared = radio_group_by_value(
+            &theme,
+            "POWER",
+            [("internal".into(), "INTERNAL".into(), None)],
+            None,
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let WidgetSpec::RadioGroup { group, .. } = &cleared.spec else {
+            panic!("native radio group expected");
+        };
+        assert_eq!(group.selected, None);
+        assert_eq!(
+            radio_group_by_value(
+                &theme,
+                "POWER",
+                [("internal".into(), "INTERNAL".into(), None)],
+                Some("external"),
+                &EvaVisuals::default(),
+            )
+            .unwrap_err(),
+            EvaOptionError::UnknownSelection("external".into())
         );
     }
 

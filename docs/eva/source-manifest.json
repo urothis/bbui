@@ -20,7 +20,7 @@
     {
       "name": "Radio Group",
       "url": "https://www.ff.bio/ui/evangelion/components/radio",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Segmented Control",
@@ -30,7 +30,7 @@
     {
       "name": "Select",
       "url": "https://www.ff.bio/ui/evangelion/components/select",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Slider",

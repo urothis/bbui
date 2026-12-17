@@ -457,6 +457,20 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("eva/core_radio_by_value_build", |b| {
+        b.iter(|| {
+            black_box(controls::radio_group_by_value(
+                &theme,
+                "POWER",
+                [
+                    ("internal".into(), "INTERNAL".into(), Some("内部".into())),
+                    ("external".into(), "EXTERNAL".into(), Some("外部".into())),
+                ],
+                Some("external"),
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("eva/core_select_build", |b| {
         b.iter(|| {
             black_box(controls::select(
