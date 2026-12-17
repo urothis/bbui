@@ -1,5 +1,86 @@
 //! Retained BBUI viewport and package-owned 3D scene lifecycle.
+use super::decor::mesh as gpu_mesh;
 use super::*;
+
+/// Optional scan band. A host changes only its transform as time advances;
+/// terrain and annotation meshes stay retained on the GPU.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TopoScanPulse {
+    pub camera: Entity,
+    pub depth: f32,
+}
+
+impl TopoScanPulse {
+    pub fn set_phase(world: &mut World, entity: Entity, phase: f32) -> Result<(), TopoError> {
+        if !phase.is_finite() || !(0.0..=1.0).contains(&phase) {
+            return Err(TopoError::InvalidSettings);
+        }
+        let Some(pulse) = world.get::<Self>(entity).copied() else {
+            return Err(TopoError::InvalidSettings);
+        };
+        let Some(camera) = world.get::<Transform>(pulse.camera).copied() else {
+            return Err(TopoError::InvalidSettings);
+        };
+        let Some(mut transform) = world.get_mut::<Transform>(entity) else {
+            return Err(TopoError::InvalidSettings);
+        };
+        let forward = camera.rotation * Vec3::NEG_Z;
+        let up = camera.rotation * Vec3::Y;
+        transform.translation =
+            camera.translation + forward * pulse.depth + up * (1.9 - 3.8 * phase);
+        transform.rotation = camera.rotation;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopoScanPulseStyle {
+    pub color: Option<bbui_style::Rgba>,
+    pub strength: f32,
+    pub depth: f32,
+}
+
+impl Default for TopoScanPulseStyle {
+    fn default() -> Self {
+        Self {
+            color: None,
+            strength: 1.0,
+            depth: 3.5,
+        }
+    }
+}
+
+fn scan_pulse_mesh(style: &TopoStyle, pulse: TopoScanPulseStyle) -> Result<Mesh, TopoError> {
+    if !pulse.strength.is_finite()
+        || !(0.0..=2.0).contains(&pulse.strength)
+        || !pulse.depth.is_finite()
+        || !(1.0..=8.0).contains(&pulse.depth)
+    {
+        return Err(TopoError::InvalidSettings);
+    }
+    let color = pulse.color.unwrap_or(style.colors.contour_major);
+    let mut positions = Vec::with_capacity(14);
+    let mut colors = Vec::with_capacity(14);
+    let mut indices = Vec::with_capacity(36);
+    for (offset, alpha) in [
+        (-0.32, 0.0),
+        (-0.17, 0.12),
+        (-0.035, 0.38),
+        (0.0, 0.88),
+        (0.035, 0.38),
+        (0.17, 0.12),
+        (0.32, 0.0),
+    ] {
+        positions.extend_from_slice(&[[-4.0, offset, 0.0], [4.0, offset, 0.0]]);
+        colors
+            .extend_from_slice(&[[color.0, color.1, color.2, color.3 * alpha * pulse.strength]; 2]);
+    }
+    for row in 0..6 {
+        let base = row * 2;
+        indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
+    }
+    Ok(gpu_mesh(positions, colors, indices))
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopoMarkerAnchor {
@@ -143,6 +224,7 @@ pub struct TopoScene {
     marker_entity: Option<Entity>,
     zone_entity: Option<Entity>,
     spike_entity: Option<Entity>,
+    scan_entity: Option<Entity>,
     layer_entities: Vec<Entity>,
     marker_data: Vec<TopoMarker>,
     zone_data: Vec<TopoZone>,
@@ -223,6 +305,7 @@ impl TopoScene {
             marker_entity: None,
             zone_entity: None,
             spike_entity: None,
+            scan_entity: None,
             layer_entities: Vec::new(),
             marker_data: Vec::new(),
             zone_data: Vec::new(),
@@ -364,6 +447,27 @@ impl TopoScene {
         Ok(())
     }
 
+    /// Add or replace an opt-in 3D scan band. The host supplies phase 0..1;
+    /// `TopoScanPulse::set_phase` updates one transform per active frame.
+    pub fn enable_scan_pulse(
+        &mut self,
+        world: &mut World,
+        style: &TopoStyle,
+        pulse: TopoScanPulseStyle,
+    ) -> Result<Entity, TopoError> {
+        let mesh = scan_pulse_mesh(style, pulse)?;
+        let entity = Self::replace_mesh(world, &mut self.scan_entity, mesh, self.layer, true);
+        world.entity_mut(entity).insert((
+            TopoScanPulse {
+                camera: self.camera,
+                depth: pulse.depth,
+            },
+            Transform::default(),
+        ));
+        TopoScanPulse::set_phase(world, entity, 0.0)?;
+        Ok(entity)
+    }
+
     pub fn set_layers(
         &mut self,
         world: &mut World,
@@ -500,10 +604,15 @@ impl TopoScene {
         if let Some(id) = material {
             world.resource_mut::<Assets<StandardMaterial>>().remove(id);
         }
-        for entity in [self.marker_entity, self.zone_entity, self.spike_entity]
-            .into_iter()
-            .flatten()
-            .chain(self.layer_entities)
+        for entity in [
+            self.marker_entity,
+            self.zone_entity,
+            self.spike_entity,
+            self.scan_entity,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.layer_entities)
         {
             Self::retire_mesh(world, entity);
         }
@@ -544,5 +653,32 @@ mod tests {
             state.transform()
         );
         scene.despawn(&mut world);
+    }
+
+    #[test]
+    fn scan_phase_moves_only_the_retained_mesh_transform() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        let style = TopoStyle::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+        let mut scene = TopoScene::spawn(&mut world, &ElevationGrid::flat(), &style).unwrap();
+        let pulse = scene
+            .enable_scan_pulse(&mut world, &style, TopoScanPulseStyle::default())
+            .unwrap();
+        let mesh = world.get::<Mesh3d>(pulse).unwrap().0.id();
+        let top = world.get::<Transform>(pulse).unwrap().translation;
+        TopoScanPulse::set_phase(&mut world, pulse, 0.5).unwrap();
+        let middle = world.get::<Transform>(pulse).unwrap().translation;
+        TopoScanPulse::set_phase(&mut world, pulse, 1.0).unwrap();
+        let bottom = world.get::<Transform>(pulse).unwrap().translation;
+        let up = world.get::<Transform>(scene.camera).unwrap().rotation * Vec3::Y;
+        assert!(((top - middle).dot(up) - 1.9).abs() < 0.001);
+        assert!(((middle - bottom).dot(up) - 1.9).abs() < 0.001);
+        assert_eq!(world.get::<Mesh3d>(pulse).unwrap().0.id(), mesh);
+        assert!(TopoScanPulse::set_phase(&mut world, pulse, f32::NAN).is_err());
+        assert_eq!(world.get::<Transform>(pulse).unwrap().translation, bottom);
+        scene.despawn(&mut world);
+        assert!(world.resource::<Assets<Mesh>>().get(mesh).is_none());
     }
 }

@@ -165,7 +165,7 @@ fn rgba(c: Rgba) -> [f32; 4] {
     [c.0, c.1, c.2, c.3]
 }
 
-fn mesh(positions: Vec<[f32; 3]>, colors: Vec<[f32; 4]>, indices: Vec<u32>) -> Mesh {
+pub(super) fn mesh(positions: Vec<[f32; 3]>, colors: Vec<[f32; 4]>, indices: Vec<u32>) -> Mesh {
     let mut out = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),

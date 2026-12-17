@@ -5,7 +5,8 @@ use bbui_eva::{
     EvaPreset, EvaTheme,
     topography::{
         EvaTopoMap, Landform, LayerKind, ProceduralTerrain, TopoInteraction, TopoLayer, TopoMarker,
-        TopoReadout, TopoScene, TopoSpike, TopoStyle, TopoTone, TopoZone, ZoneShape,
+        TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone,
+        TopoZone, ZoneShape,
     },
 };
 use bbui_layout::Rect;
@@ -21,6 +22,9 @@ const CAPTURE_PREFIX: &str = "topography-gallery";
 #[cfg(test)]
 const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
+#[derive(Resource, Default)]
+struct GalleryPulses([Option<Entity>; 3]);
+
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     let mut s = UiInlineStyle::default();
     s.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
@@ -33,6 +37,7 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     reason = "fixed gallery data must validate and mount"
 )]
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
+    world.init_resource::<GalleryPulses>();
     let background = if kind == ThemeKind::Dark {
         Rgba(0.025, 0.025, 0.03, 1.0)
     } else {
@@ -59,11 +64,14 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         ))
         .id();
     let mut columns = Vec::new();
-    for (name, preset, seed) in [
+    for (index, (name, preset, seed)) in [
         ("ORIGINAL", EvaPreset::Original, 3),
         ("MODERN", EvaPreset::Modern, 11),
         ("MONO", EvaPreset::Mono, 23),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let theme = EvaTheme::new(preset, kind);
         let surface = ProceduralTerrain {
             seed,
@@ -77,6 +85,10 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .expect("valid terrain");
         let style = TopoStyle::new(theme.clone());
         let mut scene = TopoScene::spawn(world, &surface, &style).expect("valid scene");
+        let pulse = scene
+            .enable_scan_pulse(world, &style, TopoScanPulseStyle::default())
+            .expect("valid scan pulse");
+        world.resource_mut::<GalleryPulses>().0[index] = Some(pulse);
         let mut marker = TopoMarker::new("peak-a", "PEAK A", -0.3, -0.2);
         marker.tone = TopoTone::Yellow;
         scene
@@ -152,7 +164,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 WidgetNode::label(name)
                     .with_style(text_style(theme.palette.live, 24.0))
                     .with_height(UiLength::Px(32.0)),
-                WidgetNode::label("PROCEDURAL  /  3D ORBIT  /  CONTOUR BANDS")
+                WidgetNode::label("PROCEDURAL  /  SLOW ORBIT  /  CONTOUR SCAN")
                     .with_style(text_style(theme.palette.muted, 11.0))
                     .with_height(UiLength::Px(23.0)),
                 map.view()
@@ -194,14 +206,15 @@ fn setup(world: &mut World) {
 }
 
 fn animate(world: &mut World, frame: usize) {
-    let phase = frame as f32 / 120.0 * std::f32::consts::TAU;
+    let seconds = frame as f32 / 60.0;
+    let phase = (frame % 120) as f32 / 119.0;
     let maps: Vec<_> = world
         .query::<(Entity, &EvaTopoMap)>()
         .iter(world)
         .map(|(entity, map)| (entity, map.camera))
         .collect();
     for (entity, camera) in maps {
-        let yaw = 0.4 + phase;
+        let yaw = 0.4 + seconds * 4.0_f32.to_radians();
         let transform = if let Some(mut interaction) = world.get_mut::<TopoInteraction>(entity) {
             interaction.yaw = yaw;
             interaction.transform()
@@ -211,6 +224,10 @@ fn animate(world: &mut World, frame: usize) {
         if let Some(mut camera) = world.get_mut::<Transform>(camera) {
             *camera = transform;
         }
+    }
+    let pulses = world.resource::<GalleryPulses>().0;
+    for pulse in pulses.into_iter().flatten() {
+        let _ = TopoScanPulse::set_phase(world, pulse, phase);
     }
 }
 

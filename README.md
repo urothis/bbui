@@ -24,6 +24,8 @@ Panels, menus, fields, graphs, and tables are real widgets with pointer, keyboar
 
 The [Eva gallery](crates/bbui/examples/eva/overview.rs) compares scoped Original, Modern, and Mono palettes in native BBUI controls. Dark preset colors and Modern square corners follow the [published source theme](https://www.ff.bio/r/eva-ui.json); light palettes are BBUI adaptations. Licensed source typefaces are embedded and loaded only for the roles a mounted widget uses; typography mapping across the remaining components is still being audited. The two-second clip contains 120 renderer samples and one complete border and progress gradient rotation. Compare [dark](docs/visuals/eva/examples/overview-dark.png) and [light](docs/visuals/eva/examples/overview-light.png) screenshots. The [43-entry inventory](docs/eva/widget-namespace.md) tracks the full widget effort; the [visual coverage index](docs/eva/visual-coverage.md) links every entry to a WebP. All 43 entries have native BBUI adapters; the [source audit](docs/eva/source-audit.md) records source comparisons, measured behavior, and remaining parity gaps. Run `python3 scripts/eva/capture_animations.py --release` to regenerate and verify the optimized renderer capture.
 
+The [Topographic Map gallery](docs/visuals/eva/animations/topography-gallery.webp) shows the three presets with a slow orbit and a two-second vertical scan; [this mid-scan frame](docs/visuals/eva/examples/topography-gallery-pulse-dark.png) shows the pulse over the terrain. The host controls scan phase, so settled maps have no pulse clock.
+
 Eva is an independent widget package. Add `bbui_eva` as a dependency and register its plugin after BBUI:
 
 ```rust
