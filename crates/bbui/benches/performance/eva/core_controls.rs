@@ -468,6 +468,21 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("eva/core_select_by_value_build", |b| {
+        b.iter(|| {
+            black_box(controls::select_by_value(
+                &theme,
+                "UNIT",
+                [
+                    ("kestrel-04".into(), "KESTREL-04".into()),
+                    ("kestrel-05".into(), "KESTREL-05".into()),
+                    ("kestrel-06".into(), "KESTREL-06".into()),
+                ],
+                Some("kestrel-04"),
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("eva/core_segmented_build", |b| {
         b.iter(|| {
             black_box(controls::segmented_control(

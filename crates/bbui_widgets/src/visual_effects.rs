@@ -1,9 +1,23 @@
 //! Optional paint effects for any declarative or ECS-managed BBUI node.
 
 use bbui_core::UiDirtyDomain;
-use bbui_motion::MotionBinding;
+use bbui_motion::{MotionBinding, MotionCurve};
 use bbui_style::{Rgba, Theme, ThemeColorToken};
 use bevy_ecs::prelude::{Component, World};
+use std::time::Duration;
+
+/// Optional timing for one native switch's thumb and track transition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SwitchMotion {
+    pub duration: Duration,
+    pub curve: MotionCurve,
+}
+
+impl SwitchMotion {
+    pub const fn new(duration: Duration, curve: MotionCurve) -> Self {
+        Self { duration, curve }
+    }
+}
 
 /// A fixed color or a color resolved from the current theme when painted.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -399,6 +413,8 @@ pub struct SwitchVisuals {
     pub track_outline: Option<SwitchOutline>,
     pub thumb_outline: Option<SwitchOutline>,
     pub track_glow: Option<SwitchGlow>,
+    /// Optional thumb and track timing, evaluated only while this switch changes.
+    pub motion: Option<SwitchMotion>,
     /// Palette rotation in turns; animate with `switch_gradient_phase_binding`.
     pub gradient_phase: f32,
 }

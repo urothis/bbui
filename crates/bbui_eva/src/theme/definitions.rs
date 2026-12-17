@@ -6,15 +6,24 @@
 
 use super::fonts;
 use bbui_layout::{UiEdges, UiLayoutMode, UiLayoutNode, UiLength};
+use bbui_motion::MotionCurve;
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_text::UiFontFace;
 
 use bbui_widgets::{
-    ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchOutline,
-    SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
-    WidgetSpec,
+    ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchMotion,
+    SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects,
+    WidgetNode, WidgetSpec,
 };
+use std::{sync::LazyLock, time::Duration};
+
+static SOURCE_SWITCH_MOTION: LazyLock<SwitchMotion> = LazyLock::new(|| {
+    SwitchMotion::new(
+        Duration::from_millis(120),
+        MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut),
+    )
+});
 
 #[cfg(test)]
 mod theme_swap_tests {
@@ -558,6 +567,7 @@ pub fn switch(
         track_gradient: Some(track_gradient),
         thumb_gradient: Some(thumb_gradient),
         track_outline: Some(track_outline),
+        motion: Some(*SOURCE_SWITCH_MOTION),
         ..Default::default()
     };
     let strength = visuals.glow_strength.unwrap_or(theme.glow_strength);
@@ -701,6 +711,7 @@ mod tests {
         assert_eq!(node.layout.unwrap().size.width, UiLength::Px(44.0));
         assert_eq!(node.layout.unwrap().size.height, UiLength::Px(22.0));
         let effects = node.component::<SwitchVisuals>().cloned().unwrap();
+        assert_eq!(effects.motion.unwrap().duration, Duration::from_millis(120));
         assert_eq!(
             effects.track_gradient.unwrap().on,
             vec![UiEffectColor::Fixed(theme.palette.nominal.with_alpha(0.22))]

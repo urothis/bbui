@@ -332,6 +332,21 @@ fn waveform_retains_three_gpu_tubes_and_repaints_on_host_changes() {
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
     assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, style: Some(_), .. } if text == "PHASE")));
     assert!(items.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, style: Some(_), .. } if text == "+12°")));
+    {
+        let mut wave = app
+            .world_mut()
+            .get_mut::<waveform::EvaWaveform>(entity)
+            .unwrap();
+        wave.header = false;
+        wave.readout = false;
+    }
+    app.update();
+    let bare = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(
+        !bare
+            .iter()
+            .any(|item| matches!(item.primitive, bbui_render::Primitive::RoundedBorder { .. }))
+    );
 }
 
 #[test]

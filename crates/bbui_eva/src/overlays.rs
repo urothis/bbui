@@ -557,9 +557,10 @@ fn source_toast(theme: &EvaTheme, toast: &Toast, visuals: &EvaVisuals) -> Widget
         accent
     });
     let mut card_style = colored_style(theme, theme.palette.text, background, border);
+    let toast_border_width = if fui { 1.0 } else { 2.0 } * theme.border_width;
     card_style.set(
         UiStyleProperty::BorderWidth,
-        UiStyleValue::Scalar(theme.border_width.max(1.0)),
+        UiStyleValue::Scalar(toast_border_width),
     );
     let mut jp_style = colored_style(theme, accent, background, border);
     jp_style.set(
@@ -625,14 +626,17 @@ fn source_toast(theme: &EvaTheme, toast: &Toast, visuals: &EvaVisuals) -> Widget
     .with_role("alert")
     .with_accessible_name(format!("{label}: {}", toast.message))
     .with_style(card_style)
-    .with_padding(UiEdges::all(10.0 * theme.density))
+    .with_padding(UiEdges::horizontal_vertical(
+        12.0 * theme.density,
+        10.0 * theme.density,
+    ))
     .with_gap(12.0 * theme.density)
     .with_width(UiLength::Fill(1.0));
     if !visuals.gradient.is_empty() {
         node = node.with_visual_effects(UiVisualEffects::default().with_border(
             UiBorderEffect::gradient(
                 visuals.gradient.iter().copied(),
-                theme.border_width.max(1.0),
+                toast_border_width,
                 theme.corner_radius,
             ),
         ));
@@ -1227,6 +1231,18 @@ mod tests {
         let stack = toast_view(&center, window, &theme, &EvaVisuals::default());
         let card = &stack.children[0];
         assert_eq!(card.role.as_deref(), Some("alert"));
+        assert_eq!(
+            card.layout.as_ref().unwrap().padding,
+            UiEdges::horizontal_vertical(12.0, 10.0)
+        );
+        assert_eq!(
+            card.style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::BorderWidth),
+            Some(&UiStyleValue::Scalar(2.0))
+        );
         assert_eq!(card.children[0].key.as_deref(), Some("toast:jp:1"));
         assert_eq!(
             card.children[1].children[0].live_region,
@@ -1235,6 +1251,17 @@ mod tests {
         assert_eq!(
             card.children[2].key.as_deref(),
             Some(format!("toast:dismiss:{id}").as_str())
+        );
+        let modern = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
+        let stack = toast_view(&center, window, &modern, &EvaVisuals::default());
+        assert_eq!(
+            stack.children[0]
+                .style
+                .as_ref()
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::BorderWidth),
+            Some(&UiStyleValue::Scalar(1.0))
         );
     }
 

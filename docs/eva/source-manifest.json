@@ -45,7 +45,7 @@
     {
       "name": "Toggle Group",
       "url": "https://www.ff.bio/ui/evangelion/components/toggle-group",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Accordion",
@@ -60,7 +60,7 @@
     {
       "name": "Badge",
       "url": "https://www.ff.bio/ui/evangelion/components/badge",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Card",
@@ -125,7 +125,7 @@
     {
       "name": "Tabs",
       "url": "https://www.ff.bio/ui/evangelion/components/tabs",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Area Chart",
@@ -205,7 +205,7 @@
     {
       "name": "Table",
       "url": "https://www.ff.bio/ui/evangelion/components/table",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Topographic Map",

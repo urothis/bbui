@@ -155,31 +155,44 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
     let output = &mut *paint.output;
     let colors = wave.colors;
     let palette = wave.theme.palette;
-    output.push(item(
-        clip,
-        z,
-        Primitive::RoundedRect {
-            rect,
-            radius: wave.theme.corner_radius,
-            color: colors.background,
-        },
-    ));
-    output.push(item(
-        clip,
-        z + 1,
-        Primitive::RoundedBorder {
-            rect,
-            radius: wave.theme.corner_radius,
-            width: wave.theme.border_width,
-            color: palette.border,
-        },
-    ));
     let has_header = wave.header
         && (wave.title.is_some()
             || wave.subtitle.is_some()
             || wave.readout
             || wave.readout_label.is_some()
             || wave.readout_value.is_some());
+    let has_chrome = has_header || wave.legend;
+    if has_chrome {
+        output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect,
+                radius: wave.theme.corner_radius,
+                color: if wave.theme.kind == bbui_style::ThemeKind::Dark
+                    && wave.theme.preset == EvaPreset::Original
+                {
+                    colors.background
+                } else {
+                    palette.raised
+                },
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 1,
+            Primitive::RoundedBorder {
+                rect,
+                radius: wave.theme.corner_radius,
+                width: if wave.theme.preset == EvaPreset::Original {
+                    1.5
+                } else {
+                    1.0
+                } * wave.theme.border_width,
+                color: palette.border,
+            },
+        ));
+    }
     if has_header {
         if let Some(title) = &wave.title {
             wave_text(
@@ -278,11 +291,30 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
         12.0
     } + if wave.legend { 22.0 } else { 0.0 };
     let plot = ClipRect {
-        x: rect.x + 12.0,
+        x: rect.x + if has_chrome { 12.0 } else { 0.0 },
         y: top,
-        width: rect.width - 24.0,
+        width: rect.width - if has_chrome { 24.0 } else { 0.0 },
         height: (rect.y + rect.height - bottom - top).max(1.0),
     };
+    if colors.background.3 > 0.0 && (!has_chrome || wave.theme.preset != EvaPreset::Original) {
+        let canvas_top = rect.y + if has_header { 61.0 } else { 0.0 };
+        output.push(item(
+            clip,
+            z + 1,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: plot.x,
+                    y: canvas_top,
+                    width: plot.width,
+                    height: rect.y + rect.height
+                        - if wave.legend { 22.0 } else { 0.0 }
+                        - canvas_top,
+                },
+                radius: 0.0,
+                color: colors.background,
+            },
+        ));
+    }
     if wave.grid {
         for column in 1..=4 {
             let x = plot.x + plot.width * column as f32 / 5.0;

@@ -9,6 +9,7 @@ use bbui_widgets::{
     DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics,
     UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
+use bevy_ecs::component::Component;
 use std::collections::HashSet;
 
 fn rgb(hex: u32) -> bbui_style::Rgba {
@@ -356,14 +357,26 @@ pub fn checkbox_row(
     checked: bool,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
+    checkbox_row_enabled(theme, label, japanese, checked, true, visuals)
+}
+
+/// A source checkbox row with a host-controlled disabled state.
+pub fn checkbox_row_enabled(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    japanese: Option<&str>,
+    checked: bool,
+    enabled: bool,
+    visuals: &EvaVisuals,
+) -> WidgetNode {
     let label = label.into();
     let fui = theme.preset != EvaPreset::Original;
+    let mut checkbox =
+        Checkbox::new(label.clone(), checked).with_treatment(CheckboxTreatment::FramedRow);
+    checkbox.enabled = enabled;
     let mut node = styled(
         theme,
-        WidgetNode::widget(
-            Checkbox::new(label.clone(), checked).with_treatment(CheckboxTreatment::FramedRow),
-        )
-        .with_accessible_name(
+        WidgetNode::widget(checkbox).with_accessible_name(
             japanese.map_or_else(|| label.clone(), |mark| format!("{label} {mark}")),
         ),
         EvaTone::Live,
@@ -445,6 +458,7 @@ pub fn checkbox_row(
                 .with_role("presentation")
                 .with_style(mark_style)
                 .with_font_face(theme.typography.face(EvaFontRole::Mincho).clone())
+                .with_label_horizontal_scale(0.8)
                 .with_hit_test_excluded()
                 .with_height(UiLength::Px(18.0 * theme.density)),
         );
@@ -473,10 +487,20 @@ pub fn checkbox_group_with_japanese(
     options: impl IntoIterator<Item = (String, String, Option<String>, bool)>,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
+    checkbox_group_with_japanese_enabled(theme, options, true, visuals)
+}
+
+/// A controlled source checklist with a disabled state for the entire group.
+pub fn checkbox_group_with_japanese_enabled(
+    theme: &EvaTheme,
+    options: impl IntoIterator<Item = (String, String, Option<String>, bool)>,
+    enabled: bool,
+    visuals: &EvaVisuals,
+) -> WidgetNode {
     let mut layout = UiLayoutNode::column(8.0 * theme.density);
     layout.max_size[0] = Some(460.0 * theme.density);
     WidgetNode::column(options.into_iter().map(|(id, label, mark, checked)| {
-        checkbox_row(theme, label, mark.as_deref(), checked, visuals).with_key(id)
+        checkbox_row_enabled(theme, label, mark.as_deref(), checked, enabled, visuals).with_key(id)
     }))
     .with_layout(layout)
     .with_role("group")
@@ -899,6 +923,64 @@ pub fn segmented_control_with_tones(
     node
 }
 
+/// Stable source values attached to a native dropdown for host event mapping.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct EvaSelectValues(pub Vec<String>);
+
+impl EvaSelectValues {
+    pub fn value_at(&self, index: Option<usize>) -> Option<&str> {
+        index.and_then(|index| self.0.get(index).map(String::as_str))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EvaSelectError {
+    DuplicateValue(String),
+    UnknownSelection(String),
+}
+
+impl std::fmt::Display for EvaSelectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateValue(value) => write!(f, "duplicate select value: {value}"),
+            Self::UnknownSelection(value) => write!(f, "unknown select value: {value}"),
+        }
+    }
+}
+
+impl std::error::Error for EvaSelectError {}
+
+/// Source-style Select with stable option values separate from display labels.
+/// The host maps native `WidgetValue::Option` indices through `EvaSelectValues`.
+pub fn select_by_value(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    options: impl IntoIterator<Item = (String, String)>,
+    selected_value: Option<&str>,
+    visuals: &EvaVisuals,
+) -> Result<WidgetNode, EvaSelectError> {
+    let mut seen = HashSet::new();
+    let mut values = Vec::new();
+    let mut labels = Vec::new();
+    for (value, label) in options {
+        if !seen.insert(value.clone()) {
+            return Err(EvaSelectError::DuplicateValue(value));
+        }
+        values.push(value);
+        labels.push(label);
+    }
+    let selected = match selected_value {
+        Some(value) => Some(
+            values
+                .iter()
+                .position(|candidate| candidate == value)
+                .ok_or_else(|| EvaSelectError::UnknownSelection(value.to_owned()))?,
+        ),
+        None => None,
+    };
+    Ok(select(theme, label, labels, selected, visuals).with_component(EvaSelectValues(values)))
+}
+
 pub fn select(
     theme: &EvaTheme,
     label: impl Into<String>,
@@ -1241,6 +1323,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn source_tabs_replace_controlled_panel_without_replacing_its_semantic_node() {
+        use bbui_core::{UiAccessibleName, UiChildren, UiTabList};
+        use bbui_style::Theme;
+        use bevy_ecs::world::World;
+
+        let mut world = World::new();
+        world.init_resource::<Theme>();
+        let theme = EvaTheme::default();
+        let visuals = EvaVisuals::default();
+        let view = |selected, text| {
+            tabs_with_panel(
+                &theme,
+                ["01 ANATOMY", "02 HARMONICS"],
+                selected,
+                WidgetNode::label(text),
+                &visuals,
+            )
+        };
+        let root = bbui_widgets::WidgetTree::new(view(0, "ANATOMY PANEL"))
+            .spawn(&mut world, None)
+            .unwrap();
+        let children = world.get::<UiChildren>(root).unwrap().0.clone();
+        let rail = children[0];
+        let panel = children[1];
+        assert!(world.get::<UiTabList>(rail).is_some());
+        assert_eq!(
+            world.get::<UiAccessibleName>(panel).unwrap().0,
+            "01 ANATOMY panel"
+        );
+        bbui_widgets::WidgetTree::new(view(1, "HARMONICS PANEL"))
+            .reconcile(&mut world, root)
+            .unwrap();
+        assert_eq!(world.get::<UiChildren>(root).unwrap().0, children);
+        assert_eq!(
+            world.get::<UiAccessibleName>(panel).unwrap().0,
+            "02 HARMONICS panel"
+        );
+        let content = world.get::<UiChildren>(panel).unwrap().0[0];
+        assert!(matches!(
+            world.get::<bbui_widgets::Label>(content),
+            Some(label) if label.text == "HARMONICS PANEL"
+        ));
+    }
+
+    #[test]
     fn toggle_ids_and_selection_are_stable() {
         let node = toggle_group(
             &EvaTheme::default(),
@@ -1321,6 +1448,83 @@ mod tests {
         };
         assert!(multiple.press("05").is_ok());
         assert_eq!(multiple.pressed(), &["01", "05"]);
+    }
+
+    #[test]
+    fn source_select_values_remain_stable_when_labels_change() {
+        use bbui_style::Theme;
+        use bevy_ecs::world::World;
+
+        let theme = EvaTheme::default();
+        let options = [
+            ("kestrel-04".into(), "UNIT KESTREL-04".into()),
+            ("falcon-07".into(), "UNIT FALCON-07".into()),
+        ];
+        let node = select_by_value(
+            &theme,
+            "ASSIGNMENT",
+            options.clone(),
+            Some("falcon-07"),
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let values = node.component::<EvaSelectValues>().unwrap();
+        assert_eq!(values.value_at(Some(1)), Some("falcon-07"));
+        assert_eq!(values.value_at(None), None);
+        let WidgetSpec::Registered(model) = &node.spec else {
+            panic!("native dropdown expected");
+        };
+        assert_eq!(model.get::<Dropdown>().unwrap().selected, Some(1));
+        let relabeled = select_by_value(
+            &theme,
+            "ASSIGNMENT",
+            [("kestrel-04".into(), "KESTREL".into()), options[1].clone()],
+            Some("falcon-07"),
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        let WidgetSpec::Registered(model) = &relabeled.spec else {
+            panic!("native dropdown expected");
+        };
+        assert_eq!(model.get::<Dropdown>().unwrap().selected, Some(1));
+        let mut world = World::new();
+        world.init_resource::<Theme>();
+        let root = bbui_widgets::WidgetTree::new(node)
+            .spawn(&mut world, None)
+            .unwrap();
+        bbui_widgets::WidgetTree::new(relabeled)
+            .reconcile(&mut world, root)
+            .unwrap();
+        assert_eq!(world.get::<Dropdown>(root).unwrap().selected, Some(1));
+        assert_eq!(
+            world
+                .get::<EvaSelectValues>(root)
+                .unwrap()
+                .value_at(Some(1)),
+            Some("falcon-07")
+        );
+        assert_eq!(
+            select_by_value(
+                &theme,
+                "ASSIGNMENT",
+                options.clone(),
+                Some("missing"),
+                &EvaVisuals::default(),
+            )
+            .unwrap_err(),
+            EvaSelectError::UnknownSelection("missing".into())
+        );
+        assert_eq!(
+            select_by_value(
+                &theme,
+                "ASSIGNMENT",
+                [("same".into(), "ONE".into()), ("same".into(), "TWO".into())],
+                None,
+                &EvaVisuals::default(),
+            )
+            .unwrap_err(),
+            EvaSelectError::DuplicateValue("same".into())
+        );
     }
 
     #[test]
@@ -1454,7 +1658,25 @@ mod tests {
         assert_eq!(node.role.as_deref(), Some("eva-checkbox-row"));
         assert_eq!(node.accessible_name.as_deref(), Some("ENGINE 機関"));
         assert_eq!(node.children.len(), 1);
-        assert_eq!(node.children[0].font_face, Some(theme.typography.mincho));
+        assert_eq!(
+            node.children[0].font_face,
+            Some(theme.typography.mincho.clone())
+        );
+        assert_eq!(node.children[0].label_horizontal_scale, Some(0.8));
+        let disabled = checkbox_group_with_japanese_enabled(
+            &theme,
+            [("engine".into(), "ENGINE".into(), Some("機関".into()), true)],
+            false,
+            &EvaVisuals::default(),
+        );
+        let bbui_widgets::WidgetSpec::Registered(model) = &disabled.children[0].spec else {
+            panic!("native checkbox expected");
+        };
+        assert!(
+            model
+                .get::<Checkbox>()
+                .is_some_and(|checkbox| !checkbox.enabled)
+        );
     }
 
     #[test]

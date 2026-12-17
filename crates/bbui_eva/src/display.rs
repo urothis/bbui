@@ -506,9 +506,19 @@ pub fn badge_variant(
             UiBorderEffect::gradient(visuals.gradient.iter().copied(), border_width, 0.0)
         });
     }
-    if let Some(strength) = visuals.glow_strength.filter(|strength| *strength > 0.0) {
-        effects.edge_glow =
-            Some(UiEdgeGlow::solid(accent, 8.0, 0.0).with_strength(strength.clamp(0.0, 1.0)));
+    let source_emergency_glow = variant == BadgeVariant::Emergency
+        && theme.preset == EvaPreset::Original
+        && theme.kind == ThemeKind::Dark;
+    if let Some(strength) = visuals
+        .glow_strength
+        .or((theme.glow_strength > 0.0).then_some(theme.glow_strength))
+        .or(source_emergency_glow.then_some(0.55))
+        .filter(|strength| *strength > 0.0)
+    {
+        effects.edge_glow = Some(
+            UiEdgeGlow::solid(accent, if source_emergency_glow { 14.0 } else { 8.0 }, 0.0)
+                .with_strength(strength.clamp(0.0, 1.0)),
+        );
     }
     let mut node = WidgetNode::label(text.to_uppercase())
         .with_style(style)
@@ -1000,6 +1010,48 @@ mod source_readout_tests {
                     .is_some()
             );
         }
+        let emergency = badge_variant(&theme, "ALERT", BadgeVariant::Emergency, &visuals);
+        assert!(
+            emergency
+                .visual_effects
+                .as_ref()
+                .and_then(|effects| effects.edge_glow.as_ref())
+                .is_some()
+        );
+        let no_glow = badge_variant(
+            &theme,
+            "ALERT",
+            BadgeVariant::Emergency,
+            &EvaVisuals {
+                glow_strength: Some(0.0),
+                ..Default::default()
+            },
+        );
+        assert!(
+            no_glow
+                .visual_effects
+                .as_ref()
+                .and_then(|effects| effects.edge_glow.as_ref())
+                .is_none()
+        );
+        let light = EvaTheme::new(EvaPreset::Original, ThemeKind::Light);
+        let light_emergency = badge_variant(&light, "ALERT", BadgeVariant::Emergency, &visuals);
+        assert!(
+            light_emergency
+                .visual_effects
+                .as_ref()
+                .and_then(|effects| effects.edge_glow.as_ref())
+                .is_none()
+        );
+        let themed = theme.clone().with_glow_strength(0.4);
+        let themed_blue = badge_variant(&themed, "READY", BadgeVariant::Blue, &visuals);
+        assert!(
+            themed_blue
+                .visual_effects
+                .as_ref()
+                .and_then(|effects| effects.edge_glow.as_ref())
+                .is_some()
+        );
         let red = badge_variant(&theme, "DANGER", BadgeVariant::RedPlate, &visuals);
         assert_eq!(
             red.style

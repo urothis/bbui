@@ -118,10 +118,10 @@ pub use progress::{
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::Slider;
 pub use visual_effects::{
-    SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect,
-    UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects, border_phase_binding,
-    border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
-    switch_gradient_phase_binding,
+    SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchStateColors, SwitchVisuals,
+    UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects,
+    border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+    edge_glow_strength_binding, switch_gradient_phase_binding,
 };
 pub use workspace::{
     DockNode, PaneId, SplitAxis, TabGroup, TabGroupOptions, WorkspaceError, WorkspaceEvent,
@@ -141,11 +141,11 @@ pub mod prelude {
         PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,
         ProgressStyle, RadioGroup, RadioOptionControl, RadioRowMetrics, Slider, SocketDirection,
         SocketEditorDefinition, SocketId, SocketPlacement, SocketType, SocketTypeDefinition,
-        SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals,
-        TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect, UiEdgeGlow,
-        UiEffectColor, UiTextEffects, UiVisualEffects, WidgetActionQueue, WidgetEventQueue,
-        WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation,
-        WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
+        SplitAxis, SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchStateColors,
+        SwitchVisuals, TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect,
+        UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects, WidgetActionQueue,
+        WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout,
+        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
         edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,

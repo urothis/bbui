@@ -1,6 +1,6 @@
 //! Retained, host-clocked dual-phase waveform.
 
-use super::{EvaPreset, EvaTheme};
+use super::{EvaPalette, EvaPreset, EvaTheme};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
 use bbui_widgets::{WidgetDefinition, WidgetNode};
@@ -22,7 +22,9 @@ pub struct WaveformColors {
 impl WaveformColors {
     pub fn from_theme(theme: &EvaTheme) -> Self {
         let p = theme.palette;
-        if theme.kind == bbui_style::ThemeKind::Dark {
+        if theme.kind == bbui_style::ThemeKind::Dark
+            && p == EvaPalette::preset(theme.preset, theme.kind)
+        {
             let color = |hex: u32, alpha: f32| {
                 Rgba(
                     ((hex >> 16) & 255) as f32 / 255.0,
@@ -80,7 +82,11 @@ impl WaveformColors {
             };
         }
         Self {
-            background: p.surface,
+            background: if theme.preset == EvaPreset::Original {
+                p.surface
+            } else {
+                Rgba(0.0, 0.0, 0.0, 0.0)
+            },
             grid: p.grid,
             carrier: p.muted,
             signal: [p.live, p.nominal, p.live],
@@ -406,6 +412,12 @@ mod tests {
         assert_eq!(
             wave.colors.rail,
             Rgba(140.0 / 255.0, 40.0 / 255.0, 16.0 / 255.0, 1.0)
+        );
+        let mut custom = EvaTheme::new(EvaPreset::Original, dark);
+        custom.palette.border = Rgba(0.2, 0.3, 0.4, 1.0);
+        assert_eq!(
+            WaveformColors::from_theme(&custom).rail,
+            custom.palette.border
         );
     }
 
