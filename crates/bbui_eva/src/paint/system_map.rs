@@ -368,7 +368,14 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     [0.0, slant.min(near_length / frame.scale)],
                     color,
                 );
-                ctx.polygon_bar(2, far, tube_to, width, [slant.min(far_length / frame.scale), 0.0], color);
+                ctx.polygon_bar(
+                    2,
+                    far,
+                    tube_to,
+                    width,
+                    [slant.min(far_length / frame.scale), 0.0],
+                    color,
+                );
             }
             MapStatus::Offline => ctx.dashed(2, from, to, 1.0, color),
             _ => {
@@ -1101,8 +1108,8 @@ mod tests {
             assert!(solid[0].3 > 0.0 && solid[1].2 > 0.0);
             assert_eq!(solid[1].3, 0.0);
             assert_eq!(solid[1].1, b);
-            let cross = (solid[1].0[0] - a[0]) * (b[1] - a[1])
-                - (solid[1].0[1] - a[1]) * (b[0] - a[0]);
+            let cross =
+                (solid[1].0[0] - a[0]) * (b[1] - a[1]) - (solid[1].0[1] - a[1]) * (b[0] - a[0]);
             assert!(
                 cross.abs() < 0.01,
                 "far stub must parallel the original route"
