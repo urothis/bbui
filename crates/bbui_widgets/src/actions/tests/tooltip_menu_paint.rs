@@ -74,6 +74,7 @@ pub(super) fn tooltip_painter_uses_typed_bounds_padding_margin_and_anchor_gap() 
         side_offset_px: Some(8),
         padding_x_px: Some(10),
         padding_y_px: Some(7),
+        max_width_px: Some(280),
         reveal_millis: 0,
     });
     let mut source_items = Vec::new();
@@ -93,6 +94,21 @@ pub(super) fn tooltip_painter_uses_typed_bounds_padding_margin_and_anchor_gap() 
     assert!(source_items.iter().any(|item| matches!(
         item.primitive,
         Primitive::RoundedRect { rect, .. } if rect.y == 68.0
+    )));
+    let mut long_tooltip = source_tooltip;
+    long_tooltip.text = "Source tooltip width must include horizontal padding ".repeat(8);
+    let mut long_items = Vec::new();
+    paint_tooltip_overlay(
+        &world,
+        owner,
+        &long_tooltip,
+        window,
+        &theme,
+        &mut long_items,
+    );
+    assert!(long_items.iter().any(|item| matches!(
+        item.primitive,
+        Primitive::RoundedRect { rect, .. } if rect.width == 280.0
     )));
 }
 

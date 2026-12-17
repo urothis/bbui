@@ -47,9 +47,13 @@ pub(in crate::actions) fn paint_tooltip_overlay(
         .padding_y_px
         .map_or(spacing.padding_y, f32::from)
         .max(3.0);
-    let max_content_width = spacing
-        .maximum_width
-        .min((viewport.width - padding_x * 2.0).max(1.0));
+    let max_content_width = tooltip
+        .max_width_px
+        .map_or(spacing.maximum_width, |outer| {
+            f32::from(outer) - padding_x * 2.0
+        })
+        .min((viewport.width - padding_x * 2.0).max(1.0))
+        .max(1.0);
     let estimated_text_width = tooltip.text.chars().count() as f32 * theme.font_size * 0.56;
     let content_width = estimated_text_width.clamp(1.0, max_content_width);
     let line_height = theme.font_size * theme.line_height;

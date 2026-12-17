@@ -812,6 +812,7 @@ pub fn tooltip(
             side_offset_px: Some(8),
             padding_x_px: Some(10),
             padding_y_px: Some(7),
+            max_width_px: Some(280),
             reveal_millis: 130,
         },
     )
@@ -1208,7 +1209,8 @@ mod tests {
             if options.delay_millis == 300
                 && options.side_offset_px == Some(8)
                 && options.padding_x_px == Some(10)
-                && options.padding_y_px == Some(7))
+                && options.padding_y_px == Some(7)
+                && options.max_width_px == Some(280))
         );
     }
     use crate::EvaPreset;

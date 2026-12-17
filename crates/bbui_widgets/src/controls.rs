@@ -620,6 +620,8 @@ pub struct Tooltip {
     pub side_offset_px: Option<u16>,
     pub padding_x_px: Option<u16>,
     pub padding_y_px: Option<u16>,
+    /// Maximum outer width, including horizontal padding.
+    pub max_width_px: Option<u16>,
     pub reveal_millis: u16,
     /// Quantized reveal progress in thousandths; settles at 1000.
     pub reveal_progress: u16,
@@ -632,6 +634,7 @@ pub struct TooltipOptions {
     pub side_offset_px: Option<u16>,
     pub padding_x_px: Option<u16>,
     pub padding_y_px: Option<u16>,
+    pub max_width_px: Option<u16>,
     pub reveal_millis: u16,
 }
 
@@ -642,6 +645,7 @@ impl Default for TooltipOptions {
             side_offset_px: None,
             padding_x_px: None,
             padding_y_px: None,
+            max_width_px: None,
             reveal_millis: 0,
         }
     }
@@ -655,6 +659,7 @@ impl Tooltip {
             side_offset_px: None,
             padding_x_px: None,
             padding_y_px: None,
+            max_width_px: None,
             reveal_millis: 0,
             reveal_progress: 0,
             visible: false,
@@ -666,6 +671,7 @@ impl Tooltip {
         self.side_offset_px = options.side_offset_px;
         self.padding_x_px = options.padding_x_px;
         self.padding_y_px = options.padding_y_px;
+        self.max_width_px = options.max_width_px;
         self.reveal_millis = options.reveal_millis;
         self
     }

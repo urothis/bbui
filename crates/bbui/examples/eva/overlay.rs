@@ -149,7 +149,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, window: Entity) -> Wid
             .with_key(format!("content-popover-{:?}", theme.preset)),
             overlays::tooltip(
                 &theme,
-                "Hold to inspect channel state",
+                "Mesolimbic neural pathway linking pilot psyche to biomechanical core.",
                 controls::button(&theme, "HINT", ButtonVariant::Secondary, &plain),
                 &plain,
             )
