@@ -89,6 +89,26 @@ fn disabled_button_state_survives_reconciliation() {
 }
 
 #[test]
+fn textarea_placeholder_reaches_editor_and_text_layout() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::text_area_with_placeholder(
+        "Notes",
+        "",
+        "Enter notes",
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    assert_eq!(
+        world.get::<TextArea>(root).unwrap().field.placeholder,
+        "Enter notes"
+    );
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().placeholder,
+        "Enter notes"
+    );
+}
+
+#[test]
 fn toggle_button_pressed_state_follows_reconciliation() {
     let mut world = World::new();
     let root = WidgetTree::new(WidgetNode::button("Channel 01").with_toggle_pressed(true))

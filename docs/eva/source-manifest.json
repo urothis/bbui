@@ -10,12 +10,12 @@
     {
       "name": "Checkbox",
       "url": "https://www.ff.bio/ui/evangelion/components/checkbox",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Input & Textarea",
       "url": "https://www.ff.bio/ui/evangelion/components/input",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Radio Group",

@@ -665,14 +665,22 @@ pub(super) fn insert_control(
                 text_layout,
             ));
         }
-        WidgetSpec::TextArea { label, value } => {
+        WidgetSpec::TextArea {
+            label,
+            value,
+            placeholder,
+        } => {
+            let mut area = TextArea::new(value.clone());
+            area.field.placeholder = placeholder.clone();
+            let mut text_layout = UiTextLayout::text_area(label.clone(), true);
+            text_layout.placeholder = placeholder.clone();
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
-                TextArea::new(value.clone()),
+                area,
                 TextBuffer::new(value.clone()),
                 UiExternalClipboard,
                 UiMultiline,
-                UiTextLayout::text_area(label.clone(), true),
+                text_layout,
                 UiWheelHandled,
             ));
         }

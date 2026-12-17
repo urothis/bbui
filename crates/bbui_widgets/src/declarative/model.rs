@@ -100,6 +100,7 @@ pub enum WidgetSpec {
     TextArea {
         label: String,
         value: String,
+        placeholder: String,
     },
     Dropdown {
         label: String,
@@ -893,9 +894,18 @@ impl WidgetNode {
         Self::widget(tabs)
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self::text_area_with_placeholder(label, value, "")
+    }
+
+    pub fn text_area_with_placeholder(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        placeholder: impl Into<String>,
+    ) -> Self {
         Self::new(WidgetSpec::TextArea {
             label: label.into(),
             value: value.into(),
+            placeholder: placeholder.into(),
         })
     }
     pub fn dropdown(

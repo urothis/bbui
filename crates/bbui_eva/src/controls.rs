@@ -507,6 +507,101 @@ pub fn checkbox_group_with_japanese_enabled(
     .with_width(UiLength::Fill(1.0))
 }
 
+/// Host-owned checked values for a source-style checkbox group.
+///
+/// The host applies the returned array after handling a checkbox event, then
+/// rebuilds the keyed view. A repeated event before reconciliation leaves the
+/// model unchanged, as in a controlled checkbox group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckboxGroupModel {
+    options: Vec<(String, String, Option<String>)>,
+    checked: Vec<String>,
+    enabled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckboxGroupError {
+    DuplicateId,
+    DuplicateCheckedId,
+    UnknownId,
+    Disabled,
+}
+
+impl CheckboxGroupModel {
+    pub fn new(
+        options: impl IntoIterator<Item = (String, String, Option<String>)>,
+        checked: impl IntoIterator<Item = String>,
+    ) -> Result<Self, CheckboxGroupError> {
+        let options: Vec<_> = options.into_iter().collect();
+        let mut ids = HashSet::with_capacity(options.len());
+        if options.iter().any(|(id, _, _)| !ids.insert(id)) {
+            return Err(CheckboxGroupError::DuplicateId);
+        }
+        let checked: Vec<_> = checked.into_iter().collect();
+        let mut selected = HashSet::with_capacity(checked.len());
+        for id in &checked {
+            if !ids.contains(id) {
+                return Err(CheckboxGroupError::UnknownId);
+            }
+            if !selected.insert(id) {
+                return Err(CheckboxGroupError::DuplicateCheckedId);
+            }
+        }
+        Ok(Self {
+            options,
+            checked,
+            enabled: true,
+        })
+    }
+
+    pub fn checked(&self) -> &[String] {
+        &self.checked
+    }
+
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// Applies one row's native checkbox event to the controlled value array.
+    pub fn set_checked(
+        &mut self,
+        id: &str,
+        checked: bool,
+    ) -> Result<&[String], CheckboxGroupError> {
+        if !self.enabled {
+            return Err(CheckboxGroupError::Disabled);
+        }
+        if !self.options.iter().any(|(candidate, _, _)| candidate == id) {
+            return Err(CheckboxGroupError::UnknownId);
+        }
+        if let Some(index) = self.checked.iter().position(|candidate| candidate == id) {
+            if !checked {
+                self.checked.remove(index);
+            }
+        } else if checked {
+            self.checked.push(id.to_owned());
+        }
+        Ok(&self.checked)
+    }
+
+    pub fn view(&self, theme: &EvaTheme, visuals: &EvaVisuals) -> WidgetNode {
+        checkbox_group_with_japanese_enabled(
+            theme,
+            self.options.iter().map(|(id, label, mark)| {
+                (
+                    id.clone(),
+                    label.clone(),
+                    mark.clone(),
+                    self.checked.iter().any(|value| value == id),
+                )
+            }),
+            self.enabled,
+            visuals,
+        )
+    }
+}
+
 pub fn input(
     theme: &EvaTheme,
     label: impl Into<String>,
@@ -680,6 +775,17 @@ pub fn textarea(
     value: impl Into<String>,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
+    textarea_with_placeholder(theme, label, value, "", visuals)
+}
+
+/// Source textarea with a host-provided placeholder.
+pub fn textarea_with_placeholder(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    value: impl Into<String>,
+    placeholder: impl Into<String>,
+    visuals: &EvaVisuals,
+) -> WidgetNode {
     let label = label.into();
     source_labeled_field(
         theme,
@@ -688,7 +794,8 @@ pub fn textarea(
             theme,
             styled(
                 theme,
-                WidgetNode::text_area("", value).with_accessible_name(label.clone()),
+                WidgetNode::text_area_with_placeholder("", value, placeholder)
+                    .with_accessible_name(label.clone()),
                 EvaTone::Live,
                 visuals,
                 false,
@@ -1662,7 +1769,7 @@ mod tests {
         let area = textarea(&theme, "REPORT", "Ready", &visuals);
         assert!(matches!(
             &area.children[1].spec,
-            bbui_widgets::WidgetSpec::TextArea { label, value }
+            bbui_widgets::WidgetSpec::TextArea { label, value, .. }
                 if label.is_empty() && value == "Ready"
         ));
         assert_eq!(area.children[1].accessible_name.as_deref(), Some("REPORT"));
@@ -1678,6 +1785,35 @@ mod tests {
             Some("DIRECTIVE")
         );
         assert_eq!(grouped.children[1].text_inset, Some([10.0, 8.0]));
+
+        let placeholder_area = textarea_with_placeholder(&theme, "LOG", "", "Enter log", &visuals);
+        assert!(matches!(
+            &placeholder_area.children[1].spec,
+            WidgetSpec::TextArea { placeholder, .. } if placeholder == "Enter log"
+        ));
+    }
+
+    #[test]
+    fn disabled_labeled_fields_disable_the_native_editor() {
+        use bbui_core::{UiChildren, is_interactable};
+        use bbui_style::Theme;
+        use bbui_widgets::WidgetTree;
+        use bevy_ecs::world::World;
+
+        let mut world = World::new();
+        world.init_resource::<Theme>();
+        let theme = EvaTheme::default();
+        let visuals = EvaVisuals::default();
+        for field in [
+            input_with_clear_labeled(&theme, "CODE", "", "Enter code", &visuals),
+            textarea_with_placeholder(&theme, "LOG", "", "Enter log", &visuals),
+        ] {
+            let root = WidgetTree::new(field.with_enabled(false))
+                .spawn(&mut world, None)
+                .unwrap();
+            let editor = world.get::<UiChildren>(root).unwrap().0[1];
+            assert!(!is_interactable(&world, editor));
+        }
     }
 
     #[test]
@@ -1771,6 +1907,62 @@ mod tests {
             model
                 .get::<Checkbox>()
                 .is_some_and(|checkbox| !checkbox.enabled)
+        );
+    }
+
+    #[test]
+    fn checkbox_group_maps_native_row_events_to_controlled_value_arrays() {
+        let options = || {
+            [
+                ("lcl".into(), "LCL".into(), Some("注水".into())),
+                ("bridge".into(), "BRIDGE".into(), None),
+            ]
+        };
+        let mut model = CheckboxGroupModel::new(options(), ["lcl".into()]).unwrap();
+        assert_eq!(
+            model.set_checked("bridge", true).unwrap(),
+            ["lcl", "bridge"]
+        );
+        assert_eq!(
+            model.set_checked("bridge", true).unwrap(),
+            ["lcl", "bridge"]
+        );
+        let view = model.view(&EvaTheme::default(), &EvaVisuals::default());
+        assert_eq!(view.children.len(), 2);
+        assert_eq!(view.children[0].key.as_deref(), Some("lcl"));
+        assert_eq!(view.children[1].key.as_deref(), Some("bridge"));
+        for child in &view.children {
+            let WidgetSpec::Registered(widget) = &child.spec else {
+                panic!("native checkbox expected");
+            };
+            assert!(widget.get::<Checkbox>().is_some_and(Checkbox::is_checked));
+        }
+        assert_eq!(model.set_checked("lcl", false).unwrap(), ["bridge"]);
+        assert_eq!(
+            model.set_checked("missing", true),
+            Err(CheckboxGroupError::UnknownId)
+        );
+        let mut disabled = model.with_enabled(false);
+        assert_eq!(
+            disabled.set_checked("bridge", false),
+            Err(CheckboxGroupError::Disabled)
+        );
+        let view = disabled.view(&EvaTheme::default(), &EvaVisuals::default());
+        let WidgetSpec::Registered(widget) = &view.children[0].spec else {
+            panic!("native checkbox expected");
+        };
+        assert!(
+            widget
+                .get::<Checkbox>()
+                .is_some_and(|checkbox| !checkbox.enabled)
+        );
+        assert_eq!(
+            CheckboxGroupModel::new(options(), ["lcl".into(), "lcl".into()]),
+            Err(CheckboxGroupError::DuplicateCheckedId)
+        );
+        assert_eq!(
+            CheckboxGroupModel::new(options(), ["unknown".into()]),
+            Err(CheckboxGroupError::UnknownId)
         );
     }
 

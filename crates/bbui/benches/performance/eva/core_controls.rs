@@ -443,6 +443,18 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("eva/core_checkbox_group_build", |b| {
+        let Ok(model) = controls::CheckboxGroupModel::new(
+            [
+                ("lcl".into(), "LCL".into(), Some("注水".into())),
+                ("bridge".into(), "BRIDGE".into(), None),
+            ],
+            ["lcl".into()],
+        ) else {
+            return;
+        };
+        b.iter(|| black_box(model.view(&theme, &visuals)))
+    });
     c.bench_function("eva/core_radio_rows_build", |b| {
         b.iter(|| {
             black_box(controls::radio_group_with_japanese(

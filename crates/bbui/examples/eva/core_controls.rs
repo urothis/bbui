@@ -166,10 +166,15 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                     &plain,
                 )
                 .with_height(UiLength::Px(54.0)),
-                controls::textarea(
+                controls::textarea_with_placeholder(
                     &theme,
                     "REPORT",
-                    "Connection stable. Awaiting directive.",
+                    if kind == ThemeKind::Light {
+                        ""
+                    } else {
+                        "Connection stable. Awaiting directive."
+                    },
+                    "ENTER REPORT",
                     &plain,
                 )
                 .with_height(UiLength::Px(104.0)),
