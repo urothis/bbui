@@ -1,6 +1,7 @@
 //! Native 3D Topographic Map in Original, Modern, and Mono presets.
 
 use bbui::prelude::*;
+use bbui_core::{UiKey, UiVisible};
 use bbui_eva::{
     EvaPreset, EvaTheme,
     topography::{
@@ -23,10 +24,53 @@ const CAPTURE_PREFIX: &str = "topography-gallery";
 const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
 #[derive(Resource, Default)]
-struct GalleryPulses([Option<TopoScanPulse>; 3]);
+struct GalleryState {
+    cards: Vec<GalleryCard>,
+    header: Option<Entity>,
+    expanded: Option<Entity>,
+    last_frame: Option<usize>,
+}
 
-#[derive(Resource, Default)]
-struct GalleryLayers(Vec<(Entity, Vec<Entity>, Option<bool>)>);
+struct GalleryCard {
+    map: Entity,
+    camera: Entity,
+    column: Entity,
+    subtitle: Entity,
+    pulse: TopoScanPulse,
+    layers: Vec<Entity>,
+    layers_shown: bool,
+    last_view: TopoView,
+    last_pose: Option<CameraPose>,
+    auto_orbit: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct CameraPose {
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+    center: Vec3,
+}
+
+impl From<&TopoInteraction> for CameraPose {
+    fn from(state: &TopoInteraction) -> Self {
+        Self {
+            yaw: state.yaw,
+            pitch: state.pitch,
+            distance: state.distance,
+            center: state.center,
+        }
+    }
+}
+
+fn keyed(world: &World, key: &str) -> Option<Entity> {
+    world.iter_entities().find_map(|entry| {
+        entry
+            .get::<UiKey>()
+            .is_some_and(|value| value.0 == key)
+            .then_some(entry.id())
+    })
+}
 
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     let mut s = UiInlineStyle::default();
@@ -40,8 +84,7 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     reason = "fixed gallery data must validate and mount"
 )]
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
-    world.init_resource::<GalleryPulses>();
-    world.init_resource::<GalleryLayers>();
+    world.init_resource::<GalleryState>();
     let background = if kind == ThemeKind::Dark {
         Rgba(0.025, 0.025, 0.03, 1.0)
     } else {
@@ -68,13 +111,13 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         ))
         .id();
     let mut columns = Vec::new();
-    for (index, (name, preset, seed)) in [
+    let mut cards = Vec::new();
+    for (name, preset, seed) in [
         ("ORIGINAL", EvaPreset::Original, 3),
         ("MODERN", EvaPreset::Modern, 11),
         ("MONO", EvaPreset::Mono, 23),
     ]
     .into_iter()
-    .enumerate()
     {
         let theme = EvaTheme::new(preset, kind);
         let surface = ProceduralTerrain {
@@ -92,7 +135,6 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         let pulse = scene
             .enable_scan_pulse(world, &style, TopoScanPulseStyle::default())
             .expect("valid scan pulse");
-        world.resource_mut::<GalleryPulses>().0[index] = Some(pulse);
         let mut marker = TopoMarker::new("peak-a", "PEAK A", -0.3, -0.2);
         marker.tone = TopoTone::Yellow;
         scene
@@ -129,36 +171,35 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 }],
             )
             .expect("zone");
-        if name == "MODERN" {
-            let show_layers = std::env::var("BBUI_EVA_TOPO_VIEW").is_ok_and(|view| view == "stack");
-            let mut heatmap = TopoLayer::new("thermal-field", LayerKind::Heatmap);
-            heatmap.offset_y = Some(3.0);
-            heatmap.relief = 0.15;
-            heatmap.scale = 0.9;
-            heatmap.density = 64;
-            heatmap.opacity = 0.35;
-            heatmap.tone = TopoTone::Blue;
-            let mut grid = TopoLayer::new("sensor-grid", LayerKind::Grid);
-            grid.offset_y = Some(5.0);
-            grid.tilt_degrees = 12.0;
-            grid.scale = 0.9;
-            grid.opacity = 0.32;
-            scene
-                .set_layers(world, &surface, &style, &[heatmap, grid])
-                .expect("layer");
-            let layers = scene.layer_entities().to_vec();
-            for &layer in &layers {
-                world.entity_mut(layer).insert(if show_layers {
-                    Visibility::Visible
-                } else {
-                    Visibility::Hidden
-                });
-            }
-            world
-                .resource_mut::<GalleryLayers>()
-                .0
-                .push((scene.camera, layers, Some(show_layers)));
+        let show_layers = std::env::var("BBUI_EVA_TOPO_VIEW").is_ok_and(|view| view == "stack");
+        let mut heatmap = TopoLayer::new("thermal-field", LayerKind::Heatmap);
+        heatmap.offset_y = Some(3.0);
+        heatmap.relief = 0.15;
+        heatmap.scale = 0.9;
+        heatmap.density = 64;
+        heatmap.opacity = 0.35;
+        heatmap.tone = match preset {
+            EvaPreset::Original => TopoTone::Mint,
+            EvaPreset::Modern => TopoTone::Blue,
+            EvaPreset::Mono => TopoTone::Amber,
+        };
+        let mut grid = TopoLayer::new("sensor-grid", LayerKind::Grid);
+        grid.offset_y = Some(5.0);
+        grid.tilt_degrees = 12.0;
+        grid.scale = 0.9;
+        grid.opacity = 0.32;
+        scene
+            .set_layers(world, &surface, &style, &[heatmap, grid])
+            .expect("layer");
+        let layers = scene.layer_entities().to_vec();
+        for &layer in &layers {
+            world.entity_mut(layer).insert(if show_layers {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
         }
+        cards.push((name, scene.camera, pulse, layers, show_layers));
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
         map.title = format!("{name} / TERRAIN");
         map.markers = scene.marker_anchors(&surface, &style);
@@ -191,6 +232,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                     .with_style(text_style(theme.palette.live, 24.0))
                     .with_height(UiLength::Px(32.0)),
                 WidgetNode::label("PROCEDURAL  /  SLOW ORBIT  /  CONTOUR SCAN")
+                    .with_key(format!("topo-subtitle-{name}"))
                     .with_style(text_style(theme.palette.muted, 11.0))
                     .with_height(UiLength::Px(23.0)),
                 map.view()
@@ -199,11 +241,13 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                     .with_height(UiLength::Px(520.0)),
             ])
             .with_width(UiLength::Px(402.0))
+            .with_key(format!("topo-card-{name}"))
             .with_gap(9.0),
         );
     }
     let gallery = WidgetNode::column([
         WidgetNode::label("EVA  /  TOPOGRAPHIC MAP")
+            .with_key("topo-gallery-header")
             .with_style(text_style(
                 if kind == ThemeKind::Dark {
                     Rgba(0.94, 0.89, 0.8, 1.0)
@@ -219,6 +263,40 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     WidgetTree::new(gallery)
         .spawn(world, Some(root))
         .expect("mount map gallery");
+    let header = keyed(world, "topo-gallery-header").expect("gallery header");
+    let mounted: Vec<_> = world
+        .query::<(Entity, &EvaTopoMap)>()
+        .iter(world)
+        .map(|(entity, map)| (entity, map.camera))
+        .collect();
+    let mut state = GalleryState {
+        header: Some(header),
+        ..Default::default()
+    };
+    for (name, camera, pulse, layers, layers_shown) in cards {
+        let map = mounted
+            .iter()
+            .find(|(_, owned_camera)| *owned_camera == camera)
+            .expect("mounted map")
+            .0;
+        state.cards.push(GalleryCard {
+            map,
+            camera,
+            column: keyed(world, &format!("topo-card-{name}")).expect("gallery card"),
+            subtitle: keyed(world, &format!("topo-subtitle-{name}")).expect("gallery subtitle"),
+            pulse,
+            layers,
+            layers_shown,
+            last_view: if layers_shown {
+                TopoView::Stack
+            } else {
+                TopoView::Perspective
+            },
+            last_pose: None,
+            auto_orbit: true,
+        });
+    }
+    *world.resource_mut::<GalleryState>() = state;
     if let Ok(name) = std::env::var("BBUI_EVA_TOPO_VIEW") {
         let view = match name.as_str() {
             "top" => Some(TopoView::Top),
@@ -256,67 +334,137 @@ fn setup(world: &mut World) {
 }
 
 fn animate(world: &mut World, frame: usize) {
-    let seconds = frame as f32 / 60.0;
     let phase = (frame % 120) as f32 / 119.0;
-    let maps: Vec<_> = world
-        .query::<(Entity, &EvaTopoMap)>()
-        .iter(world)
-        .map(|(entity, map)| (entity, map.camera))
-        .collect();
-    for &(entity, camera) in &maps {
-        let yaw = 0.4 + seconds * 4.0_f32.to_radians();
-        let transform = if let Some(mut interaction) = world.get_mut::<TopoInteraction>(entity) {
-            interaction.yaw = if interaction.view == TopoView::Top {
-                0.0
-            } else {
-                yaw
+    world.resource_scope(|world, mut gallery: Mut<GalleryState>| {
+        let delta_frames = gallery
+            .last_frame
+            .map_or(0, |last| frame.saturating_sub(last));
+        let expanded = gallery.expanded;
+        for card in &mut gallery.cards {
+            if expanded.is_some_and(|target| target != card.map) {
+                continue;
+            }
+            let (show_layers, transform) = {
+                let Some(mut interaction) = world.get_mut::<TopoInteraction>(card.map) else {
+                    continue;
+                };
+                let view = interaction.view;
+                if view == card.last_view {
+                    if card
+                        .last_pose
+                        .is_some_and(|pose| pose != CameraPose::from(&*interaction))
+                    {
+                        card.auto_orbit = false;
+                    }
+                } else {
+                    card.last_view = view;
+                }
+                let transform = if card.auto_orbit && view != TopoView::Top && delta_frames > 0 {
+                    interaction.yaw += delta_frames as f32 / 60.0 * 4.0_f32.to_radians();
+                    Some(interaction.transform())
+                } else {
+                    None
+                };
+                card.last_pose = Some(CameraPose::from(&*interaction));
+                (view == TopoView::Stack, transform)
             };
-            interaction.transform()
-        } else {
-            continue;
-        };
-        if let Some(mut camera) = world.get_mut::<Transform>(camera) {
-            *camera = transform;
+            if let Some(transform) = transform
+                && let Some(mut camera) = world.get_mut::<Transform>(card.camera)
+            {
+                *camera = transform;
+            }
+            if show_layers != card.layers_shown {
+                for &layer in &card.layers {
+                    world.entity_mut(layer).insert(if show_layers {
+                        Visibility::Visible
+                    } else {
+                        Visibility::Hidden
+                    });
+                }
+                card.layers_shown = show_layers;
+            }
+            let _ = card.pulse.set_phase(world, phase);
         }
-    }
-    let layer_updates: Vec<_> = {
-        let layers = world.resource::<GalleryLayers>();
-        layers
-            .0
-            .iter()
-            .filter_map(|(camera, entities, shown)| {
-                let view = maps.iter().find(|(_, current)| current == camera)?.0;
-                let show = world.get::<TopoInteraction>(view)?.view == TopoView::Stack;
-                (*shown != Some(show)).then(|| (*camera, entities.clone(), show))
-            })
-            .collect()
-    };
-    for (camera, entities, show) in layer_updates {
-        for entity in entities {
-            world.entity_mut(entity).insert(if show {
-                Visibility::Visible
-            } else {
-                Visibility::Hidden
-            });
-        }
-        if let Some((_, _, last)) = world
-            .resource_mut::<GalleryLayers>()
-            .0
-            .iter_mut()
-            .find(|(current, _, _)| *current == camera)
-        {
-            *last = Some(show);
-        }
-    }
-    let pulses = world.resource::<GalleryPulses>().0;
-    for pulse in pulses.into_iter().flatten() {
-        let _ = pulse.set_phase(world, phase);
-    }
+        gallery.last_frame = Some(frame);
+    });
 }
 
 fn tick(world: &mut World) {
     let frame = (world.resource::<Time>().elapsed_secs() * 60.0) as usize;
+    let visible = world
+        .query_filtered::<&Window, With<PrimaryWindow>>()
+        .single(world)
+        .is_ok_and(|window| window.visible && window.focused);
+    let reduced = world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|motion| motion.0);
+    if !visible || reduced || world.resource::<GalleryState>().last_frame == Some(frame) {
+        world.resource_mut::<GalleryState>().last_frame = Some(frame);
+        return;
+    }
     animate(world, frame);
+}
+
+fn handle_expand(
+    mut requests: MessageReader<bbui_eva::topography::TopoFullscreenRequested>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut gallery: ResMut<GalleryState>,
+    styles: Query<&UiInlineStyle>,
+    mut maps: Query<&mut EvaTopoMap>,
+    mut cameras: Query<&mut Camera, With<Camera3d>>,
+    mut commands: Commands,
+) {
+    let requested = requests.read().last().map(|request| request.target);
+    if requested.is_none() && (!keys.just_pressed(KeyCode::Escape) || gallery.expanded.is_none()) {
+        return;
+    }
+    if requested.is_some_and(|target| !gallery.cards.iter().any(|card| card.map == target)) {
+        return;
+    }
+    gallery.expanded = requested.filter(|target| gallery.expanded != Some(*target));
+    let expanded = gallery.expanded;
+    if let Some(header) = gallery.header {
+        commands
+            .entity(header)
+            .insert(UiVisible(expanded.is_none()));
+    }
+    for card in &gallery.cards {
+        let shown = expanded.is_none_or(|target| target == card.map);
+        if let Ok(mut map) = maps.get_mut(card.map) {
+            map.expanded = expanded == Some(card.map);
+        }
+        commands.entity(card.column).insert(UiVisible(shown));
+        commands
+            .entity(card.subtitle)
+            .insert(UiVisible(expanded.is_none()));
+        let mut column_style = styles.get(card.column).cloned().unwrap_or_default();
+        column_style.set(
+            UiStyleProperty::Width,
+            UiStyleValue::Length(UiLength::Px(if expanded.is_some() {
+                1264.0
+            } else {
+                402.0
+            })),
+        );
+        commands.entity(card.column).insert(column_style);
+        let mut map_style = styles.get(card.map).cloned().unwrap_or_default();
+        map_style.set(
+            UiStyleProperty::Width,
+            UiStyleValue::Length(UiLength::Px(if expanded.is_some() {
+                1264.0
+            } else {
+                402.0
+            })),
+        );
+        map_style.set(
+            UiStyleProperty::Height,
+            UiStyleValue::Length(UiLength::Px(if expanded.is_some() { 620.0 } else { 520.0 })),
+        );
+        commands.entity(card.map).insert(map_style);
+        if let Ok(mut camera) = cameras.get_mut(card.camera) {
+            camera.is_active = shown;
+        }
+    }
 }
 
 fn main() {
@@ -332,7 +480,12 @@ fn main() {
         .add_plugins(BbuiPlugin)
         .add_plugins(bbui_eva::EvaPlugin)
         .add_systems(Startup, setup)
-        .add_systems(Update, tick)
+        .add_systems(
+            Update,
+            (handle_expand, tick)
+                .chain()
+                .after(bbui_core::UiSystems::Widgets),
+        )
         .run();
 }
 
@@ -364,7 +517,7 @@ fn terrain_scan_shader_renders_surface() {
         mean > 100,
         "terrain shader missing; green region mean was {mean}"
     );
-    let pulse = app.world().resource::<GalleryPulses>().0[0].expect("original scan pulse");
+    let pulse = app.world().resource::<GalleryState>().cards[0].pulse;
     let mut bright_regions = Vec::new();
     for (index, phase) in [40.0 / 119.0, 100.0 / 119.0].into_iter().enumerate() {
         pulse
@@ -392,4 +545,110 @@ fn terrain_scan_shader_renders_surface() {
             && bright_regions[1].1 > bright_regions[0].1 + 300,
         "scan must light the peak before the basin: {bright_regions:?}"
     );
+    let map = app.world().resource::<GalleryState>().cards[0].map;
+    let manual_yaw = {
+        let mut interaction = app.world_mut().get_mut::<TopoInteraction>(map).unwrap();
+        interaction.yaw += 0.4;
+        interaction.yaw
+    };
+    animate(app.world_mut(), 61);
+    assert_eq!(
+        app.world().get::<TopoInteraction>(map).unwrap().yaw,
+        manual_yaw
+    );
+    assert!(!app.world().resource::<GalleryState>().cards[0].auto_orbit);
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_secs(1),
+    ));
+    app.update();
+    let orbit_map = app.world().resource::<GalleryState>().cards[1].map;
+    let paused_yaw = app.world().get::<TopoInteraction>(orbit_map).unwrap().yaw;
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = true;
+    tick(app.world_mut());
+    assert_eq!(
+        app.world().get::<TopoInteraction>(orbit_map).unwrap().yaw,
+        paused_yaw
+    );
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = false;
+    {
+        let world = app.world_mut();
+        let mut windows = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+        windows.single_mut(world).unwrap().visible = false;
+    }
+    app.update();
+    tick(app.world_mut());
+    assert_eq!(
+        app.world().get::<TopoInteraction>(orbit_map).unwrap().yaw,
+        paused_yaw
+    );
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter"]
+fn gallery_expand_shows_only_selected_map_and_restores_all_cards() {
+    use bbui_eva::topography::TopoFullscreenRequested;
+    let (mut app, target) = capture::new_app(ThemeKind::Dark);
+    app.add_systems(Update, handle_expand.after(bbui_core::UiSystems::Widgets));
+    for _ in 0..3 {
+        app.update();
+    }
+    let selected = app.world().resource::<GalleryState>().cards[0].map;
+    app.world_mut()
+        .resource_mut::<Messages<TopoFullscreenRequested>>()
+        .write(TopoFullscreenRequested { target: selected });
+    app.update();
+    app.update();
+    let gallery = app.world().resource::<GalleryState>();
+    assert_eq!(gallery.expanded, Some(selected));
+    for card in &gallery.cards {
+        let selected_card = card.map == selected;
+        assert_eq!(
+            app.world().get::<UiVisible>(card.column).unwrap().0,
+            selected_card
+        );
+        assert_eq!(
+            app.world().get::<Camera>(card.camera).unwrap().is_active,
+            selected_card
+        );
+    }
+    assert_eq!(
+        app.world()
+            .get::<UiLayoutNode>(selected)
+            .unwrap()
+            .size
+            .width,
+        UiLength::Px(1264.0)
+    );
+    let pixels = capture::read_frame(&mut app, &target, 1001);
+    capture::save_png(
+        std::path::Path::new("/tmp/eva-topography-expanded.png"),
+        &pixels,
+    );
+    let window = {
+        let world = app.world_mut();
+        let mut query = world.query_filtered::<Entity, With<PrimaryWindow>>();
+        query.single(world).unwrap()
+    };
+    app.world_mut()
+        .resource_mut::<Messages<bevy::input::keyboard::KeyboardInput>>()
+        .write(bevy::input::keyboard::KeyboardInput {
+            key_code: KeyCode::Escape,
+            logical_key: bevy::input::keyboard::Key::Escape,
+            state: bevy::input::ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window,
+        });
+    app.update();
+    app.update();
+    assert!(app.world().resource::<GalleryState>().expanded.is_none());
+    for card in &app.world().resource::<GalleryState>().cards {
+        assert!(app.world().get::<UiVisible>(card.column).unwrap().0);
+        assert!(app.world().get::<Camera>(card.camera).unwrap().is_active);
+    }
 }

@@ -48,7 +48,7 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Scope | [sync-block](../visuals/eva/animations/sync-block-gallery.webp) |
 | Offset Strips | [signals](../visuals/eva/animations/signal-gallery.webp) |
 | System Map | [system-map](../visuals/eva/animations/system-map-gallery.webp) |
-| Topographic Map | [topography](../visuals/eva/animations/topography-gallery.webp): slow source-speed orbit and BBUI scan sweep |
+| Topographic Map | [topography](../visuals/eva/animations/topography-gallery.webp): slow source-speed orbit and BBUI scan sweep; [STACK](../visuals/eva/examples/topography-view-stack-dark.png) in all presets; [EXPAND](../visuals/eva/examples/topography-view-expanded-dark.png) |
 | Table | [catalog](../visuals/eva/animations/catalog-gallery.webp) |
 | Sync Block | [sync-block](../visuals/eva/animations/sync-block-gallery.webp) |
 

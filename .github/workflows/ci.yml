@@ -154,7 +154,9 @@ jobs:
       - name: Render Eva terrain scan shader
         env:
           WGPU_BACKEND: vulkan
-        run: cargo test -p bbui --example eva_topography_gallery --locked terrain_scan_shader_renders_surface -- --ignored --nocapture --test-threads=1
+        run: |
+          cargo test -p bbui --example eva_topography_gallery --locked terrain_scan_shader_renders_surface -- --ignored --nocapture --test-threads=1
+          cargo test -p bbui --example eva_topography_gallery --locked gallery_expand_shows_only_selected_map_and_restores_all_cards -- --ignored --nocapture --test-threads=1
       - name: Upload NodeGraph GPU review captures
         if: always()
         uses: actions/upload-artifact@v4

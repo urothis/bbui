@@ -1503,7 +1503,7 @@ fn eva_chart_headings_use_source_faces_and_measured_spacing() {
 
 #[test]
 fn topographic_view_controls_work_without_connectors_mounted() {
-    use crate::topography::{EvaTopoMap, TopoInteraction, TopoView};
+    use crate::topography::{EvaTopoMap, TopoFullscreenRequested, TopoInteraction, TopoView};
     use bbui_layout::UiLayoutResult;
     let mut app = App::new();
     app.add_plugins((
@@ -1587,4 +1587,41 @@ fn topographic_view_controls_work_without_connectors_mounted() {
             state.transform()
         );
     }
+    let fullscreen = crate::topography::chrome::TopoChromeGeometry::new(
+        app.world().get::<EvaTopoMap>(map).unwrap(),
+        rect,
+    )
+    .fullscreen
+    .unwrap();
+    let position = [
+        fullscreen.x + fullscreen.width * 0.5,
+        fullscreen.y + fullscreen.height * 0.5,
+    ];
+    let mut queue = app.world_mut().resource_mut::<bbui_core::UiInputQueue>();
+    queue.push(bbui_core::UiInputEvent::PointerMove {
+        window,
+        position,
+        time_seconds: 5.0,
+    });
+    queue.push(bbui_core::UiInputEvent::PointerButton {
+        window,
+        button: UiPointerButton::Primary,
+        pressed: true,
+        position,
+        time_seconds: 5.01,
+    });
+    queue.push(bbui_core::UiInputEvent::PointerButton {
+        window,
+        button: UiPointerButton::Primary,
+        pressed: false,
+        position,
+        time_seconds: 5.02,
+    });
+    app.update();
+    assert!(
+        app.world()
+            .resource::<Messages<TopoFullscreenRequested>>()
+            .iter_current_update_messages()
+            .any(|request| request.target == map)
+    );
 }

@@ -144,7 +144,7 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
             z + 6,
             Primitive::Text {
                 origin: [button.x + 5.0, button.y + 5.0],
-                text: "EXPAND".into(),
+                text: if map.expanded { "COLLAPSE" } else { "EXPAND" }.into(),
                 color: p.text,
             },
         ));

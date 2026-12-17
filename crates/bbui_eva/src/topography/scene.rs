@@ -53,6 +53,8 @@ pub struct EvaTopoMap {
     pub telemetry: bool,
     pub controls: bool,
     pub fullscreen: bool,
+    /// Host-owned presentation state for the expand/collapse action label.
+    pub expanded: bool,
     pub elevation_ruler: bool,
     pub elevation_range: [f32; 2],
     pub unit: String,
@@ -75,6 +77,7 @@ impl EvaTopoMap {
             telemetry: false,
             controls: true,
             fullscreen: true,
+            expanded: false,
             elevation_ruler: false,
             elevation_range: [0.0, 1600.0],
             unit: "M".into(),
@@ -127,8 +130,35 @@ impl bbui_widgets::WidgetDefinition for EvaTopoMap {
     }
 }
 
-#[derive(Resource, Default)]
-struct NextTopoLayer(usize);
+#[derive(Resource)]
+struct TopoLayerIds {
+    next: usize,
+    free: Vec<usize>,
+}
+
+impl Default for TopoLayerIds {
+    fn default() -> Self {
+        Self {
+            next: 1,
+            free: Vec::new(),
+        }
+    }
+}
+
+impl TopoLayerIds {
+    fn take(&mut self) -> Result<usize, TopoError> {
+        if let Some(layer) = self.free.pop() {
+            return Ok(layer);
+        }
+        let layer = self.next;
+        self.next = self.next.checked_add(1).ok_or(TopoError::InvalidSettings)?;
+        Ok(layer)
+    }
+
+    fn release(&mut self, layer: usize) {
+        self.free.push(layer);
+    }
+}
 
 /// GPU scene owned by the host. `update_elevation` modifies only the mesh asset;
 /// settled scenes do not run a terrain generation system.
@@ -158,16 +188,12 @@ impl TopoScene {
         grid: &ElevationGrid,
         style: &TopoStyle,
     ) -> Result<Self, TopoError> {
-        world.init_resource::<NextTopoLayer>();
-        let next = world.resource::<NextTopoLayer>().0;
-        let Some(layer) = next.checked_add(1) else {
-            return Err(TopoError::InvalidSettings);
-        };
-        world.resource_mut::<NextTopoLayer>().0 = layer;
-        let render_layer = bevy::camera::visibility::RenderLayers::from_layers(&[layer]);
         let mesh = terrain_mesh(grid, style)?;
         let bounds = height_bounds(&mesh)?;
         let contour = contour_mesh(grid, style)?;
+        world.init_resource::<TopoLayerIds>();
+        let layer = world.resource_mut::<TopoLayerIds>().take()?;
+        let render_layer = bevy::camera::visibility::RenderLayers::from_layers(&[layer]);
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
         let contour_mesh = world.resource_mut::<Assets<Mesh>>().add(contour);
         let image = world
@@ -549,6 +575,7 @@ impl TopoScene {
         {
             Self::retire_mesh(world, entity);
         }
+        world.resource_mut::<TopoLayerIds>().release(self.layer);
     }
 }
 
@@ -557,6 +584,28 @@ mod tests {
     use super::*;
     use crate::EvaPreset;
     use bbui_style::ThemeKind;
+
+    #[test]
+    fn scene_layers_reuse_released_ids_and_failed_spawns_do_not_consume_them() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<TopoTerrainMaterial>>();
+        let mut style = TopoStyle::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+        let grid = ElevationGrid::flat();
+        let first = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        let second = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        assert_eq!((first.layer, second.layer), (1, 2));
+        first.despawn(&mut world);
+        style.resolution = 1;
+        assert!(TopoScene::spawn(&mut world, &grid, &style).is_err());
+        style.resolution = 64;
+        let reused = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        assert_eq!(reused.layer, 1);
+        second.despawn(&mut world);
+        reused.despawn(&mut world);
+    }
 
     #[test]
     fn host_view_change_keeps_camera_and_controls_in_sync() {
