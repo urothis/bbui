@@ -566,7 +566,8 @@ pub fn level_bars_with(
             .map(|(start, end)| [start, end]),
     };
     let mut values = Vec::with_capacity(columns.len());
-    let mut labels = Vec::with_capacity(columns.len());
+    let show_labels = options.labels && columns.iter().any(|column| column.label.is_some());
+    let mut labels = Vec::with_capacity(if show_labels { columns.len() } else { 0 });
     // Small source groups avoid a hash allocation; large host groups must not
     // spend quadratic time validating stable IDs.
     let mut seen =
@@ -622,7 +623,7 @@ pub fn level_bars_with(
                 )))
                 .with_accessible_name(name),
         );
-        if options.labels {
+        if show_labels {
             let key = format!("{}:label", column.id);
             let label = match &column.label {
                 Some(EvaContent::Node(node)) => WidgetNode::row([(**node).clone()]).with_key(key),
@@ -683,7 +684,7 @@ pub fn level_bars_with(
         content.push(row);
     }
     content.push(bars);
-    if options.labels && columns.iter().any(|column| column.label.is_some()) {
+    if show_labels {
         content.push(WidgetNode::row(labels).with_gap(12.0 * theme.density));
     }
     let root = if options.box_frame {
@@ -1028,6 +1029,11 @@ mod level_bars_tests {
             &EvaVisuals::default(),
         )
         .unwrap();
+        assert_eq!(
+            node.children.len(),
+            1,
+            "unlabelled source view has no label row"
+        );
         let cells = node
             .children
             .iter()

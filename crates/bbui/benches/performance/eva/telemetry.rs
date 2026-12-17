@@ -104,6 +104,24 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    let unlabelled_columns = wide_columns
+        .iter()
+        .cloned()
+        .map(|mut column| {
+            column.label = None;
+            column
+        })
+        .collect::<Vec<_>>();
+    c.bench_function("eva/level_bars_40x24_unlabelled_build", |b| {
+        b.iter(|| {
+            black_box(telemetry::level_bars_with(
+                &theme,
+                black_box(&unlabelled_columns),
+                &large_options,
+                &visuals,
+            ))
+        })
+    });
     let mut wide_app = App::new();
     wide_app.add_plugins((
         CorePlugin,
