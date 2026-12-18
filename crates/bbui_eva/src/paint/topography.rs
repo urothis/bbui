@@ -516,13 +516,17 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
         return;
     }
     let selected = state.and_then(|state| {
-        state.selected_marker_id.as_ref().or_else(|| {
-            (map.tooltip == TopoTooltip::Hover)
-                .then_some(state.hovered_marker_id.as_ref())
-                .flatten()
-        })
+        if map.tooltip == TopoTooltip::Hover {
+            state
+                .hovered_marker_id
+                .as_deref()
+                .filter(|id| map.markers.iter().any(|marker| marker.id == *id))
+                .or_else(|| map.pinned_marker_id(state))
+        } else {
+            map.pinned_marker_id(state)
+        }
     });
-    let Some(marker) = selected.and_then(|id| map.markers.iter().find(|m| &m.id == id)) else {
+    let Some(marker) = selected.and_then(|id| map.markers.iter().find(|m| m.id == id)) else {
         return;
     };
     let (Some(projection), Some(transform)) = (

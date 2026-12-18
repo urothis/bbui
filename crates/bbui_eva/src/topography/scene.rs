@@ -81,6 +81,10 @@ pub struct EvaTopoMap {
     pub layer_labels: Vec<TopoLayerLegendItem>,
     pub show_labels: bool,
     pub tooltip: TopoTooltip,
+    /// `None` uses native selection; `Some(None)` controls the map with no pin.
+    pub selected_marker_id: Option<Option<String>>,
+    /// Initial selection; explicit `Some(None)` suppresses the locked-marker fallback.
+    pub default_selected_marker_id: Option<Option<String>>,
 }
 
 impl EvaTopoMap {
@@ -108,6 +112,28 @@ impl EvaTopoMap {
             layer_labels: Vec::new(),
             show_labels: true,
             tooltip: TopoTooltip::Hover,
+            selected_marker_id: None,
+            default_selected_marker_id: None,
+        }
+    }
+    pub fn pinned_marker_id<'a>(&'a self, state: &'a TopoInteraction) -> Option<&'a str> {
+        let selected = self
+            .selected_marker_id
+            .as_ref()
+            .or(state.selected_marker_id.as_ref())
+            .or(self.default_selected_marker_id.as_ref());
+        match selected {
+            Some(Some(id)) => self
+                .markers
+                .iter()
+                .find(|marker| marker.id == *id)
+                .map(|marker| marker.id.as_str()),
+            Some(None) => None,
+            None => self
+                .markers
+                .iter()
+                .find(|marker| marker.locked)
+                .map(|marker| marker.id.as_str()),
         }
     }
     pub fn view(self) -> bbui_widgets::WidgetNode {
@@ -952,6 +978,37 @@ mod tests {
                 .is_empty()
         );
         scene.despawn(&mut world);
+    }
+
+    #[test]
+    fn controlled_marker_selection_and_explicit_clear_override_locked_fallback() {
+        let mut map = EvaTopoMap::new(
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            Entity::PLACEHOLDER,
+        );
+        map.markers = [("locked", true), ("other", false)]
+            .into_iter()
+            .map(|(id, locked)| TopoMarkerAnchor {
+                id: id.into(),
+                label: id.into(),
+                detail: None,
+                world_position: Vec3::ZERO,
+                tone: TopoTone::Amber,
+                locked,
+            })
+            .collect();
+        let mut state = TopoInteraction::default();
+        assert_eq!(map.pinned_marker_id(&state), Some("locked"));
+        map.default_selected_marker_id = Some(None);
+        assert_eq!(map.pinned_marker_id(&state), None);
+        state.selected_marker_id = Some(Some("other".into()));
+        assert_eq!(map.pinned_marker_id(&state), Some("other"));
+        map.selected_marker_id = Some(Some("locked".into()));
+        assert_eq!(map.pinned_marker_id(&state), Some("locked"));
+        map.selected_marker_id = Some(None);
+        assert_eq!(map.pinned_marker_id(&state), None);
+        map.selected_marker_id = Some(Some("missing".into()));
+        assert_eq!(map.pinned_marker_id(&state), None);
     }
 
     #[test]

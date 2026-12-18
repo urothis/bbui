@@ -10,7 +10,8 @@ pub struct TopoInteraction {
     pub distance: f32,
     pub center: Vec3,
     drag: Option<bbui_core::UiPointerButton>,
-    pub selected_marker_id: Option<String>,
+    /// `None` has not been selected locally; `Some(None)` explicitly clears the pin.
+    pub selected_marker_id: Option<Option<String>>,
     pub hovered_marker_id: Option<String>,
 }
 
@@ -237,7 +238,7 @@ pub(crate) fn process_topo_input(
                                 }
                             }
                         }
-                    } else if map.interactive {
+                    } else if map.interactive && map.tooltip != TopoTooltip::Off {
                         let id = hit_marker(
                             map,
                             marker_visibility.is_none_or(|state| state.0),
@@ -246,9 +247,13 @@ pub(crate) fn process_topo_input(
                             &transform,
                             *position,
                         );
-                        if state.selected_marker_id != id {
-                            state.selected_marker_id = id.clone();
-                            selected.write(TopoMarkerSelected { target, id });
+                        let pinned = map.pinned_marker_id(&state);
+                        let next = id.filter(|id| Some(id.as_str()) != pinned);
+                        if next.as_deref() != pinned {
+                            if map.selected_marker_id.is_none() {
+                                state.selected_marker_id = Some(next.clone());
+                            }
+                            selected.write(TopoMarkerSelected { target, id: next });
                         }
                     }
                 }
@@ -291,6 +296,103 @@ mod tests {
     use crate::EvaPreset;
     use bbui_core::{UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent, UiRoutedEvents};
     use bbui_layout::{Rect, UiLayoutResult};
+
+    #[test]
+    fn clicking_locked_marker_toggles_pin_without_changing_controlled_state() {
+        let mut app = App::new();
+        app.insert_resource(UiRoutedEvents::default())
+            .add_message::<TopoMarkerSelected>()
+            .add_message::<TopoViewChanged>()
+            .add_message::<TopoFullscreenRequested>()
+            .add_systems(Update, process_topo_input);
+        let window = app.world_mut().spawn_empty().id();
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera3d::default(),
+                Camera::default(),
+                Projection::default(),
+                Transform::from_xyz(0.0, 4.0, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
+            ))
+            .id();
+        let mut map = EvaTopoMap::new(
+            EvaTheme::new(EvaPreset::Original, bbui_style::ThemeKind::Dark),
+            camera,
+        );
+        map.markers.push(TopoMarkerAnchor {
+            id: "pin".into(),
+            label: "PIN".into(),
+            detail: None,
+            world_position: Vec3::ZERO,
+            tone: TopoTone::Amber,
+            locked: true,
+        });
+        let target = app
+            .world_mut()
+            .spawn((
+                map,
+                TopoInteraction::default(),
+                UiLayoutResult {
+                    window,
+                    rect: Rect::new(0.0, 0.0, 402.0, 520.0),
+                    clip: None,
+                    z: 0,
+                    content_size: [402.0, 520.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        let click = |app: &mut App| {
+            app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+                window,
+                target,
+                button: UiPointerButton::Primary,
+                click_count: 1,
+                position: [201.0, 288.0],
+            }];
+            app.update();
+        };
+        click(&mut app);
+        assert_eq!(
+            app.world()
+                .get::<TopoInteraction>(target)
+                .unwrap()
+                .selected_marker_id,
+            Some(None)
+        );
+        click(&mut app);
+        assert_eq!(
+            app.world()
+                .get::<TopoInteraction>(target)
+                .unwrap()
+                .selected_marker_id,
+            Some(Some("pin".into()))
+        );
+        app.world_mut()
+            .get_mut::<EvaTopoMap>(target)
+            .unwrap()
+            .selected_marker_id = Some(None);
+        click(&mut app);
+        assert_eq!(
+            app.world()
+                .get::<TopoInteraction>(target)
+                .unwrap()
+                .selected_marker_id,
+            Some(Some("pin".into()))
+        );
+        app.world_mut()
+            .get_mut::<EvaTopoMap>(target)
+            .unwrap()
+            .tooltip = TopoTooltip::Off;
+        click(&mut app);
+        assert_eq!(
+            app.world()
+                .get::<TopoInteraction>(target)
+                .unwrap()
+                .selected_marker_id,
+            Some(Some("pin".into()))
+        );
+    }
 
     #[test]
     fn static_map_blocks_camera_gestures_but_allows_view_selection() {
