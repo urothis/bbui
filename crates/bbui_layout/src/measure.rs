@@ -52,6 +52,17 @@ pub(super) fn measure_content_with_available_uncached(
     available: [f32; 2],
     measurements: &mut MeasurementMap,
 ) -> [f32; 2] {
+    if let Some(wrap) = world.get::<UiWrapRowsIntrinsic>(entity)
+        && (style.mode == UiLayoutMode::Leaf || children.is_empty())
+    {
+        let intrinsic = world
+            .get::<UiIntrinsicSize>(entity)
+            .map_or([0.0, 0.0], |size| size.0);
+        let width = resolve_measured_length(style.size.width, available[0], intrinsic[0])
+            .min(available[0])
+            .max(0.0);
+        return [intrinsic[0].max(0.0), wrap.height_for_width(width)];
+    }
     if let Some(size) = world.get::<UiIntrinsicSize>(entity)
         && (style.mode == UiLayoutMode::Leaf || children.is_empty())
     {

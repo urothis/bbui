@@ -37,8 +37,8 @@ use bbui_core::{
     ui_components_changed_since,
 };
 use bbui_layout::{
-    Rect, UiContentReveal, UiFixedLayoutRoot, UiIntrinsicSize, UiLayoutMode, UiLayoutNode,
-    UiLayoutResult, UiLayoutRoot, UiWheelHandled,
+    Rect, UiContentReveal, UiFixedLayoutRoot, UiLayoutMode, UiLayoutNode, UiLayoutResult,
+    UiLayoutRoot, UiWheelHandled, UiWrapRowsIntrinsic,
 };
 use bbui_render::{
     ClipRect, DisplayList, DrawItem, Primitive, TextEffectRender, TextRenderStyle,

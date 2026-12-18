@@ -142,14 +142,9 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                 )
                 .with_height(UiLength::Px(36.0)),
                 heading("SEGMENTED / NARROW WRAP", &theme),
-                controls::segmented_control(
-                    &theme,
-                    ["STANDBY", "SYNC", "CRITICAL"],
-                    1,
-                    &plain,
-                )
-                .with_key(format!("segmented-wrap-{name}"))
-                .with_width(UiLength::Px(120.0)),
+                controls::segmented_control(&theme, ["STANDBY", "SYNC", "CRITICAL"], 1, &plain)
+                    .with_key(format!("segmented-wrap-{name}"))
+                    .with_width(UiLength::Px(120.0)),
                 controls::radio_group_with_japanese(
                     &theme,
                     "POWER",

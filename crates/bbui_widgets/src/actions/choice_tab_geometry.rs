@@ -1,5 +1,88 @@
 use super::*;
 
+#[derive(Resource)]
+struct SegmentedMeasureGate {
+    components: Vec<ComponentId>,
+    last: Tick,
+}
+
+pub(super) fn init_segmented_measure_gate(app: &mut App) {
+    let world = app.world_mut();
+    let components = vec![
+        world.register_component::<ChoiceTabs>(),
+        world.register_component::<UiComputedStyle>(),
+        world.register_component::<UiFontFace>(),
+        world.register_component::<UiTextLayout>(),
+    ];
+    let last = world.read_change_tick();
+    world.insert_resource(SegmentedMeasureGate { components, last });
+}
+
+pub(super) fn remove_segmented_intrinsic(on: On<Remove<ChoiceTabs>>, mut commands: Commands) {
+    commands.entity(on.entity).remove::<UiWrapRowsIntrinsic>();
+}
+
+/// Shape labels only when their model or font metrics change. Layout packs the
+/// cached widths at the assigned width before the first frame is painted.
+pub(super) fn sync_segmented_intrinsics(world: &mut World) {
+    let gate = world.resource::<SegmentedMeasureGate>();
+    let last = gate.last;
+    let now = world.read_change_tick();
+    let theme_changed = world
+        .get_resource_change_ticks::<Theme>()
+        .is_some_and(|ticks| ticks.is_changed(last, now));
+    let changed = theme_changed || ui_components_changed_since(world, &gate.components, last);
+    if !changed {
+        return;
+    }
+    world.resource_mut::<SegmentedMeasureGate>().last = now;
+    let mut query = world.query_filtered::<Entity, (
+        With<ChoiceTabs>,
+        Or<(
+            Changed<ChoiceTabs>,
+            Changed<UiComputedStyle>,
+            Changed<UiFontFace>,
+            Changed<UiTextLayout>,
+        )>,
+    )>();
+    let mut changed: Vec<_> = query.iter(world).collect();
+    if theme_changed {
+        let mut all = world.query_filtered::<Entity, With<ChoiceTabs>>();
+        changed.extend(all.iter(world));
+        changed.sort_unstable();
+        changed.dedup();
+    }
+    for owner in changed {
+        let Some(tabs) = world.get::<ChoiceTabs>(owner).cloned() else {
+            continue;
+        };
+        if !matches!(tabs.treatment, ChoiceTabsTreatment::Segmented { .. }) {
+            world.entity_mut(owner).remove::<UiWrapRowsIntrinsic>();
+            continue;
+        }
+        let theme = styled_theme(
+            world,
+            owner,
+            &world.get_resource::<Theme>().cloned().unwrap_or_default(),
+        );
+        let widths = tabs
+            .options
+            .iter()
+            .map(|label| measured_text_width(world, owner, label, &theme).max(0.0) + 24.0)
+            .collect();
+        let intrinsic = UiWrapRowsIntrinsic {
+            widths,
+            row_height: (theme.font_size * theme.line_height + 12.0).max(24.0),
+            single_row_height: 34.0,
+            horizontal_inset: 1.5,
+            vertical_inset: 1.5,
+        };
+        if world.get::<UiWrapRowsIntrinsic>(owner) != Some(&intrinsic) {
+            world.entity_mut(owner).insert(intrinsic);
+        }
+    }
+}
+
 /// One measured segmented layout shared by paint, virtual options, and owner clicks.
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
@@ -57,41 +140,43 @@ pub(super) fn measured_segmented_geometry(
     {
         return None;
     }
-    let inset = 1.5_f32.min(rect.width * 0.5);
-    let available = (rect.width - 2.0 * inset).max(0.0);
-    let widths: Vec<_> = tabs
-        .options
-        .iter()
-        .map(|label| measured_text_width(world, owner, label, theme).max(0.0) + 24.0)
-        .collect();
-    let row_height = (theme.font_size * theme.line_height + 12.0).max(24.0);
-    let mut rows = 1usize;
-    let mut row_width = 0.0_f32;
-    for width in &widths {
-        let width = width.min(available);
-        if row_width > 0.0 && row_width + width > available {
-            rows += 1;
-            row_width = 0.0;
-        }
-        row_width += width;
+    if let Some(wrap) = world.get::<UiWrapRowsIntrinsic>(owner) {
+        return Some(segmented_geometry_from_widths(rect, wrap));
     }
-    let natural_height = if rows == 1 {
-        34.0
-    } else {
-        rows as f32 * row_height + 2.0 * inset
+    let wrap = UiWrapRowsIntrinsic {
+        widths: tabs
+            .options
+            .iter()
+            .map(|label| measured_text_width(world, owner, label, theme).max(0.0) + 24.0)
+            .collect(),
+        row_height: (theme.font_size * theme.line_height + 12.0).max(24.0),
+        single_row_height: 34.0,
+        horizontal_inset: 1.5,
+        vertical_inset: 1.5,
     };
+    Some(segmented_geometry_from_widths(rect, &wrap))
+}
+
+fn segmented_geometry_from_widths(rect: Rect, wrap: &UiWrapRowsIntrinsic) -> ChoiceTabGeometry {
+    let inset = wrap.horizontal_inset.min(rect.width * 0.5);
+    let available = (rect.width - 2.0 * inset).max(0.0);
+    let row_height = wrap.row_height;
+    let rows = wrap.row_count(rect.width);
+    let natural_height = wrap.height_for_width(rect.width);
     let wrapped = rows > 1 && rect.height + 0.5 >= natural_height;
     let mut x = rect.x + inset;
     let mut y = rect.y + inset;
     let mut max_x = x;
-    let total = widths.iter().sum::<f32>();
+    let total = wrap.widths.iter().sum::<f32>();
     let fit = if wrapped || total <= available {
         1.0
     } else {
         available / total
     };
-    let cells = widths
-        .into_iter()
+    let cells = wrap
+        .widths
+        .iter()
+        .copied()
         .map(|width| {
             let width = if wrapped {
                 width.min(available)
@@ -118,7 +203,7 @@ pub(super) fn measured_segmented_geometry(
         })
         .collect();
     max_x = max_x.max(x);
-    Some(ChoiceTabGeometry {
+    ChoiceTabGeometry {
         frame: Rect {
             x: rect.x,
             y: rect.y,
@@ -127,5 +212,5 @@ pub(super) fn measured_segmented_geometry(
         },
         cells,
         natural_height,
-    })
+    }
 }

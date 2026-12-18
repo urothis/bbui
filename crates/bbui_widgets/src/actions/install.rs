@@ -2,6 +2,7 @@ use super::*;
 
 /// Installs the routed input bridge in the ordered widget phase.
 pub fn install_widget_systems(app: &mut App) {
+    init_segmented_measure_gate(app);
     app.init_resource::<WidgetActionQueue>()
         .init_resource::<WidgetEventQueue>()
         .init_resource::<ClipboardRequestQueue>()
@@ -41,6 +42,10 @@ pub fn install_widget_systems(app: &mut App) {
             sync_input_group_layout
                 .in_set(UiSystems::TextMeasure)
                 .before(bbui_text::measure_text_intrinsics),
+        )
+        .add_systems(
+            Update,
+            sync_segmented_intrinsics.in_set(UiSystems::TextMeasure),
         )
         .add_systems(
             Update,
@@ -166,6 +171,7 @@ pub fn install_widget_systems(app: &mut App) {
         RadioOptionControl,
     );
     app.add_observer(mark_widget_parent_removed);
+    app.add_observer(remove_segmented_intrinsic);
     app.add_observer(mark_widget_children_removed);
     app.add_observer(mark_widget_layout_root_removed);
     app.add_observer(remove_widget_paint_layout_rank);

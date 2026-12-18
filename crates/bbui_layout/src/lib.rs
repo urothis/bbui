@@ -257,6 +257,43 @@ impl Default for UiFlexItem {
 #[component(summary_tick)]
 pub struct UiIntrinsicSize(pub [f32; 2]);
 
+/// Measured widths for a leaf whose content flows into rows at its assigned width.
+/// Text shaping belongs to the widget; layout only packs the measured widths.
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub struct UiWrapRowsIntrinsic {
+    pub widths: Vec<f32>,
+    pub row_height: f32,
+    pub single_row_height: f32,
+    pub horizontal_inset: f32,
+    pub vertical_inset: f32,
+}
+
+impl UiWrapRowsIntrinsic {
+    pub fn row_count(&self, width: f32) -> usize {
+        let available = (width - 2.0 * self.horizontal_inset).max(0.0);
+        let mut rows = usize::from(!self.widths.is_empty());
+        let mut used = 0.0_f32;
+        for item in &self.widths {
+            let item = item.max(0.0).min(available);
+            if used > 0.0 && used + item > available {
+                rows += 1;
+                used = 0.0;
+            }
+            used += item;
+        }
+        rows
+    }
+
+    pub fn height_for_width(&self, width: f32) -> f32 {
+        match self.row_count(width) {
+            0 => 0.0,
+            1 => self.single_row_height.max(0.0),
+            rows => rows as f32 * self.row_height.max(0.0) + 2.0 * self.vertical_inset.max(0.0),
+        }
+    }
+}
+
 /// Logical-pixel scroll position for a clipped layout container.
 ///
 /// The layout pass clamps the requested offset to the measured content extent,
@@ -405,6 +442,7 @@ struct UiLayoutCache {
     removed_nodes: RemovedComponentReader<UiNode>,
     removed_layout_nodes: RemovedComponentReader<UiLayoutNode>,
     removed_intrinsics: RemovedComponentReader<UiIntrinsicSize>,
+    removed_wrap_intrinsics: RemovedComponentReader<UiWrapRowsIntrinsic>,
     removed_parents: RemovedComponentReader<UiParent>,
     removed_children: RemovedComponentReader<UiChildren>,
     removed_z_indices: RemovedComponentReader<UiZIndex>,
@@ -429,6 +467,7 @@ struct LayoutInputs {
     layout: Option<UiLayoutNode>,
     content_reveal: Option<UiContentReveal>,
     intrinsic: Option<UiIntrinsicSize>,
+    wrap_intrinsic: Option<UiWrapRowsIntrinsic>,
     parent: Option<UiParent>,
     children: Option<UiChildren>,
     z_index: Option<UiZIndex>,

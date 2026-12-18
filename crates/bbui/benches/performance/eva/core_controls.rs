@@ -583,6 +583,31 @@ pub fn bench(c: &mut Criterion) {
     c.bench_function("eva/core_segmented_wrapped_idle_48", |b| {
         b.iter(|| wrapped_segmented.update())
     });
+    let (mut changed_wrapped, wrapped_target) = segmented_scene(48, true);
+    let mut wrapped_selection = 0usize;
+    c.bench_function("eva/core_segmented_wrapped_change_one_of_48", |b| {
+        b.iter(|| {
+            wrapped_selection = if wrapped_selection == 0 { 1 } else { 0 };
+            let node = controls::segmented_control_with_tones(
+                &theme,
+                [
+                    ("STANDBY".into(), bbui_eva::EvaTone::Live),
+                    ("SYNC".into(), bbui_eva::EvaTone::Nominal),
+                    ("CRITICAL".into(), bbui_eva::EvaTone::Danger),
+                ],
+                wrapped_selection,
+                &visuals,
+            )
+            .with_key("segmented:24")
+            .with_width(bbui_layout::UiLength::Px(120.0));
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_wrapped.world_mut(), wrapped_target)
+                    .is_ok()
+            );
+            changed_wrapped.update();
+        })
+    });
     c.bench_function("eva/core_slider_build", |b| {
         b.iter(|| {
             black_box(controls::slider(

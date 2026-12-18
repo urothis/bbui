@@ -44,6 +44,7 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
                 world.register_component::<UiLayoutNode>(),
                 world.register_component::<UiContentReveal>(),
                 world.register_component::<UiIntrinsicSize>(),
+                world.register_component::<UiWrapRowsIntrinsic>(),
                 world.register_component::<UiParent>(),
                 world.register_component::<UiChildren>(),
                 world.register_component::<UiZIndex>(),
@@ -64,6 +65,7 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
             Changed<UiLayoutNode>,
             Changed<UiContentReveal>,
             Changed<UiIntrinsicSize>,
+            Changed<UiWrapRowsIntrinsic>,
             Changed<UiParent>,
             Changed<UiChildren>,
             Changed<UiZIndex>,
@@ -89,6 +91,10 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
     removed.extend(read_removed::<UiIntrinsicSize>(
         world,
         &mut cache.removed_intrinsics,
+    ));
+    removed.extend(read_removed::<UiWrapRowsIntrinsic>(
+        world,
+        &mut cache.removed_wrap_intrinsics,
     ));
     removed.extend(read_removed::<UiParent>(world, &mut cache.removed_parents));
     removed.extend(read_removed::<UiChildren>(
@@ -151,6 +157,7 @@ pub(super) fn layout_inputs(world: &World, entity: Entity) -> LayoutInputs {
         layout: world.get::<UiLayoutNode>(entity).copied(),
         content_reveal: world.get::<UiContentReveal>(entity).copied(),
         intrinsic: world.get::<UiIntrinsicSize>(entity).copied(),
+        wrap_intrinsic: world.get::<UiWrapRowsIntrinsic>(entity).cloned(),
         parent: world.get::<UiParent>(entity).copied(),
         children: world.get::<UiChildren>(entity).cloned(),
         z_index: world.get::<UiZIndex>(entity).copied(),

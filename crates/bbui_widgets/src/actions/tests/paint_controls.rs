@@ -396,9 +396,7 @@ fn eva_segmented_auto_height_moves_following_content_after_wrap() {
     WidgetTree::new(controls)
         .spawn(app.world_mut(), Some(root))
         .unwrap();
-    for _ in 0..3 {
-        app.update();
-    }
+    app.update();
     let owner = app
         .world()
         .iter_entities()
@@ -425,6 +423,7 @@ fn eva_segmented_auto_height_moves_following_content_after_wrap() {
     assert!((bounds.height - geometry.natural_height).abs() < 0.5);
     assert!(geometry.cells[2].y > geometry.cells[1].y);
     assert!(next.y >= bounds.y + bounds.height + 5.0 - 0.5);
+    app.update();
     let scans = app.world().resource::<OptionSyncGate>().scans;
     app.update();
     assert_eq!(app.world().resource::<OptionSyncGate>().scans, scans);
@@ -440,9 +439,7 @@ fn eva_segmented_auto_height_moves_following_content_after_wrap() {
             bbui_style::UiStyleProperty::Width,
             bbui_style::UiStyleValue::Length(UiLength::Px(300.0)),
         );
-    for _ in 0..3 {
-        app.update();
-    }
+    app.update();
     let wide = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
     let wide_next = app.world().get::<UiLayoutResult>(following).unwrap().rect;
     let wide_cells = &app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells;
@@ -452,6 +449,9 @@ fn eva_segmented_auto_height_moves_following_content_after_wrap() {
     let scans = app.world().resource::<OptionSyncGate>().scans;
     app.update();
     assert_eq!(app.world().resource::<OptionSyncGate>().scans, scans);
+    assert!(app.world().get::<UiWrapRowsIntrinsic>(owner).is_some());
+    app.world_mut().entity_mut(owner).remove::<ChoiceTabs>();
+    assert!(app.world().get::<UiWrapRowsIntrinsic>(owner).is_none());
 }
 
 #[test]
