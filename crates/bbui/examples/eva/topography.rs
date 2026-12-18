@@ -5,9 +5,9 @@ use bbui_core::{UiKey, UiVisible};
 use bbui_eva::{
     EvaPreset, EvaTheme,
     topography::{
-        ElevationGrid, EvaTopoMap, LayerKind, TopoInteraction, TopoLayer, TopoLayerLegendItem,
-        TopoMarker, TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike,
-        TopoStyle, TopoTone, TopoView, TopoZone, ZoneShape,
+        ElevationGrid, EvaTopoMap, LayerKind, TopoCameraMotion, TopoInteraction, TopoLayer,
+        TopoLayerLegendItem, TopoMarker, TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene,
+        TopoSpike, TopoStyle, TopoTone, TopoView, TopoZone, ZoneShape,
     },
 };
 use bbui_layout::Rect;
@@ -406,6 +406,7 @@ fn animate(world: &mut World, frame: usize) {
             if expanded.is_some_and(|target| target != card.map) {
                 continue;
             }
+            let easing = world.get::<TopoCameraMotion>(card.map).is_some();
             let (show_layers, transform) = {
                 let Some(mut interaction) = world.get_mut::<TopoInteraction>(card.map) else {
                     continue;
@@ -422,12 +423,15 @@ fn animate(world: &mut World, frame: usize) {
                     }
                 } else {
                     card.last_view = view;
+                    card.auto_orbit = false;
                 }
                 if framing_changed {
                     interaction.distance = gallery_distance(view, expanded_now);
                     card.last_expanded = expanded_now;
                 }
-                let transform = if card.auto_orbit && view != TopoView::Top && delta_frames > 0 {
+                let transform = if easing {
+                    None
+                } else if card.auto_orbit && view != TopoView::Top && delta_frames > 0 {
                     interaction.yaw += delta_frames as f32 / 60.0 * 4.0_f32.to_radians();
                     Some(interaction.transform())
                 } else if framing_changed {

@@ -1,6 +1,7 @@
 //! Native pointer, keyboard, camera, and marker selection flow.
 use super::chrome::{TopoChromeGeometry, TopoChromeHit};
 use super::*;
+use bevy::ecs::system::SystemParam;
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct TopoInteraction {
@@ -48,6 +49,31 @@ impl TopoInteraction {
         }
     }
     pub fn transform(&self) -> Transform {
+        TopoCameraPose::from(self).transform()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TopoCameraPose {
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+    center: Vec3,
+}
+
+impl From<&TopoInteraction> for TopoCameraPose {
+    fn from(state: &TopoInteraction) -> Self {
+        Self {
+            yaw: state.yaw,
+            pitch: state.pitch,
+            distance: state.distance,
+            center: state.center,
+        }
+    }
+}
+
+impl TopoCameraPose {
+    fn transform(self) -> Transform {
         let direction = Vec3::new(
             self.yaw.sin() * self.pitch.cos(),
             self.pitch.sin(),
@@ -55,6 +81,63 @@ impl TopoInteraction {
         );
         Transform::from_translation(self.center + direction * self.distance)
             .looking_at(self.center, Vec3::Y)
+    }
+
+    fn advance(&mut self, target: Self, dt: f32) -> bool {
+        let delta = (target.yaw - self.yaw).abs()
+            + (target.pitch - self.pitch).abs()
+            + (target.distance - self.distance).abs()
+            + (target.center.x - self.center.x).abs()
+            + (target.center.y - self.center.y).abs()
+            + (target.center.z - self.center.z).abs();
+        if delta <= 2e-4 {
+            *self = target;
+            return false;
+        }
+        let ease = 1.0 - (-9.0 * dt.clamp(0.0, 0.05)).exp();
+        self.yaw += (target.yaw - self.yaw) * ease;
+        self.pitch += (target.pitch - self.pitch) * ease;
+        self.distance += (target.distance - self.distance) * ease;
+        self.center += (target.center - self.center) * ease;
+        true
+    }
+}
+
+/// Present only while the map's camera is easing toward the host or input target.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TopoCameraMotion {
+    current: TopoCameraPose,
+}
+
+impl TopoCameraMotion {
+    pub(crate) fn from_interaction(state: &TopoInteraction) -> Self {
+        Self {
+            current: TopoCameraPose::from(state),
+        }
+    }
+}
+
+pub(crate) fn advance_topo_camera_motion(
+    time: Option<Res<Time>>,
+    mut maps: Query<(Entity, &EvaTopoMap, &TopoInteraction, &mut TopoCameraMotion)>,
+    mut cameras: Query<&mut Transform, With<Camera3d>>,
+    mut commands: Commands,
+) {
+    for (entity, map, target, mut motion) in &mut maps {
+        let goal = TopoCameraPose::from(target);
+        let moving = if let Some(time) = &time {
+            motion.current.advance(goal, time.delta_secs())
+        } else {
+            // Minimal ECS hosts may register Eva without Bevy's clock.
+            motion.current = goal;
+            false
+        };
+        if let Ok(mut transform) = cameras.get_mut(map.camera) {
+            *transform = motion.current.transform();
+        }
+        if !moving {
+            commands.entity(entity).remove::<TopoCameraMotion>();
+        }
     }
 }
 
@@ -95,6 +178,12 @@ fn hit_marker(
         .map(|(_, id)| id)
 }
 
+#[derive(SystemParam)]
+pub(crate) struct TopoMotionInput<'w, 's> {
+    moving: Query<'w, 's, (), With<TopoCameraMotion>>,
+    commands: Commands<'w, 's>,
+}
+
 pub(crate) fn process_topo_input(
     routed: Res<bbui_core::UiRoutedEvents>,
     mut maps: Query<(
@@ -102,12 +191,14 @@ pub(crate) fn process_topo_input(
         &bbui_layout::UiLayoutResult,
         &mut TopoInteraction,
     )>,
-    mut cameras: Query<(&Projection, &mut Transform, Option<&TopoMarkersVisible>), With<Camera3d>>,
+    cameras: Query<(&Projection, &Transform, Option<&TopoMarkersVisible>), With<Camera3d>>,
     mut selected: MessageWriter<TopoMarkerSelected>,
     mut view_changed: MessageWriter<TopoViewChanged>,
     mut fullscreen: MessageWriter<TopoFullscreenRequested>,
+    mut motion: TopoMotionInput,
 ) {
     use bbui_core::{UiKeyCode, UiPointerButton, UiRoutedEvent, UiWheelUnit};
+    let mut motion_starts = Vec::new();
     for event in &routed.events {
         let target = match event {
             UiRoutedEvent::PointerDown { target, .. }
@@ -123,6 +214,7 @@ pub(crate) fn process_topo_input(
         let Ok((map, layout, mut state)) = maps.get_mut(target) else {
             continue;
         };
+        let initial_pose = TopoCameraPose::from(&*state);
         let mut changed = false;
         match event {
             UiRoutedEvent::PointerDown {
@@ -256,10 +348,7 @@ pub(crate) fn process_topo_input(
             }
             _ => {}
         }
-        if let Ok((projection, mut transform, marker_visibility)) = cameras.get_mut(map.camera) {
-            if changed {
-                *transform = state.transform();
-            }
+        if let Ok((projection, transform, marker_visibility)) = cameras.get(map.camera) {
             match event {
                 UiRoutedEvent::Click {
                     position,
@@ -273,16 +362,16 @@ pub(crate) fn process_topo_input(
                             }
                             TopoChromeHit::ZoomIn => {
                                 state.distance = (state.distance * 0.82).max(2.6);
-                                *transform = state.transform();
+                                changed = true;
                             }
                             TopoChromeHit::ZoomOut => {
                                 state.distance = (state.distance * 1.22).min(35.0);
-                                *transform = state.transform();
+                                changed = true;
                             }
                             TopoChromeHit::View(view) => {
                                 if state.view != view {
                                     state.set_view(view);
-                                    *transform = state.transform();
+                                    changed = true;
                                     view_changed.write(TopoViewChanged { target, view });
                                 }
                             }
@@ -293,7 +382,7 @@ pub(crate) fn process_topo_input(
                             marker_visibility.is_none_or(|state| state.0),
                             layout,
                             projection,
-                            &transform,
+                            transform,
                             *position,
                         );
                         let pinned = map.pinned_marker_id(&state);
@@ -316,7 +405,7 @@ pub(crate) fn process_topo_input(
                         marker_visibility.is_none_or(|state| state.0),
                         layout,
                         projection,
-                        &transform,
+                        transform,
                         *position,
                     );
                     if state.hovered_marker_id != id {
@@ -329,6 +418,18 @@ pub(crate) fn process_topo_input(
                 _ => {}
             }
         }
+        if changed
+            && motion.moving.get(target).is_err()
+            && !motion_starts.iter().any(|(id, _)| *id == target)
+        {
+            motion_starts.push((target, initial_pose));
+        }
+    }
+    for (entity, current) in motion_starts {
+        motion
+            .commands
+            .entity(entity)
+            .insert(TopoCameraMotion { current });
     }
 }
 
@@ -414,10 +515,91 @@ mod tests {
         assert_eq!(state.center.y, initial.center.y);
         assert_ne!(state.center.x, initial.center.x);
         assert_ne!(state.center.z, initial.center.z);
+        let motion = app.world().get::<TopoCameraMotion>(target).unwrap();
+        assert_eq!(motion.current, TopoCameraPose::from(&initial));
+        let mut current = motion.current;
+        assert!(current.advance(TopoCameraPose::from(state), 1.0 / 60.0));
+        assert_ne!(current.transform(), initial.transform());
+        assert_ne!(current.transform(), state.transform());
         assert_eq!(
-            app.world().get::<Transform>(camera).unwrap(),
-            &state.transform()
+            *app.world().get::<Transform>(camera).unwrap(),
+            Transform::default()
         );
+    }
+
+    #[test]
+    fn camera_easing_matches_source_rate_and_stops_after_settling() {
+        let initial = TopoInteraction::default();
+        let mut target = initial.clone();
+        target.set_view(TopoView::Low);
+        let goal = TopoCameraPose::from(&target);
+        let mut current = TopoCameraPose::from(&initial);
+        assert!(current.advance(goal, 1.0 / 60.0));
+        let ease = 1.0 - (-9.0_f32 / 60.0).exp();
+        assert!(
+            (current.distance - (initial.distance + (target.distance - initial.distance) * ease))
+                .abs()
+                < 1e-6
+        );
+        for _ in 0..180 {
+            if !current.advance(goal, 1.0 / 60.0) {
+                break;
+            }
+        }
+        assert_eq!(current, goal);
+        assert!(!current.advance(goal, 1.0 / 60.0));
+    }
+
+    #[test]
+    fn active_camera_motion_updates_transform_then_removes_its_idle_work() {
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            advance_topo_camera_motion
+                .run_if(|moving: Query<(), With<TopoCameraMotion>>| !moving.is_empty()),
+        );
+        let initial = TopoInteraction::default();
+        let camera = app
+            .world_mut()
+            .spawn((Camera3d::default(), initial.transform()))
+            .id();
+        let mut target = initial.clone();
+        target.set_view(TopoView::Low);
+        let map = app
+            .world_mut()
+            .spawn((
+                EvaTopoMap::new(
+                    EvaTheme::new(EvaPreset::Original, bbui_style::ThemeKind::Dark),
+                    camera,
+                ),
+                target.clone(),
+                TopoCameraMotion::from_interaction(&initial),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+        app.update();
+        let first = *app.world().get::<Transform>(camera).unwrap();
+        assert_ne!(first, initial.transform());
+        assert_ne!(first, target.transform());
+        for _ in 0..180 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            app.update();
+        }
+        assert!(app.world().get::<TopoCameraMotion>(map).is_none());
+        assert_eq!(
+            *app.world().get::<Transform>(camera).unwrap(),
+            target.transform()
+        );
+        let settled = *app.world().get::<Transform>(camera).unwrap();
+        app.update();
+        assert_eq!(*app.world().get::<Transform>(camera).unwrap(), settled);
     }
 
     #[test]
@@ -520,18 +702,27 @@ mod tests {
     #[test]
     fn static_map_blocks_camera_gestures_but_allows_view_selection() {
         let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
         app.insert_resource(UiRoutedEvents::default())
             .add_message::<TopoMarkerSelected>()
             .add_message::<TopoViewChanged>()
             .add_message::<TopoFullscreenRequested>()
-            .add_systems(Update, process_topo_input);
+            .add_systems(
+                Update,
+                (
+                    process_topo_input,
+                    advance_topo_camera_motion
+                        .run_if(|moving: Query<(), With<TopoCameraMotion>>| !moving.is_empty()),
+                )
+                    .chain(),
+            );
         let window = app.world_mut().spawn_empty().id();
         let camera = app
             .world_mut()
             .spawn((
                 Camera3d::default(),
                 Camera::default(),
-                Transform::default(),
+                TopoInteraction::default().transform(),
                 GlobalTransform::default(),
             ))
             .id();
@@ -580,6 +771,10 @@ mod tests {
             },
         );
         assert_eq!(app.world().get::<TopoInteraction>(target).unwrap().yaw, yaw);
+        let before_view = *app.world().get::<Transform>(camera).unwrap();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
         send(
             &mut app,
             UiRoutedEvent::Key {
@@ -594,6 +789,16 @@ mod tests {
         assert_eq!(
             app.world().get::<TopoInteraction>(target).unwrap().view,
             TopoView::Top
+        );
+        assert!(app.world().get::<TopoCameraMotion>(target).is_some());
+        let eased = *app.world().get::<Transform>(camera).unwrap();
+        assert_ne!(eased, before_view);
+        assert_ne!(
+            eased,
+            app.world()
+                .get::<TopoInteraction>(target)
+                .unwrap()
+                .transform()
         );
     }
 }

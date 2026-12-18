@@ -188,6 +188,19 @@ impl Plugin for EvaPlugin {
             )
             .add_systems(
                 Update,
+                crate::topography::advance_topo_camera_motion
+                    .run_if(
+                        |moving: Query<(), With<crate::topography::TopoCameraMotion>>| {
+                            !moving.is_empty()
+                        },
+                    )
+                    .in_set(EvaViewSet::Widgets)
+                    .in_set(UiSystems::Widgets)
+                    .after(crate::topography::process_topo_input)
+                    .before(bbui_widgets::actions::collect_widget_paint),
+            )
+            .add_systems(
+                Update,
                 (
                     connectors::process_connector_input
                         .run_if(|routed: Res<bbui_core::UiRoutedEvents>| !routed.events.is_empty()),

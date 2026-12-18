@@ -755,6 +755,16 @@ impl TopoScene {
         if world.get::<EvaTopoMap>(map_entity).map(|map| map.camera) != Some(self.camera) {
             return Err(TopoError::InvalidSettings);
         }
+        let Some(state) = world.get::<TopoInteraction>(map_entity) else {
+            return Err(TopoError::InvalidSettings);
+        };
+        if world.get::<Transform>(self.camera).is_none() {
+            return Err(TopoError::InvalidSettings);
+        }
+        let motion = world
+            .get::<TopoCameraMotion>(map_entity)
+            .copied()
+            .unwrap_or_else(|| TopoCameraMotion::from_interaction(state));
         let Some(mut state) = world.get_mut::<TopoInteraction>(map_entity) else {
             return Err(TopoError::InvalidSettings);
         };
@@ -763,11 +773,7 @@ impl TopoScene {
             state.yaw = yaw_degrees.to_radians();
         }
         state.distance = (distance / zoom).clamp(2.6, 35.0);
-        let next = state.transform();
-        let Some(mut transform) = world.get_mut::<Transform>(self.camera) else {
-            return Err(TopoError::InvalidSettings);
-        };
-        *transform = next;
+        world.entity_mut(map_entity).insert(motion);
         Ok(())
     }
 
@@ -854,10 +860,11 @@ mod tests {
         assert_eq!(state.view, TopoView::Low);
         assert!((state.yaw.to_degrees() - 70.0).abs() < 0.001);
         assert!((state.distance - 2.8).abs() < 0.001);
-        assert_eq!(
+        assert_ne!(
             *world.get::<Transform>(scene.camera).unwrap(),
             state.transform()
         );
+        assert!(world.get::<TopoCameraMotion>(map).is_some());
         scene.despawn(&mut world);
     }
 
