@@ -11,6 +11,8 @@ use crate::{EvaTheme, rgb};
 
 mod decor;
 pub use decor::*;
+mod projection;
+pub(crate) use projection::TopoProjector;
 mod scan;
 pub(crate) use scan::register as register_scan_material;
 pub use scan::{TopoScanPulse, TopoScanPulseStyle};

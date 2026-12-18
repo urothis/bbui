@@ -1,7 +1,11 @@
 use super::*;
+use crate::EvaFontRole;
 use crate::topography::chrome::TopoChromeGeometry;
-use crate::topography::{EvaTopoMap, TopoInteraction, TopoTooltip};
-use bevy::prelude::{Camera, GlobalTransform};
+use crate::topography::{EvaTopoMap, TopoInteraction, TopoProjector, TopoTooltip};
+use bbui_render::TextRenderStyle;
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy::prelude::{Projection, Transform, Vec2};
+use bevy::text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
     let Some(source) = paint.world.get::<EvaTopoMap>(paint.entity) else {
@@ -318,6 +322,86 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
             },
         ));
     }
+    if map.show_labels
+        && !map.zone_labels.is_empty()
+        && paint
+            .world
+            .get::<crate::topography::TopoZonesVisible>(map.camera)
+            .is_none_or(|state| state.0)
+        && let (Some(projection), Some(transform)) = (
+            paint.world.get::<Projection>(map.camera),
+            paint.world.get::<Transform>(map.camera),
+        )
+        && let Some(projector) = TopoProjector::new(
+            projection,
+            transform,
+            Vec2::new(viewport.width, viewport.height),
+        )
+    {
+        let face = map.theme.typography.face(EvaFontRole::Mono);
+        for label in &map.zone_labels {
+            let Some(projected) = projector.project(label.world_position) else {
+                continue;
+            };
+            if projected.x <= 16.0
+                || projected.x >= viewport.width - 16.0
+                || projected.y <= 14.0
+                || projected.y >= viewport.height - 14.0
+            {
+                continue;
+            }
+            let origin = [
+                viewport.x + projected.x - 60.0,
+                viewport.y + projected.y - 5.0,
+            ];
+            let text = label.label.to_uppercase();
+            let style = TextRenderStyle {
+                font: Some(TextFont {
+                    font: FontSource::list([
+                        FontSource::Family(face.family.clone().into()),
+                        FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                    ]),
+                    weight: FontWeight(face.weight),
+                    ..TextFont::from_font_size(9.5 * map.theme.font_scale)
+                }),
+                line_height: Some(LineHeight::RelativeToFont(1.0)),
+                letter_spacing: LetterSpacing::Px(0.76 * map.theme.font_scale),
+                justify: Justify::Center,
+                line_break: LineBreak::NoWrap,
+                effect: None,
+                horizontal_scale: 1.0,
+                transform: None,
+            };
+            // The source keeps bare cartographic labels legible over contour
+            // lines with a dark text shadow. Offset glyphs follow the same path.
+            for offset in [[-1.0, 0.0], [1.0, 1.0]] {
+                paint.output.push(item(
+                    clip,
+                    z + 6,
+                    Primitive::TextWrapped {
+                        origin: [origin[0] + offset[0], origin[1] + offset[1]],
+                        text: text.clone(),
+                        color: Rgba::new(0.0, 0.0, 0.0, 0.9),
+                        max_width: 120.0,
+                        wrap: false,
+                        style: Some(style.clone()),
+                    },
+                ));
+            }
+            paint.output.push(item(
+                clip,
+                z + 7,
+                Primitive::TextWrapped {
+                    origin,
+                    text,
+                    color: label.color,
+                    max_width: 120.0,
+                    wrap: false,
+                    style: Some(style),
+                },
+            ));
+        }
+    }
     if !paint
         .world
         .get::<crate::topography::TopoMarkersVisible>(map.camera)
@@ -336,13 +420,20 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
     let Some(marker) = selected.and_then(|id| map.markers.iter().find(|m| &m.id == id)) else {
         return;
     };
-    let (Some(camera), Some(transform)) = (
-        paint.world.get::<Camera>(map.camera),
-        paint.world.get::<GlobalTransform>(map.camera),
+    let (Some(projection), Some(transform)) = (
+        paint.world.get::<Projection>(map.camera),
+        paint.world.get::<Transform>(map.camera),
     ) else {
         return;
     };
-    let Ok(projected) = camera.world_to_viewport(transform, marker.world_position) else {
+    let Some(projector) = TopoProjector::new(
+        projection,
+        transform,
+        Vec2::new(viewport.width, viewport.height),
+    ) else {
+        return;
+    };
+    let Some(projected) = projector.project(marker.world_position) else {
         return;
     };
     let width = 190.0_f32.min(viewport.width - 8.0);

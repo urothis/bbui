@@ -175,8 +175,8 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 &[TopoZone {
                     label: Some("SECTOR N".into()),
                     shape: ZoneShape::Circle {
-                        center: [-0.48, 0.4],
-                        radius: 0.35,
+                        center: [-0.18, 0.18],
+                        radius: 0.32,
                     },
                     tone: TopoTone::Blue,
                     color: None,
@@ -217,6 +217,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
         map.title = format!("{name} / KHUMBU");
         map.markers = scene.marker_anchors(&surface, &style);
+        map.zone_labels = scene.zone_label_anchors(&surface, &style);
         map.elevation_range = surface.range;
         if name == "ORIGINAL" {
             map.readouts = vec![

@@ -60,29 +60,27 @@ fn hit_marker(
     map: &EvaTopoMap,
     markers_visible: bool,
     layout: &bbui_layout::UiLayoutResult,
-    camera: &Camera,
-    transform: &GlobalTransform,
+    projection: &Projection,
+    transform: &Transform,
     position: [f32; 2],
 ) -> Option<String> {
     if !markers_visible || map.tooltip == TopoTooltip::Off {
         return None;
     }
-    let top = if map.header { 58.0 } else { 0.0 };
-    let rect = layout.rect;
-    let local = Vec2::new(position[0] - rect.x - 2.0, position[1] - rect.y - top);
-    if local.x < 0.0
-        || local.y < 0.0
-        || local.x >= rect.width - 4.0
-        || local.y >= rect.height - top - 2.0
-    {
+    let viewport = TopoChromeGeometry::new(map, layout.rect).viewport;
+    let local = Vec2::new(position[0] - viewport.x, position[1] - viewport.y);
+    if local.x < 0.0 || local.y < 0.0 || local.x >= viewport.width || local.y >= viewport.height {
         return None;
     }
+    let projector = TopoProjector::new(
+        projection,
+        transform,
+        Vec2::new(viewport.width, viewport.height),
+    )?;
     map.markers
         .iter()
         .filter_map(|marker| {
-            let projected = camera
-                .world_to_viewport(transform, marker.world_position)
-                .ok()?;
+            let projected = projector.project(marker.world_position)?;
             let distance = projected.distance(local);
             (distance <= 18.0).then_some((distance, marker.id.clone()))
         })
@@ -97,15 +95,7 @@ pub(crate) fn process_topo_input(
         &bbui_layout::UiLayoutResult,
         &mut TopoInteraction,
     )>,
-    mut cameras: Query<
-        (
-            &Camera,
-            &GlobalTransform,
-            &mut Transform,
-            Option<&TopoMarkersVisible>,
-        ),
-        With<Camera3d>,
-    >,
+    mut cameras: Query<(&Projection, &mut Transform, Option<&TopoMarkersVisible>), With<Camera3d>>,
     mut selected: MessageWriter<TopoMarkerSelected>,
     mut view_changed: MessageWriter<TopoViewChanged>,
     mut fullscreen: MessageWriter<TopoFullscreenRequested>,
@@ -216,8 +206,7 @@ pub(crate) fn process_topo_input(
             }
             _ => {}
         }
-        if let Ok((camera, global, mut transform, marker_visibility)) = cameras.get_mut(map.camera)
-        {
+        if let Ok((projection, mut transform, marker_visibility)) = cameras.get_mut(map.camera) {
             if changed {
                 *transform = state.transform();
             }
@@ -253,8 +242,8 @@ pub(crate) fn process_topo_input(
                             map,
                             marker_visibility.is_none_or(|state| state.0),
                             layout,
-                            camera,
-                            global,
+                            projection,
+                            &transform,
                             *position,
                         );
                         if state.selected_marker_id != id {
@@ -272,8 +261,8 @@ pub(crate) fn process_topo_input(
                         map,
                         marker_visibility.is_none_or(|state| state.0),
                         layout,
-                        camera,
-                        global,
+                        projection,
+                        &transform,
                         *position,
                     );
                     if state.hovered_marker_id != id {

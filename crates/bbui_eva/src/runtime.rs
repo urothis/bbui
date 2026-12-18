@@ -332,6 +332,7 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<waveform::EvaWaveform>(),
                     world.register_component::<crate::topography::EvaTopoMap>(),
                     world.register_component::<crate::topography::TopoMarkersVisible>(),
+                    world.register_component::<crate::topography::TopoZonesVisible>(),
                     world.register_component::<signals::EvaSyncView>(),
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
@@ -454,7 +455,13 @@ fn collect_eva_dirty_query(
         ),
     >,
     marker_links: (
-        Query<Entity, Changed<crate::topography::TopoMarkersVisible>>,
+        Query<
+            Entity,
+            Or<(
+                Changed<crate::topography::TopoMarkersVisible>,
+                Changed<crate::topography::TopoZonesVisible>,
+            )>,
+        >,
         Query<(Entity, &crate::topography::EvaTopoMap)>,
     ),
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,

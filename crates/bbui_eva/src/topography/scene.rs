@@ -1,6 +1,7 @@
 //! Retained BBUI viewport and package-owned 3D scene lifecycle.
 use super::scan::{TopoTerrainMaterial, configure, extension, height_bounds};
 use super::*;
+use bbui_style::Rgba;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopoMarkerAnchor {
@@ -10,6 +11,13 @@ pub struct TopoMarkerAnchor {
     pub world_position: Vec3,
     pub tone: TopoTone,
     pub locked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TopoZoneLabelAnchor {
+    pub label: String,
+    pub world_position: Vec3,
+    pub color: Rgba,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +71,8 @@ pub struct EvaTopoMap {
     pub footer: Option<String>,
     pub readouts: Vec<TopoReadout>,
     pub markers: Vec<TopoMarkerAnchor>,
+    pub zone_labels: Vec<TopoZoneLabelAnchor>,
+    pub show_labels: bool,
     pub tooltip: TopoTooltip,
 }
 
@@ -87,6 +97,8 @@ impl EvaTopoMap {
             footer: None,
             readouts: Vec::new(),
             markers: Vec::new(),
+            zone_labels: Vec::new(),
+            show_labels: true,
             tooltip: TopoTooltip::Hover,
         }
     }
@@ -114,6 +126,14 @@ impl bbui_widgets::WidgetDefinition for EvaTopoMap {
                         .is_some_and(|v| !v.is_finite() || !(0.0..=1.0).contains(&v))
             })
             || self.markers.len() > 128
+            || self.zone_labels.len() > 10
+            || self.zone_labels.iter().any(|label| {
+                label.label.trim().is_empty()
+                    || !label.world_position.is_finite()
+                    || [label.color.0, label.color.1, label.color.2, label.color.3]
+                        .iter()
+                        .any(|channel| !channel.is_finite())
+            })
         {
             return Err("invalid topographic map configuration".into());
         }
@@ -190,6 +210,10 @@ pub struct TopoScene {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TopoMarkersVisible(pub bool);
 
+/// Zone visibility shared by the 3D mesh and projected labels.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TopoZonesVisible(pub bool);
+
 impl TopoScene {
     pub fn spawn(
         world: &mut World,
@@ -247,6 +271,7 @@ impl TopoScene {
                 bevy::camera::RenderTarget::Image(image.clone().into()),
                 TopoInteraction::default().transform(),
                 TopoMarkersVisible(true),
+                TopoZonesVisible(true),
             ))
             .id();
         let terrain = world
@@ -361,6 +386,71 @@ impl TopoScene {
         }
     }
 
+    pub fn zone_label_anchors(
+        &self,
+        grid: &ElevationGrid,
+        style: &TopoStyle,
+    ) -> Vec<TopoZoneLabelAnchor> {
+        let mut effective = style.clone();
+        effective.spikes = self.spike_data.clone();
+        self.zone_data
+            .iter()
+            .filter_map(|zone| {
+                let label = zone
+                    .label
+                    .as_ref()
+                    .filter(|label| !label.trim().is_empty())?;
+                let center = match &zone.shape {
+                    ZoneShape::Circle { center, .. } | ZoneShape::Radial { center, .. } => *center,
+                    ZoneShape::Polygon(points) => {
+                        let mut area_twice = 0.0;
+                        let mut weighted = [0.0; 2];
+                        for (a, b) in points
+                            .iter()
+                            .zip(points.iter().cycle().skip(1))
+                            .take(points.len())
+                        {
+                            let cross = a[0] * b[1] - b[0] * a[1];
+                            area_twice += cross;
+                            weighted[0] += (a[0] + b[0]) * cross;
+                            weighted[1] += (a[1] + b[1]) * cross;
+                        }
+                        if area_twice.abs() > 1e-5 {
+                            [
+                                weighted[0] / (3.0 * area_twice),
+                                weighted[1] / (3.0 * area_twice),
+                            ]
+                        } else {
+                            let n = points.len() as f32;
+                            [
+                                points.iter().map(|p| p[0]).sum::<f32>() / n,
+                                points.iter().map(|p| p[1]).sum::<f32>() / n,
+                            ]
+                        }
+                    }
+                };
+                Some(TopoZoneLabelAnchor {
+                    label: label.clone(),
+                    world_position: Vec3::new(
+                        center[0] * 5.0,
+                        surface_y(grid, &effective, center[0], center[1]) + 0.18,
+                        center[1] * 5.0,
+                    ),
+                    color: zone.color.unwrap_or_else(|| zone.tone.color(style)),
+                })
+            })
+            .collect()
+    }
+
+    fn sync_map_zone_labels(&self, world: &mut World, grid: &ElevationGrid, style: &TopoStyle) {
+        let labels = self.zone_label_anchors(grid, style);
+        for mut map in world.query::<&mut EvaTopoMap>().iter_mut(world) {
+            if map.camera == self.camera && map.zone_labels != labels {
+                map.zone_labels = labels.clone();
+            }
+        }
+    }
+
     pub fn set_markers(
         &mut self,
         world: &mut World,
@@ -415,9 +505,38 @@ impl TopoScene {
         let mut effective = style.clone();
         effective.spikes = self.spike_data.clone();
         let mesh = zone_mesh(grid, &effective, zones)?;
-        Self::replace_mesh(world, &mut self.zone_entity, mesh, self.layer, true);
+        let entity = Self::replace_mesh(world, &mut self.zone_entity, mesh, self.layer, true);
+        let visible = world
+            .get::<TopoZonesVisible>(self.camera)
+            .is_none_or(|state| state.0);
+        world.entity_mut(entity).insert(if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        });
         self.zone_data = zones.to_vec();
+        self.sync_map_zone_labels(world, grid, style);
         Ok(())
+    }
+
+    /// Hide or reveal existing zone geometry without discarding zone data or
+    /// rebuilding the terrain or zone meshes.
+    pub fn set_zones_visible(&self, world: &mut World, visible: bool) {
+        if let Some(mut current) = world.get_mut::<TopoZonesVisible>(self.camera) {
+            if current.0 == visible {
+                return;
+            }
+            current.0 = visible;
+        }
+        if let Some(entity) = self.zone_entity
+            && let Ok(mut zone) = world.get_entity_mut(entity)
+        {
+            zone.insert(if visible {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
+        }
     }
 
     pub fn set_spikes(
@@ -714,6 +833,54 @@ mod tests {
         assert!(world.get::<TopoMarkersVisible>(scene.camera).unwrap().0);
         assert_eq!(world.get::<EvaTopoMap>(map).unwrap().markers.len(), 1);
         assert_eq!(world.get::<Mesh3d>(entity).unwrap().0.id(), mesh);
+        scene.despawn(&mut world);
+    }
+
+    #[test]
+    fn zone_visibility_keeps_geometry_and_survives_data_updates() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<TopoTerrainMaterial>>();
+        let style = TopoStyle::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+        let grid = ElevationGrid::flat();
+        let mut scene = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        let zones = [TopoZone {
+            label: Some("SECTOR N".into()),
+            shape: ZoneShape::Circle {
+                center: [0.0, 0.0],
+                radius: 0.3,
+            },
+            tone: TopoTone::Red,
+            color: None,
+            opacity: 0.3,
+            contour_aware: true,
+        }];
+        scene.set_zones(&mut world, &grid, &style, &zones).unwrap();
+        let labels = scene.zone_label_anchors(&grid, &style);
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels[0].label, "SECTOR N");
+        assert_eq!(labels[0].color, TopoTone::Red.color(&style));
+        let entity = scene.zone_entity.unwrap();
+        let mesh = world.get::<Mesh3d>(entity).unwrap().0.id();
+        scene.set_zones_visible(&mut world, false);
+        assert_eq!(
+            *world.get::<Visibility>(entity).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(world.get::<Mesh3d>(entity).unwrap().0.id(), mesh);
+        scene.set_zones(&mut world, &grid, &style, &zones).unwrap();
+        let updated = scene.zone_entity.unwrap();
+        assert_eq!(
+            *world.get::<Visibility>(updated).unwrap(),
+            Visibility::Hidden
+        );
+        scene.set_zones_visible(&mut world, true);
+        assert_eq!(
+            *world.get::<Visibility>(updated).unwrap(),
+            Visibility::Visible
+        );
         scene.despawn(&mut world);
     }
 
