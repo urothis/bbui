@@ -421,14 +421,6 @@ fn bar_spike_sample(
 }
 
 pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
-    let header_widths = measured_chart_header(paint.world, paint.entity);
-    let Some(chart) = paint.world.get::<EvaChart>(paint.entity) else {
-        return;
-    };
-    if chart.validate().is_err() {
-        return;
-    }
-    let palette = chart.theme.palette;
     let rect = ClipRect::from(paint.rect);
     if !rect.width.is_finite()
         || !rect.height.is_finite()
@@ -437,6 +429,18 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
     {
         return;
     }
+    if paint
+        .world
+        .get::<EvaChart>(paint.entity)
+        .is_none_or(|chart| chart.validate().is_err())
+    {
+        return;
+    }
+    let header_widths = measured_chart_header(paint.world, paint.entity);
+    let Some(chart) = paint.world.get::<EvaChart>(paint.entity) else {
+        return;
+    };
+    let palette = chart.theme.palette;
     let clip = paint.clip;
     let z = paint.z;
     let focused = paint
@@ -1364,7 +1368,11 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         let tick = &chart.labels[start + index];
         let width = (plot.width / 3.0).clamp(30.0, 90.0);
         let label_x = (x - width * 0.5)
-            .max(if chart.axes { plot.x + 4.0 } else { rect.x + 6.0 })
+            .max(if chart.axes {
+                plot.x + 4.0
+            } else {
+                rect.x + 6.0
+            })
             .min(rect.x + rect.width - width - 6.0);
         typeface.draw_box(
             output,
