@@ -648,7 +648,9 @@ impl TopoColors {
                 0xffffff,
             ),
         };
-        if theme.kind == bbui_style::ThemeKind::Dark {
+        if theme.kind == bbui_style::ThemeKind::Dark
+            && theme.palette == crate::EvaPalette::preset(theme.preset, theme.kind)
+        {
             Self {
                 background: rgb(bg),
                 bed_dark: rgb(dark),
@@ -795,6 +797,9 @@ mod tests {
         let styled = TopoStyle::new(custom.clone());
         assert_eq!(styled.tones.red, custom.palette.danger);
         assert_eq!(TopoTone::Red.color(&styled), custom.palette.danger);
+        assert_eq!(styled.colors.background, custom.palette.background);
+        assert_eq!(styled.colors.bed_dark, custom.palette.surface);
+        assert_eq!(styled.colors.contour, custom.palette.live);
         assert_eq!(
             TopoStyle::new(EvaTheme::new(
                 crate::EvaPreset::Mono,
