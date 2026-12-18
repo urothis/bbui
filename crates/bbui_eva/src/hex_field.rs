@@ -5,7 +5,7 @@ use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
 use bbui_style::Rgba;
 use bbui_widgets::{WidgetDefinition, WidgetNode};
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Component, Entity, World};
 
 pub(crate) const TOP_BAND_HEIGHT: f32 = 32.0;
 pub(crate) const BOTTOM_BAND_HEIGHT: f32 = 28.0;
@@ -437,11 +437,39 @@ impl WidgetDefinition for EvaHexField {
     fn validate(&self) -> Result<(), String> {
         EvaHexField::validate(self).map_err(|error| format!("{error:?}"))
     }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        for face in [&self.theme.typography.action, &self.theme.typography.mincho] {
+            bbui_text::register_ui_font_face_if_used(world, face);
+        }
+        world.entity_mut(entity).insert(self.clone());
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy_text::FontCx;
+
+    #[test]
+    fn paint_only_field_registers_source_faces() {
+        let mut world = World::new();
+        crate::theme::install_fonts(&mut world);
+        let field = EvaHexField::new(EvaTheme::new(
+            crate::EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        ));
+        let entity = world.spawn_empty().id();
+        <EvaHexField as WidgetDefinition>::insert(&field, &mut world, entity);
+        let mut fonts = world.resource_mut::<FontCx>();
+        let fonts = &mut fonts.collection;
+        for family in [
+            field.theme.typography.action.family.as_str(),
+            field.theme.typography.mincho.family.as_str(),
+        ] {
+            assert!(fonts.family_id(family).is_some(), "missing {family}");
+        }
+    }
 
     #[test]
     fn spread_reach_matches_published_sorted_noise_fixture() {

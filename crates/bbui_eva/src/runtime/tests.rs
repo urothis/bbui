@@ -194,7 +194,9 @@ fn hex_field_source_overlays_keep_regions_and_idle_fragment() {
     );
     let text_position = |value: &str| {
         before.iter().find_map(|item| match &item.primitive {
-            bbui_render::Primitive::Text { origin, text, .. } if text == value => Some(*origin),
+            bbui_render::Primitive::TextWrapped { origin, text, .. } if text == value => {
+                Some(*origin)
+            }
             _ => None,
         })
     };
@@ -213,8 +215,8 @@ fn hex_field_source_overlays_keep_regions_and_idle_fragment() {
         .label = false;
     app.update();
     let after = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
-    assert!(after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "TOP BAND")));
-    assert!(!after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::Text { text, .. } if text == "SYN" || text == "BREACH" || text == "FIELD ACTIVE")));
+    assert!(after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, .. } if text == "TOP BAND")));
+    assert!(!after.iter().any(|item| matches!(&item.primitive, bbui_render::Primitive::TextWrapped { text, .. } if text == "SYN" || text == "BREACH" || text == "FIELD ACTIVE")));
 }
 
 #[test]

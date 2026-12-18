@@ -1,24 +1,57 @@
 use super::*;
-use crate::EvaPreset;
 use crate::gpu_paint::AlarmTapeMode;
 use crate::hex_field::{EvaHexField, HexFieldMode, HexSpreadTable};
+use crate::{EvaFontRole, EvaPreset, EvaTheme};
+use bbui_render::TextRenderStyle;
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 fn label(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
     z: i32,
-    x: f32,
-    y: f32,
-    value: &str,
-    color: Rgba,
+    origin: [f32; 2],
+    text: (&str, Rgba),
+    theme: &EvaTheme,
+    typeface: (f32, EvaFontRole, f32),
 ) {
+    let (value, color) = text;
+    let (size, role, max_width) = typeface;
+    let face = theme.typography.face(role);
     output.push(item(
         clip,
         z,
-        Primitive::Text {
-            origin: [x, y],
+        Primitive::TextWrapped {
+            origin,
             text: value.to_owned(),
             color,
+            max_width,
+            wrap: false,
+            style: Some(TextRenderStyle {
+                font: Some(TextFont {
+                    font: FontSource::list([
+                        FontSource::Family(face.family.clone().into()),
+                        FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                    ]),
+                    weight: FontWeight(face.weight),
+                    ..TextFont::from_font_size(size * theme.font_scale)
+                }),
+                line_height: Some(LineHeight::RelativeToFont(1.0)),
+                letter_spacing: LetterSpacing::default(),
+                justify: Justify::Left,
+                line_break: LineBreak::NoWrap,
+                effect: None,
+                horizontal_scale: if role == EvaFontRole::Mincho {
+                    0.92
+                } else if theme.preset != EvaPreset::Original && size >= 22.0 {
+                    // Geist is wider than the Original telop face. The source
+                    // FUI unit line uses its narrow, compressed treatment.
+                    0.85
+                } else {
+                    1.0
+                },
+                transform: None,
+            }),
         },
     ));
 }
@@ -53,6 +86,11 @@ fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool)
         rest = rest[split..].trim_start();
     }
     (lines, !rest.is_empty())
+}
+
+fn fitted_size(text: &str, preferred: f32, width: f32, width_per_em: f32) -> f32 {
+    let estimated = text.chars().count().max(1) as f32 * width_per_em;
+    preferred.min(width.max(1.0) / estimated).max(9.0)
 }
 
 pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
@@ -241,10 +279,18 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             output,
             clip,
             z + 6,
-            plate.x + 16.0,
-            plate.y + 8.0,
-            nameplate,
-            colors.accent,
+            [plate.x + 16.0, plate.y + if original { 6.0 } else { 8.0 }],
+            (nameplate, colors.accent),
+            &field.theme,
+            (
+                if original { 17.0 } else { 14.0 },
+                if original {
+                    EvaFontRole::Mincho
+                } else {
+                    EvaFontRole::Action
+                },
+                plate.width - 32.0,
+            ),
         );
     }
     if !field.label {
@@ -285,19 +331,19 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             output,
             clip,
             z + 5,
-            tag_rect.x + 8.0,
-            tag_rect.y + 3.0,
-            &tag.code,
-            colors.accent,
+            [tag_rect.x + 8.0, tag_rect.y + 3.0],
+            (&tag.code, colors.accent),
+            &field.theme,
+            (11.0, EvaFontRole::Action, tag_rect.width - 16.0),
         );
         label(
             output,
             clip,
             z + 5,
-            tag_rect.x + 8.0,
-            tag_rect.y + 18.0,
-            &tag.label,
-            colors.text,
+            [tag_rect.x + 8.0, tag_rect.y + 16.0],
+            (&tag.label, colors.text),
+            &field.theme,
+            (16.0, EvaFontRole::Action, tag_rect.width - 16.0),
         );
     }
     if let Some(word) = &field.alarm_word {
@@ -359,20 +405,23 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                     output,
                     clip,
                     z + 5,
-                    alarm.x + 9.0,
-                    alarm.y + 3.0 + index as f32 * 14.0,
-                    line,
-                    colors.accent,
+                    [alarm.x + 9.0, alarm.y + 3.0 + index as f32 * 14.0],
+                    (line, colors.accent),
+                    &field.theme,
+                    (11.0, EvaFontRole::Action, alarm.width - 18.0),
                 );
                 if overflow && index == 2 {
                     label(
                         output,
                         clip,
                         z + 5,
-                        alarm.x + 9.0 + line.chars().count() as f32 * 8.1,
-                        alarm.y + 3.0 + index as f32 * 14.0,
-                        "…",
-                        colors.accent,
+                        [
+                            alarm.x + 9.0 + line.chars().count() as f32 * 8.1,
+                            alarm.y + 3.0 + index as f32 * 14.0,
+                        ],
+                        ("…", colors.accent),
+                        &field.theme,
+                        (11.0, EvaFontRole::Action, 12.0),
                     );
                 }
             }
@@ -390,19 +439,28 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                 },
             ));
         }
+        let word_size = fitted_size(
+            word,
+            if original { 25.0 } else { 21.0 },
+            alarm.width - 18.0,
+            if original { 0.5 } else { 0.62 },
+        );
         label(
             output,
             clip,
             z + 5,
-            alarm.x + 9.0,
-            alarm.y
-                + if field.alarm_line.is_some() {
-                    23.0 + extra_line_height
-                } else {
-                    7.0
-                },
-            word,
-            colors.text,
+            [
+                alarm.x + 9.0,
+                alarm.y
+                    + if field.alarm_line.is_some() {
+                        23.0 + extra_line_height
+                    } else {
+                        7.0
+                    },
+            ],
+            (word, colors.text),
+            &field.theme,
+            (word_size, EvaFontRole::Action, alarm.width - 18.0),
         );
     }
     if grid.height >= 90.0
@@ -466,8 +524,35 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             .enumerate()
             .filter_map(|(index, text)| text.as_ref().map(|text| (index, text)))
         {
-            label(output, clip, z + 5, inner.x + 12.0, y, text, colors.text);
-            y += 18.0;
+            let preferred = match (original, index) {
+                (true, 0) => 25.0,
+                (false, 0) => 22.0,
+                (true, 1) => 20.0,
+                (true, 2) => 13.0,
+                (false, 1) => 10.0,
+                (false, 2) => 9.0,
+                _ => 13.0,
+            };
+            let size = fitted_size(
+                text,
+                preferred,
+                inner.width - 24.0,
+                if original { 0.5 } else { 0.62 },
+            );
+            label(
+                output,
+                clip,
+                z + 5,
+                [inner.x + 12.0, y],
+                (text, colors.text),
+                &field.theme,
+                (size, EvaFontRole::Action, inner.width - 24.0),
+            );
+            y += match index {
+                0 => 26.0,
+                1 => 20.0,
+                _ => 14.0,
+            };
             if index == 1 && field.subtitle.is_some() {
                 output.push(item(
                     clip,
@@ -487,7 +572,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
 
 #[cfg(test)]
 mod alarm_tests {
-    use super::alarm_line_slices;
+    use super::{alarm_line_slices, fitted_size};
 
     #[test]
     fn published_alarm_line_wraps_without_losing_its_state() {
@@ -498,5 +583,13 @@ mod alarm_tests {
                 false
             )
         );
+    }
+
+    #[test]
+    fn long_chrome_labels_fit_compact_plates() {
+        let text = "NERV / FIELD MONITOR";
+        let size = fitted_size(text, 25.0, 116.0, 0.5);
+        assert!(size < 25.0);
+        assert!(text.chars().count() as f32 * size * 0.5 <= 116.0);
     }
 }
