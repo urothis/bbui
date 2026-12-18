@@ -3,12 +3,17 @@
 use std::sync::Arc;
 
 use bbui::prelude::*;
-use bbui_eva::{
-    EvaPreset, EvaTheme, EvaTone,
-    signals::{EvaSyncBlock, SyncChannel, SyncModel},
-};
 #[cfg(test)]
-use bbui_eva::signals::EvaSyncView;
+use bbui_eva::signals::scenario::SyncScenario;
+#[cfg(test)]
+use bbui_eva::signals::{EvaSyncView, SyncViewKind};
+use bbui_eva::{
+    EvaPreset, EvaTheme,
+    signals::{
+        EvaSyncBlock, SyncModel,
+        scenario::{SyncAlertLevel, SyncScenarioSampler, sync_preset},
+    },
+};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -23,10 +28,11 @@ const CAPTURE_PREFIX: &str = "sync-block-gallery";
 const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
 #[cfg(test)]
-#[derive(Resource, Clone, Copy)]
+#[derive(Resource)]
 struct GalleryRoot {
     root: Entity,
     signal_views: [Entity; 5],
+    sampler: SyncScenarioSampler,
 }
 
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
@@ -36,32 +42,22 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     style
 }
 
-#[expect(clippy::expect_used, reason = "fixed gallery snapshots must validate")]
-fn snapshot(phase: f32) -> Arc<SyncModel> {
-    let channels = (0..6)
-        .map(|index| {
-            let shift = index as f32 * 0.4;
-            let offset = 35.0 * (phase + shift).sin();
-            let history = (0..32)
-                .map(|sample| 35.0 * (phase + shift - (31 - sample) as f32 * 0.07).sin())
-                .collect();
-            let mut channel = SyncChannel::new(
-                format!("link-{index}"),
-                format!("LINK {:02}", index + 1),
-                offset,
-                history,
-                match index % 3 {
-                    0 => EvaTone::Live,
-                    1 => EvaTone::Nominal,
-                    _ => EvaTone::Secondary,
-                },
-            );
-            channel.frequency_hz = Some(1.0 + index as f32 * 0.015);
-            channel.amplitude = 1.0 - index as f32 * 0.04;
-            channel
-        })
-        .collect();
-    Arc::new(SyncModel::new(channels, 30.0, 90.0, 1.0, 12.0).expect("valid sync snapshot"))
+#[expect(
+    clippy::expect_used,
+    reason = "fixed source gallery preset must validate"
+)]
+fn scenario_sampler() -> SyncScenarioSampler {
+    let preset = sync_preset(SyncAlertLevel::Critical);
+    SyncScenarioSampler::new(
+        preset.channels,
+        preset.scenario,
+        0.0,
+        preset.threshold_degrees,
+        90.0,
+        1.0,
+        12.0,
+    )
+    .expect("valid source gallery scenario")
 }
 
 #[expect(clippy::expect_used, reason = "fixed gallery blocks must validate")]
@@ -91,7 +87,7 @@ fn gallery(kind: ThemeKind, model: Arc<SyncModel>) -> WidgetNode {
         WidgetNode::label("EVA  /  SYNC BLOCK")
             .with_style(text_style(heading, 28.0))
             .with_height(UiLength::Px(45.0)),
-        WidgetNode::label("One host snapshot / full dashboard / two compact variants")
+        WidgetNode::label("Host-clocked source scenario / full dashboard / two compact variants")
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(29.0)),
         WidgetNode::row([
@@ -145,8 +141,9 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }),
         ))
         .id();
-    if let Ok(gallery_root) = WidgetTree::new(gallery(kind, snapshot(0.0))).spawn(world, Some(root))
-    {
+    let mut sampler = scenario_sampler();
+    let model = Arc::new(sampler.sample(0.0).clone());
+    if let Ok(gallery_root) = WidgetTree::new(gallery(kind, model)).spawn(world, Some(root)) {
         #[cfg(not(test))]
         let _ = gallery_root;
         #[cfg(test)]
@@ -160,6 +157,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             world.insert_resource(GalleryRoot {
                 root: gallery_root,
                 signal_views,
+                sampler,
             });
         }
     }
@@ -193,19 +191,40 @@ fn main() {
 
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
-    let phase = frame as f32 / 120.0 * std::f32::consts::TAU;
-    let model = snapshot(phase);
-    if let Some(gallery_root) = world.get_resource::<GalleryRoot>().copied() {
-        if frame.is_multiple_of(8) {
-            // The source publishes text readings at about 8 Hz; only the three
-            // retained signal parts need the 60 Hz visual snapshot.
-            let _ = WidgetTree::new(gallery(ThemeKind::Dark, model))
-                .reconcile(world, gallery_root.root);
-        } else {
-            for entity in gallery_root.signal_views {
-                if let Some(mut view) = world.get_mut::<EvaSyncView>(entity) {
-                    view.model = Arc::clone(&model);
+    let time = frame as f64 / 60.0;
+    let Some((root, signal_views, model)) =
+        world.get_resource_mut::<GalleryRoot>().map(|mut state| {
+            if frame == 1 {
+                state
+                    .sampler
+                    .set_scenario(SyncScenario::Lost, time, 0.9, false)
+                    .expect("valid source transition");
+            } else if frame == 61 {
+                state
+                    .sampler
+                    .set_scenario(SyncScenario::Drifting, time, 0.9, false)
+                    .expect("valid source return");
+            }
+            (
+                state.root,
+                state.signal_views,
+                Arc::new(state.sampler.sample(time).clone()),
+            )
+        })
+    else {
+        return;
+    };
+    if frame.is_multiple_of(8) {
+        // The source publishes text readings at about 8 Hz; only the retained
+        // signal parts need the 60 Hz visual snapshot.
+        let _ = WidgetTree::new(gallery(ThemeKind::Dark, model)).reconcile(world, root);
+    } else {
+        for entity in signal_views {
+            if let Some(mut view) = world.get_mut::<EvaSyncView>(entity) {
+                if view.kind == SyncViewKind::OffsetStrips && frame % 3 != 0 {
+                    continue;
                 }
+                view.model = Arc::clone(&model);
             }
         }
     }

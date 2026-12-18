@@ -29,6 +29,8 @@ pub struct SyncChannel {
     pub history_degrees: Vec<f32>,
     pub frequency_hz: Option<f32>,
     pub amplitude: f32,
+    /// Source Scope trace jitter in degrees; zero keeps a clean trace.
+    pub noise_degrees: f32,
     pub tone: EvaTone,
     pub color: Option<Rgba>,
     pub gradient: Option<[Rgba; 2]>,
@@ -51,6 +53,7 @@ impl SyncChannel {
             history_degrees,
             frequency_hz: None,
             amplitude: 1.0,
+            noise_degrees: 0.0,
             tone,
             color: None,
             gradient: None,
@@ -77,6 +80,12 @@ pub struct SyncModel {
     pub range_degrees: f32,
     pub reference_hz: f32,
     pub history_seconds: f32,
+    /// Source lost-scenario trace distortion, from zero to one.
+    pub scope_loss: f32,
+    /// Host clock used for the lost-scenario trace phase.
+    pub scope_time_seconds: f64,
+    /// Controlled offsets disable the source's per-trace jitter.
+    pub scope_controlled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -103,6 +112,9 @@ impl SyncModel {
             range_degrees,
             reference_hz,
             history_seconds,
+            scope_loss: 0.0,
+            scope_time_seconds: 0.0,
+            scope_controlled: false,
         };
         model.validate()?;
         Ok(model)
@@ -124,6 +136,9 @@ impl SyncModel {
             || self.range_degrees > 360.0
             || !(0.001..=1000.0).contains(&self.reference_hz)
             || !(0.05..=3600.0).contains(&self.history_seconds)
+            || !self.scope_loss.is_finite()
+            || !(0.0..=1.0).contains(&self.scope_loss)
+            || !self.scope_time_seconds.is_finite()
         {
             return Err(SyncError::InvalidLimits);
         }
@@ -139,6 +154,8 @@ impl SyncModel {
                     .is_some_and(|value| !value.is_finite() || !(0.001..=1000.0).contains(&value))
                 || !channel.amplitude.is_finite()
                 || !(0.0..=1.0).contains(&channel.amplitude)
+                || !channel.noise_degrees.is_finite()
+                || channel.noise_degrees < 0.0
             {
                 return Err(SyncError::InvalidChannel);
             }
@@ -866,6 +883,12 @@ mod tests {
         assert_eq!(model.state(SyncState::Drifting), SyncState::Lost);
         model.channels[0].history_degrees = vec![0.0; MAX_SYNC_HISTORY + 1];
         assert_eq!(model.validate(), Err(SyncError::InvalidHistory));
+        model.channels[0].history_degrees.clear();
+        model.scope_loss = f32::NAN;
+        assert_eq!(model.validate(), Err(SyncError::InvalidLimits));
+        model.scope_loss = 0.0;
+        model.scope_time_seconds = f64::INFINITY;
+        assert_eq!(model.validate(), Err(SyncError::InvalidLimits));
     }
 
     #[test]

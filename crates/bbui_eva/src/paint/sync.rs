@@ -249,21 +249,84 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
 /// Return the painted Y and its derivative in normalized screen X so adjacent
 /// cubic segments meet with the same tangent without rebuilding a 240-point
 /// polyline for every host snapshot.
+#[derive(Clone, Copy)]
+struct ScopeTraceMotion {
+    loss: f32,
+    loss_phase: f32,
+    noise_time: f64,
+    channel_index: usize,
+    jitter: f32,
+}
+
+impl ScopeTraceMotion {
+    const NONE: Self = Self {
+        loss: 0.0,
+        loss_phase: 0.0,
+        noise_time: 0.0,
+        channel_index: 0,
+        jitter: 0.0,
+    };
+
+    fn new(loss: f32, time_seconds: f64, channel_index: usize, jitter: f32) -> Self {
+        let loss_phase = if loss > 0.0 {
+            (time_seconds * (1.1 + channel_index as f64 * 0.37)).rem_euclid(std::f64::consts::TAU)
+                as f32
+                + channel_index as f32
+        } else {
+            0.0
+        };
+        Self {
+            loss,
+            loss_phase,
+            noise_time: if jitter > 0.0 {
+                time_seconds * 24.0
+            } else {
+                0.0
+            },
+            channel_index,
+            jitter,
+        }
+    }
+}
+
 fn scope_sample(
     screen: ClipRect,
     x: f32,
     offset_degrees: f32,
     frequency_ratio: f32,
     amplitude: f32,
+    motion: ScopeTraceMotion,
 ) -> (f32, f32) {
-    let phase =
-        (x * 4.0 - 2.0) * std::f32::consts::TAU * frequency_ratio + offset_degrees.to_radians();
+    let reference_phase = (x * 4.0 - 2.0) * std::f32::consts::TAU;
+    let phase = reference_phase * frequency_ratio + offset_degrees.to_radians();
     let phase_rate = 4.0 * std::f32::consts::TAU * frequency_ratio;
-    let height = screen.height * 0.37 * amplitude;
     let (sine, cosine) = phase.sin_cos();
+    let (loss_sine, loss_cosine) = if motion.loss > 0.0 {
+        let loss_phase = 3.0 * reference_phase * frequency_ratio + motion.loss_phase;
+        loss_phase.sin_cos()
+    } else {
+        (0.0, 0.0)
+    };
+    let (noise, noise_slope) = if motion.jitter > 0.0 {
+        crate::signals::scenario::smooth_value_noise(
+            x as f64 * 239.0 * 0.9 + motion.noise_time,
+            motion.channel_index as u64 + 31,
+        )
+    } else {
+        (0.0, 0.0)
+    };
+    let value = amplitude * sine + motion.loss * 0.34 * loss_sine + motion.jitter * noise as f32;
+    let derivative = amplitude * cosine * phase_rate
+        + motion.loss * 0.34 * loss_cosine * 3.0 * phase_rate
+        + motion.jitter * (noise_slope * 239.0 * 0.9) as f32;
+    let height = screen.height * 0.37;
     (
-        screen.y + screen.height * 0.5 - sine * height,
-        -cosine * height * phase_rate,
+        screen.y + screen.height * 0.5 - value.clamp(-1.25, 1.25) * height,
+        if value.abs() >= 1.25 {
+            0.0
+        } else {
+            -derivative * height
+        },
     )
 }
 
@@ -311,14 +374,15 @@ fn paint_scope(
                  offset: f32,
                  frequency: f32,
                  amplitude: f32,
+                 motion: ScopeTraceMotion,
                  color: Rgba,
                  gradient: Option<[Rgba; 2]>| {
-        let steps = 48;
-        let mut previous = scope_sample(screen, 0.0, offset, frequency, amplitude);
+        let steps = if motion.jitter > 0.0 { 72 } else { 48 };
+        let mut previous = scope_sample(screen, 0.0, offset, frequency, amplitude, motion);
         for step in 0..steps {
             let x0 = step as f32 / steps as f32;
             let x1 = (step + 1) as f32 / steps as f32;
-            let next = scope_sample(screen, x1, offset, frequency, amplitude);
+            let next = scope_sample(screen, x1, offset, frequency, amplitude, motion);
             let dx = screen.width / steps as f32 / 3.0;
             let dt = 1.0 / steps as f32 / 3.0;
             let px0 = screen.x + screen.width * x0;
@@ -342,7 +406,15 @@ fn paint_scope(
         }
     };
     if view.show_reference {
-        trace(output, 0.0, 1.0, 1.0, palette.muted.with_alpha(0.65), None);
+        trace(
+            output,
+            0.0,
+            1.0,
+            1.0,
+            ScopeTraceMotion::NONE,
+            palette.muted.with_alpha(0.65),
+            None,
+        );
     }
     for (index, channel) in view.model.channels.iter().enumerate() {
         trace(
@@ -350,6 +422,16 @@ fn paint_scope(
             channel.offset_degrees,
             channel.frequency_hz.unwrap_or(view.model.reference_hz) / view.model.reference_hz,
             channel.amplitude,
+            ScopeTraceMotion::new(
+                view.model.scope_loss,
+                view.model.scope_time_seconds,
+                index,
+                if view.model.scope_controlled {
+                    0.0
+                } else {
+                    (channel.noise_degrees * 0.01).min(0.06)
+                },
+            ),
             channel_color(view, index),
             channel.gradient,
         );
@@ -666,14 +748,21 @@ fn paint_offset_strips(
         }
         let values = &channel.history_degrees;
         if values.len() >= 2 {
-            for segment in 0..values.len() - 1 {
-                let from = values[segment];
-                let to = values[segment + 1];
+            // Adjacent source samples are subpixel in compact strips. Keep the
+            // full 50 ms history in the model, but bound painted segments by
+            // horizontal screen resolution.
+            let painted_segments = (history_width * 0.5).ceil() as usize;
+            let painted_segments = painted_segments.clamp(1, values.len() - 1);
+            for segment in 0..painted_segments {
+                let first_index = segment * (values.len() - 1) / painted_segments;
+                let last_index = (segment + 1) * (values.len() - 1) / painted_segments;
+                let from = values[first_index];
+                let to = values[last_index];
                 if (to - from).abs() > 180.0 {
                     continue;
                 }
-                let x0 = plot.x + history_width * segment as f32 / (values.len() - 1) as f32;
-                let x1 = plot.x + history_width * (segment + 1) as f32 / (values.len() - 1) as f32;
+                let x0 = plot.x + history_width * first_index as f32 / (values.len() - 1) as f32;
+                let x1 = plot.x + history_width * last_index as f32 / (values.len() - 1) as f32;
                 let threshold = view.model.threshold_degrees;
                 let inside = from.abs() <= threshold && to.abs() <= threshold;
                 if inside
@@ -688,8 +777,8 @@ fn paint_offset_strips(
                         channel.gradient.map(|[first, last]| {
                             let denom = (values.len() - 1) as f32;
                             [
-                                first.mix(last, segment as f32 / denom),
-                                first.mix(last, (segment + 1) as f32 / denom),
+                                first.mix(last, first_index as f32 / denom),
+                                first.mix(last, last_index as f32 / denom),
                             ]
                         })
                     } else {
@@ -723,8 +812,18 @@ fn paint_offset_strips(
                         channel.gradient.map(|[first, last]| {
                             let denom = (values.len() - 1) as f32;
                             [
-                                first.mix(last, (segment as f32 + start_t) / denom),
-                                first.mix(last, (segment as f32 + end_t) / denom),
+                                first.mix(
+                                    last,
+                                    (first_index as f32
+                                        + (last_index - first_index) as f32 * start_t)
+                                        / denom,
+                                ),
+                                first.mix(
+                                    last,
+                                    (first_index as f32
+                                        + (last_index - first_index) as f32 * end_t)
+                                        / denom,
+                                ),
                             ]
                         })
                     };
@@ -856,15 +955,87 @@ mod sync_source_tests {
         let center = 128.0;
         let peak = center - 196.0 * 0.37;
         for x in [0.0, 0.25, 0.5, 0.75, 1.0] {
-            assert!((scope_sample(screen, x, 0.0, 1.0, 1.0).0 - center).abs() < 0.001);
+            assert!(
+                (scope_sample(screen, x, 0.0, 1.0, 1.0, ScopeTraceMotion::NONE).0 - center).abs()
+                    < 0.001
+            );
         }
         for x in [0.0625, 0.3125, 0.5625, 0.8125] {
-            let (y, tangent) = scope_sample(screen, x, 0.0, 1.0, 1.0);
+            let (y, tangent) = scope_sample(screen, x, 0.0, 1.0, 1.0, ScopeTraceMotion::NONE);
             assert!((y - peak).abs() < 0.001);
             assert!(tangent.abs() < 0.01);
         }
-        let shifted = scope_sample(screen, 0.0, 90.0, 1.0, 1.0);
+        let shifted = scope_sample(screen, 0.0, 90.0, 1.0, 1.0, ScopeTraceMotion::NONE);
         assert!((shifted.0 - peak).abs() < 0.001);
+    }
+
+    #[test]
+    fn lost_scope_harmonic_uses_source_phase_and_keeps_reference_still() {
+        let screen = ClipRect {
+            x: 0.0,
+            y: 30.0,
+            width: 480.0,
+            height: 196.0,
+        };
+        let center = screen.y + screen.height * 0.5;
+        let actual = scope_sample(
+            screen,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            ScopeTraceMotion::new(1.0, 0.0, 1, 0.0),
+        )
+        .0;
+        let expected = center - 0.34 * 1.0_f32.sin() * screen.height * 0.37;
+        assert!((actual - expected).abs() < 0.001);
+        let later = scope_sample(
+            screen,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            ScopeTraceMotion::new(1.0, 2.0, 1, 0.0),
+        )
+        .0;
+        assert!((later - actual).abs() > 0.1);
+        assert!(
+            (scope_sample(
+                screen,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                ScopeTraceMotion::new(0.0, 2.0, 1, 0.0)
+            )
+            .0 - center)
+                .abs()
+                < 0.001
+        );
+    }
+
+    #[test]
+    fn scope_jitter_uses_host_time_and_remains_bounded() {
+        let screen = ClipRect {
+            x: 0.0,
+            y: 30.0,
+            width: 480.0,
+            height: 196.0,
+        };
+        let motion = ScopeTraceMotion::new(0.0, 0.0, 2, 0.06);
+        let clean = scope_sample(screen, 0.3, 0.0, 1.0, 1.0, ScopeTraceMotion::NONE).0;
+        let noisy = scope_sample(screen, 0.3, 0.0, 1.0, 1.0, motion).0;
+        let later = scope_sample(
+            screen,
+            0.3,
+            0.0,
+            1.0,
+            1.0,
+            ScopeTraceMotion::new(0.0, 0.1, 2, 0.06),
+        )
+        .0;
+        assert!((noisy - clean).abs() <= screen.height * 0.37 * 0.06 + 0.001);
+        assert!((later - noisy).abs() > 0.001);
     }
 
     #[test]
@@ -912,5 +1083,31 @@ mod sync_source_tests {
             ]
         );
         assert!(paint(vec![170.0, -170.0]).is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn compact_strip_keeps_240_history_samples_but_bounds_painted_curves() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let channel = SyncChannel::new("link-1", "LINK 01", 5.0, vec![5.0; 240], EvaTone::Live);
+        let model = Arc::new(SyncModel::new(vec![channel], 30.0, 90.0, 1.0, 12.0).expect("model"));
+        assert_eq!(model.channels[0].history_degrees.len(), 240);
+        let view = EvaSyncView::new(SyncViewKind::OffsetStrips, theme, model).expect("view");
+        let count = |width| {
+            let rect = ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width,
+                height: 100.0,
+            };
+            let mut output = Vec::new();
+            paint_offset_strips(&mut output, rect, 0, &view, rect);
+            output
+                .iter()
+                .filter(|item| matches!(item.primitive, Primitive::Bezier { .. }))
+                .count()
+        };
+        assert_eq!(count(250.0), 61);
+        assert_eq!(count(900.0), 239);
     }
 }

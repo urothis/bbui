@@ -197,6 +197,7 @@ impl SyncScenarioSampler {
                 );
                 result.frequency_hz = channel.frequency_hz;
                 result.amplitude = channel.amplitude;
+                result.noise_degrees = channel.noise_degrees;
                 result
             })
             .collect();
@@ -334,6 +335,13 @@ impl SyncScenarioSampler {
         if !now.is_finite() {
             return &self.model;
         }
+        self.model.scope_loss = if self.controlled.is_some() {
+            0.0
+        } else {
+            self.levels(now).1 as f32
+        };
+        self.model.scope_time_seconds = now;
+        self.model.scope_controlled = self.controlled.is_some();
         let target = (now / STEP).floor() * STEP;
         let history_len = self.model.channels[0].history_degrees.len();
         let steps = (((target - self.last_history_at) / STEP).round() as isize).max(0) as usize;
@@ -444,6 +452,11 @@ fn wrap_degrees(value: f64) -> f32 {
 }
 
 fn value_noise(time: f64, seed: u64) -> f64 {
+    smooth_value_noise(time, seed).0
+}
+
+/// Smooth noise and its derivative in noise-time units for retained curves.
+pub(crate) fn smooth_value_noise(time: f64, seed: u64) -> (f64, f64) {
     let index = time.floor();
     let fraction = time - index;
     let hash = |index: i64| {
@@ -454,7 +467,12 @@ fn value_noise(time: f64, seed: u64) -> f64 {
     };
     let a = hash(index as i64);
     let b = hash((index as i64).wrapping_add(1));
-    (a + (b - a) * fraction * fraction * (3.0 - 2.0 * fraction)) * 2.0 - 1.0
+    let delta = b - a;
+    let eased = fraction * fraction * (3.0 - 2.0 * fraction);
+    (
+        2.0 * (a + delta * eased) - 1.0,
+        2.0 * delta * 6.0 * fraction * (1.0 - fraction),
+    )
 }
 
 #[cfg(test)]
@@ -505,6 +523,7 @@ mod tests {
         // At midpoint, the source ease integral is 0.046875 of the duration.
         let midpoint = sampler.sample(1.0).channels[0].offset_degrees;
         assert!((midpoint - (30.0 + 12.0 * 0.1875)).abs() < 0.001);
+        assert!((sampler.model().scope_loss - 0.5).abs() < 0.001);
         let end = sampler.sample(2.0).channels[0].offset_degrees;
         assert!((end - 72.0).abs() < 0.001);
         sampler
@@ -587,6 +606,7 @@ mod tests {
             .set_controlled_offsets(Some(&[("link-1", 181.0)]), 0.0)
             .unwrap();
         assert_eq!(sampler.model().channels[0].offset_degrees, -179.0);
+        assert_eq!(sampler.model().scope_loss, 0.0);
         assert_eq!(sampler.sample(1.0).channels[0].offset_degrees, -179.0);
         assert_eq!(
             sampler.set_controlled_offsets(Some(&[("bad", 3.0)]), 1.0),

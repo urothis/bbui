@@ -207,4 +207,35 @@ pub fn bench(c: &mut Criterion) {
             app.update();
         })
     });
+    let (mut lost_app, lost_entity) = scope_scene(12);
+    let mut lost_phase = 0.0_f32;
+    c.bench_function("eva/scope_lost_change_one_of_12", |b| {
+        b.iter(|| {
+            lost_phase += 0.02;
+            if let Some(mut view) = lost_app.world_mut().get_mut::<EvaSyncView>(lost_entity) {
+                let mut model = (*snapshot(lost_phase)).clone();
+                model.scope_loss = 1.0;
+                model.scope_time_seconds = f64::from(lost_phase);
+                view.model = Arc::new(model);
+            }
+            lost_app.update();
+        })
+    });
+    let (mut noisy_app, noisy_entity) = scope_scene(12);
+    let mut noisy_phase = 0.0_f32;
+    c.bench_function("eva/scope_noisy_change_one_of_12", |b| {
+        b.iter(|| {
+            noisy_phase += 0.02;
+            if let Some(mut view) = noisy_app.world_mut().get_mut::<EvaSyncView>(noisy_entity) {
+                let mut model = (*snapshot(noisy_phase)).clone();
+                model.scope_loss = 1.0;
+                model.scope_time_seconds = f64::from(noisy_phase);
+                for channel in &mut model.channels {
+                    channel.noise_degrees = 1.6;
+                }
+                view.model = Arc::new(model);
+            }
+            noisy_app.update();
+        })
+    });
 }
