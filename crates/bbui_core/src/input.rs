@@ -20,9 +20,9 @@ type HitTestStructuralChanged<'w, 's> = Query<
 >;
 
 use crate::{
-    UiChildren, UiClickRecord, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
-    UiHitTestExclude, UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard, UiRect, UiTabIndex,
-    UiVisible, UiComponentSummaryCache, has_visible_focus_geometry, has_window_assignment,
+    UiChildren, UiClickRecord, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiEnabled, UiFocus,
+    UiFocusable, UiHitBox, UiHitTestExclude, UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard,
+    UiRect, UiTabIndex, UiVisible, has_visible_focus_geometry, has_window_assignment,
     is_interactable_in_window,
 };
 
@@ -63,7 +63,9 @@ pub(crate) fn collect_hit_test_changes(world: &mut World) {
             gate.initialized = true;
         }
         let gate = &mut *gate;
-        let changed = gate.summary.changed_since(world, &gate.components, gate.last);
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last);
         gate.last = world.read_change_tick();
         changed
     });

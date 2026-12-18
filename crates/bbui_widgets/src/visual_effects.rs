@@ -158,16 +158,37 @@ impl UiEdgeGlow {
     }
 }
 
+/// A solid surface fill painted by the retained widget fragment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiFillEffect {
+    pub color: UiEffectColor,
+    pub radius: f32,
+}
+
+impl UiFillEffect {
+    pub fn solid(color: impl Into<UiEffectColor>, radius: f32) -> Self {
+        Self {
+            color: color.into(),
+            radius,
+        }
+    }
+}
+
 /// Decoration drawn behind and around a BBUI node without changing its layout or hit box.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
 #[component(summary_tick)]
 pub struct UiVisualEffects {
+    pub fill: Option<UiFillEffect>,
     pub border: Option<UiBorderEffect>,
     pub edge_glow: Option<UiEdgeGlow>,
     pub text: Option<UiTextEffects>,
 }
 
 impl UiVisualEffects {
+    pub fn with_fill(mut self, fill: UiFillEffect) -> Self {
+        self.fill = Some(fill);
+        self
+    }
     pub fn with_border(mut self, border: UiBorderEffect) -> Self {
         self.border = Some(border);
         self

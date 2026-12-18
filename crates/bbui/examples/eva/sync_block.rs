@@ -109,6 +109,7 @@ fn gallery(kind: ThemeKind, phase: f32) -> WidgetNode {
             .with_gap(18.0),
         ])
         .with_gap(18.0)
+        .with_align_items(bbui_layout::UiAlign::Start)
         .with_height(UiLength::Px(980.0)),
     ])
     .with_gap(10.0)

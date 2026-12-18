@@ -46,6 +46,61 @@ fn label_paint_color_repaints_without_changing_text_style() {
 }
 
 #[test]
+fn retained_fill_paints_and_updates_in_the_widget_fragment() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let initial = Rgba(0.1, 0.2, 0.3, 1.0);
+    let updated = Rgba(0.3, 0.2, 0.1, 1.0);
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiVisualEffects::default().with_fill(crate::UiFillEffect::solid(initial, 4.0)),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(5.0, 7.0, 100.0, 20.0),
+                clip: None,
+                z: 1,
+                content_size: [100.0, 20.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let fill = |app: &App| {
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+        assert_eq!(items.len(), 1);
+        match &items[0].primitive {
+            Primitive::RoundedRect {
+                rect,
+                radius,
+                color,
+            } => (*rect, *radius, *color),
+            other => panic!("expected retained rounded fill, got {other:?}"),
+        }
+    };
+    app.update();
+    let (rect, radius, color) = fill(&app);
+    assert_eq!(
+        rect,
+        bbui_render::ClipRect {
+            x: 5.0,
+            y: 7.0,
+            width: 100.0,
+            height: 20.0
+        }
+    );
+    assert_eq!(radius, 4.0);
+    assert_eq!(color, initial);
+    app.world_mut()
+        .get_mut::<UiVisualEffects>(entity)
+        .unwrap()
+        .fill = Some(crate::UiFillEffect::solid(updated, 4.0));
+    app.update();
+    assert_eq!(fill(&app).2, updated);
+}
+
+#[test]
 fn eva_slider_value_uses_its_mono_face_and_measured_alignment() {
     use crate::eva::{EvaFontRole, EvaPreset, EvaTheme, EvaVisuals, controls};
     use bbui_style::ThemeKind;

@@ -18,6 +18,33 @@ fn fade_fixed_colors(colors: &mut [UiEffectColor], opacity: f32) {
     }
 }
 
+pub(super) fn paint_fill_effect(paint: &mut PaintEntityContext<'_>) {
+    let Some(fill) = paint
+        .world
+        .get::<UiVisualEffects>(paint.entity)
+        .and_then(|effects| effects.fill)
+    else {
+        return;
+    };
+    if !fill.radius.is_finite() || fill.radius < 0.0 {
+        return;
+    }
+    let mut color = fill.color.resolve(paint.theme);
+    color.3 *= fixed_color_opacity(paint);
+    if !color.is_finite() || color.3 <= 0.0 {
+        return;
+    }
+    paint.output.push(item(
+        paint.clip,
+        paint.z.saturating_sub(1),
+        Primitive::RoundedRect {
+            rect: ClipRect::from(paint.rect),
+            radius: fill.radius,
+            color,
+        },
+    ));
+}
+
 pub(super) fn paint_edge_glow(paint: &mut PaintEntityContext<'_>) {
     // A tooltip's effect belongs to its floating surface, not its trigger's layout box.
     if paint.world.get::<Tooltip>(paint.entity).is_some() {

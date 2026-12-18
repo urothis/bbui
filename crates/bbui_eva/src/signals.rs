@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone};
 use bbui_layout::UiLayoutNode;
-use bbui_layout::{UiAlign, UiEdges, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
-use bbui_widgets::{UiBorderEffect, UiVisualEffects, WidgetDefinition, WidgetNode};
+use bbui_widgets::{UiBorderEffect, UiFillEffect, UiVisualEffects, WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 
 pub const MAX_SYNC_CHANNELS: usize = 6;
@@ -330,7 +330,8 @@ impl EvaSyncBlock {
             } else {
                 EvaFontRole::Wide
             });
-            let mut heading = Vec::new();
+            let mut title_node = None;
+            let mut source_lines = Vec::new();
             if self.title.is_some() || self.title_jp.is_some() {
                 let mut title = Vec::new();
                 if let Some(text) = &self.title {
@@ -373,6 +374,7 @@ impl EvaSyncBlock {
                 }
                 let mut title = WidgetNode::inline(title)
                     .with_gap(8.0 * self.theme.density)
+                    .with_align_items(UiAlign::Baseline)
                     .with_height(UiLength::Px(
                         if original { 27.0 } else { 18.0 } * self.theme.density,
                     ));
@@ -393,10 +395,10 @@ impl EvaSyncBlock {
                             ..Default::default()
                         });
                 }
-                heading.push(title);
+                title_node = Some(title);
             }
             if let Some(source) = &self.source {
-                heading.push(
+                source_lines.push(
                     sync_label(
                         source.clone(),
                         if original {
@@ -425,7 +427,7 @@ impl EvaSyncBlock {
                 SyncMeta::Custom(text) => Some(text.clone()),
             };
             if let Some(meta) = meta {
-                heading.push(
+                source_lines.push(
                     sync_label(
                         meta,
                         self.theme.palette.muted,
@@ -439,45 +441,59 @@ impl EvaSyncBlock {
                     .with_height(UiLength::Px(18.0 * self.theme.density)),
                 );
             }
+            let mut header_children = Vec::with_capacity(3);
+            if let Some(title) = title_node {
+                header_children.push(title);
+            }
+            if !source_lines.is_empty() {
+                header_children.push(
+                    WidgetNode::column(source_lines)
+                        .with_gap(3.0 * self.theme.density)
+                        .with_align_items(UiAlign::Start)
+                        .with_component(UiFlexItem {
+                            grow: 1.0,
+                            ..Default::default()
+                        }),
+                );
+            } else if self.show_status {
+                header_children.push(WidgetNode::row([]).with_component(UiFlexItem {
+                    grow: 1.0,
+                    ..Default::default()
+                }));
+            }
+            let header_padding = if original {
+                UiEdges::horizontal_vertical(12.0, 10.0)
+            } else {
+                UiEdges::horizontal_vertical(16.0, 14.0)
+            };
             if self.show_status {
                 let state_jp = match state {
                     SyncState::Locked => "同期",
                     SyncState::Drifting => "位相偏差",
                     SyncState::Lost => "位相逸脱",
                 };
-                rows.push(
-                    WidgetNode::responsive_grid(
-                        240,
-                        2,
-                        [
-                            WidgetNode::column(heading)
-                                .with_gap(4.0)
-                                .with_align_items(UiAlign::Start)
-                                .with_width(UiLength::Fill(1.0)),
-                            super::display::status_plate_with(
-                                &self.theme,
-                                &super::display::StatusPlateOptions {
-                                    tone,
-                                    label: Some(state_label.into()),
-                                    label_jp: Some(state_jp.into()),
-                                    live: true,
-                                    ..Default::default()
-                                },
-                                &visuals,
-                            )
-                            .with_width(UiLength::Px(180.0))
-                            .with_height(UiLength::Px(32.0)),
-                        ],
+                header_children.push(
+                    super::display::status_plate_with(
+                        &self.theme,
+                        &super::display::StatusPlateOptions {
+                            tone,
+                            label: Some(state_label.into()),
+                            label_jp: Some(state_jp.into()),
+                            live: true,
+                            ..Default::default()
+                        },
+                        &visuals,
                     )
-                    .with_gap(12.0),
-                );
-            } else {
-                rows.push(
-                    WidgetNode::column(heading)
-                        .with_gap(4.0)
-                        .with_align_items(UiAlign::Start),
+                    .with_width(UiLength::Px(180.0))
+                    .with_height(UiLength::Px(32.0)),
                 );
             }
+            rows.push(
+                WidgetNode::flex(UiFlexDirection::Row, true, header_children)
+                    .with_gap(14.0 * self.theme.density)
+                    .with_align_items(UiAlign::Center)
+                    .with_padding(header_padding),
+            );
         }
         if self.show_readouts {
             let worst_caption = self.model.worst_channel().map(|channel| {
@@ -603,10 +619,39 @@ impl EvaSyncBlock {
                 .with_height(UiLength::Px(290.0)),
             );
         }
+        let original = self.theme.preset == EvaPreset::Original;
+        let background = if original {
+            self.theme.palette.background
+        } else {
+            self.theme.palette.surface
+        };
+        let mut root_style = UiInlineStyle::default();
+        root_style.set(UiStyleProperty::Background, UiStyleValue::Color(background));
+        root_style.set(
+            UiStyleProperty::Foreground,
+            UiStyleValue::Color(self.theme.palette.text),
+        );
+        let mut effects = UiVisualEffects::default().with_fill(UiFillEffect::solid(
+            background,
+            if original {
+                0.0
+            } else {
+                self.theme.corner_radius
+            },
+        ));
+        if original {
+            effects.border = Some(UiBorderEffect::solid(
+                self.theme.palette.live,
+                2.0 * self.theme.border_width,
+                0.0,
+            ));
+        }
         Ok(WidgetNode::column(rows)
             .with_role("group")
             .with_accessible_name("Synchronization dashboard")
-            .with_gap(10.0))
+            .with_gap(10.0)
+            .with_style(root_style)
+            .with_visual_effects(effects))
     }
 }
 
@@ -874,7 +919,7 @@ mod tests {
         block.show_strips = false;
         let view = block.view().unwrap();
         assert_eq!(view.children.len(), 1);
-        assert_eq!(view.children[0].children.len(), 2);
+        assert_eq!(view.children[0].children.len(), 3);
         assert_eq!(view.children[0].children[0].children.len(), 2);
     }
 
@@ -909,11 +954,13 @@ mod tests {
             block.show_strips = false;
             let view = block.view().unwrap();
             let header = &view.children[0];
-            assert_eq!(header.layout.unwrap().align_items, UiAlign::Start);
+            assert_eq!(header.layout.unwrap().align_items, UiAlign::Center);
             let title = &header.children[0];
             let english = &title.children[0];
-            let source = &header.children[1];
-            let meta = &header.children[2];
+            let source_group = &header.children[1];
+            assert_eq!(source_group.children.len(), 2);
+            let source = &source_group.children[0];
+            let meta = &source_group.children[1];
             assert_eq!(
                 english
                     .style

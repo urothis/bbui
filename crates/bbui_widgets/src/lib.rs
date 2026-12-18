@@ -119,8 +119,8 @@ pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::{RangeSlider, RangeThumb, Slider};
 pub use visual_effects::{
     SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry, SwitchStateColors,
-    SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects,
-    border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+    SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiFillEffect, UiTextEffects,
+    UiVisualEffects, border_phase_binding, border_strength_binding, edge_glow_phase_binding,
     edge_glow_strength_binding, switch_gradient_phase_binding,
 };
 pub use workspace::{

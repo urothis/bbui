@@ -321,6 +321,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             is_box,
             output: camera_items,
         };
+        paint_fill_effect(&mut paint);
         paint_edge_glow(&mut paint);
         let painted = paint_editor_widgets(&mut paint)
             || paint_indicators(&mut paint)
