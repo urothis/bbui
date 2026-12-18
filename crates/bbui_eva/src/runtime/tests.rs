@@ -683,6 +683,73 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
 }
 
 #[test]
+fn chamber_cards_use_preset_surfaces_and_respect_theme_and_widget_colors() {
+    use crate::EvaVisuals;
+    use crate::cards::{ChamberVote, EvaShowCard};
+    use bbui_layout::UiLayoutResult;
+    use bbui_style::Rgba;
+
+    let mut app = App::new();
+    app.add_plugins((WidgetPlugin, EvaPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    for (index, preset) in [EvaPreset::Modern, EvaPreset::Mono].into_iter().enumerate() {
+        let mut theme = EvaTheme::new(preset, ThemeKind::Dark);
+        theme.palette.raised = Rgba(0.17, 0.19, 0.21, 1.0);
+        let visuals = EvaVisuals::default();
+        let card = EvaShowCard::chamber(
+            &theme,
+            "NODE-02",
+            "CORTEX·2",
+            ChamberVote::Approved,
+            &visuals,
+        );
+        let owner = WidgetTree::new(card.view())
+            .spawn(app.world_mut(), None)
+            .unwrap();
+        let rect = Rect::new(10.0 + index as f32 * 230.0, 20.0, 220.0, 196.0);
+        app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+            window,
+            rect,
+            clip: None,
+            z: 1,
+            content_size: [rect.width, rect.height],
+            dpi_scale: 1.0,
+        });
+        app.update();
+        let surface = crate::gpu::material_snapshots(app.world(), owner)
+            .into_iter()
+            .find(|material| material.parameters.w == 5.5)
+            .unwrap();
+        assert_eq!(surface.background.x, theme.palette.raised.0);
+        assert_eq!(surface.background.y, theme.palette.raised.1);
+        assert_eq!(surface.background.z, theme.palette.raised.2);
+
+        let explicit = Rgba(0.31, 0.23, 0.15, 1.0);
+        let card = EvaShowCard::chamber(
+            &theme,
+            "NODE-02",
+            "CORTEX·2",
+            ChamberVote::Approved,
+            &EvaVisuals {
+                background: Some(explicit),
+                ..Default::default()
+            },
+        );
+        WidgetTree::new(card.view())
+            .reconcile(app.world_mut(), owner)
+            .unwrap();
+        app.update();
+        let surface = crate::gpu::material_snapshots(app.world(), owner)
+            .into_iter()
+            .find(|material| material.parameters.w == 5.5)
+            .unwrap();
+        assert_eq!(surface.background.x, explicit.0);
+        assert_eq!(surface.background.y, explicit.1);
+        assert_eq!(surface.background.z, explicit.2);
+    }
+}
+
+#[test]
 fn eva_level_bars_idle_and_one_channel_change_are_local() {
     use crate::telemetry::LevelBarsPaint;
     use bbui_core::CorePlugin;

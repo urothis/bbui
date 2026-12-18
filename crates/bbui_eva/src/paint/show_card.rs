@@ -162,6 +162,56 @@ fn card_text(
     );
 }
 
+fn chamber_preset_colors(theme: &crate::EvaTheme, vote: ChamberVote) -> (Rgba, Rgba, Rgba) {
+    let p = theme.palette;
+    if theme.preset == EvaPreset::Original {
+        let fill = match vote {
+            ChamberVote::Approved => p.nominal,
+            ChamberVote::Rejected => p.danger.mix(p.background, 0.18),
+            ChamberVote::Deliberating => p.secondary.mix(p.text, 0.28),
+        };
+        let ink = if theme.kind == ThemeKind::Dark {
+            match vote {
+                ChamberVote::Approved => p.background,
+                ChamberVote::Rejected => p.background.mix(p.danger, 0.17),
+                ChamberVote::Deliberating => p.background.mix(p.secondary, 0.14),
+            }
+        } else {
+            p.text
+        };
+        return (fill, ink, p.live);
+    }
+
+    let ink = match vote {
+        ChamberVote::Approved => p.live,
+        ChamberVote::Rejected => p.danger,
+        ChamberVote::Deliberating => p.secondary.mix(p.text, 0.4),
+    };
+    if theme.kind == ThemeKind::Light {
+        let fill = if vote == ChamberVote::Rejected {
+            p.surface.mix(p.danger, 0.1)
+        } else {
+            p.surface
+        };
+        return (fill, ink, p.surface.mix(ink, 0.42));
+    }
+
+    let border = match vote {
+        ChamberVote::Approved => p.background.mix(p.live, 0.34),
+        ChamberVote::Rejected => p.background.mix(p.danger, 0.5),
+        ChamberVote::Deliberating => p.background.mix(p.secondary, 0.5),
+    };
+    let fill = match theme.preset {
+        EvaPreset::Modern if vote == ChamberVote::Rejected => {
+            p.background.mix(Rgba(0.494, 0.122, 0.063, 1.0), 0.3)
+        }
+        EvaPreset::Modern => p.raised,
+        EvaPreset::Mono => p.raised,
+        EvaPreset::Original => p.background,
+    };
+    (fill, ink, border)
+}
+
 pub(crate) fn paint_eva_show_card(
     world: &mut World,
     card: &EvaShowCard,
@@ -406,17 +456,11 @@ pub(crate) fn paint_eva_show_card(
         ShowCardContent::Chamber { code, name, vote } => {
             let opacity = if enabled { 1.0 } else { 0.36 };
             let dim = |color: Rgba| color.with_alpha(color.3 * opacity);
-            let fill = card.visuals.background.unwrap_or(match vote {
-                ChamberVote::Approved => palette.nominal,
-                ChamberVote::Rejected => palette.danger,
-                ChamberVote::Deliberating => palette.secondary,
-            });
-            let ink = card.visuals.foreground.unwrap_or(if dark {
-                Rgba(0.024, 0.039, 0.031, 1.0)
-            } else {
-                palette.background
-            });
-            let border = card.visuals.border.unwrap_or(palette.live);
+            let (default_fill, default_ink, default_border) =
+                chamber_preset_colors(&card.theme, *vote);
+            let fill = card.visuals.background.unwrap_or(default_fill);
+            let ink = card.visuals.foreground.unwrap_or(default_ink);
+            let border = card.visuals.border.unwrap_or(default_border);
             let gradient = (card.visuals.gradient.len() >= 2).then(|| {
                 std::array::from_fn(|index| {
                     dim(card.visuals.gradient[index % card.visuals.gradient.len()])
@@ -429,7 +473,7 @@ pub(crate) fn paint_eva_show_card(
                     rect: ClipRect::from(rect),
                     fill: dim(fill),
                     border: dim(border),
-                    border_width: 2.5 * scale,
+                    border_width: if original { 2.5 } else { 1.5 } * scale,
                     cut_x: 0.16,
                     cut_y: 0.2,
                     gradient,
