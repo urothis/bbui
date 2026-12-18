@@ -191,6 +191,7 @@ struct ChartHeaderWidths {
     title: f32,
     japanese: f32,
     status: Vec<(f32, f32)>,
+    tags: Vec<f32>,
 }
 
 #[derive(Component)]
@@ -202,6 +203,7 @@ struct ChartHeaderMeasureCache {
     title: Option<String>,
     japanese: Option<String>,
     status: Vec<crate::charts::ChartStatusLine>,
+    tags: Vec<String>,
     widths: ChartHeaderWidths,
 }
 
@@ -217,6 +219,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
         && cached.title == chart.annotations.title
         && cached.japanese == chart.annotations.title_jp
         && cached.status == chart.status
+        && cached.tags == chart.annotations.tags
     {
         return cached.widths.clone();
     }
@@ -225,6 +228,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
     let title = chart.annotations.title.clone();
     let japanese = chart.annotations.title_jp.clone();
     let status = chart.status.clone();
+    let tags = chart.annotations.tags.clone();
     let (role, size, spacing) = chart_heading_spec(&theme, kind);
     let title_width = title
         .as_deref()
@@ -241,28 +245,37 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
     } else {
         0.0
     };
-    let status_widths = if theme.preset == EvaPreset::Original && kind != ChartKind::Area {
-        status
-            .iter()
-            .map(|line| {
-                (
-                    measure_chart_text(
-                        world,
-                        &theme,
-                        EvaFontRole::Action,
-                        10.0,
-                        0.2,
-                        &format!("{}:", line.label),
-                    ),
-                    measure_chart_text(
-                        world,
-                        &theme,
-                        EvaFontRole::Action,
-                        15.0,
-                        -0.15,
-                        &line.value,
-                    ),
-                )
+    let status_widths = status
+        .iter()
+        .map(|line| {
+            let (role, label_size, label_spacing, value_size, value_spacing) =
+                if theme.preset == EvaPreset::Original && kind != ChartKind::Area {
+                    (EvaFontRole::Action, 10.0, 0.2, 15.0, -0.15)
+                } else {
+                    (EvaFontRole::Wide, 11.5, 0.0, 11.5, 0.0)
+                };
+            (
+                measure_chart_text(
+                    world,
+                    &theme,
+                    role,
+                    label_size,
+                    label_spacing,
+                    &format!("{}:", line.label),
+                ),
+                measure_chart_text(world, &theme, role, value_size, value_spacing, &line.value),
+            )
+        })
+        .collect();
+    let tag_widths = if kind == ChartKind::Bar {
+        tags.iter()
+            .map(|tag| {
+                let (role, size, spacing) = if theme.preset == EvaPreset::Original {
+                    (EvaFontRole::Action, 12.0, 0.24)
+                } else {
+                    (EvaFontRole::Wide, 11.5, 0.0)
+                };
+                measure_chart_text(world, &theme, role, size, spacing, tag) + 16.0
             })
             .collect()
     } else {
@@ -272,6 +285,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
         title: title_width,
         japanese: japanese_width,
         status: status_widths,
+        tags: tag_widths,
     };
     world.entity_mut(entity).insert(ChartHeaderMeasureCache {
         preset: theme.preset,
@@ -281,6 +295,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
         title,
         japanese,
         status,
+        tags,
         widths: widths.clone(),
     });
     widths
@@ -703,26 +718,70 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             );
             continue;
         }
+        let (label_width, value_width) = header_widths.status[index];
+        let width = label_width + value_width + 34.0;
+        let preceding = header_widths.status[..index]
+            .iter()
+            .map(|(label, value)| label + value + 40.0)
+            .sum::<f32>();
+        let x = rect.x + rect.width - 8.0 - preceding - width;
         let top = rect.y
             + if chart.range_options.is_empty() {
                 5.0
             } else {
                 27.0
-            }
-            + index as f32 * 15.0;
-        let text = format!("{}  {}", status.label, status.value);
-        typeface.draw_box(
+            };
+        let bounds = ClipRect {
+            x,
+            y: top,
+            width,
+            height: 22.0,
+        };
+        output.push(item(
+            clip,
+            z + 2,
+            Primitive::RoundedBorder {
+                rect: bounds,
+                radius: 6.0,
+                width: 1.0,
+                color: palette.border,
+            },
+        ));
+        output.push(item(
+            clip,
+            z + 3,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: x + 8.0,
+                    y: top + 8.0,
+                    width: 6.0,
+                    height: 6.0,
+                },
+                radius: 3.0,
+                color: palette.tone(status.tone),
+            },
+        ));
+        typeface.draw(
             output,
             clip,
             z + 4,
-            [rect.x + rect.width - 160.0, top],
-            152.0,
-            Justify::Right,
-            text,
-            palette.tone(status.tone),
-            EvaFontRole::Mono,
-            11.0,
-            0.66,
+            [x + 20.0, top + 4.0],
+            format!("{}:", status.label),
+            palette.muted,
+            EvaFontRole::Wide,
+            11.5,
+            0.0,
+        );
+        typeface.draw(
+            output,
+            clip,
+            z + 4,
+            [x + 26.0 + label_width, top + 4.0],
+            status.value.clone(),
+            palette.text,
+            EvaFontRole::Wide,
+            11.5,
+            0.0,
         );
     }
     let [x, y, width, height] = chart.plot_bounds([rect.x, rect.y], [rect.width, rect.height]);
@@ -1391,33 +1450,53 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
     if chart.kind == ChartKind::Bar && !chart.annotations.tags.is_empty() {
         let mut x = rect.x + 8.0;
         let y = plot.y + plot.height + 18.0;
-        for tag in &chart.annotations.tags {
-            let width = tag.chars().count() as f32 * 8.0 + 14.0;
+        for (index, tag) in chart.annotations.tags.iter().enumerate() {
+            let width = header_widths.tags[index];
             let bounds = ClipRect {
                 x,
                 y,
                 width,
-                height: 17.0,
+                height: 22.0,
             };
             output.push(item(
                 clip,
                 z + 8,
                 Primitive::RoundedBorder {
                     rect: bounds,
-                    radius: chart.theme.corner_radius.min(2.0),
-                    width: 1.0,
-                    color: palette.border,
+                    radius: if chart.theme.preset == EvaPreset::Original {
+                        7.0
+                    } else {
+                        6.0
+                    },
+                    width: if chart.theme.preset == EvaPreset::Original {
+                        2.5
+                    } else {
+                        1.0
+                    },
+                    color: if chart.theme.preset == EvaPreset::Original {
+                        palette.caution
+                    } else {
+                        palette.border
+                    },
                 },
             ));
-            typeface.label(
+            let (role, size, spacing, color) = if chart.theme.preset == EvaPreset::Original {
+                (EvaFontRole::Action, 12.0, 0.24, palette.caution)
+            } else {
+                (EvaFontRole::Wide, 11.5, 0.0, palette.muted)
+            };
+            typeface.draw(
                 output,
                 clip,
                 z + 9,
-                [x + 7.0, y + 1.0],
+                [x + 8.0, y + 1.0],
                 tag.clone(),
-                palette.muted,
+                color,
+                role,
+                size,
+                spacing,
             );
-            x += width + 5.0;
+            x += width + 8.0;
         }
     }
     if chart.legend {
@@ -1563,6 +1642,27 @@ mod source_curve_tests {
             Some("LONGER LINK MONITOR".into());
         let third = measured_chart_header(&mut world, entity);
         assert!(third.title > first.title);
+    }
+
+    #[test]
+    fn bar_tag_measurements_follow_shaped_text_and_invalidate_on_tag_change() {
+        let mut chart = EvaChart::new(
+            ChartKind::Bar,
+            EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark),
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("CORE", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.annotations.tags = vec!["CORE".into(), "出力".into()];
+        let mut world = World::new();
+        let entity = world.spawn(chart).id();
+        let first = measured_chart_header(&mut world, entity);
+        assert_eq!(first.tags.len(), 2);
+        assert!(first.tags[0] > 16.0 && first.tags[1] > 16.0);
+        world.get_mut::<EvaChart>(entity).unwrap().annotations.tags[1] = "補助出力".into();
+        let second = measured_chart_header(&mut world, entity);
+        assert_eq!(second.tags[0], first.tags[0]);
+        assert!(second.tags[1] > first.tags[1]);
     }
 
     #[test]
