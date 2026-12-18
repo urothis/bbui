@@ -1,5 +1,73 @@
 use super::*;
 
+/// Keep shaped text nodes when only their screen position changes. A UI
+/// transform moves their glyphs without invalidating layout or reshaping text.
+fn reuse_positioned_text(
+    cached: &mut CachedItem,
+    next: &DrawItem,
+    target_camera: Option<Entity>,
+    text_font_size: f32,
+    text_line_height: f32,
+    commands: &mut Commands,
+) -> bool {
+    if cached.item.clip != next.clip
+        || cached.item.z != next.z
+        || cached.target_camera != target_camera
+        || cached.text_font_size != uses_theme_font_size(&next.primitive).then_some(text_font_size)
+        || cached.text_line_height
+            != uses_theme_line_height(&next.primitive).then_some(text_line_height)
+    {
+        return false;
+    }
+    let (
+        Primitive::TextWrapped {
+            origin: old_origin,
+            text: old_text,
+            color: old_color,
+            max_width: old_width,
+            wrap: old_wrap,
+            style: old_style,
+        },
+        Primitive::TextWrapped {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style,
+        },
+    ) = (&cached.item.primitive, &next.primitive)
+    else {
+        return false;
+    };
+    if old_text != text
+        || old_color != color
+        || old_width != max_width
+        || old_wrap != wrap
+        || old_style != style
+        || old_style.as_ref().is_some_and(|style| {
+            style.effect.is_some() || style.transform.is_some() || style.horizontal_scale != 1.0
+        })
+    {
+        return false;
+    }
+    let Some(node) = cached.nodes.first() else {
+        return false;
+    };
+    if old_origin != origin {
+        let base = cached.text_base_origin.unwrap_or(*old_origin);
+        commands.entity(node).insert(UiTransform {
+            translation: bevy::ui::Val2::new(
+                Val::Px(origin[0] - base[0]),
+                Val::Px(origin[1] - base[1]),
+            ),
+            ..UiTransform::IDENTITY
+        });
+    }
+    cached.item = next.clone();
+    true
+}
+
 pub(super) fn sync_widget_fragments(
     sync: RendererSync,
     fragment_entities: Vec<Entity>,
@@ -61,7 +129,37 @@ pub(super) fn sync_widget_fragments(
     });
     old_keys.dedup();
     stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(old_keys.len());
+    let mut reused_items = HashSet::new();
     for key in old_keys {
+        if let RenderKey::WidgetFragment(entity, index) = key
+            && let Some(fragment) = display_list.widget_fragments.get(&entity)
+            && let Some(next) = fragment.items.get(index)
+            && let Some(cached) = cache.items.get_mut(&key)
+        {
+            let clip_group =
+                valid_clip(next.clip).then(|| ClipGroupKey::new(next.clip, fragment.target_camera));
+            let exact = cached.item == *next
+                && cached.target_camera == fragment.target_camera
+                && cached.clip_group == clip_group
+                && cached.text_font_size
+                    == uses_theme_font_size(&next.primitive).then_some(text_font_size)
+                && cached.text_line_height
+                    == uses_theme_line_height(&next.primitive).then_some(text_line_height)
+                && cached.image == image_handle(&images, &next.primitive).cloned();
+            if exact
+                || reuse_positioned_text(
+                    cached,
+                    next,
+                    fragment.target_camera,
+                    text_font_size,
+                    text_line_height,
+                    &mut commands,
+                )
+            {
+                reused_items.insert(key);
+                continue;
+            }
+        }
         if remove_cached_item(
             key,
             &mut commands,
@@ -235,20 +333,38 @@ pub(super) fn sync_widget_fragments(
                     continue;
                 };
                 if !batched.contains(&entry.key) {
-                    spawn_incremental_item(
-                        entry.key,
-                        entry,
-                        item,
-                        &mut commands,
-                        &mut cache,
-                        &images,
-                        &mut hsv_wheel_materials,
-                        &mut bezier_materials,
-                        text_font_size,
-                        text_line_height,
-                        &default_text_font,
-                    );
-                    stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
+                    if reused_items.contains(&entry.key) {
+                        let local_z = desired_local_z(
+                            &entry,
+                            &cache.layout_order,
+                            &cache.layout_order_labels,
+                            &cache.widget_order_labels,
+                        );
+                        let generation = cache.generation;
+                        if let Some(cached) = cache.items.get_mut(&entry.key) {
+                            if cached.local_z != local_z {
+                                cached.nodes.set_local_z(&mut commands, local_z);
+                                cached.local_z = local_z;
+                            }
+                            cached.generation = generation;
+                        }
+                    } else {
+                        spawn_incremental_item(
+                            entry.key,
+                            entry,
+                            item,
+                            &mut commands,
+                            &mut cache,
+                            &images,
+                            &mut hsv_wheel_materials,
+                            &mut bezier_materials,
+                            text_font_size,
+                            text_line_height,
+                            &default_text_font,
+                        );
+                        stats.updated_render_entries =
+                            stats.updated_render_entries.saturating_add(1);
+                    }
                 }
                 keys.push(entry.key);
                 stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(1);

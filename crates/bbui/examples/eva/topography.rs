@@ -229,6 +229,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         map.title = format!("{name} / KHUMBU");
         map.markers = scene.marker_anchors(&surface, &style);
         map.zone_labels = scene.zone_label_anchors(&surface, &style);
+        map.show_labels = std::env::var_os("BBUI_EVA_TOPO_HIDE_LABELS").is_none();
         if show_layers {
             map.layer_labels = layer_labels;
         }

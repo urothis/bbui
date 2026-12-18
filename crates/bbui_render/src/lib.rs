@@ -558,6 +558,8 @@ struct PrimitiveRenderContext<'a> {
 struct CachedItem {
     item: DrawItem,
     nodes: RenderedNodes,
+    /// Layout origin retained when moving styled text through `UiTransform`.
+    text_base_origin: Option<[f32; 2]>,
     local_z: i32,
     clip_group: Option<ClipGroupKey>,
     target_camera: Option<Entity>,

@@ -62,6 +62,8 @@ The Eva gallery throughput test runs a release build on this machine's NVIDIA GB
 | Hex Field | 122 | 128 | 0.734 | 1362.6 |
 | Foundation | 66 | 133 | 0.700 | 1428.9 |
 
+The source-style Topographic Map zone labels initially forced its paint fragment to replace every draw entity during orbit. Retaining unchanged fragment items and moving shaped text through `UiTransform` brought the label-on 240-frame NVIDIA GB10 Vulkan offscreen gallery from repeated 5.3–6.4 ms runs to 2.27–2.30 ms in the settled paired run; label-off runs were 2.16–2.18 ms, with one 3.11 ms warm-up outlier. The gallery exposes `BBUI_EVA_TOPO_HIDE_LABELS=1` for paired reproduction. A renderer entity-lifetime regression checks text motion and static-item reuse. These measurements include app updates and GPU submission, but exclude window presentation and media encoding.
+
 All 22 sustained results are below the 8.33 ms average frame budget; Connectors is slowest at **6.234 ms/frame**. Earlier 120-frame Connectors sweeps of the preceding two-pass code ranged from **7.332 to 8.916 ms/frame**. The pre-migration gallery binary showed the same short-run variation, **7.524–8.894 ms/frame**, with the same 1,615 display items and 640 UI nodes. The one-pass package code removes an extra display-list mutation on material updates. These are offscreen throughput measurements, not presented monitor refresh guarantees.
 
 Functional performance gates are the workspace tests and GPU readbacks:

@@ -281,6 +281,10 @@ pub(super) fn spawn_incremental_item(
         CachedItem {
             item: item.clone(),
             nodes,
+            text_base_origin: match &item.primitive {
+                Primitive::TextWrapped { origin, .. } => Some(*origin),
+                _ => None,
+            },
             local_z,
             clip_group,
             target_camera: desired.target_camera,

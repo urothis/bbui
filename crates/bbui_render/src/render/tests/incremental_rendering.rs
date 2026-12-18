@@ -16,6 +16,91 @@ impl UiMaterial for TestMaterial {
 }
 
 #[test]
+fn moving_text_reuses_shaped_node_and_unchanged_fragment_items() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let entity = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    let background = DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::RoundedRect {
+            rect: clip,
+            radius: 0.0,
+            color: Rgba(0.1, 0.1, 0.1, 1.0),
+        },
+    };
+    let make_text = |x, label: &str| DrawItem {
+        clip,
+        z: 1,
+        primitive: Primitive::TextWrapped {
+            origin: [x, 20.0],
+            text: label.into(),
+            color: Rgba(1.0, 1.0, 1.0, 1.0),
+            max_width: 120.0,
+            wrap: false,
+            style: None,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![background.clone(), make_text(20.0, "ZONE")],
+        ));
+    app.update();
+    let bg_key = RenderKey::WidgetFragment(entity, 0);
+    let text_key = RenderKey::WidgetFragment(entity, 1);
+    let background_node = cached_single_node(app.world().resource::<RenderCache>(), bg_key);
+    let text_node = cached_single_node(app.world().resource::<RenderCache>(), text_key);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![background, make_text(35.0, "ZONE")],
+        ));
+    app.update();
+    let cache = app.world().resource::<RenderCache>();
+    assert_eq!(cached_single_node(cache, bg_key), background_node);
+    assert_eq!(cached_single_node(cache, text_key), text_node);
+    assert_eq!(app.world().get::<Text>(text_node).unwrap().0, "ZONE");
+    assert_eq!(
+        app.world().get::<Node>(text_node).unwrap().left,
+        Val::Px(20.0)
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTransform>(text_node)
+            .unwrap()
+            .translation
+            .x,
+        Val::Px(15.0)
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![rect_item(0, 0.0), make_text(35.0, "CHANGED")],
+        ));
+    app.update();
+    assert_ne!(
+        cached_single_node(app.world().resource::<RenderCache>(), text_key),
+        text_node
+    );
+}
+
+#[test]
 fn direct_custom_material_keeps_bloom_outset_when_layout_places_it() {
     let paint = UiPaint(Primitive::CustomMaterial {
         rect: ClipRect {
