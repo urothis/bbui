@@ -253,6 +253,10 @@ pub struct EvaHexField {
     pub active_gradient: Option<[Rgba; 2]>,
     /// Optional hot, medium, and low cell colors. Defaults to the source preset.
     pub fill_palette: Option<[Rgba; 3]>,
+    /// Optional three-stop field bed, sampled diagonally from top-left to bottom-right.
+    pub background_palette: Option<[Rgba; 3]>,
+    /// Strength of the source radial phosphor bloom; zero keeps the field still.
+    pub bloom_strength: f32,
     pub eyebrow: Option<String>,
     pub title: Option<String>,
     pub subtitle: Option<String>,
@@ -325,6 +329,8 @@ impl EvaHexField {
             interactive: true,
             active_gradient: None,
             fill_palette: None,
+            background_palette: None,
+            bloom_strength: 0.0,
             eyebrow: None,
             title: Some("FIELD ACTIVE".into()),
             subtitle: None,
@@ -394,9 +400,50 @@ impl EvaHexField {
         )
     }
 
+    pub(crate) fn bed_palette(&self) -> [Rgba; 3] {
+        if let Some(colors) = self.background_palette {
+            return colors;
+        }
+        let default = HexFieldColors::from_theme(&self.theme);
+        if self.theme.kind != bbui_style::ThemeKind::Dark
+            || self.theme.palette != EvaPalette::preset(self.theme.preset, self.theme.kind)
+            || self.colors.background != default.background
+        {
+            return [self.colors.background; 3];
+        }
+        match (self.theme.preset, self.mode) {
+            (EvaPreset::Original, HexFieldMode::Spread) => {
+                [Rgba(5.0 / 255.0, 5.0 / 255.0, 6.0 / 255.0, 1.0); 3]
+            }
+            (EvaPreset::Original, _) => [
+                Rgba(8.0 / 255.0, 5.0 / 255.0, 26.0 / 255.0, 1.0),
+                Rgba(4.0 / 255.0, 8.0 / 255.0, 11.0 / 255.0, 1.0),
+                Rgba(5.0 / 255.0, 20.0 / 255.0, 8.0 / 255.0, 1.0),
+            ],
+            (EvaPreset::Modern, _) => [Rgba(24.0 / 255.0, 24.0 / 255.0, 27.0 / 255.0, 1.0); 3],
+            (EvaPreset::Mono, _) => [Rgba(23.0 / 255.0, 23.0 / 255.0, 23.0 / 255.0, 1.0); 3],
+        }
+    }
+
+    pub(crate) fn bloom_alpha(&self) -> f32 {
+        let source_peak = match (self.theme.preset, self.mode) {
+            (_, HexFieldMode::Spread) => 0.0,
+            (EvaPreset::Original, HexFieldMode::Operation) => 0.22,
+            (EvaPreset::Original, HexFieldMode::Breach) => 0.24,
+            (EvaPreset::Modern, HexFieldMode::Operation) => 0.08,
+            (EvaPreset::Modern, HexFieldMode::Breach) => 0.12,
+            (EvaPreset::Mono, HexFieldMode::Operation) => 0.05,
+            (EvaPreset::Mono, HexFieldMode::Breach) => 0.08,
+        };
+        source_peak * self.bloom_strength
+    }
+
     pub fn validate(&self) -> Result<(), HexFieldError> {
         if !self.animation_seconds.is_finite() || self.animation_seconds < 0.0 {
             return Err(HexFieldError::InvalidProgress);
+        }
+        if !self.bloom_strength.is_finite() || !(0.0..=1.0).contains(&self.bloom_strength) {
+            return Err(HexFieldError::InvalidColors);
         }
         if !self.progress.is_finite() || !(0.0..=1.0).contains(&self.progress) {
             return Err(HexFieldError::InvalidProgress);
@@ -430,6 +477,9 @@ impl EvaHexField {
             .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
             || self
                 .fill_palette
+                .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
+            || self
+                .background_palette
                 .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
         {
             return Err(HexFieldError::InvalidColors);
@@ -551,6 +601,40 @@ mod tests {
         assert_eq!(field.cell_palette(), (custom, false));
         field.active_gradient = Some([Rgba(0.0, 0.0, 1.0, 1.0), Rgba(1.0, 0.0, 0.0, 1.0)]);
         assert!(field.cell_palette().1);
+    }
+
+    #[test]
+    fn source_bed_has_three_stops_except_spread() {
+        let mut field = EvaHexField::new(EvaTheme::new(
+            EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        ));
+        let operation = field.bed_palette();
+        assert_ne!(operation[0], operation[1]);
+        assert_ne!(operation[1], operation[2]);
+        field.mode = HexFieldMode::Spread;
+        let spread = field.bed_palette();
+        assert_eq!(spread[0], spread[1]);
+        let override_colors = [Rgba(0.1, 0.2, 0.3, 1.0); 3];
+        field.background_palette = Some(override_colors);
+        assert_eq!(field.bed_palette(), override_colors);
+    }
+
+    #[test]
+    fn bloom_is_opt_in_and_source_scoped() {
+        let mut field = EvaHexField::new(EvaTheme::new(
+            EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        ));
+        assert_eq!(field.bloom_alpha(), 0.0);
+        field.bloom_strength = 1.0;
+        assert_eq!(field.bloom_alpha(), 0.22);
+        field.mode = HexFieldMode::Breach;
+        assert_eq!(field.bloom_alpha(), 0.24);
+        field.mode = HexFieldMode::Spread;
+        assert_eq!(field.bloom_alpha(), 0.0);
+        field.bloom_strength = 2.0;
+        assert_eq!(field.validate(), Err(HexFieldError::InvalidColors));
     }
 
     #[test]

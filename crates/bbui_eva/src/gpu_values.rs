@@ -87,6 +87,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::WaveformTube {
@@ -133,6 +135,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::RadialOverlay {
@@ -166,6 +170,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::CrtOverlay {
@@ -206,6 +212,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::AlarmTape {
@@ -243,6 +251,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::SevenSegmentDisplay {
@@ -274,6 +284,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::new(masks[4] as f32, 0.0, 0.0, 0.0),
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::ChamferedRect {
@@ -321,6 +333,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: gradient.map_or(Vec4::ZERO, |colors| color(&colors[3])),
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::CutCornerRect {
@@ -361,6 +375,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::HexTile {
@@ -429,6 +445,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ripple: fill_gradient.map_or(Vec4::ZERO, |pair| color(&pair[1])),
             active_mid: Vec4::ZERO,
             palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
         });
     }
     let EvaGpuPaint::HexField {
@@ -441,18 +459,30 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
         animation_seconds,
         grille,
         background,
+        background_mid,
+        background_end,
         grid,
         active,
         active_mid,
         active_end,
         accent,
         horizontal_gradient,
+        bloom_alpha,
         ripple,
     } = primitive
     else {
         return None;
     };
-    let colors = [background, grid, active, active_mid, active_end, accent];
+    let colors = [
+        background,
+        background_mid,
+        background_end,
+        grid,
+        active,
+        active_mid,
+        active_end,
+        accent,
+    ];
     if !valid_clip(*rect)
         || !cell_radius.is_finite()
         || !(4.0..=64.0).contains(cell_radius)
@@ -464,6 +494,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             .iter()
             .all(|value| value.is_finite() && (0.0..=1.0).contains(value))
         || !mode.is_finite()
+        || !bloom_alpha.is_finite()
+        || !(0.0..=1.0).contains(bloom_alpha)
         || !pointer.iter().all(|value| value.is_finite())
         || !ripple.iter().all(|value| value.is_finite())
         || !colors.iter().all(|color| color.is_finite())
@@ -496,12 +528,14 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             grille[0],
         ),
         background: color(background),
+        background_mid: color(background_mid),
+        background_end: color(background_end),
         grid: color(grid),
         active: color(active),
         active_mid: color(active_mid),
         active_end: color(active_end),
         accent: color(accent),
-        palette_options: Vec4::new(f32::from(*horizontal_gradient), 0.0, 0.0, 0.0),
+        palette_options: Vec4::new(f32::from(*horizontal_gradient), *bloom_alpha, 0.0, 0.0),
         ripple: Vec4::new(ripple[0], ripple[1], ripple[2], grille[1]),
     })
 }
@@ -533,12 +567,15 @@ mod tests {
             animation_seconds: 0.0,
             grille: [0.0, 0.0],
             background: Rgba(0.0, 0.0, 0.0, 1.0),
+            background_mid: Rgba(0.1, 0.0, 0.0, 1.0),
+            background_end: Rgba(0.2, 0.0, 0.0, 1.0),
             grid: Rgba(0.2, 0.2, 0.2, 1.0),
             active: colors[0],
             active_mid: colors[1],
             active_end: colors[2],
             accent: Rgba(1.0, 0.2, 0.0, 1.0),
             horizontal_gradient: false,
+            bloom_alpha: 0.24,
             ripple: [-1.0, -1.0, -1.0],
         };
         let values = gpu_values(&primitive).expect("valid source palette");
@@ -546,6 +583,9 @@ mod tests {
         assert_eq!(values.active_mid.x, colors[1].0);
         assert_eq!(values.active_end.x, colors[2].0);
         assert_eq!(values.palette_options.x, 0.0);
+        assert_eq!(values.palette_options.y, 0.24);
+        assert_eq!(values.background_mid.x, 0.1);
+        assert_eq!(values.background_end.x, 0.2);
         let mut gradient = primitive.clone();
         if let EvaGpuPaint::HexField {
             horizontal_gradient,

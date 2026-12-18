@@ -39,6 +39,10 @@ pub struct EvaGpuMaterial {
     pub(crate) active_mid: Vec4,
     #[uniform(9)]
     pub(crate) palette_options: Vec4,
+    #[uniform(10)]
+    pub(crate) background_mid: Vec4,
+    #[uniform(11)]
+    pub(crate) background_end: Vec4,
 }
 
 impl UiMaterial for EvaGpuMaterial {
@@ -60,6 +64,8 @@ pub(super) struct EvaGpuValues {
     pub ripple: Vec4,
     pub active_mid: Vec4,
     pub palette_options: Vec4,
+    pub background_mid: Vec4,
+    pub background_end: Vec4,
 }
 
 impl EvaGpuValues {
@@ -75,6 +81,8 @@ impl EvaGpuValues {
             ripple: self.ripple,
             active_mid: self.active_mid,
             palette_options: self.palette_options,
+            background_mid: self.background_mid,
+            background_end: self.background_end,
         }
     }
 }

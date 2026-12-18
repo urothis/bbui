@@ -47,6 +47,7 @@ fn variant(theme: EvaTheme, name: &str, second: bool) -> EvaHexField {
         ("original", true) => {
             field.mode = HexFieldMode::Breach;
             field.progress = 0.32;
+            field.bloom_strength = 1.0;
             field.alarm_word = Some("PATTERN BLUE".into());
             field.alarm_line = Some("BARRIER INTEGRITY  /  COMPROMISED".into());
             field.colors.active = theme.palette.danger;

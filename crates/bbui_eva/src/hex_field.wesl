@@ -17,6 +17,8 @@ struct UiVertexOutput {
 @group(1) @binding(7) var<uniform> ripple: vec4<f32>;
 @group(1) @binding(8) var<uniform> active_mid: vec4<f32>;
 @group(1) @binding(9) var<uniform> palette_options: vec4<f32>;
+@group(1) @binding(10) var<uniform> background_mid: vec4<f32>;
+@group(1) @binding(11) var<uniform> background_end: vec4<f32>;
 
 fn srgb_channel_to_linear(channel: f32) -> f32 {
     if channel <= 0.04045 { return channel / 12.92; }
@@ -565,7 +567,13 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let pixel_pointer = pointer * input.size;
         glow = exp(-length(point - pixel_pointer) / (radius * 2.3)) * 0.28;
     }
-    let base = background;
+    let bed_weights = input.size * input.size;
+    let bed_position = dot(input.uv, bed_weights) / (bed_weights.x + bed_weights.y);
+    let base = select(
+        mix(background, background_mid, clamp(bed_position / 0.42, 0.0, 1.0)),
+        mix(background_mid, background_end, clamp((bed_position - 0.42) / 0.58, 0.0, 1.0)),
+        bed_position > 0.42,
+    );
     let grid = grid_color;
     var rgb = base.rgb;
     rgb = mix(rgb, grid.rgb, outline * grid.a);
@@ -581,6 +589,13 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         fill_color = select(fill_color, active_color, spread_heat > 0.9);
     }
     rgb = mix(rgb, fill_color.rgb, fill_opacity * fill_color.a);
+    if palette_options.y > 0.0 && mode < 1.5 {
+        let focal = select(vec2<f32>(0.44, 0.49), vec2<f32>(0.5, 0.43), mode < 0.5);
+        let inner = select(8.0, 4.0, mode < 0.5);
+        let reach = input.size.x * select(0.38, 0.24, mode < 0.5);
+        let halo = 1.0 - smoothstep(inner, reach, length(point - focal * input.size));
+        rgb = min(vec3<f32>(1.0), rgb + active_color.rgb * halo * palette_options.y);
+    }
     rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
     if ripple.z >= 0.0 && ripple.z <= 1.0 {
         let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;
