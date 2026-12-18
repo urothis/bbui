@@ -461,6 +461,7 @@ impl TopoView {
 pub struct TopoStyle {
     pub theme: EvaTheme,
     pub colors: TopoColors,
+    pub cartography: TopoCartography,
     pub contour_levels: u16,
     pub elevation_step: Option<f32>,
     pub relief: f32,
@@ -473,6 +474,7 @@ impl TopoStyle {
     pub fn new(theme: EvaTheme) -> Self {
         Self {
             colors: TopoColors::from_theme(&theme),
+            cartography: TopoCartography::from_theme(&theme),
             theme,
             contour_levels: 22,
             elevation_step: None,
@@ -492,6 +494,13 @@ impl TopoStyle {
                 .is_some_and(|v| !v.is_finite() || v <= 0.0)
             || self.water_level.is_some_and(|v| !v.is_finite())
             || self.spikes.len() > 6
+            || ![
+                self.cartography.veins,
+                self.cartography.glow,
+                self.cartography.grain,
+            ]
+            .iter()
+            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
             || self.spikes.iter().any(|spike| {
                 spike
                     .position
@@ -511,6 +520,9 @@ impl TopoStyle {
                 self.colors.bed_bright,
                 self.colors.contour,
                 self.colors.contour_major,
+                self.colors.vein,
+                self.colors.glow,
+                self.colors.grain_tint,
             ]
             .iter()
             .any(|c| [c.0, c.1, c.2, c.3].into_iter().any(|v| !v.is_finite()))
@@ -518,6 +530,30 @@ impl TopoStyle {
             return Err(TopoError::InvalidSettings);
         }
         Ok(())
+    }
+}
+
+/// Static cartographic detail strengths. Only a style change uploads these
+/// uniforms; animation never rebuilds terrain geometry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopoCartography {
+    pub veins: f32,
+    pub glow: f32,
+    pub grain: f32,
+}
+
+impl TopoCartography {
+    pub fn from_theme(theme: &EvaTheme) -> Self {
+        let veins = match theme.preset {
+            crate::EvaPreset::Original => 1.0,
+            crate::EvaPreset::Modern => 0.68,
+            crate::EvaPreset::Mono => 0.72,
+        };
+        Self {
+            veins,
+            glow: 0.0,
+            grain: 0.0,
+        }
     }
 }
 
@@ -533,15 +569,27 @@ pub struct TopoColors {
     pub bed_bright: bbui_style::Rgba,
     pub contour: bbui_style::Rgba,
     pub contour_major: bbui_style::Rgba,
+    pub vein: bbui_style::Rgba,
+    pub glow: bbui_style::Rgba,
+    pub grain_tint: bbui_style::Rgba,
 }
 
 impl TopoColors {
     pub fn from_theme(theme: &EvaTheme) -> Self {
         use crate::EvaPreset;
-        let (bg, dark, mid, bright, line, index) = match theme.preset {
-            EvaPreset::Original => (0x020503, 0x020b04, 0x083b17, 0x24b84d, 0x38f070, 0x8affad),
-            EvaPreset::Modern => (0x121215, 0x070a14, 0x0d1834, 0x182f6b, 0x3162db, 0x5e92ff),
-            EvaPreset::Mono => (0x121212, 0x0b0b0c, 0x1e1e20, 0x4e4e52, 0xb4b4b8, 0xf4f4f6),
+        let (bg, dark, mid, bright, line, index, vein, glow, grain) = match theme.preset {
+            EvaPreset::Original => (
+                0x020503, 0x020b04, 0x083b17, 0x24b84d, 0x38f070, 0x8affad, 0x9effb8, 0x1f6b33,
+                0x59ff73,
+            ),
+            EvaPreset::Modern => (
+                0x121215, 0x070a14, 0x0d1834, 0x182f6b, 0x3162db, 0x5e92ff, 0x294fb0, 0x183a94,
+                0x5994ff,
+            ),
+            EvaPreset::Mono => (
+                0x121212, 0x0b0b0c, 0x1e1e20, 0x4e4e52, 0xb4b4b8, 0xf4f4f6, 0xcfcfd4, 0x38383c,
+                0xffffff,
+            ),
         };
         if theme.kind == bbui_style::ThemeKind::Dark {
             Self {
@@ -551,6 +599,9 @@ impl TopoColors {
                 bed_bright: rgb(bright),
                 contour: rgb(line),
                 contour_major: rgb(index),
+                vein: rgb(vein),
+                glow: rgb(glow),
+                grain_tint: rgb(grain),
             }
         } else {
             Self {
@@ -560,6 +611,9 @@ impl TopoColors {
                 bed_bright: theme.palette.secondary,
                 contour: theme.palette.live,
                 contour_major: theme.palette.text,
+                vein: theme.palette.live,
+                glow: theme.palette.live,
+                grain_tint: theme.palette.text,
             }
         }
     }

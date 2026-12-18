@@ -485,6 +485,10 @@ impl TopoScene {
             .ok_or(TopoError::InvalidSettings)?;
         material.extension.height_bounds = next_extension.height_bounds;
         material.extension.contour_color = next_extension.contour_color;
+        material.extension.cartography = next_extension.cartography;
+        material.extension.vein_color = next_extension.vein_color;
+        material.extension.glow_color = next_extension.glow_color;
+        material.extension.grain_color = next_extension.grain_color;
         Ok(())
     }
 
@@ -696,6 +700,10 @@ mod tests {
         let mut changed = style.clone();
         changed.contour_levels = 44;
         changed.colors.contour = bbui_style::Rgba(0.2, 0.8, 0.4, 1.0);
+        changed.colors.vein = bbui_style::Rgba(0.1, 0.3, 0.7, 1.0);
+        changed.cartography.veins = 0.4;
+        changed.cartography.glow = 0.5;
+        changed.cartography.grain = 0.2;
         scene
             .update_elevation(&mut world, &ElevationGrid::flat(), &changed)
             .unwrap();
@@ -705,6 +713,11 @@ mod tests {
             .unwrap();
         assert_eq!(material.extension.height_bounds.z, 44.0);
         assert_eq!(material.extension.contour_color.y, 0.8);
+        assert_eq!(material.extension.vein_color.z, 0.7);
+        assert_eq!(
+            material.extension.cartography,
+            Vec4::new(0.4, 0.5, 0.2, 0.0)
+        );
         assert_eq!(material.extension.params.x, 0.5);
         assert_eq!(world.get::<Mesh3d>(scene.terrain).unwrap().0.id(), mesh);
         scene.despawn(&mut world);

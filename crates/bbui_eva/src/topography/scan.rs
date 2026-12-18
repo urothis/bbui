@@ -27,6 +27,15 @@ pub(crate) struct TopoScanExtension {
     /// Source-inspired micro contour color. The mesh carries major lines.
     #[uniform(103)]
     pub contour_color: Vec4,
+    /// Vein, optical glow, film grain, and reserved strength.
+    #[uniform(104)]
+    pub cartography: Vec4,
+    #[uniform(105)]
+    pub vein_color: Vec4,
+    #[uniform(106)]
+    pub glow_color: Vec4,
+    #[uniform(107)]
+    pub grain_color: Vec4,
 }
 
 impl MaterialExtension for TopoScanExtension {
@@ -158,6 +167,30 @@ pub(crate) fn extension(
             },
         ),
         contour_color: Vec4::new(contour.0, contour.1, contour.2, contour.3),
+        cartography: Vec4::new(
+            style.cartography.veins,
+            style.cartography.glow,
+            style.cartography.grain,
+            0.0,
+        ),
+        vein_color: Vec4::new(
+            style.colors.vein.0,
+            style.colors.vein.1,
+            style.colors.vein.2,
+            style.colors.vein.3,
+        ),
+        glow_color: Vec4::new(
+            style.colors.glow.0,
+            style.colors.glow.1,
+            style.colors.glow.2,
+            style.colors.glow.3,
+        ),
+        grain_color: Vec4::new(
+            style.colors.grain_tint.0,
+            style.colors.grain_tint.1,
+            style.colors.grain_tint.2,
+            style.colors.grain_tint.3,
+        ),
     }
 }
 

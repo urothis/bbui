@@ -182,6 +182,48 @@ fn height(grid: &ElevationGrid, style: &TopoStyle, x: f32, z: f32) -> f32 {
     super::surface_y(grid, style, x, z)
 }
 
+fn ground_segment(
+    positions: &mut Vec<[f32; 3]>,
+    colors: &mut Vec<[f32; 4]>,
+    indices: &mut Vec<u32>,
+    from: Vec3,
+    to: Vec3,
+    width: f32,
+    color: [f32; 4],
+) {
+    let direction = (to - from).normalize_or_zero();
+    let side = Vec3::new(-direction.z, 0.0, direction.x) * width * 0.5;
+    let base = positions.len() as u32;
+    for point in [from - side, from + side, to - side, to + side] {
+        positions.push(point.to_array());
+        colors.push(color);
+    }
+    indices.extend_from_slice(&[base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+}
+
+fn ground_circle(
+    positions: &mut Vec<[f32; 3]>,
+    colors: &mut Vec<[f32; 4]>,
+    indices: &mut Vec<u32>,
+    center: Vec3,
+    radius: f32,
+    color: [f32; 4],
+) {
+    for step in 0..24 {
+        let a = step as f32 * std::f32::consts::TAU / 24.0;
+        let b = (step + 1) as f32 * std::f32::consts::TAU / 24.0;
+        ground_segment(
+            positions,
+            colors,
+            indices,
+            center + Vec3::new(a.cos() * radius, 0.0, a.sin() * radius),
+            center + Vec3::new(b.cos() * radius, 0.0, b.sin() * radius),
+            0.012,
+            color,
+        );
+    }
+}
+
 pub fn marker_mesh(
     grid: &ElevationGrid,
     style: &TopoStyle,
@@ -203,29 +245,84 @@ pub fn marker_mesh(
     for m in markers {
         let x = m.position[0] * 5.0;
         let z = m.position[1] * 5.0;
-        let y = height(grid, style, m.position[0], m.position[1]) + m.altitude + 0.16;
+        let ground_y = height(grid, style, m.position[0], m.position[1]);
+        let y = ground_y + m.altitude.max(0.08);
         let c = rgba(m.color.unwrap_or_else(|| m.tone.color(style)));
-        let r = match m.shape {
-            MarkerShape::Diamond => 0.115,
-            MarkerShape::Ring => 0.12,
-            _ => 0.075,
+        if m.shape == MarkerShape::Ring {
+            ground_circle(
+                &mut positions,
+                &mut colors,
+                &mut indices,
+                Vec3::new(x, y, z),
+                0.22,
+                c,
+            );
+        } else {
+            let (r, h) = match m.shape {
+                MarkerShape::Diamond => (0.18, 0.31),
+                MarkerShape::Octahedron => (0.28, 0.28),
+                _ => (0.11, 0.11),
+            };
+            let base = positions.len() as u32;
+            positions.extend_from_slice(&[
+                [x, y + h, z],
+                [x - r, y, z],
+                [x, y, z - r],
+                [x + r, y, z],
+                [x, y, z + r],
+                [x, y - h, z],
+            ]);
+            colors.extend_from_slice(&[c; 6]);
+            for (a, b) in [(1, 2), (2, 3), (3, 4), (4, 1)] {
+                indices.extend_from_slice(&[
+                    base,
+                    base + a,
+                    base + b,
+                    base + 5,
+                    base + b,
+                    base + a,
+                ]);
+            }
+        }
+        let reticle = Vec3::new(x, ground_y + 0.035, z);
+        let reticle_color = if m.locked {
+            rgba(style.theme.palette.danger)
+        } else {
+            c
         };
-        let h = match m.shape {
-            MarkerShape::Pin => 0.21,
-            _ => 0.12,
-        };
-        let base = positions.len() as u32;
-        positions.extend_from_slice(&[
-            [x, y + h, z],
-            [x - r, y, z],
-            [x, y, z - r],
-            [x + r, y, z],
-            [x, y, z + r],
-            [x, y - h, z],
-        ]);
-        colors.extend_from_slice(&[c; 6]);
-        for (a, b) in [(1, 2), (2, 3), (3, 4), (4, 1)] {
-            indices.extend_from_slice(&[base, base + a, base + b, base + 5, base + b, base + a]);
+        let radius = if m.locked { 0.34 } else { 0.16 };
+        ground_circle(
+            &mut positions,
+            &mut colors,
+            &mut indices,
+            reticle,
+            radius,
+            reticle_color,
+        );
+        if m.locked {
+            ground_circle(
+                &mut positions,
+                &mut colors,
+                &mut indices,
+                reticle,
+                radius * 0.5,
+                reticle_color,
+            );
+        }
+        let arm = radius * 1.4;
+        for (from, to) in [
+            (Vec3::new(-arm, 0.0, 0.0), Vec3::new(arm, 0.0, 0.0)),
+            (Vec3::new(0.0, 0.0, -arm), Vec3::new(0.0, 0.0, arm)),
+        ] {
+            ground_segment(
+                &mut positions,
+                &mut colors,
+                &mut indices,
+                reticle + from,
+                reticle + to,
+                0.012,
+                reticle_color,
+            );
         }
     }
     Ok(mesh(positions, colors, indices))
@@ -484,6 +581,35 @@ pub fn layer_mesh(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn marker_shapes_and_locked_reticles_have_distinct_geometry() {
+        let style = TopoStyle::new(crate::EvaTheme::new(
+            crate::EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        ));
+        let grid = ElevationGrid::flat();
+        let mut marker = TopoMarker::new("marker", "MARKER", 0.0, 0.0);
+        let pin = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
+        marker.shape = MarkerShape::Diamond;
+        let diamond = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
+        marker.shape = MarkerShape::Octahedron;
+        let octahedron = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
+        marker.shape = MarkerShape::Ring;
+        let ring = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
+        marker.locked = true;
+        let locked = marker_mesh(&grid, &style, &[marker]).unwrap();
+        fn positions(mesh: &Mesh) -> &[[f32; 3]] {
+            match mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap() {
+                bevy::mesh::VertexAttributeValues::Float32x3(v) => v,
+                _ => &[],
+            }
+        }
+        assert!(positions(&diamond)[0][1] > positions(&pin)[0][1]);
+        assert!(positions(&octahedron)[1][0] < positions(&diamond)[1][0]);
+        assert!(positions(&ring).len() > positions(&pin).len());
+        assert!(positions(&locked).len() > positions(&ring).len());
+    }
+
     #[test]
     fn concave_zone_and_invalid_geometry() {
         let points = [[0.0, 0.0], [0.8, 0.0], [0.8, 0.8], [0.4, 0.2], [0.0, 0.8]];
