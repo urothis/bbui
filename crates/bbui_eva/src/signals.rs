@@ -1,5 +1,7 @@
 //! Host-owned synchronization readings shared by retained signal views.
 
+pub mod scenario;
+
 use std::sync::Arc;
 
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone};
@@ -221,9 +223,8 @@ impl SyncModel {
             .sum::<f32>()
             / self.channels.len() as f32
             * 100.0;
-        let worst_degrees = self
-            .worst_channel()
-            .map_or(0.0, |channel| channel.offset_degrees);
+        let worst = self.worst_channel();
+        let worst_degrees = worst.map_or(0.0, |channel| channel.offset_degrees);
         let (fastest_channel_index, drift_degrees_per_second) = self
             .channels
             .iter()
@@ -235,9 +236,12 @@ impl SyncModel {
                 }
                 let interval = self.history_seconds / (samples - 1) as f32;
                 let lag = ((1.0 / interval).round() as usize).min(samples - 1);
-                let rate = (channel.history_degrees[samples - 1]
-                    - channel.history_degrees[samples - 1 - lag])
-                    / (interval * lag as f32);
+                let delta = (channel.history_degrees[samples - 1]
+                    - channel.history_degrees[samples - 1 - lag]
+                    + 180.0)
+                    .rem_euclid(360.0)
+                    - 180.0;
+                let rate = delta / (interval * lag as f32);
                 (index, rate)
             })
             .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
@@ -245,7 +249,12 @@ impl SyncModel {
         SyncReadout {
             ratio_percent,
             worst_degrees,
-            worst_milliseconds: worst_degrees / 360.0 / self.reference_hz * 1000.0,
+            worst_milliseconds: worst_degrees
+                / 360.0
+                / worst
+                    .and_then(|channel| channel.frequency_hz)
+                    .unwrap_or(self.reference_hz)
+                * 1000.0,
             drift_degrees_per_second,
             fastest_channel_index,
             out_of_phase: self
@@ -857,6 +866,23 @@ mod tests {
         assert_eq!(model.state(SyncState::Drifting), SyncState::Lost);
         model.channels[0].history_degrees = vec![0.0; MAX_SYNC_HISTORY + 1];
         assert_eq!(model.validate(), Err(SyncError::InvalidHistory));
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn readout_wraps_drift_and_uses_the_worst_channels_frequency() {
+        let mut channel = SyncChannel::new(
+            "link-1",
+            "LINK 01",
+            -179.0,
+            vec![179.0, -179.0],
+            EvaTone::Live,
+        );
+        channel.frequency_hz = Some(0.5);
+        let model = SyncModel::new(vec![channel], 30.0, 180.0, 1.0, 1.0).expect("valid model");
+        let reading = model.readout();
+        assert!((reading.drift_degrees_per_second - 2.0).abs() < 0.001);
+        assert!((reading.worst_milliseconds - (-179.0 / 180.0 * 1000.0)).abs() < 0.001);
     }
 
     #[test]

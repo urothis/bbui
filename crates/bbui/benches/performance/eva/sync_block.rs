@@ -3,7 +3,10 @@ use std::{hint::black_box, sync::Arc};
 use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
-    signals::{EvaSyncBlock, EvaSyncView, SyncChannel, SyncModel, SyncViewKind},
+    signals::{
+        EvaSyncBlock, EvaSyncView, SyncChannel, SyncModel, SyncViewKind,
+        scenario::{SyncScenario, SyncScenarioChannel, SyncScenarioSampler},
+    },
 };
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
 use bbui_style::{StylePlugin, ThemeKind};
@@ -136,6 +139,28 @@ fn block_scene(count: usize) -> (App, Entity) {
 
 #[expect(clippy::expect_used, reason = "fixed benchmark block must validate")]
 pub fn bench(c: &mut Criterion) {
+    let channels = (0..6)
+        .map(|index| {
+            let mut channel = SyncScenarioChannel::new(
+                format!("link-{index}"),
+                format!("LINK {index}"),
+                EvaTone::Live,
+            );
+            channel.target_degrees = (index as f32 - 2.5) * 12.0;
+            channel.drift_degrees_per_second = (index as f32 - 2.5) * 4.0;
+            channel
+        })
+        .collect();
+    let mut scenario =
+        SyncScenarioSampler::new(channels, SyncScenario::Drifting, 0.0, 30.0, 90.0, 1.0, 12.0)
+            .expect("valid scenario");
+    let mut scenario_frame = 0_u64;
+    c.bench_function("eva/sync_scenario_sample_60hz", |b| {
+        b.iter(|| {
+            scenario_frame += 1;
+            black_box(scenario.sample(scenario_frame as f64 / 60.0));
+        })
+    });
     let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let model = snapshot(0.0);
     let block = EvaSyncBlock::new(theme, model).expect("valid block");
