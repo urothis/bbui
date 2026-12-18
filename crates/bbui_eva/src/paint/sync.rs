@@ -1,9 +1,12 @@
 use super::*;
 use crate::{
-    EvaPreset,
+    EvaFontRole, EvaPreset,
     signals::{EvaSyncView, SyncState, SyncViewKind},
 };
+use bbui_render::TextRenderStyle;
 use bbui_style::ThemeKind;
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 fn source_rgb(red: u8, green: u8, blue: u8) -> Rgba {
     Rgba(
@@ -103,6 +106,53 @@ fn sync_text(
     ));
 }
 
+fn alarm_text(
+    output: &mut Vec<DrawItem>,
+    clip: ClipRect,
+    z: i32,
+    origin: [f32; 2],
+    text: &str,
+    color: Rgba,
+    typeface: (&crate::EvaTheme, f32, EvaFontRole, f32),
+) {
+    let (theme, size, role, max_width) = typeface;
+    let face = theme.typography.face(role);
+    output.push(item(
+        clip,
+        z,
+        Primitive::TextWrapped {
+            origin,
+            text: text.to_owned(),
+            color,
+            max_width,
+            wrap: false,
+            style: Some(TextRenderStyle {
+                font: Some(TextFont {
+                    font: FontSource::list([
+                        FontSource::Family(face.family.clone().into()),
+                        FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                    ]),
+                    weight: FontWeight(face.weight),
+                    ..TextFont::from_font_size(size * theme.font_scale)
+                }),
+                line_height: Some(LineHeight::RelativeToFont(1.0)),
+                letter_spacing: LetterSpacing::Px(
+                    size * if role == EvaFontRole::Mincho {
+                        0.12
+                    } else {
+                        0.08
+                    },
+                ),
+                justify: Justify::Left,
+                line_break: LineBreak::NoWrap,
+                effect: None,
+                horizontal_scale: 1.0,
+                transform: None,
+            }),
+        },
+    ));
+}
+
 fn sync_curve(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
@@ -163,6 +213,10 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     }
     let clip = paint.clip;
     let z = paint.z;
+    let reduced_motion = paint
+        .world
+        .get_resource::<bbui_style::UiReducedMotion>()
+        .is_some_and(|state| state.0);
     let output = &mut *paint.output;
     let palette = view.theme.palette;
     output.push(item(
@@ -241,7 +295,7 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     match view.kind {
         SyncViewKind::PhasePlot => paint_phase_plot(output, clip, z, view, plot),
         SyncViewKind::OffsetStrips => paint_offset_strips(output, clip, z, view, plot),
-        SyncViewKind::Scope => paint_scope(output, clip, z, view, plot),
+        SyncViewKind::Scope => paint_scope(output, clip, z, view, plot, reduced_motion),
     }
 }
 
@@ -336,6 +390,7 @@ fn paint_scope(
     z: i32,
     view: &EvaSyncView,
     plot: ClipRect,
+    reduced_motion: bool,
 ) {
     let palette = view.theme.palette;
     let screen = ClipRect {
@@ -467,11 +522,19 @@ fn paint_scope(
             .iter()
             .any(|channel| channel.offset_degrees.abs() > view.model.threshold_degrees)
     {
+        // Source scope geometry is 480 units wide. Keep its alarm proportion
+        // when the native panel is embedded in a narrower Sync Block.
+        let scale = screen.width / 480.0;
+        let blink = if reduced_motion || view.model.scope_time_seconds.rem_euclid(1.0) < 0.63 {
+            1.0
+        } else {
+            0.22
+        };
         let plate = ClipRect {
-            x: screen.x + 8.0,
-            y: screen.y + 8.0,
-            width: 156.0_f32.min(screen.width - 16.0),
-            height: if view.alarm_jp.is_some() { 46.0 } else { 32.0 },
+            x: screen.x + 12.0 * scale,
+            y: screen.y + 12.0 * scale,
+            width: 182.0 * scale,
+            height: 50.0 * scale,
         };
         output.push(item(
             clip,
@@ -479,25 +542,37 @@ fn paint_scope(
             Primitive::RoundedRect {
                 rect: plate,
                 radius: 0.0,
-                color: palette.danger,
+                color: palette.danger.with_alpha(blink),
             },
         ));
-        sync_text(
+        alarm_text(
             output,
             clip,
             z + 7,
-            [plate.x + 8.0, plate.y + 8.0],
-            alarm.clone(),
-            palette.surface,
+            [plate.x + 10.0 * scale, plate.y + 3.0 * scale],
+            alarm,
+            palette.surface.with_alpha(blink),
+            (
+                &view.theme,
+                22.0 * scale,
+                EvaFontRole::Action,
+                plate.width - 20.0 * scale,
+            ),
         );
         if let Some(alarm_jp) = &view.alarm_jp {
-            sync_text(
+            alarm_text(
                 output,
                 clip,
                 z + 7,
-                [plate.x + 8.0, plate.y + 27.0],
-                alarm_jp.clone(),
-                palette.surface,
+                [plate.x + 10.0 * scale, plate.y + 24.0 * scale],
+                alarm_jp,
+                palette.surface.with_alpha(blink),
+                (
+                    &view.theme,
+                    16.0 * scale,
+                    EvaFontRole::Mincho,
+                    plate.width - 20.0 * scale,
+                ),
             );
         }
     }
@@ -943,6 +1018,53 @@ mod sync_source_tests {
         signals::{SyncChannel, SyncModel},
     };
     use std::sync::Arc;
+
+    #[test]
+    fn scope_alarm_uses_source_plate_and_host_clocked_step_with_reduced_motion() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let channel = SyncChannel::new("link-1", "LINK 01", 45.0, vec![], EvaTone::Danger);
+        let mut model = SyncModel::new(vec![channel], 30.0, 90.0, 1.0, 12.0).unwrap();
+        let rect = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 480.0,
+            height: 208.0,
+        };
+        let paint = |model: &SyncModel, reduced_motion| {
+            let view =
+                EvaSyncView::new(SyncViewKind::Scope, theme.clone(), Arc::new(model.clone()))
+                    .unwrap();
+            let mut output = Vec::new();
+            paint_scope(&mut output, rect, 0, &view, rect, reduced_motion);
+            output
+        };
+        model.scope_time_seconds = 0.2;
+        let lit = paint(&model, false);
+        let plate = lit
+            .iter()
+            .find_map(|item| match item.primitive {
+                Primitive::RoundedRect { rect, color, .. } if rect.width == 182.0 => {
+                    Some((rect, color))
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!((plate.0.x, plate.0.y, plate.0.height), (12.0, 12.0, 50.0));
+        assert_eq!(plate.1.3, 1.0);
+        assert!(lit.iter().any(|item| matches!(&item.primitive,
+            Primitive::TextWrapped { text, style: Some(style), .. }
+                if text == "OUT OF PHASE" && style.font.as_ref().is_some_and(|font| font.font_size == bevy_text::FontSize::Px(22.0))
+        )));
+        model.scope_time_seconds = 0.8;
+        let dim = paint(&model, false);
+        assert!(dim.iter().any(|item| matches!(item.primitive,
+            Primitive::RoundedRect { rect, color, .. } if rect.width == 182.0 && (color.3 - 0.22).abs() < 0.001
+        )));
+        let reduced = paint(&model, true);
+        assert!(reduced.iter().any(|item| matches!(item.primitive,
+            Primitive::RoundedRect { rect, color, .. } if rect.width == 182.0 && color.3 == 1.0
+        )));
+    }
 
     #[test]
     fn reference_scope_matches_source_four_cycle_phase_and_height() {
