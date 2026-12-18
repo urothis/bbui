@@ -18,6 +18,7 @@ fn label(
     let (value, color) = text;
     let (size, role, max_width) = typeface;
     let face = theme.typography.face(role);
+    let horizontal_scale = label_horizontal_scale(value, size, max_width, theme, role);
     output.push(item(
         clip,
         z,
@@ -41,19 +42,37 @@ fn label(
                 justify: Justify::Left,
                 line_break: LineBreak::NoWrap,
                 effect: None,
-                horizontal_scale: if role == EvaFontRole::Mincho {
-                    0.92
-                } else if theme.preset != EvaPreset::Original && size >= 22.0 {
-                    // Geist is wider than the Original telop face. The source
-                    // FUI unit line uses its narrow, compressed treatment.
-                    0.85
-                } else {
-                    1.0
-                },
+                horizontal_scale,
                 transform: None,
             }),
         },
     ));
+}
+
+fn label_horizontal_scale(
+    text: &str,
+    size: f32,
+    max_width: f32,
+    theme: &EvaTheme,
+    role: EvaFontRole,
+) -> f32 {
+    let source_scale = if role == EvaFontRole::Mincho {
+        0.92
+    } else if theme.preset != EvaPreset::Original && size >= 22.0 {
+        0.85
+    } else {
+        1.0
+    };
+    if max_width >= 100.0 {
+        return source_scale;
+    }
+    let em_width = if theme.preset == EvaPreset::Original {
+        0.55
+    } else {
+        0.65
+    };
+    let estimated_width = text.chars().count().max(1) as f32 * size * em_width;
+    source_scale.min((max_width / estimated_width).clamp(0.5, 1.0))
 }
 
 fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool) {
@@ -78,10 +97,18 @@ fn alarm_line_slices(value: &str, max_chars: usize) -> ([Option<&str>; 3], bool)
             .char_indices()
             .nth(limit)
             .map_or(rest.len(), |(offset, _)| offset);
-        let split = rest[..cut]
-            .rfind(char::is_whitespace)
-            .filter(|offset| *offset > 0)
-            .unwrap_or(cut);
+        let split = if rest[..cut]
+            .chars()
+            .last()
+            .is_some_and(|ch| !ch.is_alphanumeric() && !ch.is_whitespace())
+        {
+            cut
+        } else {
+            rest[..cut]
+                .rfind(char::is_whitespace)
+                .filter(|offset| *offset > 0)
+                .unwrap_or(cut)
+        };
         *line = Some(rest[..split].trim_end());
         rest = rest[split..].trim_start();
     }
@@ -363,12 +390,13 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             .map_or(0.0, |line| line.chars().count() as f32 * 8.1 + 20.0)
             .max(word.chars().count() as f32 * 9.0 + 20.0);
         let width = desired_width.min(available_width).max(40.0);
+        let alarm_glyph_width = if original { 5.5 } else { 6.8 };
         let (visible_lines, overflow) =
             field
                 .alarm_line
                 .as_ref()
                 .map_or(([None; 3], false), |line| {
-                    let max_chars = ((width - 18.0) / 8.1).floor().max(1.0) as usize;
+                    let max_chars = ((width - 18.0) / alarm_glyph_width).floor().max(1.0) as usize;
                     alarm_line_slices(line, max_chars)
                 });
         let line_count = visible_lines.iter().flatten().count();
@@ -419,7 +447,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                         clip,
                         z + 5,
                         [
-                            alarm.x + 9.0 + line.chars().count() as f32 * 8.1,
+                            alarm.x + 9.0 + line.chars().count() as f32 * alarm_glyph_width,
                             alarm.y + 3.0 + index as f32 * 14.0,
                         ],
                         ("…", colors.accent),
@@ -466,7 +494,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             (word_size, EvaFontRole::Action, alarm.width - 18.0),
         );
     }
-    if grid.height >= 90.0
+    if grid.height >= 160.0
         && (field.eyebrow.is_some() || field.title.is_some() || field.subtitle.is_some())
     {
         let lines = usize::from(field.eyebrow.is_some())
@@ -575,7 +603,9 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
 
 #[cfg(test)]
 mod alarm_tests {
-    use super::{alarm_line_slices, fitted_size};
+    use super::{alarm_line_slices, fitted_size, label_horizontal_scale};
+    use crate::{EvaFontRole, EvaPreset, EvaTheme};
+    use bbui_style::ThemeKind;
 
     #[test]
     fn published_alarm_line_wraps_without_losing_its_state() {
@@ -586,6 +616,13 @@ mod alarm_tests {
                 false
             )
         );
+        assert_eq!(
+            alarm_line_slices("BARRIER INTEGRITY  /  COMPROMISED", 12),
+            (
+                [Some("BARRIER"), Some("INTEGRITY  /"), Some("COMPROMISED")],
+                false,
+            )
+        );
     }
 
     #[test]
@@ -594,5 +631,20 @@ mod alarm_tests {
         let size = fitted_size(text, 25.0, 116.0, 0.5);
         assert!(size < 25.0);
         assert!(text.chars().count() as f32 * size * 0.5 <= 116.0);
+    }
+
+    #[test]
+    fn compact_alarm_and_tag_text_scale_inside_their_columns() {
+        let original = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let scale =
+            label_horizontal_scale("PATTERN BLUE", 9.0, 45.0, &original, EvaFontRole::Action);
+        assert!(scale < 1.0);
+        assert!(12.0 * 9.0 * 0.55 * scale <= 45.0);
+        let tag = label_horizontal_scale("COMPROMISED", 9.0, 51.0, &original, EvaFontRole::Action);
+        assert!(tag < 1.0);
+        assert_eq!(
+            label_horizontal_scale("SYNC", 16.0, 60.0, &original, EvaFontRole::Action),
+            1.0
+        );
     }
 }
