@@ -6,8 +6,9 @@ use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
     ChoiceTabsTreatment, ChoiceTabsVariant, ControlFrameTreatment, DataTable, Dropdown,
-    DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics,
-    RangeSlider, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
+    DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, PressVisualScale, RadioGroup,
+    RadioRowMetrics, RangeSlider, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
+    WidgetSpec,
 };
 use bevy_ecs::component::Component;
 use std::collections::HashSet;
@@ -200,7 +201,8 @@ pub fn button(
             .clone(),
     )
     .with_letter_spacing(if fui { 1.2 } else { 1.04 } * theme.font_scale)
-    .with_height(UiLength::Px(if fui { 40.0 } else { 32.0 } * theme.density));
+    .with_height(UiLength::Px(if fui { 40.0 } else { 32.0 } * theme.density))
+    .with_component(PressVisualScale(0.97));
     let border_width = if fui
         && appearance.gradient.is_empty()
         && matches!(

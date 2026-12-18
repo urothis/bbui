@@ -3,6 +3,7 @@
 use bbui_core::{UiChildren, UiEnabled, UiVisible};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_motion::MotionCurve;
+use bbui_render::UiVisualScale;
 use bbui_style::{
     UiAnimationSpec, UiComputedStyle, UiInlineStyle, UiReducedMotion, UiStyleProperty, UiStyleValue,
 };
@@ -15,10 +16,11 @@ use std::time::Duration;
 pub struct PopoverPanelMotion {
     pub duration: Duration,
     pub curve: MotionCurve,
+    pub scale: f32,
 }
 
 use crate::menus::{PopupSide, PopupState};
-use crate::overlay_motion::{collect_subtree_opacity, set_subtree_opacity};
+use crate::overlay_motion::{animate_visual_scale, collect_subtree_opacity, set_subtree_opacity};
 
 /// Geometry and host-owned open state for a content popover.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,6 +102,9 @@ fn advance_popover_motion(
             set_subtree_opacity(world, &state.nodes, 1.0, None);
             set_content_enabled(world, content, state.enabled);
         }
+        if world.get::<UiVisualScale>(content).is_some() {
+            world.entity_mut(content).insert(UiVisualScale(1.0));
+        }
         return open && placed;
     };
     if !placed && state.is_none() {
@@ -118,6 +123,9 @@ fn advance_popover_motion(
             .get::<UiEnabled>(content)
             .is_none_or(|enabled| enabled.0);
         if open {
+            world
+                .entity_mut(content)
+                .insert(UiVisualScale(motion.scale));
             set_subtree_opacity(world, &nodes, 0.0, None);
             state = Some(PopoverMotionState {
                 nodes,
@@ -125,6 +133,8 @@ fn advance_popover_motion(
                 phase: PopoverMotionPhase::Primed,
             });
         } else {
+            world.entity_mut(content).insert(UiVisualScale(1.0));
+            animate_visual_scale(world, content, motion.scale, motion.duration, motion.curve);
             set_subtree_opacity(
                 world,
                 &nodes,
@@ -141,6 +151,7 @@ fn advance_popover_motion(
     } else if let Some(active) = state.as_mut() {
         match active.phase {
             PopoverMotionPhase::Primed if open => {
+                animate_visual_scale(world, content, 1.0, motion.duration, motion.curve);
                 set_subtree_opacity(
                     world,
                     &active.nodes,
@@ -150,10 +161,12 @@ fn advance_popover_motion(
                 active.phase = PopoverMotionPhase::Opening(now + motion.duration);
             }
             PopoverMotionPhase::Primed => {
+                world.entity_mut(content).insert(UiVisualScale(1.0));
                 set_subtree_opacity(world, &active.nodes, 1.0, None);
                 state = None;
             }
             PopoverMotionPhase::Opening(_) if !open => {
+                animate_visual_scale(world, content, motion.scale, motion.duration, motion.curve);
                 set_subtree_opacity(
                     world,
                     &active.nodes,
@@ -167,6 +180,7 @@ fn advance_popover_motion(
                 state = None;
             }
             PopoverMotionPhase::Closing(_) if open => {
+                animate_visual_scale(world, content, 1.0, motion.duration, motion.curve);
                 set_content_enabled(world, content, active.enabled);
                 set_subtree_opacity(
                     world,
@@ -177,6 +191,7 @@ fn advance_popover_motion(
                 active.phase = PopoverMotionPhase::Opening(now + motion.duration);
             }
             PopoverMotionPhase::Closing(until) if now >= until => {
+                world.entity_mut(content).insert(UiVisualScale(1.0));
                 set_subtree_opacity(world, &active.nodes, 1.0, None);
                 set_content_enabled(world, content, active.enabled);
                 state = None;
@@ -355,7 +370,9 @@ pub(crate) fn sync_anchored_popovers(world: &mut World) {
             .map(Time::elapsed)
             .unwrap_or_default();
         let motion = panel.options.motion.filter(|motion| {
-            !motion.duration.is_zero()
+            motion.scale.is_finite()
+                && motion.scale > 0.0
+                && !motion.duration.is_zero()
                 && world.contains_resource::<Time>()
                 && !world
                     .get_resource::<UiReducedMotion>()

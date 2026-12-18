@@ -1,8 +1,53 @@
 //! Shared opacity transition support for retained overlay subtrees.
 
 use bbui_core::UiChildren;
+use bbui_motion::{
+    Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
+};
+use bbui_render::UiVisualScale;
 use bbui_style::{UiAnimationSpec, UiAutoAnimations, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy_ecs::prelude::{Entity, World};
+use std::time::Duration;
+
+/// Animate a rendered subtree's scale without invalidating its layout or paint.
+pub fn animate_visual_scale(
+    world: &mut World,
+    scope: Entity,
+    target: f32,
+    duration: Duration,
+    curve: MotionCurve,
+) {
+    let from = world
+        .get::<UiVisualScale>(scope)
+        .map_or(1.0, |scale| scale.0);
+    if !from.is_finite() || !target.is_finite() || from <= 0.0 || target <= 0.0 {
+        return;
+    }
+    let binding = MotionBinding::with_id(
+        250,
+        |world, entity| world.get::<UiVisualScale>(entity).map(|scale| scale.0),
+        |world, entity, value| {
+            if let Ok(mut entity) = world.get_entity_mut(entity) {
+                entity.insert(UiVisualScale(value));
+            }
+        },
+    );
+    let Ok(track) = KeyframeTrack::new([
+        Keyframe::at(Duration::ZERO, from).curve(curve),
+        Keyframe::at(duration, target),
+    ]) else {
+        return;
+    };
+    if let Some(mut player) = world.get_resource_mut::<MotionPlayer>() {
+        player.play_deferred(
+            scope,
+            MotionClip::new().track(binding, track),
+            MotionPriority::Automatic,
+        );
+    } else if let Ok(mut entity) = world.get_entity_mut(scope) {
+        entity.insert(UiVisualScale(target));
+    }
+}
 
 /// Capture each node's own opacity so a transition preserves custom alpha.
 pub fn collect_subtree_opacity(world: &World, entity: Entity, out: &mut Vec<(Entity, f32)>) {

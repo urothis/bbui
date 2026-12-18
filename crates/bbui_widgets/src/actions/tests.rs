@@ -14,7 +14,10 @@ fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
     let window = app.world_mut().spawn_empty().id();
-    let button = app.world_mut().spawn(Button::new("Open")).id();
+    let button = app
+        .world_mut()
+        .spawn((Button::new("Open"), crate::PressVisualScale(0.97)))
+        .id();
     let send = |app: &mut App, event| {
         app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![event];
         app.update();
@@ -43,6 +46,10 @@ fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
         app.world().get::<Button>(button).unwrap().status,
         WidgetStatus::Pressed
     );
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(button),
+        Some(&bbui_render::UiVisualScale(0.97))
+    );
     send(
         &mut app,
         UiRoutedEvent::PointerLeave {
@@ -53,6 +60,11 @@ fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
     assert_eq!(
         app.world().get::<Button>(button).unwrap().status,
         WidgetStatus::Idle
+    );
+    assert!(
+        app.world()
+            .get::<bbui_render::UiVisualScale>(button)
+            .is_none()
     );
     send(
         &mut app,
@@ -65,6 +77,10 @@ fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
         app.world().get::<Button>(button).unwrap().status,
         WidgetStatus::Pressed
     );
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(button),
+        Some(&bbui_render::UiVisualScale(0.97))
+    );
     send(
         &mut app,
         UiRoutedEvent::PointerCancel {
@@ -75,6 +91,11 @@ fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
     assert_eq!(
         app.world().get::<Button>(button).unwrap().status,
         WidgetStatus::Idle
+    );
+    assert!(
+        app.world()
+            .get::<bbui_render::UiVisualScale>(button)
+            .is_none()
     );
     assert!(
         app.world()

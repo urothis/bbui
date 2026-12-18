@@ -1,5 +1,7 @@
 use super::*;
+use crate::PressVisualScale;
 use crate::WidgetStatus;
+use bbui_render::UiVisualScale;
 
 fn workspace_chrome(world: &World, entity: Entity) -> bool {
     world.get::<UiRole>(entity).is_some_and(|role| {
@@ -14,7 +16,7 @@ fn workspace_chrome(world: &World, entity: Entity) -> bool {
 }
 
 fn button_status(world: &mut World, entity: Entity, status: WidgetStatus) {
-    if let Some(mut button) = world.get_mut::<Button>(entity) {
+    let next = if let Some(mut button) = world.get_mut::<Button>(entity) {
         let next = if button.enabled {
             status
         } else {
@@ -23,6 +25,19 @@ fn button_status(world: &mut World, entity: Entity, status: WidgetStatus) {
         if button.status != next {
             button.status = next;
         }
+        next
+    } else {
+        return;
+    };
+    let Some(scale) = world.get::<PressVisualScale>(entity).map(|scale| scale.0) else {
+        return;
+    };
+    if next == WidgetStatus::Pressed && scale.is_finite() && scale > 0.0 {
+        if world.get::<UiVisualScale>(entity) != Some(&UiVisualScale(scale)) {
+            world.entity_mut(entity).insert(UiVisualScale(scale));
+        }
+    } else if world.get::<UiVisualScale>(entity).is_some() {
+        world.entity_mut(entity).remove::<UiVisualScale>();
     }
 }
 

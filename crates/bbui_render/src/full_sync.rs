@@ -14,6 +14,8 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
         camera_query,
         paint_query,
         hierarchy_query,
+        visual_scales,
+        changed_visual_scales: _,
         dirty: _,
         mut cache,
         mut stats,
@@ -49,6 +51,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             target_camera: target_camera.0,
             hierarchy_depth: 0,
             fragment_order: None,
+            visual_scope: None,
         });
     }
     for (index, item) in display_list.widget_items.iter().enumerate() {
@@ -58,6 +61,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             target_camera: None,
             hierarchy_depth: 0,
             fragment_order: None,
+            visual_scope: None,
         });
     }
     for (index, item) in display_list.overlay_widget_items.iter().enumerate() {
@@ -67,6 +71,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             target_camera: None,
             hierarchy_depth: 0,
             fragment_order: None,
+            visual_scope: None,
         });
     }
     for fragment in display_list.widget_fragments.values() {
@@ -78,6 +83,11 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 target_camera: fragment.target_camera,
                 hierarchy_depth: 0,
                 fragment_order: Some(fragment.order),
+                visual_scope: visual_scale_scope(
+                    fragment.entity,
+                    &cache.parents_by_entity,
+                    &visual_scales,
+                ),
             });
         }
     }
@@ -89,6 +99,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 target_camera: Some(*camera),
                 hierarchy_depth: 0,
                 fragment_order: None,
+                visual_scope: None,
             });
         }
     }
@@ -100,6 +111,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 target_camera: Some(*camera),
                 hierarchy_depth: 0,
                 fragment_order: None,
+                visual_scope: None,
             });
         }
     }
@@ -112,6 +124,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             target_camera: camera,
             hierarchy_depth: hierarchy_depth(entity, &hierarchy_parents),
             fragment_order: None,
+            visual_scope: visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales),
         });
     }
     desired.sort_unstable_by(|first, second| {
@@ -212,9 +225,10 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 }
                 _ => None,
             };
-            let Some(clip) = valid_clip(item.clip)
-                .then(|| ClipGroupKey::new(item.clip, desired[start].target_camera))
-            else {
+            let Some(clip) = valid_clip(item.clip).then(|| {
+                ClipGroupKey::new(item.clip, desired[start].target_camera)
+                    .with_visual_scope(desired[start].visual_scope)
+            }) else {
                 start += 1;
                 continue;
             };
@@ -261,7 +275,9 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                             | Primitive::PolygonBar { .. }
                     )
                     || !valid_clip(next_item.clip)
-                    || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
+                    || ClipGroupKey::new(next_item.clip, desired[end].target_camera)
+                        .with_visual_scope(desired[end].visual_scope)
+                        != clip
                     || end - start >= MAX_BEZIER_BATCH_CURVES
                 {
                     break;
@@ -371,6 +387,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
             z,
             hierarchy_depth,
             fragment_order,
+            visual_scope,
         } = desired_item;
         if batched_keys.contains(&key) {
             continue;
@@ -385,12 +402,14 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 target_camera: target,
                 hierarchy_depth,
                 fragment_order,
+                visual_scope,
             },
             &cache.layout_order,
             &cache.layout_order_labels,
             &cache.widget_order_labels,
         );
-        let clip_group = valid_clip(item.clip).then(|| ClipGroupKey::new(item.clip, target));
+        let clip_group = valid_clip(item.clip)
+            .then(|| ClipGroupKey::new(item.clip, target).with_visual_scope(visual_scope));
         let clip_group_entity = if let Some(group_key) = clip_group {
             if let Some(group) = cache.clip_groups.get_mut(&group_key) {
                 group.generation = generation;
@@ -694,4 +713,7 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
     stats.scanned_draw_keys = resolved_items.len();
     stats.updated_render_entries = updated_render_entries;
     stats.full_syncs = stats.full_syncs.saturating_add(1);
+    if !visual_scales.is_empty() {
+        commands.queue(sync_visual_groups);
+    }
 }

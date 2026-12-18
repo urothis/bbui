@@ -11,6 +11,7 @@ pub(super) fn sync_widget_fragment_bezier_group(
     commands: &mut Commands,
     cache: &mut RenderCache,
     stats: &mut RenderSyncStats,
+    visual_scales: &Query<&UiVisualScale>,
     materials: &mut Option<ResMut<Assets<BezierBatchMaterial>>>,
     buffers: &mut Option<ResMut<Assets<ShaderBuffer>>>,
     hsv_wheel_materials: &mut Option<ResMut<Assets<HsvWheelMaterial>>>,
@@ -24,6 +25,7 @@ pub(super) fn sync_widget_fragment_bezier_group(
         let Some(fragment) = display_list.widget_fragments.get(&entity) else {
             continue;
         };
+        let visual_scope = visual_scale_scope(entity, &cache.parents_by_entity, visual_scales);
         for (index, item) in fragment.items.iter().enumerate() {
             let desired = DesiredItem {
                 key: RenderKey::WidgetFragment(entity, index),
@@ -31,6 +33,7 @@ pub(super) fn sync_widget_fragment_bezier_group(
                 target_camera: fragment.target_camera,
                 hierarchy_depth: 0,
                 fragment_order: Some(fragment.order),
+                visual_scope,
             };
             entries.push((desired, item.clone()));
         }
@@ -55,8 +58,10 @@ pub(super) fn sync_widget_fragment_bezier_group(
     let mut start = 0;
     while start < entries.len() {
         let (first_desired, first_item) = &entries[start];
-        let clip = valid_clip(first_item.clip)
-            .then(|| ClipGroupKey::new(first_item.clip, first_desired.target_camera));
+        let clip = valid_clip(first_item.clip).then(|| {
+            ClipGroupKey::new(first_item.clip, first_desired.target_camera)
+                .with_visual_scope(first_desired.visual_scope)
+        });
         let can_batch = clip.is_some()
             && matches!(
                 first_item.primitive,
@@ -81,7 +86,10 @@ pub(super) fn sync_widget_fragment_bezier_group(
                             | Primitive::PolygonBar { .. }
                     )
                     || !valid_clip(item.clip)
-                    || Some(ClipGroupKey::new(item.clip, desired.target_camera)) != clip
+                    || Some(
+                        ClipGroupKey::new(item.clip, desired.target_camera)
+                            .with_visual_scope(desired.visual_scope),
+                    ) != clip
                 {
                     break;
                 }

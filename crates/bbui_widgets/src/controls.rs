@@ -31,6 +31,10 @@ pub struct CenteredTextFit {
     pub width_fraction: f32,
 }
 
+/// GPU visual scale while a native button is actively pressed.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct PressVisualScale(pub f32);
+
 /// Paint-only color for a label whose text geometry stays fixed while its color changes.
 /// Disabled labels still use the disabled theme treatment.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]

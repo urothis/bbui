@@ -9,7 +9,7 @@ use bbui_core::{
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_motion::MotionCurve;
-use bbui_render::Primitive;
+use bbui_render::{Primitive, UiVisualScale};
 use bbui_style::{
     Rgba, ThemeColorToken, UiAnimationSpec, UiAutoAnimations, UiInlineStyle, UiReducedMotion,
     UiStyleProperty, UiStyleValue,
@@ -17,7 +17,7 @@ use bbui_style::{
 use bbui_text::UiFontFace;
 use bbui_widgets::{
     UiVisualEffects, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError,
-    overlay_motion::{collect_subtree_opacity, set_subtree_opacity},
+    overlay_motion::{animate_visual_scale, collect_subtree_opacity, set_subtree_opacity},
 };
 use bevy::prelude::*;
 
@@ -126,6 +126,7 @@ pub struct ModalDialogMotion {
     pub exit: Duration,
     pub travel: f32,
     pub curve: MotionCurve,
+    pub scale: f32,
 }
 
 #[derive(Component)]
@@ -360,13 +361,18 @@ impl ModalDialog {
             return Err(ModalError::MissingMountedControl);
         };
         let motion = requested_motion.filter(|motion| {
-            world.contains_resource::<Time>()
+            motion.scale.is_finite()
+                && motion.scale > 0.0
+                && world.contains_resource::<Time>()
                 && !world
                     .get_resource::<UiReducedMotion>()
                     .is_some_and(|reduced| reduced.0)
                 && !motion.enter.is_zero()
         });
         let opacity = motion.map(|motion| {
+            world
+                .entity_mut(dialog_entity)
+                .insert(UiVisualScale(motion.scale));
             let mut opacity = Vec::new();
             collect_subtree_opacity(world, dialog_entity, &mut opacity);
             set_subtree_opacity(
@@ -535,6 +541,7 @@ fn advance_modal_motion(world: &mut World) {
                 Some(UiAnimationSpec::new(motion.enter).curve(motion.curve)),
             );
             set_dialog_travel(world, dialog, 0.0, motion.enter, motion.curve);
+            animate_visual_scale(world, dialog, 1.0, motion.enter, motion.curve);
         }
     }
     let leaving = &mut world.resource_mut::<ModalDialogs>().leaving;
@@ -600,7 +607,9 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
         .resource_mut::<UiDirty>()
         .mark_all(UiDirtyDomain::Accessibility);
     let motion = active.motion.filter(|motion| {
-        !motion.exit.is_zero()
+        motion.scale.is_finite()
+            && motion.scale > 0.0
+            && !motion.exit.is_zero()
             && world.contains_resource::<Time>()
             && !world
                 .get_resource::<UiReducedMotion>()
@@ -618,6 +627,13 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
             world,
             active.dialog,
             motion.travel,
+            motion.exit,
+            motion.curve,
+        );
+        animate_visual_scale(
+            world,
+            active.dialog,
+            motion.scale,
             motion.exit,
             motion.curve,
         );
@@ -778,6 +794,7 @@ mod tests {
             exit: Duration::from_millis(140),
             travel: 8.0,
             curve: MotionCurve::EaseOut,
+            scale: 0.96,
         };
         ModalDialog::new("Title", "Message", vec![ModalAction::new("ok", "OK")])
             .with_appearance(ModalDialogAppearance {
@@ -790,6 +807,10 @@ mod tests {
             let active = &app.world().resource::<ModalDialogs>().active[&window];
             (active.root, active.dialog)
         };
+        assert_eq!(
+            app.world().get::<UiVisualScale>(dialog),
+            Some(&UiVisualScale(0.96))
+        );
         assert_eq!(
             app.world()
                 .get::<UiInlineStyle>(dialog)
@@ -826,6 +847,10 @@ mod tests {
                 .and_then(|style| style.scalar(UiStyleProperty::Opacity))
                 .is_some_and(|value| value > 0.9)
         );
+        assert_eq!(
+            app.world().get::<UiVisualScale>(dialog),
+            Some(&UiVisualScale(1.0))
+        );
         assert!(dismiss_dialog(app.world_mut(), window));
         assert!(!app.world().resource::<ModalDialogs>().is_open(window));
         assert!(app.world().get_entity(root).is_ok());
@@ -858,6 +883,7 @@ mod tests {
                     exit: Duration::from_millis(140),
                     travel: 8.0,
                     curve: MotionCurve::EaseOut,
+                    scale: 0.96,
                 }),
                 ..Default::default()
             })
@@ -866,6 +892,7 @@ mod tests {
         let active = &app.world().resource::<ModalDialogs>().active[&window];
         let root = active.root;
         let dialog = active.dialog;
+        assert!(app.world().get::<UiVisualScale>(dialog).is_none());
         assert!(
             app.world()
                 .get::<UiInlineStyle>(dialog)
@@ -885,6 +912,7 @@ mod tests {
                 exit: Duration::from_millis(140),
                 travel: 8.0,
                 curve: MotionCurve::EaseOut,
+                scale: 0.96,
             }),
             ..Default::default()
         };

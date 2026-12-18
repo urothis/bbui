@@ -37,6 +37,7 @@ fn reuse_positioned_text(
     cached: &mut CachedItem,
     next: &DrawItem,
     target_camera: Option<Entity>,
+    clip_group: Option<ClipGroupKey>,
     text_font_size: f32,
     text_line_height: f32,
     commands: &mut Commands,
@@ -44,6 +45,7 @@ fn reuse_positioned_text(
     if cached.item.clip != next.clip
         || cached.item.z != next.z
         || cached.target_camera != target_camera
+        || cached.clip_group != clip_group
         || cached.text_font_size != uses_theme_font_size(&next.primitive).then_some(text_font_size)
         || cached.text_line_height
             != uses_theme_line_height(&next.primitive).then_some(text_line_height)
@@ -106,6 +108,7 @@ pub(super) fn sync_widget_fragments(
         theme,
         camera_query,
         paint_query,
+        visual_scales,
         mut cache,
         mut stats,
         ..
@@ -151,13 +154,20 @@ pub(super) fn sync_widget_fragments(
     stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(old_keys.len());
     let mut reused_items = HashSet::new();
     for key in old_keys {
+        let visual_scope = match key {
+            RenderKey::WidgetFragment(entity, _) => {
+                visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales)
+            }
+            _ => None,
+        };
         if let RenderKey::WidgetFragment(entity, index) = key
             && let Some(fragment) = display_list.widget_fragments.get(&entity)
             && let Some(next) = fragment.items.get(index)
             && let Some(cached) = cache.items.get_mut(&key)
         {
-            let clip_group =
-                valid_clip(next.clip).then(|| ClipGroupKey::new(next.clip, fragment.target_camera));
+            let clip_group = valid_clip(next.clip).then(|| {
+                ClipGroupKey::new(next.clip, fragment.target_camera).with_visual_scope(visual_scope)
+            });
             let exact = cached.item == *next
                 && cached.target_camera == fragment.target_camera
                 && cached.clip_group == clip_group
@@ -171,6 +181,7 @@ pub(super) fn sync_widget_fragments(
                     cached,
                     next,
                     fragment.target_camera,
+                    clip_group,
                     text_font_size,
                     text_line_height,
                     &mut commands,
@@ -193,6 +204,7 @@ pub(super) fn sync_widget_fragments(
 
     for entity in fragment_entities {
         if let Some(fragment) = display_list.widget_fragments.get(&entity) {
+            let visual_scope = visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales);
             if display_list.widget_fragment_batch_group(entity).is_some()
                 && bezier_batch_materials.is_some()
                 && shader_buffers.is_some()
@@ -213,6 +225,7 @@ pub(super) fn sync_widget_fragments(
                     target_camera: fragment.target_camera,
                     hierarchy_depth: 0,
                     fragment_order: Some(fragment.order),
+                    visual_scope,
                 })
                 .collect();
             desired.sort_unstable_by(|first, second| {
@@ -249,9 +262,10 @@ pub(super) fn sync_widget_fragments(
                         start += 1;
                         continue;
                     };
-                    let Some(clip) = valid_clip(first_item.clip)
-                        .then(|| ClipGroupKey::new(first_item.clip, desired[start].target_camera))
-                    else {
+                    let Some(clip) = valid_clip(first_item.clip).then(|| {
+                        ClipGroupKey::new(first_item.clip, desired[start].target_camera)
+                            .with_visual_scope(desired[start].visual_scope)
+                    }) else {
                         start += 1;
                         continue;
                     };
@@ -282,7 +296,9 @@ pub(super) fn sync_widget_fragments(
                                     | Primitive::PolygonBar { .. }
                             )
                             || !valid_clip(next_item.clip)
-                            || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
+                            || ClipGroupKey::new(next_item.clip, desired[end].target_camera)
+                                .with_visual_scope(desired[end].visual_scope)
+                                != clip
                         {
                             break;
                         }
@@ -424,6 +440,7 @@ pub(super) fn sync_widget_fragments(
                 &mut commands,
                 &mut cache,
                 &mut stats,
+                &visual_scales,
                 &mut bezier_batch_materials,
                 &mut shader_buffers,
                 &mut hsv_wheel_materials,
@@ -529,6 +546,12 @@ pub(super) fn sync_widget_fragments(
                     target_camera,
                     hierarchy_depth,
                     fragment_order,
+                    visual_scope: match key {
+                        RenderKey::WidgetFragment(entity, _) => {
+                            visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales)
+                        }
+                        _ => None,
+                    },
                 };
                 CurrentBezierEntry {
                     order: order_for_desired(&desired),
@@ -557,6 +580,7 @@ pub(super) fn sync_widget_fragments(
                 ) && item.z == batch.first_z
                     && entry.desired.target_camera == old_batch_key.clip.target_camera
                     && ClipGroupKey::new(item.clip, entry.desired.target_camera)
+                        .with_visual_scope(entry.desired.visual_scope)
                         == old_batch_key.clip
             })
         });
@@ -658,7 +682,8 @@ pub(super) fn sync_widget_fragments(
                 start += 1;
                 continue;
             };
-            let clip = ClipGroupKey::new(item.clip, entries[start].desired.target_camera);
+            let clip = ClipGroupKey::new(item.clip, entries[start].desired.target_camera)
+                .with_visual_scope(entries[start].desired.visual_scope);
             let first_z = item.z;
             let mut end = start + 1;
             while end < entries.len() {
@@ -674,7 +699,9 @@ pub(super) fn sync_widget_fragments(
                         | Primitive::PolygonBar { .. }
                 ) || next_item.z != first_z
                     || entries[end].desired.target_camera != clip.target_camera
-                    || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera) != clip
+                    || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera)
+                        .with_visual_scope(entries[end].desired.visual_scope)
+                        != clip
                 {
                     break;
                 }
@@ -810,6 +837,7 @@ pub(super) fn sync_widget_fragments(
                 target_camera: target,
                 hierarchy_depth: hierarchy_depth(entity, &cache.parents_by_entity),
                 fragment_order: None,
+                visual_scope: visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales),
             };
             let local_z = desired_local_z(
                 &desired,
@@ -817,7 +845,9 @@ pub(super) fn sync_widget_fragments(
                 &cache.layout_order_labels,
                 &cache.widget_order_labels,
             );
-            let clip_group = valid_clip(item.clip).then(|| ClipGroupKey::new(item.clip, target));
+            let clip_group = valid_clip(item.clip).then(|| {
+                ClipGroupKey::new(item.clip, target).with_visual_scope(desired.visual_scope)
+            });
             let resolved_image = image_handle(&images, &item.primitive).cloned();
             let resolved_image_asset_id = image_asset_id(&item.primitive);
             let item_font_size = uses_theme_font_size(&item.primitive).then_some(text_font_size);
@@ -909,4 +939,7 @@ pub(super) fn sync_widget_fragments(
         }
     }
     stats.incremental_syncs = stats.incremental_syncs.saturating_add(1);
+    if !visual_scales.is_empty() {
+        commands.queue(sync_visual_groups);
+    }
 }

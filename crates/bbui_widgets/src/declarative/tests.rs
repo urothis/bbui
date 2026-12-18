@@ -102,6 +102,7 @@ fn anchored_popover_animates_controlled_open_and_retains_exit_until_complete() {
         motion: Some(PopoverPanelMotion {
             duration: Duration::from_millis(130),
             curve: MotionCurve::EaseOut,
+            scale: 0.95,
         }),
     };
     let node = |options| {
@@ -128,6 +129,10 @@ fn anchored_popover_animates_controlled_open_and_retains_exit_until_complete() {
     app.update();
     assert!(app.world().get::<UiVisible>(content).unwrap().0);
     assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(content),
+        Some(&bbui_render::UiVisualScale(0.95))
+    );
+    assert_eq!(
         app.world()
             .get::<UiInlineStyle>(content)
             .unwrap()
@@ -144,11 +149,28 @@ fn anchored_popover_animates_controlled_open_and_retains_exit_until_complete() {
             .get(&UiStyleProperty::Opacity),
         Some(&UiStyleValue::Scalar(1.0))
     );
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(131));
+    app.update();
+    app.update();
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(content),
+        Some(&bbui_render::UiVisualScale(1.0))
+    );
     WidgetTree::new(node(options))
         .reconcile(app.world_mut(), owner)
         .unwrap();
     app.update();
     assert!(app.world().get::<UiVisible>(content).unwrap().0);
+    bbui_motion::advance_motion_by(app.world_mut(), Duration::ZERO);
+    bbui_motion::advance_motion_by(app.world_mut(), Duration::from_millis(65));
+    let exit_scale = app
+        .world()
+        .get::<bbui_render::UiVisualScale>(content)
+        .unwrap()
+        .0;
+    assert!((0.95..1.0).contains(&exit_scale));
     assert_eq!(
         app.world().get::<UiEnabled>(content),
         Some(&UiEnabled(false))

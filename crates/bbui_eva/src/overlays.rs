@@ -97,6 +97,7 @@ pub fn dialog_appearance(
             exit: Duration::from_millis(140),
             travel: 8.0 * theme.density,
             curve: MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut),
+            scale: 0.96,
         }),
         backdrop_style: colored_style(
             theme,
@@ -793,6 +794,7 @@ pub fn popover_panel(
     options.motion.get_or_insert(PopoverPanelMotion {
         duration: Duration::from_millis(130),
         curve: MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut),
+        scale: 0.95,
     });
     WidgetNode::popover_panel(
         crate::controls::button(

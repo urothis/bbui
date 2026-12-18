@@ -58,7 +58,6 @@ impl SharedTextRenderStyle {
     pub fn new(style: TextRenderStyle) -> Self {
         Self(Arc::new(style))
     }
-
 }
 
 impl AsRef<TextRenderStyle> for SharedTextRenderStyle {

@@ -72,8 +72,9 @@ pub use commands::{
 pub use controls::{
     Button, CenteredTextFit, Checkbox, CheckboxTreatment, CheckboxValue, ControlFrameTreatment,
     Dropdown, DropdownPopupMetrics, DropdownTreatment, IconButton, IconButtonAsset,
-    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, LabelPaintColor, RadioGroup,
-    RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions, WidgetStatus,
+    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, LabelPaintColor,
+    PressVisualScale, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions,
+    WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
