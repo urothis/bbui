@@ -8,7 +8,7 @@ use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bbui_widgets::actions::{
     measured_text_width_with_font, styled_text_primitive, widget_paint_theme,
 };
-use bevy_text::{FontSource, LetterSpacing, LineHeight, TextFont};
+use bevy_text::{FontSource, Justify, LetterSpacing, LineHeight, TextFont};
 
 fn line(
     output: &mut Vec<DrawItem>,
@@ -83,8 +83,58 @@ impl ChartTypeface<'_> {
         size: f32,
         spacing: f32,
     ) {
+        let primitive = self.primitive(clip, origin, text.into(), color, role, size, spacing);
+        output.push(item(clip, z, primitive));
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "text box geometry and source type role are independent inputs"
+    )]
+    fn draw_box(
+        &self,
+        output: &mut Vec<DrawItem>,
+        clip: ClipRect,
+        z: i32,
+        box_origin: [f32; 2],
+        box_width: f32,
+        justify: Justify,
+        text: impl Into<String>,
+        color: Rgba,
+        role: EvaFontRole,
+        size: f32,
+        spacing: f32,
+    ) {
+        let mut primitive =
+            self.primitive(clip, box_origin, text.into(), color, role, size, spacing);
+        if let Primitive::TextWrapped {
+            max_width,
+            style: Some(style),
+            ..
+        } = &mut primitive
+        {
+            *max_width = box_width.max(1.0);
+            style.justify = justify;
+        }
+        output.push(item(clip, z, primitive));
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "text geometry and source role are independent inputs"
+    )]
+    fn primitive(
+        &self,
+        clip: ClipRect,
+        origin: [f32; 2],
+        text: String,
+        color: Rgba,
+        role: EvaFontRole,
+        size: f32,
+        spacing: f32,
+    ) -> Primitive {
         let face = self.eva.typography.face(role);
-        let mut primitive = styled_text_primitive(clip, origin, text.into(), color, self.ui, false);
+        let mut primitive = styled_text_primitive(clip, origin, text, color, self.ui, false);
         if let Primitive::TextWrapped {
             style: Some(style), ..
         } = &mut primitive
@@ -100,7 +150,7 @@ impl ChartTypeface<'_> {
             style.line_height = Some(LineHeight::RelativeToFont(1.0));
             style.letter_spacing = LetterSpacing::Px(spacing * self.eva.font_scale);
         }
-        output.push(item(clip, z, primitive));
+        primitive
     }
 }
 
@@ -410,14 +460,13 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         ));
         let visible_chars = ((width - 8.0) / 8.0).floor().max(1.0) as usize;
         let text = option.label.chars().take(visible_chars).collect::<String>();
-        typeface.draw(
+        typeface.draw_box(
             output,
             clip,
             z + 4,
-            [
-                x + (width - text.chars().count() as f32 * 8.0) * 0.5,
-                y + 1.0,
-            ],
+            [x, y + 1.0],
+            width,
+            Justify::Center,
             text,
             if selected {
                 palette.live
@@ -438,12 +487,13 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             }
             + index as f32 * 15.0;
         let text = format!("{}  {}", status.label, status.value);
-        let x = rect.x + rect.width - text.chars().count() as f32 * 8.5 - 8.0;
-        typeface.draw(
+        typeface.draw_box(
             output,
             clip,
             z + 4,
-            [x, top],
+            [rect.x + rect.width - 160.0, top],
+            152.0,
+            Justify::Right,
             text,
             palette.tone(status.tone),
             EvaFontRole::Mono,
@@ -1092,17 +1142,22 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
     for index in [0, (count - 1) / 2, count - 1] {
         let x = plot.x + plot.width * index as f32 / (count - 1) as f32;
         let tick = &chart.labels[start + index];
-        let estimated_width = tick.chars().count() as f32 * 8.5;
-        let label_x = (x - estimated_width * 0.5)
+        let width = (plot.width / 3.0).clamp(30.0, 90.0);
+        let label_x = (x - width * 0.5)
             .max(rect.x + 6.0)
-            .min(rect.x + rect.width - estimated_width - 6.0);
-        typeface.label(
+            .min(rect.x + rect.width - width - 6.0);
+        typeface.draw_box(
             output,
             clip,
             z + 8,
             [label_x, plot.y + plot.height + 4.0],
+            width,
+            Justify::Center,
             tick.clone(),
             palette.muted,
+            EvaFontRole::Mono,
+            10.5,
+            0.42,
         );
     }
     if chart.kind == ChartKind::Bar && !chart.annotations.tags.is_empty() {
@@ -1195,12 +1250,17 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         );
     }
     if let Some(note) = &chart.annotations.footer_note {
-        let x = rect.x + rect.width - note.chars().count() as f32 * 8.5 - 8.0;
-        typeface.draw(
+        let box_width = (rect.width * 0.5 - 12.0).max(1.0);
+        typeface.draw_box(
             output,
             clip,
             z + 8,
-            [x, rect.y + rect.height - 19.0],
+            [
+                rect.x + rect.width - box_width - 8.0,
+                rect.y + rect.height - 19.0,
+            ],
+            box_width,
+            Justify::Right,
             note.clone(),
             palette.muted,
             if chart.theme.preset == EvaPreset::Original {
@@ -1216,12 +1276,57 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
 
 #[cfg(test)]
 mod source_curve_tests {
-    use super::{bar_spike_sample, monotone_tangents};
+    use super::{ChartTypeface, bar_spike_sample, monotone_tangents};
     use crate::{
-        EvaPreset, EvaTheme, EvaTone,
+        EvaFontRole, EvaPreset, EvaTheme, EvaTone,
         charts::{BarSpike, BarSpikePhase, ChartKind, ChartSeries, EvaChart},
     };
-    use bbui_style::ThemeKind;
+    use bbui_render::{ClipRect, Primitive};
+    use bbui_style::{Rgba, Theme, ThemeKind};
+    use bevy_text::Justify;
+
+    #[test]
+    fn chart_text_boxes_align_shaped_glyphs_inside_explicit_widths() {
+        let eva = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let ui = Theme::default();
+        let typeface = ChartTypeface { eva: &eva, ui: &ui };
+        let clip = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 200.0,
+        };
+        let mut items = Vec::new();
+        for justify in [Justify::Center, Justify::Right] {
+            typeface.draw_box(
+                &mut items,
+                clip,
+                1,
+                [40.0, 10.0],
+                120.0,
+                justify,
+                "測定 01",
+                Rgba(1.0, 1.0, 1.0, 1.0),
+                EvaFontRole::Mono,
+                10.5,
+                0.42,
+            );
+        }
+        for (item, justify) in items.iter().zip([Justify::Center, Justify::Right]) {
+            let Primitive::TextWrapped {
+                origin,
+                max_width,
+                style: Some(style),
+                ..
+            } = &item.primitive
+            else {
+                panic!("chart label must use a retained text box");
+            };
+            assert_eq!(*origin, [40.0, 10.0]);
+            assert_eq!(*max_width, 120.0);
+            assert_eq!(style.justify, justify);
+        }
+    }
 
     #[test]
     fn sharp_natural_chart_changes_do_not_overshoot_samples() {
