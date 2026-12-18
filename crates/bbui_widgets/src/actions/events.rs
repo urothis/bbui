@@ -95,7 +95,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                         .insert(window, transaction);
                 }
                 begin_numeric_scrub(world, window, target, position);
-                begin_slider_drag(world, window, target, position);
+                begin_slider_drag(world, window, target, position, &mut emitted);
+                begin_range_slider_drag(world, window, target, position, &mut emitted);
             }
             UiRoutedEvent::PointerDown {
                 window,
@@ -156,7 +157,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .copied()
                     .unwrap_or_default();
                 update_numeric_scrub(world, window, position, delta[0], modifiers);
-                update_slider_drag(world, window, position[0]);
+                update_slider_drag(world, window, position[0], &mut emitted);
+                update_range_slider_drag(world, window, position[0], &mut emitted);
             }
             UiRoutedEvent::PointerUp {
                 window,
@@ -299,6 +301,13 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .remove(&window)
                 {
                     finish_slider_drag(world, drag, cancelled, &mut emitted);
+                }
+                if let Some(drag) = world
+                    .resource_mut::<WidgetInteractionState>()
+                    .range_slider_drags
+                    .remove(&window)
+                {
+                    finish_range_slider_drag(world, drag, cancelled, &mut emitted);
                 }
             }
             UiRoutedEvent::PointerUp {
@@ -480,7 +489,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                     && key == UiKeyCode::Escape
                     && (cancel_panel_reorder(world, window, &mut emitted)
                         || cancel_numeric_scrub(world, window, &mut emitted)
-                        || cancel_slider_drag(world, window, &mut emitted))
+                        || cancel_slider_drag(world, window, &mut emitted)
+                        || cancel_range_slider_drag(world, window, &mut emitted))
                 {
                     continue;
                 }

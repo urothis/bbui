@@ -173,6 +173,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()
             && world.get::<Slider>(entity).is_none()
+            && world.get::<RangeSlider>(entity).is_none()
             && world.get::<TextField>(entity).is_none()
             && world.get::<TextArea>(entity).is_none()
             && world.get::<Dropdown>(entity).is_none()

@@ -16,9 +16,10 @@ use crate::{
     MenuItemControl, MeterValue, MeterValueText, NodeCategory, NodeGraph, NodeGraphError,
     NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
     NumericFieldKind, NumericValue, Panel, PanelGroup, PanelHeaderLayout, PopoverPanel,
-    PreviewGrid, Progress, RadioGroup, Slider, SocketDirection, SocketId, SocketPlacement,
-    SocketType, SwitchMotion, SwitchRoleRegistry, SwitchVisuals, Tag, TagAppearance, TextArea,
-    TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
+    PreviewGrid, Progress, RadioGroup, RangeSlider, RangeThumb, Slider, SocketDirection, SocketId,
+    SocketPlacement, SocketType, SwitchMotion, SwitchRoleRegistry, SwitchVisuals, Tag,
+    TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects,
+    WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
@@ -186,6 +187,16 @@ struct SliderDrag {
     track_right: f32,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct RangeSliderDrag {
+    target: Entity,
+    before: [f64; 2],
+    bounds: [f64; 2],
+    thumb: RangeThumb,
+    track_left: f32,
+    track_right: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ColorRampDragKind {
     Stop(u64),
@@ -267,6 +278,7 @@ pub struct WidgetInteractionState {
     checkbox_paints: HashMap<Entity, PaintTransaction>,
     numeric_scrubs: HashMap<Entity, NumericScrub>,
     slider_drags: HashMap<Entity, SliderDrag>,
+    range_slider_drags: HashMap<Entity, RangeSliderDrag>,
     color_ramp_drags: HashMap<Entity, ColorRampDrag>,
     hsv_color_drags: HashMap<Entity, HsvColorDrag>,
     curve_editor_drags: HashMap<Entity, CurveEditorDrag>,
@@ -286,6 +298,7 @@ impl WidgetInteractionState {
             targets.insert(scrub.entity);
         }
         targets.extend(self.slider_drags.values().map(|drag| drag.target));
+        targets.extend(self.range_slider_drags.values().map(|drag| drag.target));
         targets.extend(self.color_ramp_drags.values().map(|drag| drag.target));
         targets.extend(self.hsv_color_drags.values().map(|drag| drag.target));
         targets.extend(self.curve_editor_drags.values().map(|drag| drag.target));

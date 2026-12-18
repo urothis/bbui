@@ -4,10 +4,10 @@ use bevy_text::{FontSource, FontWeight};
 fn slider_value_text_font(
     world: &World,
     entity: Entity,
-    slider: &Slider,
+    face: Option<&UiFontFace>,
     theme: &Theme,
 ) -> Option<TextFont> {
-    let face = slider.value_face.as_ref()?;
+    let face = face?;
     let size = world
         .get::<UiComputedStyle>(entity)
         .and_then(|style| style.scalar(UiStyleProperty::FontSize))
@@ -32,7 +32,8 @@ pub(in crate::actions) fn slider_value_text_width(
     text: &str,
     theme: &Theme,
 ) -> f32 {
-    let Some(font) = slider_value_text_font(world, entity, slider, theme) else {
+    let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
+    else {
         return measured_text_width(world, entity, text, theme);
     };
     let size = world
@@ -47,6 +48,163 @@ pub(in crate::actions) fn slider_value_text_width(
         LetterSpacing::default(),
         size,
     )
+}
+
+pub(in crate::actions) fn range_value_text_width(
+    world: &mut World,
+    entity: Entity,
+    range: &RangeSlider,
+    text: &str,
+    theme: &Theme,
+) -> f32 {
+    let Some(font) = slider_value_text_font(world, entity, range.value_face.as_ref(), theme) else {
+        return measured_text_width(world, entity, text, theme);
+    };
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    measured_text_width_with_font(
+        world,
+        Some(entity),
+        text,
+        &font,
+        LetterSpacing::default(),
+        size,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct SourceSliderGeometry {
+    clip: ClipRect,
+    z: i32,
+    enabled: bool,
+    fui: bool,
+    left: f32,
+    right: f32,
+    center_y: f32,
+}
+
+impl SourceSliderGeometry {
+    fn paint_track(
+        self,
+        output: &mut Vec<DrawItem>,
+        theme: &Theme,
+        fill_left: f32,
+        fill_right: f32,
+    ) {
+        let Self {
+            clip,
+            z,
+            enabled,
+            fui,
+            left,
+            right,
+            center_y,
+        } = self;
+        let track_height = if fui { 1.0 } else { 5.0 };
+        let track = ClipRect {
+            x: left,
+            y: center_y - track_height * 0.5,
+            width: (right - left).max(0.0),
+            height: track_height,
+        };
+        output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: track,
+                radius: 0.0,
+                color: if enabled {
+                    theme.border.with_alpha(if fui { 0.45 } else { 0.35 })
+                } else {
+                    theme.disabled_border
+                },
+            },
+        ));
+        if fill_right > fill_left {
+            output.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: fill_left,
+                        y: center_y - if fui { 1.5 } else { 2.5 },
+                        width: fill_right - fill_left,
+                        height: if fui { 3.0 } else { 5.0 },
+                    },
+                    radius: 0.0,
+                    color: if enabled {
+                        theme.accent
+                    } else {
+                        theme.disabled
+                    },
+                },
+            ));
+        }
+    }
+
+    fn paint_thumb(self, output: &mut Vec<DrawItem>, theme: &Theme, x: f32, focused: bool) {
+        let Self {
+            clip,
+            z,
+            enabled,
+            fui,
+            center_y,
+            ..
+        } = self;
+        let width = if fui { 6.0 } else { 11.0 };
+        let thumb = ClipRect {
+            x: x - width * 0.5,
+            y: center_y - 9.0,
+            width,
+            height: 18.0,
+        };
+        let halo = ClipRect {
+            x: thumb.x - 2.0,
+            y: thumb.y - 2.0,
+            width: thumb.width + 4.0,
+            height: thumb.height + 4.0,
+        };
+        if focused && enabled {
+            output.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::RoundedRect {
+                    rect: halo,
+                    radius: 0.0,
+                    color: theme.focus,
+                },
+            ));
+        }
+        output.push(item(
+            clip,
+            z.saturating_add(3),
+            Primitive::RoundedRect {
+                rect: if fui { halo } else { thumb },
+                radius: 0.0,
+                color: if fui { theme.background } else { theme.accent },
+            },
+        ));
+        output.push(item(
+            clip,
+            z.saturating_add(4),
+            Primitive::RoundedRect {
+                rect: if fui {
+                    thumb
+                } else {
+                    ClipRect {
+                        x: thumb.x + 2.0,
+                        y: thumb.y + 2.0,
+                        width: (thumb.width - 4.0).max(0.0),
+                        height: (thumb.height - 4.0).max(0.0),
+                    }
+                },
+                radius: 0.0,
+                color: if fui { theme.accent } else { theme.text },
+            },
+        ));
+    }
 }
 
 pub(in crate::actions) struct SliderPaint<'a> {
@@ -90,90 +248,17 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - 9.0;
         let position = slider.normalized_value() as f32;
         let handle_x = left + (right - left) * position;
-        let track_height = if fui { 1.0 } else { 5.0 };
-        let track = ClipRect {
-            x: left,
-            y: center_y - track_height * 0.5,
-            width: (right - left).max(0.0),
-            height: track_height,
-        };
-        output.push(item(
+        let geometry = SourceSliderGeometry {
             clip,
             z,
-            Primitive::RoundedRect {
-                rect: track,
-                radius: 0.0,
-                color: if enabled {
-                    theme.border.with_alpha(if fui { 0.45 } else { 0.35 })
-                } else {
-                    theme.disabled_border
-                },
-            },
-        ));
-        let fill_width = (handle_x - left).max(0.0);
-        if fill_width > 0.0 {
-            output.push(item(
-                clip,
-                z.saturating_add(1),
-                Primitive::RoundedRect {
-                    rect: ClipRect {
-                        y: center_y - if fui { 1.5 } else { 2.5 },
-                        width: fill_width,
-                        height: if fui { 3.0 } else { 5.0 },
-                        ..track
-                    },
-                    radius: 0.0,
-                    color: if enabled {
-                        theme.accent
-                    } else {
-                        theme.disabled
-                    },
-                },
-            ));
-        }
-        let thumb_width = if fui { 6.0 } else { 11.0 };
-        let thumb = ClipRect {
-            x: handle_x - thumb_width * 0.5,
-            y: center_y - 9.0,
-            width: thumb_width,
-            height: 18.0,
+            enabled,
+            fui,
+            left,
+            right,
+            center_y,
         };
-        output.push(item(
-            clip,
-            z.saturating_add(3),
-            Primitive::RoundedRect {
-                rect: if fui {
-                    ClipRect {
-                        x: thumb.x - 2.0,
-                        y: thumb.y - 2.0,
-                        width: thumb.width + 4.0,
-                        height: thumb.height + 4.0,
-                    }
-                } else {
-                    thumb
-                },
-                radius: 0.0,
-                color: if fui { theme.background } else { theme.accent },
-            },
-        ));
-        output.push(item(
-            clip,
-            z.saturating_add(4),
-            Primitive::RoundedRect {
-                rect: if fui {
-                    thumb
-                } else {
-                    ClipRect {
-                        x: thumb.x + 2.0,
-                        y: thumb.y + 2.0,
-                        width: (thumb.width - 4.0).max(0.0),
-                        height: (thumb.height - 4.0).max(0.0),
-                    }
-                },
-                radius: 0.0,
-                color: if fui { theme.accent } else { theme.text },
-            },
-        ));
+        geometry.paint_track(output, theme, left, handle_x);
+        geometry.paint_thumb(output, theme, handle_x, false);
         let value = value_text.unwrap_or_default().to_owned();
         let value_width = value_width.unwrap_or(0.0);
         output.push(item(
@@ -208,7 +293,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             theme,
             false,
         );
-        if let Some(font) = slider_value_text_font(world, entity, slider, theme)
+        if let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
             && let Primitive::TextWrapped {
                 style: Some(style), ..
             } = &mut value_primitive
@@ -384,4 +469,105 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             },
         },
     ));
+}
+
+pub(in crate::actions) struct RangeSliderPaint<'a> {
+    pub world: &'a World,
+    pub entity: Entity,
+    pub range: &'a RangeSlider,
+    pub value: &'a str,
+    pub value_width: f32,
+    pub rect: Rect,
+    pub clip: ClipRect,
+    pub z: i32,
+    pub enabled: bool,
+    pub focused: bool,
+    pub theme: &'a Theme,
+}
+
+pub(in crate::actions) fn paint_range_slider(
+    paint: RangeSliderPaint<'_>,
+    output: &mut Vec<DrawItem>,
+) {
+    let RangeSliderPaint {
+        world,
+        entity,
+        range,
+        value,
+        value_width,
+        rect,
+        clip,
+        z,
+        enabled,
+        focused,
+        theme,
+    } = paint;
+    let enabled = enabled && range.enabled;
+    let (left, right) = slider_track_x(rect, theme);
+    let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - 9.0;
+    let [low, high] = range.normalized_values();
+    let low_x = left + (right - left) * low as f32;
+    let high_x = left + (right - left) * high as f32;
+    let source_fui = world
+        .get::<ControlFrameTreatment>(entity)
+        .is_some_and(|treatment| *treatment == ControlFrameTreatment::Underlined);
+    let geometry = SourceSliderGeometry {
+        clip,
+        z,
+        enabled,
+        fui: source_fui,
+        left,
+        right,
+        center_y,
+    };
+    geometry.paint_track(output, theme, low_x, high_x);
+    let label = if range.label.is_empty() {
+        "RANGE"
+    } else {
+        range.label.as_str()
+    };
+    output.push(item(
+        clip,
+        z.saturating_add(2),
+        styled_text_primitive_for_entity(
+            world,
+            entity,
+            clip,
+            TextPlacement {
+                origin: [rect.x + 4.0, rect.y + 5.0],
+                text: label.to_owned(),
+            },
+            if enabled {
+                theme.accent
+            } else {
+                theme.disabled
+            },
+            theme,
+            false,
+        ),
+    ));
+    let mut value_primitive = styled_text_primitive_for_entity(
+        world,
+        entity,
+        clip,
+        TextPlacement {
+            origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
+            text: value.to_owned(),
+        },
+        if enabled { theme.text } else { theme.disabled },
+        theme,
+        false,
+    );
+    if let Some(font) = slider_value_text_font(world, entity, range.value_face.as_ref(), theme)
+        && let Primitive::TextWrapped {
+            style: Some(style), ..
+        } = &mut value_primitive
+    {
+        style.font = Some(font);
+        style.letter_spacing = LetterSpacing::default();
+    }
+    output.push(item(clip, z.saturating_add(2), value_primitive));
+    for (thumb, x) in [(RangeThumb::Lower, low_x), (RangeThumb::Upper, high_x)] {
+        geometry.paint_thumb(output, theme, x, focused && range.active_thumb == thumb);
+    }
 }

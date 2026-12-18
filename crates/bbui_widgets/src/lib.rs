@@ -116,7 +116,7 @@ pub use progress::{
     progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
 };
 pub use skeleton::{Skeleton, SkeletonShape};
-pub use sliders::Slider;
+pub use sliders::{RangeSlider, RangeThumb, Slider};
 pub use visual_effects::{
     SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry, SwitchStateColors,
     SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects,

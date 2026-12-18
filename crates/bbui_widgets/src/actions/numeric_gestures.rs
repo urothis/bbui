@@ -100,11 +100,146 @@ pub(super) fn slider_value_at_x(x: f32, left: f32, right: f32) -> f64 {
     }
 }
 
+pub(super) fn begin_range_slider_drag(
+    world: &mut World,
+    window: Entity,
+    target: Entity,
+    position: [f32; 2],
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(range) = world.get::<RangeSlider>(target).cloned() else {
+        return;
+    };
+    if !range.enabled || range.read_only {
+        return;
+    }
+    let rect = world
+        .get::<UiLayoutResult>(target)
+        .map(|layout| layout.rect)
+        .or_else(|| {
+            world
+                .get::<UiHitBox>(target)
+                .map(|hit| Rect::new(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height))
+        });
+    let Some(rect) = rect else {
+        return;
+    };
+    let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
+    let theme = styled_theme(world, target, &base_theme);
+    let (track_left, track_right) = slider_track_x(rect, &theme);
+    let before = range.values();
+    let bounds = range.bounds();
+    let position = slider_value_at_x(position[0], track_left, track_right);
+    let thumb = range.nearest_thumb(position);
+    if let Some(mut range) = world.get_mut::<RangeSlider>(target)
+        && range.set_thumb_normalized(thumb, position).unwrap_or(false)
+    {
+        emitted.push(WidgetEvent::RangeChanged {
+            target,
+            before,
+            after: range.values(),
+        });
+    }
+    world
+        .resource_mut::<WidgetInteractionState>()
+        .range_slider_drags
+        .insert(
+            window,
+            RangeSliderDrag {
+                target,
+                before,
+                bounds,
+                thumb,
+                track_left,
+                track_right,
+            },
+        );
+}
+
+pub(super) fn update_range_slider_drag(
+    world: &mut World,
+    window: Entity,
+    x: f32,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(drag) = world
+        .resource::<WidgetInteractionState>()
+        .range_slider_drags
+        .get(&window)
+        .copied()
+    else {
+        return;
+    };
+    if let Some(mut range) = world.get_mut::<RangeSlider>(drag.target)
+        && range.enabled
+        && !range.read_only
+        && range.bounds() == drag.bounds
+    {
+        let before = range.values();
+        let position = slider_value_at_x(x, drag.track_left, drag.track_right);
+        if range
+            .set_thumb_normalized(drag.thumb, position)
+            .unwrap_or(false)
+        {
+            emitted.push(WidgetEvent::RangeChanged {
+                target: drag.target,
+                before,
+                after: range.values(),
+            });
+        }
+    }
+}
+
+pub(super) fn finish_range_slider_drag(
+    world: &mut World,
+    drag: RangeSliderDrag,
+    cancelled: bool,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(mut range) = world.get_mut::<RangeSlider>(drag.target) else {
+        return;
+    };
+    if cancelled {
+        let _ = range.set_values(drag.before);
+        emitted.push(WidgetEvent::RangeCancelled {
+            target: drag.target,
+            restored: range.values(),
+        });
+    } else {
+        let after = range.values();
+        if after != drag.before {
+            emitted.push(WidgetEvent::RangeCommitted {
+                target: drag.target,
+                before: drag.before,
+                after,
+            });
+        }
+    }
+}
+
+pub(super) fn cancel_range_slider_drag(
+    world: &mut World,
+    window: Entity,
+    emitted: &mut Vec<WidgetEvent>,
+) -> bool {
+    let drag = world
+        .resource_mut::<WidgetInteractionState>()
+        .range_slider_drags
+        .remove(&window);
+    if let Some(drag) = drag {
+        finish_range_slider_drag(world, drag, true, emitted);
+        true
+    } else {
+        false
+    }
+}
+
 pub(super) fn begin_slider_drag(
     world: &mut World,
     window: Entity,
     target: Entity,
     position: [f32; 2],
+    emitted: &mut Vec<WidgetEvent>,
 ) {
     let Some(slider) = world.get::<Slider>(target).cloned() else {
         return;
@@ -136,6 +271,14 @@ pub(super) fn begin_slider_drag(
     if let Some(mut slider) = world.get_mut::<Slider>(target) {
         let _ =
             slider.set_normalized_value(slider_value_at_x(position[0], track_left, track_right));
+        let after = slider.typed_value();
+        if after != before {
+            emitted.push(WidgetEvent::NumericChanging {
+                target,
+                before,
+                after,
+            });
+        }
     }
     world
         .resource_mut::<WidgetInteractionState>()
@@ -153,7 +296,12 @@ pub(super) fn begin_slider_drag(
         );
 }
 
-pub(super) fn update_slider_drag(world: &mut World, window: Entity, x: f32) {
+pub(super) fn update_slider_drag(
+    world: &mut World,
+    window: Entity,
+    x: f32,
+    emitted: &mut Vec<WidgetEvent>,
+) {
     let Some(drag) = world
         .resource::<WidgetInteractionState>()
         .slider_drags
@@ -168,8 +316,17 @@ pub(super) fn update_slider_drag(world: &mut World, window: Entity, x: f32) {
         && slider.typed_min() == drag.min
         && slider.typed_max() == drag.max
     {
+        let before = slider.typed_value();
         let _ =
             slider.set_normalized_value(slider_value_at_x(x, drag.track_left, drag.track_right));
+        let after = slider.typed_value();
+        if after != before {
+            emitted.push(WidgetEvent::NumericChanging {
+                target: drag.target,
+                before,
+                after,
+            });
+        }
     }
 }
 
@@ -654,6 +811,13 @@ pub(super) fn cancel_gestures(world: &mut World, window: Entity, emitted: &mut V
         .remove(&window)
     {
         finish_slider_drag(world, drag, true, emitted);
+    }
+    if let Some(drag) = world
+        .resource_mut::<WidgetInteractionState>()
+        .range_slider_drags
+        .remove(&window)
+    {
+        finish_range_slider_drag(world, drag, true, emitted);
     }
     if let Some(drag) = world
         .resource_mut::<WidgetInteractionState>()

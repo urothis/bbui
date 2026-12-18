@@ -1,5 +1,5 @@
 use super::*;
-use crate::IconButtonAssetStatus;
+use crate::{IconButtonAssetStatus, RangeSlider, RangeThumb};
 use bbui_core::UiLiveRegion;
 use bbui_core::{UiChildren, UiFocusable, UiParent};
 use bbui_style::{ThemeColorToken, UiAnimationSpec};
@@ -795,6 +795,28 @@ fn slider_declaration_spawns_a_focusable_bounded_control() {
         world.get::<UiLayoutNode>(entity).unwrap().size.width,
         UiLength::Px(260.0)
     );
+}
+
+#[test]
+fn range_slider_reconciliation_keeps_the_selected_thumb() {
+    let mut world = World::new();
+    let first = RangeSlider::new([20.0, 80.0], 0.0, 100.0, 5.0)
+        .unwrap()
+        .with_label("Band");
+    let entity = WidgetTree::new(WidgetNode::widget(first).with_key("band"))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert!(world.get::<UiFocusable>(entity).is_some());
+    world.get_mut::<RangeSlider>(entity).unwrap().active_thumb = RangeThumb::Upper;
+    let next = RangeSlider::new([25.0, 85.0], 0.0, 100.0, 5.0)
+        .unwrap()
+        .with_label("Band");
+    WidgetTree::new(WidgetNode::widget(next).with_key("band"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    let range = world.get::<RangeSlider>(entity).unwrap();
+    assert_eq!(range.values(), [25.0, 85.0]);
+    assert_eq!(range.active_thumb, RangeThumb::Upper);
 }
 
 #[test]

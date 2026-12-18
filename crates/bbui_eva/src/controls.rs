@@ -7,7 +7,7 @@ use bbui_widgets::{
     Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
     ChoiceTabsTreatment, ChoiceTabsVariant, ControlFrameTreatment, DataTable, Dropdown,
     DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, RadioGroup, RadioRowMetrics,
-    UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
+    RangeSlider, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
 use bevy_ecs::component::Component;
 use std::collections::HashSet;
@@ -1227,6 +1227,54 @@ pub fn slider(
     .with_letter_spacing(0.96 * theme.font_scale)
     .with_width(UiLength::Fill(1.0))
     .with_height(UiLength::Px(64.0 * theme.density))
+}
+
+/// Two-thumb source slider. The host owns the selected pair and receives
+/// continuous `RangeChanged` events during pointer or keyboard interaction.
+pub fn range_slider(
+    theme: &EvaTheme,
+    label: impl Into<String>,
+    values: [f64; 2],
+    min: f64,
+    max: f64,
+    step: f64,
+    visuals: &EvaVisuals,
+) -> Result<WidgetNode, &'static str> {
+    let fui = theme.preset != EvaPreset::Original;
+    let mut range =
+        RangeSlider::new(values, min, max, step)?.with_label(label.into().to_uppercase());
+    range.value_face = Some(theme.typography.face(EvaFontRole::Mono).clone());
+    let mut node = styled(
+        theme,
+        WidgetNode::widget(range),
+        EvaTone::Live,
+        visuals,
+        false,
+    );
+    let mut style = node.style.take().unwrap_or_default();
+    style.set(
+        UiStyleProperty::Background,
+        UiStyleValue::Color(visuals.background.unwrap_or(theme.palette.background)),
+    );
+    style.set(
+        UiStyleProperty::BorderColor,
+        UiStyleValue::Color(visuals.border.unwrap_or(theme.palette.border)),
+    );
+    style.set(
+        UiStyleProperty::FontSize,
+        UiStyleValue::Scalar(12.0 * theme.font_scale),
+    );
+    Ok(node
+        .with_component(if fui {
+            ControlFrameTreatment::Underlined
+        } else {
+            ControlFrameTreatment::Framed
+        })
+        .with_style(style)
+        .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
+        .with_letter_spacing(0.96 * theme.font_scale)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Px(64.0 * theme.density)))
 }
 
 /// One toggle per stable ID. BBUI button events carry the key back to the host.

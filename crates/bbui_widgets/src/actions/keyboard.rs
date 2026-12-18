@@ -194,6 +194,71 @@ pub(super) fn handle_slider_key(
     }
 }
 
+pub(super) fn handle_range_slider_key(
+    world: &mut World,
+    target: Entity,
+    key: UiKeyCode,
+    modifiers: UiModifiers,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(mut range) = world.get_mut::<RangeSlider>(target) else {
+        return;
+    };
+    if !range.enabled || range.read_only {
+        return;
+    }
+    if key == UiKeyCode::Space {
+        range.active_thumb = match range.active_thumb {
+            RangeThumb::Lower => RangeThumb::Upper,
+            RangeThumb::Upper => RangeThumb::Lower,
+        };
+        return;
+    }
+    let before = range.values();
+    let [min, max] = range.bounds();
+    let [lower, upper] = range.normalized_values();
+    let position = match range.active_thumb {
+        RangeThumb::Lower => lower,
+        RangeThumb::Upper => upper,
+    };
+    let step = if max > min {
+        (range.step() / (max - min)).abs()
+    } else {
+        0.0
+    };
+    let delta = if modifiers.control || matches!(key, UiKeyCode::PageUp | UiKeyCode::PageDown) {
+        step * 10.0
+    } else if modifiers.shift {
+        step * 0.1
+    } else {
+        step
+    };
+    let next = match key {
+        UiKeyCode::ArrowLeft | UiKeyCode::ArrowDown | UiKeyCode::PageDown => position - delta,
+        UiKeyCode::ArrowRight | UiKeyCode::ArrowUp | UiKeyCode::PageUp => position + delta,
+        UiKeyCode::Home => 0.0,
+        UiKeyCode::End => 1.0,
+        _ => return,
+    };
+    let active_thumb = range.active_thumb;
+    if range
+        .set_thumb_normalized(active_thumb, next)
+        .unwrap_or(false)
+    {
+        let after = range.values();
+        emitted.push(WidgetEvent::RangeChanged {
+            target,
+            before,
+            after,
+        });
+        emitted.push(WidgetEvent::RangeCommitted {
+            target,
+            before,
+            after,
+        });
+    }
+}
+
 pub(super) fn handle_key(
     world: &mut World,
     target: Entity,
@@ -321,6 +386,10 @@ pub(super) fn handle_key(
     }
     if world.get::<Slider>(target).is_some() {
         handle_slider_key(world, target, key, modifiers, emitted);
+        return;
+    }
+    if world.get::<RangeSlider>(target).is_some() {
+        handle_range_slider_key(world, target, key, modifiers, emitted);
         return;
     }
     if world.get::<TextBuffer>(target).is_some() {

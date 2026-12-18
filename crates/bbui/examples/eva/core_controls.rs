@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1510.0;
+const HEIGHT: f32 = 1580.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "core-controls-gallery";
 #[cfg(test)]
@@ -50,6 +50,10 @@ fn toggles(theme: &EvaTheme, visuals: &EvaVisuals, stage: usize) -> WidgetNode {
         .with_width(UiLength::Px(348.0))
         .with_height(UiLength::Px(86.0))
 }
+#[expect(
+    clippy::expect_used,
+    reason = "the gallery uses a fixed valid range fixture"
+)]
 fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
     let theme = EvaTheme::new(preset, kind);
     let plain = EvaVisuals::default();
@@ -180,6 +184,18 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                 .with_height(UiLength::Px(104.0)),
                 controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &plain)
                     .with_height(UiLength::Px(55.0)),
+                controls::range_slider(
+                    &theme,
+                    "SIGNAL BAND",
+                    [25.0, 75.0],
+                    0.0,
+                    100.0,
+                    5.0,
+                    &plain,
+                )
+                .expect("valid signal band")
+                .with_key(format!("signal-band-{name}"))
+                .with_height(UiLength::Px(55.0)),
                 heading("05 / TABS", &theme),
                 controls::tabs_with_panel(
                     &theme,
@@ -226,7 +242,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(1285.0)),
+        .with_height(UiLength::Px(1340.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

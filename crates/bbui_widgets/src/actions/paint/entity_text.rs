@@ -91,6 +91,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
     if let Some(label) = world.get::<Label>(entity) {
         let composite = world.get::<NumericField>(entity).is_some()
             || world.get::<Slider>(entity).is_some()
+            || world.get::<RangeSlider>(entity).is_some()
             || world.get::<TextField>(entity).is_some()
             || world.get::<TextArea>(entity).is_some()
             || world.get::<Dropdown>(entity).is_some();
@@ -226,6 +227,32 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             camera_items.push(item(clip, z, primitive));
             return true;
         }
+    }
+    if let Some(range) = world.get::<RangeSlider>(entity).cloned() {
+        let [low, high] = range.values();
+        let value = format!("{low} – {high}");
+        let value_width = range_value_text_width(world, entity, &range, &value, theme);
+        let focused = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| focus.state(layout.window))
+            .is_some_and(|state| state.focused == Some(entity));
+        paint_range_slider(
+            RangeSliderPaint {
+                world,
+                entity,
+                range: &range,
+                value: &value,
+                value_width,
+                rect,
+                clip,
+                z,
+                enabled,
+                focused,
+                theme,
+            },
+            camera_items,
+        );
+        return true;
     }
     if let Some(slider) = world.get::<Slider>(entity).cloned() {
         let label = world

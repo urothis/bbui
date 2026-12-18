@@ -1664,6 +1664,31 @@ pub(super) fn slider_exposes_bounded_value_and_read_only_state() {
 }
 
 #[test]
+fn range_slider_exposes_active_handle_and_clamped_bounds() {
+    let mut world = World::new();
+    let entity = world
+        .spawn((
+            UiNode,
+            Label::new("Signal band"),
+            RangeSlider::new([25.0, 75.0], 0.0, 100.0, 5.0).unwrap(),
+        ))
+        .id();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(entity).unwrap().0;
+    assert_eq!(node.role(), Role::Slider);
+    assert_eq!(node.label(), Some("Signal band lower handle"));
+    assert_eq!(node.numeric_value(), Some(25.0));
+    assert_eq!(node.max_numeric_value(), Some(75.0));
+    assert!(node.supports_action(Action::Increment));
+    world.get_mut::<RangeSlider>(entity).unwrap().active_thumb = bbui_widgets::RangeThumb::Upper;
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(entity).unwrap().0;
+    assert_eq!(node.label(), Some("Signal band upper handle"));
+    assert_eq!(node.numeric_value(), Some(75.0));
+    assert_eq!(node.min_numeric_value(), Some(25.0));
+}
+
+#[test]
 pub(super) fn disabled_and_read_only_controls_do_not_advertise_edit_actions() {
     let mut world = World::new();
     let mut checkbox = Checkbox::new("Locked", false);

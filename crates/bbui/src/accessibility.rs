@@ -26,8 +26,8 @@ use bbui_widgets::{
     IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, MeterValue,
     MeterValueText, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl, NodeGraphSocketControl,
     NumericExpressionVariables, NumericField, NumericValue, Panel, PanelGroup, PreviewGrid,
-    Progress, RadioGroup, RadioOptionControl, Slider, SocketDirection, TextArea, TextField,
-    ToggleButtonPressed, Tooltip, TreeModel,
+    Progress, RadioGroup, RadioOptionControl, RangeSlider, Slider, SocketDirection, TextArea,
+    TextField, ToggleButtonPressed, Tooltip, TreeModel,
 };
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
@@ -514,6 +514,7 @@ pub struct AccessControlQueries<'w, 's> {
     colors: Query<'w, 's, &'static HsvColorEditor>,
     numbers: Query<'w, 's, &'static NumericField>,
     sliders: Query<'w, 's, &'static Slider>,
+    ranges: Query<'w, 's, &'static RangeSlider>,
     numeric_variables: Query<'w, 's, &'static NumericExpressionVariables>,
     curves: Query<'w, 's, &'static CurveEditor>,
     collection_items: Query<'w, 's, &'static CollectionItemControl>,
@@ -883,6 +884,15 @@ pub fn route_accessibility_actions(
                         target,
                         WidgetActionKind::HsvColorSetHex(value.to_string()),
                     ));
+                } else if let Some(ActionData::Value(value)) = &request.data
+                    && controls.ranges.get(target).is_ok()
+                {
+                    if let Ok(value) = value.parse::<f64>() {
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::SetNumber(value),
+                        ));
+                    }
                 } else if let Some(ActionData::Value(value)) = &request.data {
                     let field = controls.numbers.get(target).ok().or_else(|| {
                         controls
@@ -906,7 +916,12 @@ pub fn route_accessibility_actions(
                         ));
                     }
                 } else if let Some(ActionData::NumericValue(value)) = &request.data {
-                    if let Ok(header) = controls.table_headers.get(target) {
+                    if controls.ranges.get(target).is_ok() {
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::SetNumber(*value),
+                        ));
+                    } else if let Ok(header) = controls.table_headers.get(target) {
                         actions.push(WidgetAction::new(
                             target,
                             WidgetActionKind::DataTableResizeColumn {

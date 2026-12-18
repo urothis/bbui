@@ -188,6 +188,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<Badge>,
             Changed<KeyboardHint>,
             Changed<MeterValue>,
+            Changed<RangeSlider>,
         )>,
     >,
     models_a: Query<
@@ -415,6 +416,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 ChoiceTabs,
                 NumericField,
                 Slider,
+                RangeSlider,
                 TextField,
                 TextArea,
                 Dropdown,

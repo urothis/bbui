@@ -2,7 +2,7 @@
 
 use crate::{NumericField, NumericFieldKind, NumericValue};
 use bbui_text::UiFontFace;
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Component, Entity, World};
 use std::ops::{Deref, DerefMut};
 
 /// A range control backed by the same normalization, defaults, units, and
@@ -198,6 +198,194 @@ impl Slider {
     }
 }
 
+/// The two independently addressable handles of a bounded range slider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RangeThumb {
+    #[default]
+    Lower,
+    Upper,
+}
+
+/// A two-thumb range using the same numeric normalization as [`Slider`].
+/// Values stay ordered, including when either handle is dragged into the other.
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub struct RangeSlider {
+    lower: Slider,
+    upper: Slider,
+    pub label: String,
+    pub enabled: bool,
+    pub read_only: bool,
+    pub active_thumb: RangeThumb,
+    pub value_face: Option<UiFontFace>,
+}
+
+impl RangeSlider {
+    pub fn new(values: [f64; 2], min: f64, max: f64, step: f64) -> Result<Self, &'static str> {
+        if !values.iter().all(|value| value.is_finite()) || values[0] > values[1] {
+            return Err("range slider values must be finite and ordered");
+        }
+        let lower = Slider::new(values[0], min, max, step)?;
+        let upper = Slider::new(values[1], min, max, step)?;
+        if lower.value_projection() > upper.value_projection() {
+            return Err("range slider values must remain ordered after normalization");
+        }
+        Ok(Self {
+            lower,
+            upper,
+            label: String::new(),
+            enabled: true,
+            read_only: false,
+            active_thumb: RangeThumb::Lower,
+            value_face: None,
+        })
+    }
+
+    pub fn values(&self) -> [f64; 2] {
+        [self.lower.value_projection(), self.upper.value_projection()]
+    }
+
+    pub fn with_label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn normalized_values(&self) -> [f64; 2] {
+        [self.lower.normalized_value(), self.upper.normalized_value()]
+    }
+
+    pub fn bounds(&self) -> [f64; 2] {
+        self.lower.range()
+    }
+
+    pub fn step(&self) -> f64 {
+        self.lower.step_projection()
+    }
+
+    pub fn active_value(&self) -> f64 {
+        match self.active_thumb {
+            RangeThumb::Lower => self.lower.value_projection(),
+            RangeThumb::Upper => self.upper.value_projection(),
+        }
+    }
+
+    pub fn active_bounds(&self) -> [f64; 2] {
+        match self.active_thumb {
+            RangeThumb::Lower => [self.bounds()[0], self.upper.value_projection()],
+            RangeThumb::Upper => [self.lower.value_projection(), self.bounds()[1]],
+        }
+    }
+
+    pub fn set_active_value(&mut self, value: f64) -> Result<bool, &'static str> {
+        if !value.is_finite() {
+            return Err("range slider value must be finite");
+        }
+        let [min, max] = self.bounds();
+        let position = if max > min {
+            (value.clamp(min, max) - min) / (max - min)
+        } else {
+            0.5
+        };
+        self.set_thumb_normalized(self.active_thumb, position)
+    }
+
+    pub fn nearest_thumb(&self, position: f64) -> RangeThumb {
+        let [lower, upper] = self.normalized_values();
+        let lower_distance = (position - lower).abs();
+        let upper_distance = (position - upper).abs();
+        if lower_distance < upper_distance {
+            RangeThumb::Lower
+        } else if upper_distance < lower_distance {
+            RangeThumb::Upper
+        } else {
+            self.active_thumb
+        }
+    }
+
+    pub fn set_thumb_normalized(
+        &mut self,
+        thumb: RangeThumb,
+        position: f64,
+    ) -> Result<bool, &'static str> {
+        if !position.is_finite() {
+            return Err("range slider position must be finite");
+        }
+        if !self.enabled || self.read_only {
+            return Ok(false);
+        }
+        let [lower, upper] = self.normalized_values();
+        let position = match thumb {
+            RangeThumb::Lower => position.clamp(0.0, upper),
+            RangeThumb::Upper => position.clamp(lower, 1.0),
+        };
+        let [min, max] = self.bounds();
+        let step = self.step();
+        let raw = min + (max - min) * position;
+        let steps = (raw - min) / step;
+        let snapped = if position == 1.0 {
+            max
+        } else if position == 0.0 {
+            min
+        } else if steps.is_finite() {
+            (min + steps.round() * step).clamp(min, max)
+        } else {
+            raw
+        };
+        let changed = match thumb {
+            RangeThumb::Lower => self
+                .lower
+                .set_value(snapped.min(self.upper.value_projection()))?,
+            RangeThumb::Upper => self
+                .upper
+                .set_value(snapped.max(self.lower.value_projection()))?,
+        };
+        self.active_thumb = thumb;
+        Ok(changed)
+    }
+
+    pub fn set_values(&mut self, values: [f64; 2]) -> Result<bool, &'static str> {
+        if !values.iter().all(|value| value.is_finite()) || values[0] > values[1] {
+            return Err("range slider values must be finite and ordered");
+        }
+        // Both fields share the same finite bounds. Clamping is monotone, so
+        // an ordered input remains ordered without copying either field.
+        let lower_changed = self.lower.field.restore_value(values[0])?;
+        let upper_changed = self.upper.field.restore_value(values[1])?;
+        Ok(lower_changed || upper_changed)
+    }
+}
+
+impl crate::WidgetDefinition for RangeSlider {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(260.0),
+            bbui_layout::UiLength::Px(48.0),
+        )
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let [lower, upper] = self.values();
+        if !lower.is_finite() || !upper.is_finite() || lower > upper {
+            return Err("range slider values must be finite and ordered".into());
+        }
+        Ok(())
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        let mut range = self.clone();
+        if let Some(previous) = world.get::<Self>(entity) {
+            range.active_thumb = previous.active_thumb;
+        }
+        world.entity_mut(entity).insert((
+            range,
+            crate::Label::new(self.label.clone()),
+            bbui_core::UiFocusable,
+            bbui_core::UiTabIndex(0),
+            bbui_style::UiRole::new("range-slider"),
+        ));
+    }
+}
+
 impl Deref for Slider {
     type Target = NumericField;
 
@@ -215,6 +403,30 @@ impl DerefMut for Slider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_slider_keeps_ordered_values_at_crossing_and_step_boundaries() {
+        let mut range = RangeSlider::new([20.0, 80.0], 0.0, 100.0, 5.0).unwrap();
+        assert_eq!(range.values(), [20.0, 80.0]);
+        assert_eq!(range.nearest_thumb(0.9), RangeThumb::Upper);
+        assert!(range.set_thumb_normalized(RangeThumb::Lower, 0.95).unwrap());
+        assert_eq!(range.values(), [80.0, 80.0]);
+        assert!(!range.set_thumb_normalized(RangeThumb::Upper, 0.35).unwrap());
+        assert_eq!(range.values(), [80.0, 80.0]);
+        assert!(range.set_thumb_normalized(RangeThumb::Upper, 1.0).unwrap());
+        assert_eq!(range.values(), [80.0, 100.0]);
+    }
+
+    #[test]
+    fn range_slider_rejects_invalid_host_snapshots_and_respects_read_only() {
+        assert!(RangeSlider::new([80.0, 20.0], 0.0, 100.0, 1.0).is_err());
+        let mut range = RangeSlider::new([20.0, 80.0], 0.0, 100.0, 1.0).unwrap();
+        assert!(range.set_values([f64::NAN, 40.0]).is_err());
+        assert_eq!(range.values(), [20.0, 80.0]);
+        range.read_only = true;
+        assert!(!range.set_thumb_normalized(RangeThumb::Lower, 0.5).unwrap());
+        assert_eq!(range.values(), [20.0, 80.0]);
+    }
 
     #[test]
     fn full_width_unsigned_slider_keeps_exact_endpoints() {

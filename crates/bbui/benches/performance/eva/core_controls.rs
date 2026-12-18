@@ -166,7 +166,11 @@ fn bilingual_switch_scene(count: usize) -> (App, Entity) {
     (app, target.unwrap_or(root))
 }
 
-fn slider_scene(count: usize) -> (App, Entity) {
+#[expect(
+    clippy::expect_used,
+    reason = "the benchmark uses a fixed valid range fixture"
+)]
+fn slider_scene(count: usize, two_thumb: bool) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -193,8 +197,21 @@ fn slider_scene(count: usize) -> (App, Entity) {
     let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
     let visuals = EvaVisuals::default();
     let nodes = (0..count).map(|at| {
-        controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &visuals)
-            .with_key(format!("slider:{at}"))
+        let node = if two_thumb {
+            controls::range_slider(
+                &theme,
+                "SIGNAL BAND",
+                [25.0, 75.0],
+                0.0,
+                100.0,
+                5.0,
+                &visuals,
+            )
+            .expect("valid benchmark range")
+        } else {
+            controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &visuals)
+        };
+        node.with_key(format!("slider:{at}"))
     });
     assert!(
         WidgetTree::new(WidgetNode::column(nodes))
@@ -396,6 +413,10 @@ fn table_scene(count: usize) -> (App, Entity) {
     assert!(target.is_some(), "bench scene must include a table");
     (app, target.unwrap_or(root))
 }
+#[expect(
+    clippy::expect_used,
+    reason = "the benchmark uses fixed valid range fixtures"
+)]
 pub fn bench(c: &mut Criterion) {
     let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let fui_theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
@@ -562,6 +583,22 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("eva/core_range_slider_build", |b| {
+        b.iter(|| {
+            black_box(
+                controls::range_slider(
+                    &fui_theme,
+                    "SIGNAL BAND",
+                    [25.0, 75.0],
+                    0.0,
+                    100.0,
+                    5.0,
+                    &visuals,
+                )
+                .expect("valid benchmark range"),
+            )
+        })
+    });
     c.bench_function("eva/core_tabs_with_panel_build", |b| {
         b.iter(|| {
             black_box(controls::tabs_with_panel(
@@ -630,11 +667,11 @@ pub fn bench(c: &mut Criterion) {
             changed_tabs.update();
         })
     });
-    let (mut idle_sliders, _) = slider_scene(48);
+    let (mut idle_sliders, _) = slider_scene(48, false);
     c.bench_function("eva/core_slider_idle_48", |b| {
         b.iter(|| idle_sliders.update())
     });
-    let (mut changed_sliders, slider_target) = slider_scene(48);
+    let (mut changed_sliders, slider_target) = slider_scene(48, false);
     let mut slider_value = 68.0;
     c.bench_function("eva/core_slider_change_one_of_48", |b| {
         b.iter(|| {
@@ -655,6 +692,34 @@ pub fn bench(c: &mut Criterion) {
                     .is_ok()
             );
             changed_sliders.update();
+        })
+    });
+    let (mut idle_ranges, _) = slider_scene(48, true);
+    c.bench_function("eva/core_range_slider_idle_48", |b| {
+        b.iter(|| idle_ranges.update())
+    });
+    let (mut changed_ranges, range_target) = slider_scene(48, true);
+    let mut lower = 25.0;
+    c.bench_function("eva/core_range_slider_change_one_of_48", |b| {
+        b.iter(|| {
+            lower = if lower == 25.0 { 30.0 } else { 25.0 };
+            let node = controls::range_slider(
+                &fui_theme,
+                "SIGNAL BAND",
+                [lower, 75.0],
+                0.0,
+                100.0,
+                5.0,
+                &visuals,
+            )
+            .expect("valid benchmark range")
+            .with_key("slider:24");
+            assert!(
+                WidgetTree::new(node)
+                    .reconcile(changed_ranges.world_mut(), range_target)
+                    .is_ok()
+            );
+            changed_ranges.update();
         })
     });
     c.bench_function("eva/core_input_group_build", |b| {
