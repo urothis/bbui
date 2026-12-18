@@ -9,12 +9,16 @@ The architecture migration belongs to the single Eva draft PR. The target is a t
 - [x] Move overlays, Hex Field, Solenoid Graph, Waveform, and SyncView models and retained painters into `bbui_eva`. Their idle paint path uses summary ticks; changed entities are passed directly to painters.
 - [x] Move Eva control and display composition builders into `bbui_eva`. Reusable tab, dropdown, and radio geometry and visual treatments now use typed widget data instead of Eva role strings.
 - [x] Move Eva-specific model, composition, input, paint, accessibility, fonts, and GPU material code out of the production `bbui_widgets`, `bbui`, and `bbui_render` paths. `bbui_eva::EvaPlugin` registers those paths through reusable typed widget, theme, accessibility, and GPU material hooks.
-- [x] Verify the complete 42-entry inventory in Original, Modern, and Mono on dark and light surfaces; run core, package, external fixture, and GPU tests.
-- [x] Measure same-machine idle and one-change CPU targets and all 22 hardware Vulkan galleries against the 120 Hz offscreen budget; refresh screenshots and 60 fps WebP media after validation.
+- [x] Mount the complete 42-entry component inventory in Original, Modern, and Mono on dark and light surfaces; run core, package, external fixture, and GPU tests.
+- [x] Measure same-machine idle and one-change CPU targets and all hardware Vulkan galleries against the 120 Hz offscreen budget for the package migration checkpoint.
+- [ ] Complete the separate [published-source parity audit](source-audit.md) for all 43 entries and clear its open CPU gates.
+- [ ] Refresh final screenshots and 60 fps WebP media after source parity and performance validation.
 
 Applications install `BbuiPlugin` and then `EvaPlugin`. `bbui` has an Eva development dependency for its galleries and benchmarks; the generic crates do not depend on Eva in production. A small `#[cfg(test)]` source fixture remains in `bbui_widgets` so its existing integration tests can exercise the shared controls with Eva compositions without creating a circular crate dependency. It is absent from library builds.
 
 External packages use `WidgetDefinition` with `WidgetNode::widget`, typed `UiThemeScope` tokens, `register_accessibility_node_provider`, and `register_ui_paint_material`. Eva package painters resolve deferred GPU recipes into `CustomMaterial` handles before publishing keyed fragments, so each change reaches the display list once. Declarative `UiPaint` recipes use a separate package resolver; a sparse package marker prevents unrelated paint changes from waking it. Both caches update material assets in place and retire them when their owners disappear. The generic renderer retains draw nodes and never interprets Eva shader uniforms.
+
+Package registration and inventory coverage are complete architecture milestones. The source audit remains open for 30 entries, including visual or interaction differences and final media. A checked-in gallery capture records its own checkpoint; it is not evidence that later source changes have been recaptured.
 
 ## Performance checkpoint
 
