@@ -1364,13 +1364,13 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         let tick = &chart.labels[start + index];
         let width = (plot.width / 3.0).clamp(30.0, 90.0);
         let label_x = (x - width * 0.5)
-            .max(rect.x + 6.0)
+            .max(if chart.axes { plot.x + 4.0 } else { rect.x + 6.0 })
             .min(rect.x + rect.width - width - 6.0);
         typeface.draw_box(
             output,
             clip,
             z + 8,
-            [label_x, plot.y + plot.height + 4.0],
+            [label_x, plot.y + plot.height + 7.0],
             width,
             Justify::Center,
             tick.clone(),
