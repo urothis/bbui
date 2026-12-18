@@ -1,7 +1,7 @@
 //! Compact, single-choice tabs for settings and view modes.
 
 use bbui_core::{UiDirty, UiDirtyDomain, UiFocusable, UiTabIndex};
-use bbui_layout::{UiLayoutNode, UiLength};
+use bbui_layout::{UiIntrinsicSize, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, Theme, UiReducedMotion};
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Component;
@@ -64,13 +64,27 @@ pub struct ChoiceTabs {
 
 impl crate::WidgetDefinition for ChoiceTabs {
     fn default_layout(&self) -> UiLayoutNode {
-        UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
+        UiLayoutNode::leaf(
+            UiLength::Px(300.0),
+            if matches!(self.treatment, ChoiceTabsTreatment::Segmented { .. }) {
+                UiLength::Auto
+            } else {
+                UiLength::Px(34.0)
+            },
+        )
     }
 
     fn insert(&self, world: &mut World, entity: Entity) {
         world
             .entity_mut(entity)
             .insert((self.clone(), UiFocusable, UiTabIndex(0)));
+        if matches!(self.treatment, ChoiceTabsTreatment::Segmented { .. })
+            && world.get::<UiIntrinsicSize>(entity).is_none()
+        {
+            world
+                .entity_mut(entity)
+                .insert(UiIntrinsicSize([300.0, 34.0]));
+        }
     }
 }
 

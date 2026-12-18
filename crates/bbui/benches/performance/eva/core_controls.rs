@@ -230,7 +230,7 @@ fn slider_scene(count: usize, two_thumb: bool) -> (App, Entity) {
     (app, target.unwrap_or(root))
 }
 
-fn segmented_scene(count: usize) -> (App, Entity) {
+fn segmented_scene(count: usize, wrapped: bool) -> (App, Entity) {
     let mut app = App::new();
     app.add_plugins((
         CorePlugin,
@@ -257,7 +257,7 @@ fn segmented_scene(count: usize) -> (App, Entity) {
     let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
     let visuals = EvaVisuals::default();
     let nodes = (0..count).map(|at| {
-        controls::segmented_control_with_tones(
+        let node = controls::segmented_control_with_tones(
             &theme,
             [
                 ("STANDBY".into(), bbui_eva::EvaTone::Live),
@@ -268,8 +268,16 @@ fn segmented_scene(count: usize) -> (App, Entity) {
             &visuals,
         )
         .with_key(format!("segmented:{at}"))
-        .with_width(bbui_layout::UiLength::Px(300.0))
-        .with_height(bbui_layout::UiLength::Px(32.0))
+        .with_width(bbui_layout::UiLength::Px(if wrapped {
+            120.0
+        } else {
+            300.0
+        }));
+        if wrapped {
+            node
+        } else {
+            node.with_height(bbui_layout::UiLength::Px(32.0))
+        }
     });
     assert!(
         WidgetTree::new(WidgetNode::column(nodes))
@@ -540,11 +548,11 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
-    let (mut idle_segmented, _) = segmented_scene(48);
+    let (mut idle_segmented, _) = segmented_scene(48, false);
     c.bench_function("eva/core_segmented_idle_48", |b| {
         b.iter(|| idle_segmented.update())
     });
-    let (mut changed_segmented, segmented_target) = segmented_scene(48);
+    let (mut changed_segmented, segmented_target) = segmented_scene(48, false);
     let mut selected_segment = 0usize;
     c.bench_function("eva/core_segmented_change_one_of_48", |b| {
         b.iter(|| {
@@ -569,6 +577,11 @@ pub fn bench(c: &mut Criterion) {
             );
             changed_segmented.update();
         })
+    });
+    let (mut wrapped_segmented, _) = segmented_scene(48, true);
+    wrapped_segmented.update();
+    c.bench_function("eva/core_segmented_wrapped_idle_48", |b| {
+        b.iter(|| wrapped_segmented.update())
     });
     c.bench_function("eva/core_slider_build", |b| {
         b.iter(|| {

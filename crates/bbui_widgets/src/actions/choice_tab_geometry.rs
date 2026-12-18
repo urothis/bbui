@@ -6,6 +6,7 @@ use super::*;
 pub(super) struct ChoiceTabGeometry {
     pub(super) frame: Rect,
     pub(super) cells: Vec<Rect>,
+    pub(super) natural_height: f32,
 }
 
 impl ChoiceTabGeometry {
@@ -21,11 +22,14 @@ impl ChoiceTabGeometry {
         let t = position - before as f32;
         let a = self.cells[before];
         let b = self.cells[after];
+        if (a.y - b.y).abs() > 0.5 {
+            return Some(if t < 0.5 { a } else { b });
+        }
         Some(Rect {
             x: a.x + (b.x - a.x) * t,
-            y: a.y,
+            y: a.y + (b.y - a.y) * t,
             width: a.width + (b.width - a.width) * t,
-            height: a.height,
+            height: a.height + (b.height - a.height) * t,
         })
     }
 
@@ -60,34 +64,68 @@ pub(super) fn measured_segmented_geometry(
         .iter()
         .map(|label| measured_text_width(world, owner, label, theme).max(0.0) + 24.0)
         .collect();
-    let total = widths.iter().sum::<f32>();
-    let fit = if total > available {
-        available / total
+    let row_height = (theme.font_size * theme.line_height + 12.0).max(24.0);
+    let mut rows = 1usize;
+    let mut row_width = 0.0_f32;
+    for width in &widths {
+        let width = width.min(available);
+        if row_width > 0.0 && row_width + width > available {
+            rows += 1;
+            row_width = 0.0;
+        }
+        row_width += width;
+    }
+    let natural_height = if rows == 1 {
+        34.0
     } else {
-        1.0
+        rows as f32 * row_height + 2.0 * inset
     };
+    let wrapped = rows > 1 && rect.height + 0.5 >= natural_height;
     let mut x = rect.x + inset;
+    let mut y = rect.y + inset;
+    let mut max_x = x;
+    let total = widths.iter().sum::<f32>();
+    let fit = if wrapped || total <= available {
+        1.0
+    } else {
+        available / total
+    };
     let cells = widths
         .into_iter()
         .map(|width| {
-            let width = width * fit;
+            let width = if wrapped {
+                width.min(available)
+            } else {
+                width * fit
+            };
+            if wrapped && x > rect.x + inset && x + width > rect.x + inset + available {
+                max_x = max_x.max(x);
+                x = rect.x + inset;
+                y += row_height;
+            }
             let cell = Rect {
                 x,
-                y: rect.y + inset,
+                y,
                 width,
-                height: (rect.height - 2.0 * inset).max(0.0),
+                height: if wrapped {
+                    row_height
+                } else {
+                    (rect.height - 2.0 * inset).max(0.0)
+                },
             };
             x += width;
             cell
         })
         .collect();
+    max_x = max_x.max(x);
     Some(ChoiceTabGeometry {
         frame: Rect {
             x: rect.x,
             y: rect.y,
-            width: (x - rect.x + inset).min(rect.width),
+            width: (max_x - rect.x + inset).min(rect.width),
             height: rect.height,
         },
         cells,
+        natural_height,
     })
 }

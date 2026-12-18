@@ -10,7 +10,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1580.0;
+const HEIGHT: f32 = 1740.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "core-controls-gallery";
 #[cfg(test)]
@@ -141,6 +141,15 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                     &plain,
                 )
                 .with_height(UiLength::Px(36.0)),
+                heading("SEGMENTED / NARROW WRAP", &theme),
+                controls::segmented_control(
+                    &theme,
+                    ["STANDBY", "SYNC", "CRITICAL"],
+                    1,
+                    &plain,
+                )
+                .with_key(format!("segmented-wrap-{name}"))
+                .with_width(UiLength::Px(120.0)),
                 controls::radio_group_with_japanese(
                     &theme,
                     "POWER",
@@ -242,7 +251,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
             &plain,
         )
         .with_width(UiLength::Px(374.0))
-        .with_height(UiLength::Px(1340.0)),
+        .with_height(UiLength::Px(1500.0)),
     ])
     .with_gap(8.0)
     .with_width(UiLength::Px(390.0))

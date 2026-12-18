@@ -229,11 +229,13 @@ pub(super) fn eva_original_segmented_uses_full_cells_and_source_dividers() {
         Primitive::RoundedBorder { rect, width, .. }
             if rect.x == geometry.frame.x && rect.width == geometry.frame.width && *width == 1.5
     )));
-    for x in [geometry.cells[1].x, geometry.cells[2].x] {
+    for cell in geometry.cells.iter().take(2) {
+        let x = cell.x + cell.width;
         assert!(items.iter().any(|item| matches!(
             &item.primitive,
             Primitive::Line { from, to, .. }
-                if from[0] == x && to[0] == x && from[1] == 20.0 && to[1] == 56.0
+                if from[0] == x && to[0] == x
+                    && from[1] == cell.y && to[1] == cell.y + cell.height
         )));
     }
     let default_owner = WidgetTree::new(crate::eva::controls::segmented_control(
@@ -300,6 +302,156 @@ pub(super) fn eva_original_segmented_uses_full_cells_and_source_dividers() {
         Some(2)
     );
     assert_eq!(emitted.len(), 1);
+}
+
+#[test]
+fn eva_segmented_wraps_rows_with_matching_paint_and_option_bounds() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+    let owner = WidgetTree::new(crate::eva::controls::segmented_control(
+        &theme,
+        ["STANDBY", "SYNC", "CRITICAL"],
+        2,
+        &crate::eva::EvaVisuals::default(),
+    ))
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 120.0, 96.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let geometry = app.world().get::<ChoiceTabGeometry>(owner).unwrap();
+    assert!(geometry.natural_height > 34.0);
+    assert!(geometry.cells[1].y > geometry.cells[0].y);
+    assert!(geometry.cells[2].y > geometry.cells[1].y);
+    assert_eq!(
+        geometry.hit([geometry.cells[2].x + 3.0, geometry.cells[2].y + 3.0]),
+        Some(2)
+    );
+    assert_eq!(geometry.visual_cell(1.5), Some(geometry.cells[2]));
+    let cells = geometry.cells.clone();
+    let option_entities = &app
+        .world()
+        .resource::<WidgetControlOptionItems>()
+        .choice_tabs[&owner];
+    for (option, cell) in option_entities.iter().zip(&cells) {
+        let result = app.world().get::<UiLayoutResult>(*option).unwrap();
+        assert_eq!(result.rect, *cell);
+        let hit = app.world().get::<UiHitBox>(*option).unwrap();
+        assert_eq!(hit.rect, to_ui_rect(*cell));
+    }
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    assert!(
+        !items
+            .iter()
+            .any(|item| matches!(&item.primitive, Primitive::Line { .. }))
+    );
+}
+
+#[test]
+fn eva_segmented_auto_height_moves_following_content_after_wrap() {
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, UiLayoutNode, UiLayoutRoot, UiLength};
+    use bbui_text::TextPlugin;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        bbui_style::StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, UiRect::new(0.0, 0.0, 400.0, 300.0), 1.0),
+            UiLayoutNode::column(5.0),
+        ))
+        .id();
+    let theme =
+        crate::eva::EvaTheme::new(crate::eva::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+    let controls = WidgetNode::column([
+        crate::eva::controls::segmented_control(
+            &theme,
+            ["STANDBY", "SYNC", "CRITICAL"],
+            0,
+            &crate::eva::EvaVisuals::default(),
+        )
+        .with_key("segmented")
+        .with_width(UiLength::Px(120.0)),
+        WidgetNode::label("FOLLOWING CONTENT").with_key("following"),
+    ]);
+    WidgetTree::new(controls)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let owner = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "segmented")
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let following = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "following")
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let bounds = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
+    let next = app.world().get::<UiLayoutResult>(following).unwrap().rect;
+    let geometry = app.world().get::<ChoiceTabGeometry>(owner).unwrap();
+    assert!((bounds.height - geometry.natural_height).abs() < 0.5);
+    assert!(geometry.cells[2].y > geometry.cells[1].y);
+    assert!(next.y >= bounds.y + bounds.height + 5.0 - 0.5);
+    let scans = app.world().resource::<OptionSyncGate>().scans;
+    app.update();
+    assert_eq!(app.world().resource::<OptionSyncGate>().scans, scans);
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(owner)
+        .unwrap()
+        .size
+        .width = UiLength::Px(300.0);
+    app.world_mut()
+        .get_mut::<bbui_style::UiInlineStyle>(owner)
+        .unwrap()
+        .set(
+            bbui_style::UiStyleProperty::Width,
+            bbui_style::UiStyleValue::Length(UiLength::Px(300.0)),
+        );
+    for _ in 0..3 {
+        app.update();
+    }
+    let wide = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
+    let wide_next = app.world().get::<UiLayoutResult>(following).unwrap().rect;
+    let wide_cells = &app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells;
+    assert!((wide.height - 34.0).abs() < 0.5);
+    assert!((wide_cells[0].y - wide_cells[2].y).abs() < 0.5);
+    assert!(wide_next.y < next.y);
+    let scans = app.world().resource::<OptionSyncGate>().scans;
+    app.update();
+    assert_eq!(app.world().resource::<OptionSyncGate>().scans, scans);
 }
 
 #[test]

@@ -587,6 +587,12 @@ pub fn sync_control_option_views(world: &mut World) {
             &world.get_resource::<Theme>().cloned().unwrap_or_default(),
         );
         let geometry = measured_segmented_geometry(world, owner, &tabs, layout.rect, &theme);
+        if let Some(geometry) = &geometry
+            && let Some(mut intrinsic) = world.get_mut::<UiIntrinsicSize>(owner)
+            && (intrinsic.0[1] - geometry.natural_height).abs() > 0.5
+        {
+            intrinsic.0[1] = geometry.natural_height;
+        }
         if world.get::<ChoiceTabGeometry>(owner) != geometry.as_ref() {
             if let Some(cells) = geometry.as_ref() {
                 world.entity_mut(owner).insert(cells.clone());

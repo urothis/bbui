@@ -167,14 +167,18 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     },
                 ));
             } else {
-                for index in 1..tabs.options.len() {
-                    let x = geometry.cells[index].x;
+                for pair in geometry.cells.windows(2) {
+                    let [cell, next] = pair else { continue };
+                    if (cell.y - next.y).abs() > 0.5 {
+                        continue;
+                    }
+                    let x = cell.x + cell.width;
                     camera_items.push(item(
                         clip,
                         z.saturating_add(2),
                         Primitive::Line {
-                            from: [x, frame.y],
-                            to: [x, frame.y + frame.height],
+                            from: [x, cell.y],
+                            to: [x, cell.y + cell.height],
                             width: 1.0,
                             color: theme.border.with_alpha(0.45),
                         },
