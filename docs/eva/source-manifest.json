@@ -165,7 +165,7 @@
     {
       "name": "Waveform",
       "url": "https://www.ff.bio/ui/evangelion/components/waveform",
-      "parity": "open"
+      "parity": "verified"
     },
     {
       "name": "Progress",
