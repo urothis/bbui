@@ -1,6 +1,6 @@
 //! A retained hex field with host-owned progress and pointer state.
 
-use super::EvaTheme;
+use super::{EvaPalette, EvaPreset, EvaTheme};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_motion::MotionCurve;
 use bbui_style::Rgba;
@@ -251,6 +251,8 @@ pub struct EvaHexField {
     pub interactive: bool,
     /// Optional horizontal active-cell fill gradient. The outline uses `colors.accent`.
     pub active_gradient: Option<[Rgba; 2]>,
+    /// Optional hot, medium, and low cell colors. Defaults to the source preset.
+    pub fill_palette: Option<[Rgba; 3]>,
     pub eyebrow: Option<String>,
     pub title: Option<String>,
     pub subtitle: Option<String>,
@@ -322,6 +324,7 @@ impl EvaHexField {
             animation_seconds: 0.0,
             interactive: true,
             active_gradient: None,
+            fill_palette: None,
             eyebrow: None,
             title: Some("FIELD ACTIVE".into()),
             subtitle: None,
@@ -335,6 +338,60 @@ impl EvaHexField {
             accessible_name: None,
             colors,
         }
+    }
+
+    pub(crate) fn cell_palette(&self) -> ([Rgba; 3], bool) {
+        if let Some([first, last]) = self.active_gradient {
+            return ([first, first.mix(last, 0.5), last], true);
+        }
+        if let Some(colors) = self.fill_palette {
+            return (colors, false);
+        }
+        let default = HexFieldColors::from_theme(&self.theme);
+        let custom_theme = self.theme.kind != bbui_style::ThemeKind::Dark
+            || self.theme.palette != EvaPalette::preset(self.theme.preset, self.theme.kind);
+        if self.colors.active != default.active || custom_theme {
+            let hot = self.colors.active;
+            return (
+                [
+                    hot,
+                    hot.mix(self.colors.background, 0.35),
+                    hot.mix(self.colors.background, 0.68),
+                ],
+                false,
+            );
+        }
+        let source = match (self.theme.preset, self.mode) {
+            (EvaPreset::Original, HexFieldMode::Operation) => [
+                (244, 102, 42, 0.94),
+                (186, 58, 30, 0.72),
+                (96, 28, 18, 0.44),
+            ],
+            (EvaPreset::Original, _) => {
+                [(242, 50, 44, 0.95), (164, 30, 26, 0.76), (76, 17, 17, 0.5)]
+            }
+            (EvaPreset::Modern, HexFieldMode::Operation) => [
+                (213, 180, 101, 0.96),
+                (224, 54, 28, 0.78),
+                (126, 31, 16, 0.55),
+            ],
+            (EvaPreset::Modern, _) => [(224, 54, 28, 0.96), (150, 38, 19, 0.82), (84, 24, 12, 0.7)],
+            (EvaPreset::Mono, HexFieldMode::Operation) => [
+                (240, 240, 240, 0.96),
+                (150, 150, 150, 0.78),
+                (78, 78, 78, 0.6),
+            ],
+            (EvaPreset::Mono, _) => [
+                (255, 255, 255, 0.98),
+                (170, 170, 170, 0.84),
+                (88, 88, 88, 0.7),
+            ],
+        };
+        (
+            source
+                .map(|(r, g, b, a)| Rgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a)),
+            false,
+        )
     }
 
     pub fn validate(&self) -> Result<(), HexFieldError> {
@@ -371,6 +428,9 @@ impl EvaHexField {
         if self
             .active_gradient
             .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
+            || self
+                .fill_palette
+                .is_some_and(|colors| colors.into_iter().any(|color| !color.is_finite()))
         {
             return Err(HexFieldError::InvalidColors);
         }
@@ -469,6 +529,28 @@ mod tests {
         ] {
             assert!(fonts.family_id(family).is_some(), "missing {family}");
         }
+    }
+
+    #[test]
+    fn source_heat_palette_and_overrides_are_mode_scoped() {
+        let mut field = EvaHexField::new(EvaTheme::new(
+            EvaPreset::Original,
+            bbui_style::ThemeKind::Dark,
+        ));
+        let (operation, horizontal) = field.cell_palette();
+        assert!(!horizontal);
+        assert!((operation[0].0 - 244.0 / 255.0).abs() < 0.001);
+        assert_eq!(operation[0].3, 0.94);
+        field.mode = HexFieldMode::Breach;
+        let (breach, horizontal) = field.cell_palette();
+        assert!(!horizontal);
+        assert!((breach[0].0 - 242.0 / 255.0).abs() < 0.001);
+        assert_ne!(breach, operation);
+        let custom = [Rgba(0.1, 0.2, 0.3, 1.0); 3];
+        field.fill_palette = Some(custom);
+        assert_eq!(field.cell_palette(), (custom, false));
+        field.active_gradient = Some([Rgba(0.0, 0.0, 1.0, 1.0), Rgba(1.0, 0.0, 0.0, 1.0)]);
+        assert!(field.cell_palette().1);
     }
 
     #[test]

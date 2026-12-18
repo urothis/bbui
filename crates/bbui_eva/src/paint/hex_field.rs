@@ -148,6 +148,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
     } else {
         field.progress
     };
+    let (cell_palette, horizontal_gradient) = field.cell_palette();
     output.push(item(
         clip,
         z + 1,
@@ -171,13 +172,11 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             .unwrap_or([-1.0, -1.0]),
             background: colors.background,
             grid: colors.grid,
-            active: field
-                .active_gradient
-                .map_or(colors.active, |gradient| gradient[0]),
-            active_end: field
-                .active_gradient
-                .map_or(colors.active, |gradient| gradient[1]),
+            active: cell_palette[0],
+            active_mid: cell_palette[1],
+            active_end: cell_palette[2],
             accent: colors.accent,
+            horizontal_gradient,
             ripple: field
                 .ripple
                 .filter(|_| field.interactive)

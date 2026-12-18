@@ -85,6 +85,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             ),
             accent: Vec4::new(*fold_center, *fold_width, *fold_shift, *fold_scale),
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::WaveformTube {
@@ -129,6 +131,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::RadialOverlay {
@@ -160,6 +164,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::CrtOverlay {
@@ -198,6 +204,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::AlarmTape {
@@ -233,6 +241,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::SevenSegmentDisplay {
@@ -262,6 +272,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::new(masks[4] as f32, 0.0, 0.0, 0.0),
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::ChamferedRect {
@@ -307,6 +319,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: gradient.map_or(Vec4::ZERO, |colors| color(&colors[1])),
             accent: gradient.map_or(Vec4::ZERO, |colors| color(&colors[2])),
             ripple: gradient.map_or(Vec4::ZERO, |colors| color(&colors[3])),
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::CutCornerRect {
@@ -345,6 +359,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: Vec4::ZERO,
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     if let EvaGpuPaint::HexTile {
@@ -411,6 +427,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
             active_end: color(mark_fill),
             accent: color(mark_outline),
             ripple: fill_gradient.map_or(Vec4::ZERO, |pair| color(&pair[1])),
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
         });
     }
     let EvaGpuPaint::HexField {
@@ -425,14 +443,16 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
         background,
         grid,
         active,
+        active_mid,
         active_end,
         accent,
+        horizontal_gradient,
         ripple,
     } = primitive
     else {
         return None;
     };
-    let colors = [background, grid, active, active_end, accent];
+    let colors = [background, grid, active, active_mid, active_end, accent];
     if !valid_clip(*rect)
         || !cell_radius.is_finite()
         || !(4.0..=64.0).contains(cell_radius)
@@ -478,8 +498,10 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
         background: color(background),
         grid: color(grid),
         active: color(active),
+        active_mid: color(active_mid),
         active_end: color(active_end),
         accent: color(accent),
+        palette_options: Vec4::new(f32::from(*horizontal_gradient), 0.0, 0.0, 0.0),
         ripple: Vec4::new(ripple[0], ripple[1], ripple[2], grille[1]),
     })
 }
@@ -487,6 +509,56 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hex_field_packs_three_heat_colors_and_gradient_mode() {
+        let rect = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 180.0,
+        };
+        let colors = [
+            Rgba(0.9, 0.1, 0.0, 0.9),
+            Rgba(0.6, 0.05, 0.0, 0.7),
+            Rgba(0.3, 0.02, 0.0, 0.5),
+        ];
+        let primitive = EvaGpuPaint::HexField {
+            rect,
+            cell_radius: 10.0,
+            line_width: 1.0,
+            progress: 0.5,
+            mode: 1.0,
+            pointer: [-1.0, -1.0],
+            animation_seconds: 0.0,
+            grille: [0.0, 0.0],
+            background: Rgba(0.0, 0.0, 0.0, 1.0),
+            grid: Rgba(0.2, 0.2, 0.2, 1.0),
+            active: colors[0],
+            active_mid: colors[1],
+            active_end: colors[2],
+            accent: Rgba(1.0, 0.2, 0.0, 1.0),
+            horizontal_gradient: false,
+            ripple: [-1.0, -1.0, -1.0],
+        };
+        let values = gpu_values(&primitive).expect("valid source palette");
+        assert_eq!(values.active.x, colors[0].0);
+        assert_eq!(values.active_mid.x, colors[1].0);
+        assert_eq!(values.active_end.x, colors[2].0);
+        assert_eq!(values.palette_options.x, 0.0);
+        let mut gradient = primitive.clone();
+        if let EvaGpuPaint::HexField {
+            horizontal_gradient,
+            ..
+        } = &mut gradient
+        {
+            *horizontal_gradient = true;
+        }
+        assert_eq!(
+            gpu_values(&gradient).map(|values| values.palette_options.x),
+            Some(1.0)
+        );
+    }
 
     #[test]
     fn waveform_tube_uses_one_validated_gpu_material() {

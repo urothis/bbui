@@ -15,6 +15,8 @@ struct UiVertexOutput {
 @group(1) @binding(5) var<uniform> accent: vec4<f32>;
 @group(1) @binding(6) var<uniform> active_end: vec4<f32>;
 @group(1) @binding(7) var<uniform> ripple: vec4<f32>;
+@group(1) @binding(8) var<uniform> active_mid: vec4<f32>;
+@group(1) @binding(9) var<uniform> palette_options: vec4<f32>;
 
 fn srgb_channel_to_linear(channel: f32) -> f32 {
     if channel <= 0.04045 { return channel / 12.92; }
@@ -567,8 +569,18 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let grid = grid_color;
     var rgb = base.rgb;
     rgb = mix(rgb, grid.rgb, outline * grid.a);
-    let fill_color = mix(active_color.rgb, active_end.rgb, input.uv.x);
-    rgb = mix(rgb, fill_color, inside * selected * active_color.a * 0.32 * spread_heat);
+    var fill_color = active_end;
+    var fill_opacity = inside * selected;
+    if palette_options.x > 0.5 {
+        // Caller-owned horizontal gradients keep their previous treatment.
+        fill_color = mix(active_color, active_end, input.uv.x);
+        fill_opacity *= 0.32 * spread_heat;
+    } else {
+        // The source uses hot, medium and low cell fills, selected by energy.
+        fill_color = select(active_end, active_mid, spread_heat > 0.5);
+        fill_color = select(fill_color, active_color, spread_heat > 0.9);
+    }
+    rgb = mix(rgb, fill_color.rgb, fill_opacity * fill_color.a);
     rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
     if ripple.z >= 0.0 && ripple.z <= 1.0 {
         let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;

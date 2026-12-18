@@ -52,8 +52,10 @@ pub enum EvaGpuPaint {
         background: Rgba,
         grid: Rgba,
         active: Rgba,
+        active_mid: Rgba,
         active_end: Rgba,
         accent: Rgba,
+        horizontal_gradient: bool,
         ripple: [f32; 3],
     },
     WaveformTube {
