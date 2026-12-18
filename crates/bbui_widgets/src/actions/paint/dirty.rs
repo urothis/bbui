@@ -113,6 +113,8 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
     frame_treatment_removals: RemovedComponents<'w, 's, ControlFrameTreatment>,
     centered_fit_removals: RemovedComponents<'w, 's, CenteredTextFit>,
+    label_color_changes: Query<'w, 's, Entity, Changed<LabelPaintColor>>,
+    label_color_removals: RemovedComponents<'w, 's, LabelPaintColor>,
     meter_value_text_removals: RemovedComponents<'w, 's, MeterValueText>,
     children: Query<'w, 's, &'static UiChildren>,
 }
@@ -346,6 +348,12 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.centered_fit_removals.read() {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
+    for entity in &invalidations.label_color_changes {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in invalidations.label_color_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
     for entity in invalidations.meter_value_text_removals.read() {
         dirty.mark(UiDirtyDomain::Accessibility, entity);
     }
@@ -409,6 +417,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 Checkbox,
                 IconButton,
                 Label,
+                LabelPaintColor,
                 Tag,
                 Badge,
                 KeyboardHint,
@@ -472,6 +481,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 world.register_component::<TableHeaderFace>(),
                 world.register_component::<ControlFrameTreatment>(),
                 world.register_component::<CenteredTextFit>(),
+                world.register_component::<LabelPaintColor>(),
                 world.register_component::<MeterValueText>(),
             ];
             gate.initialized = true;

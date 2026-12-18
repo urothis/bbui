@@ -183,6 +183,10 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     )
                 }) {
                     theme.text_muted
+                } else if enabled {
+                    world
+                        .get::<LabelPaintColor>(entity)
+                        .map_or(theme.text, |color| color.0)
                 } else {
                     theme.text
                 },

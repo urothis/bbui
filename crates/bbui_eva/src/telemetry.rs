@@ -6,7 +6,8 @@ use bbui_layout::{UiEdges, UiLayoutNode, UiLength};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::WidgetDefinition;
 use bbui_widgets::{
-    MeterValue, MeterValueText, ProgressCorners, ProgressFill, ProgressStyle, WidgetNode,
+    LabelPaintColor, MeterValue, MeterValueText, ProgressCorners, ProgressFill, ProgressStyle,
+    WidgetNode,
 };
 use bevy_ecs::prelude::{Component, Entity, World};
 use smallvec::SmallVec;
@@ -578,6 +579,14 @@ fn resolve_level_bar(
     }
 }
 
+fn level_bar_label_color(config: &LevelBarResolution, resolved: ResolvedLevelBar) -> Rgba {
+    if resolved.bad || resolved.custom_color {
+        resolved.color
+    } else {
+        config.palette.muted
+    }
+}
+
 /// Build the bare, threshold, or framed Level Bars variants from typed data.
 /// Low values below `threshold` receive the danger tone unless overridden.
 pub fn level_bars_with(
@@ -645,6 +654,16 @@ pub fn level_bars_with(
     let mut seen =
         (columns.len() > 16).then(|| std::collections::HashSet::with_capacity(columns.len()));
     let resolution = LevelBarResolution::new(theme, options, visuals);
+    let fui = theme.preset != super::EvaPreset::Original;
+    let label_face = theme
+        .typography
+        .face(if fui {
+            EvaFontRole::Wide
+        } else {
+            EvaFontRole::Action
+        })
+        .clone();
+    let label_tracking = if fui { 0.55 } else { 0.0 } * theme.font_scale;
     let column_width = if columns.len() <= 16 {
         UiLength::Fill(1.0)
     } else {
@@ -706,14 +725,21 @@ pub fn level_bars_with(
         );
         if show_labels {
             let key = format!("{}:label", column.id);
+            let label_color = level_bar_label_color(&resolution, resolved);
             let label = match &column.label {
                 Some(EvaContent::Node(node)) => WidgetNode::row([(**node).clone()]).with_key(key),
                 Some(EvaContent::Text(text_value)) => WidgetNode::label(text_value.clone())
                     .with_key(key)
-                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale)),
+                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale))
+                    .with_component(LabelPaintColor(label_color))
+                    .with_font_face(label_face.clone())
+                    .with_letter_spacing(label_tracking),
                 None => WidgetNode::label("")
                     .with_key(key)
-                    .with_style(text(theme.palette.muted, 10.0 * theme.font_scale)),
+                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale))
+                    .with_component(LabelPaintColor(label_color))
+                    .with_font_face(label_face.clone())
+                    .with_letter_spacing(label_tracking),
             };
             labels.push(
                 label
@@ -752,7 +778,14 @@ pub fn level_bars_with(
                     |content| {
                         content.styled_node(|text_value| {
                             WidgetNode::label(text_value)
-                                .with_style(text(theme.palette.live, 11.0 * theme.font_scale))
+                                .with_style(text(
+                                    theme.palette.live,
+                                    if fui { 11.0 } else { 12.0 } * theme.font_scale,
+                                ))
+                                .with_font_face(label_face.clone())
+                                .with_letter_spacing(
+                                    if fui { 0.55 } else { 0.96 } * theme.font_scale,
+                                )
                         })
                     },
                 ),
@@ -761,7 +794,14 @@ pub fn level_bars_with(
                     |content| {
                         content.styled_node(|text_value| {
                             WidgetNode::label(text_value)
-                                .with_style(text(theme.palette.danger, 10.0 * theme.font_scale))
+                                .with_style(text(
+                                    theme.palette.danger,
+                                    if fui { 11.0 } else { 12.0 } * theme.font_scale,
+                                ))
+                                .with_font_face(label_face.clone())
+                                .with_letter_spacing(
+                                    if fui { 0.55 } else { 0.96 } * theme.font_scale,
+                                )
                         })
                     },
                 ),
@@ -1043,6 +1083,68 @@ mod level_bars_tests {
             );
             assert_eq!(paint.threshold_color, theme.palette.text.with_alpha(0.7));
             assert!(paint.fui.is_some());
+        }
+    }
+
+    #[test]
+    fn level_bars_headings_and_danger_labels_use_preset_source_type() {
+        for preset in [
+            super::super::EvaPreset::Original,
+            super::super::EvaPreset::Modern,
+            super::super::EvaPreset::Mono,
+        ] {
+            let theme = EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+            let node = level_bars_with(
+                &theme,
+                &[LevelBarColumn {
+                    id: "disk".into(),
+                    label: Some("DISK 1".into()),
+                    value: 20.0,
+                    max: None,
+                    tone: None,
+                    color: None,
+                }],
+                &LevelBarsOptions {
+                    label: Some("FREE SPACE".into()),
+                    threshold_label: Some("MIN 55%".into()),
+                    threshold: Some(55.0),
+                    ..Default::default()
+                },
+                &EvaVisuals::default(),
+            )
+            .unwrap();
+            let fui = preset != super::super::EvaPreset::Original;
+            let face = theme.typography.face(if fui {
+                EvaFontRole::Wide
+            } else {
+                EvaFontRole::Action
+            });
+            let heading = &node.children[0].children[0];
+            let label = &node.children[2].children[0];
+            assert_eq!(heading.font_face.as_ref(), Some(face));
+            assert_eq!(label.font_face.as_ref(), Some(face));
+            assert_eq!(
+                heading
+                    .style
+                    .as_ref()
+                    .unwrap()
+                    .0
+                    .get(&UiStyleProperty::FontSize),
+                Some(&UiStyleValue::Scalar(if fui { 11.0 } else { 12.0 }))
+            );
+            assert_eq!(
+                label
+                    .style
+                    .as_ref()
+                    .unwrap()
+                    .0
+                    .get(&UiStyleProperty::FontSize),
+                Some(&UiStyleValue::Scalar(11.0))
+            );
+            assert_eq!(
+                label.component::<LabelPaintColor>(),
+                Some(&LabelPaintColor(theme.palette.danger))
+            );
         }
     }
 

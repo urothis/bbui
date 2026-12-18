@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn label_paint_color_repaints_without_changing_text_style() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let initial = Rgba(0.9, 0.1, 0.1, 1.0);
+    let updated = Rgba(0.1, 0.9, 0.1, 1.0);
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            Label::new("READING"),
+            LabelPaintColor(initial),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(0.0, 0.0, 100.0, 20.0),
+                clip: None,
+                z: 1,
+                content_size: [100.0, 20.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let painted_color = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { color, .. } => Some(*color),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(painted_color(&app), initial);
+    let style = app.world().get::<UiComputedStyle>(entity).cloned();
+    app.world_mut()
+        .get_mut::<LabelPaintColor>(entity)
+        .unwrap()
+        .0 = updated;
+    app.update();
+    assert_eq!(painted_color(&app), updated);
+    assert_eq!(app.world().get::<UiComputedStyle>(entity).cloned(), style);
+}
+
+#[test]
 fn eva_slider_value_uses_its_mono_face_and_measured_alignment() {
     use crate::eva::{EvaFontRole, EvaPreset, EvaTheme, EvaVisuals, controls};
     use bbui_style::ThemeKind;

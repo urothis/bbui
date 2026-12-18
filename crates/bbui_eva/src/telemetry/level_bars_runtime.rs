@@ -18,6 +18,7 @@ pub enum LevelBarsUpdateError {
 struct BoundColumn {
     key: String,
     entity: Entity,
+    label: Option<(String, Entity)>,
     value: f32,
     max: f32,
     tone: Option<EvaTone>,
@@ -77,6 +78,7 @@ impl LevelBarsHandle {
             return Err(LevelBarsUpdateError::StaleMount);
         }
         let resolution = LevelBarResolution::new(theme, options, visuals);
+        let show_labels = options.labels && columns.iter().any(|column| column.label.is_some());
         let mut bound = Vec::with_capacity(columns.len());
         for column in columns {
             let key = format!("{}:value", column.id);
@@ -92,6 +94,24 @@ impl LevelBarsHandle {
                 .unwrap_or(&column.id);
             let resolved =
                 resolve_level_bar(&resolution, column.value, column.tone, column.color, max);
+            let label = if show_labels && !matches!(column.label, Some(EvaContent::Node(_))) {
+                let label_key = format!("{}:label", column.id);
+                let label_entity = keyed
+                    .get(label_key.as_str())
+                    .copied()
+                    .ok_or(LevelBarsUpdateError::StaleMount)?;
+                if world.get::<LabelPaintColor>(label_entity)
+                    != Some(&LabelPaintColor(level_bar_label_color(
+                        &resolution,
+                        resolved,
+                    )))
+                {
+                    return Err(LevelBarsUpdateError::StaleMount);
+                }
+                Some((label_key, label_entity))
+            } else {
+                None
+            };
             let value_text = level_meter_text(column.value, max, resolved.below_threshold);
             if world
                 .get::<MeterValue>(entity)
@@ -116,6 +136,7 @@ impl LevelBarsHandle {
             bound.push(BoundColumn {
                 key,
                 entity,
+                label,
                 value: column.value,
                 max,
                 tone: column.tone,
@@ -167,6 +188,12 @@ impl LevelBarsHandle {
             || (self.show_values
                 && (world.get::<Label>(column.entity).is_none()
                     || world.get::<UiInlineStyle>(column.entity).is_none()))
+            || column.label.as_ref().is_some_and(|(key, entity)| {
+                world
+                    .get::<UiKey>(*entity)
+                    .is_none_or(|mounted| mounted.0 != *key)
+                    || world.get::<LabelPaintColor>(*entity).is_none()
+            })
         {
             return Err(LevelBarsUpdateError::StaleMount);
         }
@@ -230,6 +257,14 @@ impl LevelBarsHandle {
                     UiStyleProperty::Foreground,
                     UiStyleValue::Color(resolved.color),
                 );
+            }
+        }
+        if let Some((_, entity)) = column.label
+            && let Some(mut paint_color) = world.get_mut::<LabelPaintColor>(entity)
+        {
+            let color = level_bar_label_color(&self.resolution, resolved);
+            if paint_color.0 != color {
+                paint_color.0 = color;
             }
         }
         column.value = value;
@@ -435,16 +470,35 @@ mod tests {
         let mut handle =
             LevelBarsHandle::bind(&world, root, &columns, &options, &theme, &visuals).unwrap();
         assert!(world.get::<LevelBarsPaint>(handle.cells).unwrap().states[0].bad());
+        let label = handle.columns[0].label.as_ref().unwrap().1;
+        let foreground = |world: &World| {
+            world
+                .get::<LabelPaintColor>(label)
+                .map(|color| UiStyleValue::Color(color.0))
+        };
+        assert_eq!(
+            foreground(&world),
+            Some(UiStyleValue::Color(theme.palette.danger))
+        );
         assert_eq!(handle.set_value(&mut world, 0, 80.0), Ok(true));
         let paint = world.get::<LevelBarsPaint>(handle.cells).unwrap();
         assert!(!paint.states[0].bad());
         assert_eq!(paint.colors[0], theme.palette.secondary);
+        assert_eq!(
+            foreground(&world),
+            Some(UiStyleValue::Color(theme.palette.muted))
+        );
         assert_eq!(
             world
                 .get::<MeterValueText>(handle.columns[0].entity)
                 .unwrap()
                 .0,
             "80%"
+        );
+        assert_eq!(handle.set_value(&mut world, 0, 20.0), Ok(true));
+        assert_eq!(
+            foreground(&world),
+            Some(UiStyleValue::Color(theme.palette.danger))
         );
     }
 }

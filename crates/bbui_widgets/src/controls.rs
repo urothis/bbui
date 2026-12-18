@@ -31,6 +31,12 @@ pub struct CenteredTextFit {
     pub width_fraction: f32,
 }
 
+/// Paint-only color for a label whose text geometry stays fixed while its color changes.
+/// Disabled labels still use the disabled theme treatment.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct LabelPaintColor(pub Rgba);
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct Button {

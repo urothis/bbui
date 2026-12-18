@@ -14,6 +14,7 @@ use bbui_widgets::{WidgetNode, WidgetPlugin, WidgetTree};
 use bevy::{app::App, ecs::entity::Entity, time::Time};
 use criterion::{BatchSize, Criterion};
 use std::hint::black_box;
+use std::time::{Duration, Instant};
 
 fn reading(value: f32) -> MeterReading {
     MeterReading {
@@ -246,6 +247,49 @@ pub fn bench(c: &mut Criterion) {
             level_changed.update();
         })
     });
+    for (name, measure_reconcile) in [
+        ("eva/level_bars_reconcile_one_of_12", true),
+        ("eva/level_bars_update_after_reconcile_one_of_12", false),
+    ] {
+        let (mut app, target) = level_scene(12);
+        let mut changed_channels = channels.clone();
+        for (index, channel) in changed_channels.iter_mut().enumerate() {
+            channel.id = format!("channel-{index}");
+            channel.level = 0.75;
+        }
+        let mut tick = 0u64;
+        c.bench_function(name, |b| {
+            b.iter_custom(|iterations| {
+                let mut measured = Duration::ZERO;
+                for _ in 0..iterations {
+                    tick = tick.wrapping_add(1);
+                    changed_channels[3].level = if tick.is_multiple_of(2) { 0.42 } else { 0.84 };
+                    let node = telemetry::level_bars(&theme, &changed_channels, 0.55, &visuals)
+                        .with_key("levels:6");
+                    if measure_reconcile {
+                        let start = Instant::now();
+                        assert!(
+                            WidgetTree::new(node)
+                                .reconcile(app.world_mut(), target)
+                                .is_ok()
+                        );
+                        measured += start.elapsed();
+                        app.update();
+                    } else {
+                        assert!(
+                            WidgetTree::new(node)
+                                .reconcile(app.world_mut(), target)
+                                .is_ok()
+                        );
+                        let start = Instant::now();
+                        app.update();
+                        measured += start.elapsed();
+                    }
+                }
+                measured
+            });
+        });
+    }
     let (mut level_direct, level_direct_root) = level_scene(12);
     let painted_cells = level_direct
         .world()
