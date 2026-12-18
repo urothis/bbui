@@ -492,8 +492,11 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 .resource_mut::<UiDirty>()
                 .mark_all(UiDirtyDomain::Accessibility);
         }
+        let gate = &mut *gate;
         let now = world.read_change_tick();
-        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last)
             || gate
                 .removal_components
                 .iter()

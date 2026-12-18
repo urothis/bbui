@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+pub(super) fn inline_baseline_aligns_different_text_sizes_and_measures_line_height() {
+    let mut world = World::new();
+    let (_, parent) = root(&mut world, Rect::new(0.0, 0.0, 100.0, 100.0));
+    world.entity_mut(parent).insert(UiLayoutNode::column(0.0));
+    let inline = world
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                mode: UiLayoutMode::Inline,
+                size: UiSize {
+                    width: UiLength::Px(100.0),
+                    height: UiLength::Auto,
+                },
+                align_items: UiAlign::Baseline,
+                ..Default::default()
+            },
+        ))
+        .id();
+    set_parent(&mut world, inline, parent).unwrap();
+    let value = world
+        .spawn((UiNode, UiIntrinsicSize([30.0, 40.0]), UiBaseline(30.0)))
+        .id();
+    let unit = world
+        .spawn((UiNode, UiIntrinsicSize([20.0, 15.0]), UiBaseline(12.0)))
+        .id();
+    let wrapped = world
+        .spawn((UiNode, UiIntrinsicSize([80.0, 20.0]), UiBaseline(15.0)))
+        .id();
+    set_parent(&mut world, value, inline).unwrap();
+    set_parent(&mut world, unit, inline).unwrap();
+    set_parent(&mut world, wrapped, inline).unwrap();
+    compute_layout(&mut world);
+    let value_rect = world.get::<UiLayoutResult>(value).unwrap().rect;
+    let unit_rect = world.get::<UiLayoutResult>(unit).unwrap().rect;
+    let row_rect = world.get::<UiLayoutResult>(inline).unwrap().rect;
+    let wrapped_rect = world.get::<UiLayoutResult>(wrapped).unwrap().rect;
+    assert_eq!(value_rect.y + 30.0, unit_rect.y + 12.0);
+    assert_eq!(wrapped_rect.y, value_rect.y + 40.0);
+    assert_eq!(row_rect.height, 60.0);
+}
+
+#[test]
 pub(super) fn widget_handled_wheel_does_not_scroll_its_ancestor() {
     let mut app = App::new();
     app.add_plugins((CorePlugin, LayoutPlugin));

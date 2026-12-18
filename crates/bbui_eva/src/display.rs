@@ -4,7 +4,7 @@ use crate::gpu_paint::AlarmTapeMode;
 use super::disclosures::{DisclosureKind, EvaDisclosure};
 use super::{EvaContent, EvaFontRole, EvaPreset, EvaTheme, EvaTone, EvaVisuals, plate, rgb};
 use bbui_core::UiLiveRegion;
-use bbui_layout::{UiEdges, UiLength};
+use bbui_layout::{UiAlign, UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
@@ -708,6 +708,7 @@ pub fn stat_tile_with(
         }
         lines.push(
             WidgetNode::inline(value)
+                .with_align_items(UiAlign::Baseline)
                 .with_gap(2.0 * theme.density)
                 .with_height(UiLength::Px(
                     if original { 48.0 } else { 38.0 } * theme.density,
@@ -1334,6 +1335,62 @@ mod source_readout_tests {
                 .as_ref()
                 .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
             Some(&UiStyleValue::Color(rgb(0x3a0603))),
+        );
+    }
+
+    #[test]
+    fn mounted_stat_value_and_unit_share_shaped_text_baseline() {
+        use bbui_core::{CorePlugin, UiChildren, UiNode};
+        use bbui_layout::{
+            LayoutPlugin, Rect, UiBaseline, UiLayoutNode, UiLayoutResult, UiLayoutRoot,
+        };
+        use bbui_style::StylePlugin;
+        use bbui_text::TextPlugin;
+        use bbui_widgets::{WidgetPlugin, WidgetTree};
+        use bevy::app::App;
+
+        let mut app = App::new();
+        app.add_plugins((
+            CorePlugin,
+            StylePlugin,
+            LayoutPlugin,
+            TextPlugin,
+            WidgetPlugin,
+            crate::runtime::EvaPlugin,
+        ));
+        let window = app.world_mut().spawn_empty().id();
+        let root = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 320.0, 120.0), 1.0),
+                UiLayoutNode::column(0.0),
+            ))
+            .id();
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let tile = WidgetTree::new(stat_tile_with(
+            &theme,
+            &StatTileOptions {
+                value: Some("89.2".into()),
+                unit: Some("%".into()),
+                ..Default::default()
+            },
+            &EvaVisuals::default(),
+        ))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+        app.update();
+        let row = app.world().get::<UiChildren>(tile).unwrap().0[0];
+        let children = &app.world().get::<UiChildren>(row).unwrap().0;
+        let (value, unit) = (children[0], children[1]);
+        let baseline_y = |entity| {
+            app.world().get::<UiLayoutResult>(entity).unwrap().rect.y
+                + app.world().get::<UiBaseline>(entity).unwrap().0
+        };
+        assert!((baseline_y(value) - baseline_y(unit)).abs() < 0.01);
+        assert!(
+            app.world().get::<UiLayoutResult>(unit).unwrap().rect.y
+                > app.world().get::<UiLayoutResult>(value).unwrap().rect.y
         );
     }
 

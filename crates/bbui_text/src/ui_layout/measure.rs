@@ -58,6 +58,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
                         if text_layout.intrinsic_key.as_ref() == Some(&key)
                             && text_layout.intrinsic_bounds.is_some()
                         {
+                            sync_baseline(world, target.entity, &text_layout, scale_factor);
                             continue;
                         }
                         let shaped = TextLayout::shape_with_bevy_config(
@@ -80,15 +81,21 @@ pub fn measure_text_intrinsics(world: &mut World) {
                                 );
                                 text_layout.intrinsic_key = Some(key);
                                 text_layout.intrinsic_bounds = Some(bounds);
+                                text_layout.intrinsic_baseline = shaped.first_baseline();
                                 text_layout.last_error = None;
-                                world
-                                    .entity_mut(target.entity)
-                                    .insert((text_layout, UiIntrinsicSize(intrinsic)));
+                                sync_baseline(world, target.entity, &text_layout, scale_factor);
+                                world.entity_mut(target.entity).insert(text_layout);
+                                let size = UiIntrinsicSize(intrinsic);
+                                if world.get::<UiIntrinsicSize>(target.entity) != Some(&size) {
+                                    world.entity_mut(target.entity).insert(size);
+                                }
                             }
                             Err(error) => {
                                 text_layout.intrinsic_key = Some(key);
                                 text_layout.intrinsic_bounds = None;
+                                text_layout.intrinsic_baseline = None;
                                 text_layout.last_error = Some(format!("{error:?}"));
+                                world.entity_mut(target.entity).remove::<UiBaseline>();
                                 world.entity_mut(target.entity).insert(text_layout);
                             }
                         }
@@ -98,4 +105,57 @@ pub fn measure_text_intrinsics(world: &mut World) {
         });
     });
     settle_text_cursor(world);
+}
+
+fn sync_baseline(world: &mut World, entity: Entity, layout: &UiTextLayout, scale_factor: f32) {
+    let baseline_parent = world
+        .get::<UiParent>(entity)
+        .and_then(|parent| world.get::<UiLayoutNode>(parent.0))
+        .is_some_and(|node| node.align_items == UiAlign::Baseline);
+    if !baseline_parent {
+        if world.get::<UiBaseline>(entity).is_some() {
+            world.entity_mut(entity).remove::<UiBaseline>();
+        }
+        return;
+    }
+    let Some(shaped) = layout.intrinsic_baseline else {
+        if world.get::<UiBaseline>(entity).is_some() {
+            world.entity_mut(entity).remove::<UiBaseline>();
+        }
+        return;
+    };
+    let padding_top = world
+        .get::<UiLayoutNode>(entity)
+        .map_or(0.0, |node| node.padding.top);
+    let value =
+        UiBaseline(padding_top + layout.inset[1].max(0.0) + shaped / scale_factor.max(0.001));
+    if world.get::<UiBaseline>(entity) != Some(&value) {
+        world.entity_mut(entity).insert(value);
+    }
+}
+
+#[cfg(test)]
+mod baseline_tests {
+    use super::*;
+
+    #[test]
+    fn baseline_component_tracks_parent_alignment() {
+        let mut world = World::new();
+        let parent = world
+            .spawn(UiLayoutNode {
+                align_items: UiAlign::Baseline,
+                ..Default::default()
+            })
+            .id();
+        let child = world.spawn(UiParent(parent)).id();
+        let layout = UiTextLayout {
+            intrinsic_baseline: Some(12.0),
+            ..Default::default()
+        };
+        sync_baseline(&mut world, child, &layout, 1.0);
+        assert!(world.get::<UiBaseline>(child).is_some());
+        world.get_mut::<UiLayoutNode>(parent).unwrap().align_items = UiAlign::Start;
+        sync_baseline(&mut world, child, &layout, 1.0);
+        assert!(world.get::<UiBaseline>(child).is_none());
+    }
 }

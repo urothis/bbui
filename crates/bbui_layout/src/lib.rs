@@ -6,8 +6,8 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::{change_detection::Tick, component::ComponentId};
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyDomain, UiHitBox, UiKeyCode, UiNode, UiParent, UiRoutedEvent,
-    UiRoutedEvents, UiSystems, UiVisible, UiWheelUnit, UiZIndex, ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiHitBox, UiKeyCode, UiNode,
+    UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible, UiWheelUnit, UiZIndex,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -112,7 +112,14 @@ pub enum UiAlign {
     Stretch,
     Center,
     End,
+    /// Align shaped text baselines in a horizontal inline line.
+    Baseline,
 }
+
+/// First shaped text baseline, measured from the content box top in logical pixels.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct UiBaseline(pub f32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UiJustify {
@@ -442,6 +449,7 @@ struct UiLayoutCache {
     removed_nodes: RemovedComponentReader<UiNode>,
     removed_layout_nodes: RemovedComponentReader<UiLayoutNode>,
     removed_intrinsics: RemovedComponentReader<UiIntrinsicSize>,
+    removed_baselines: RemovedComponentReader<UiBaseline>,
     removed_wrap_intrinsics: RemovedComponentReader<UiWrapRowsIntrinsic>,
     removed_parents: RemovedComponentReader<UiParent>,
     removed_children: RemovedComponentReader<UiChildren>,
@@ -456,6 +464,7 @@ struct UiLayoutCache {
 #[derive(Resource, Default)]
 struct UiLayoutCollectorGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
 }
@@ -467,6 +476,7 @@ struct LayoutInputs {
     layout: Option<UiLayoutNode>,
     content_reveal: Option<UiContentReveal>,
     intrinsic: Option<UiIntrinsicSize>,
+    baseline: Option<UiBaseline>,
     wrap_intrinsic: Option<UiWrapRowsIntrinsic>,
     parent: Option<UiParent>,
     children: Option<UiChildren>,

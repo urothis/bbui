@@ -92,7 +92,7 @@ pub(super) fn distribute_linear(
         }
         cross = cross.min(cross_extent).max(0.0);
         let cross_offset = match style.align_items {
-            UiAlign::Start | UiAlign::Stretch => 0.0,
+            UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
             UiAlign::Center => (cross_extent - cross) * 0.5,
             UiAlign::End => cross_extent - cross,
         };
@@ -146,6 +146,9 @@ pub(super) fn distribute_inline(
     inner: Rect,
     measurements: &mut MeasurementMap,
 ) -> Vec<Rect> {
+    if style.align_items == UiAlign::Baseline {
+        return distribute_inline_baseline(world, children, style, inner, measurements);
+    }
     let mut output = Vec::with_capacity(children.len());
     let mut x = inner.x;
     let mut y = inner.y;
@@ -175,6 +178,60 @@ pub(super) fn distribute_inline(
     output
 }
 
+fn distribute_inline_baseline(
+    world: &World,
+    children: &[Entity],
+    style: UiLayoutNode,
+    inner: Rect,
+    measurements: &mut MeasurementMap,
+) -> Vec<Rect> {
+    let mut output = Vec::with_capacity(children.len());
+    let mut baselines = Vec::with_capacity(children.len());
+    let mut x = inner.x;
+    let mut y = inner.y;
+    let mut first = 0;
+    let mut ascent = 0.0_f32;
+    let mut descent = 0.0_f32;
+    for child in children {
+        let size =
+            measured_node_with_available(world, *child, [inner.width, inner.height], measurements);
+        let margin = world
+            .get::<UiLayoutNode>(*child)
+            .map_or(UiEdges::ZERO, |node| node.margin.sanitized());
+        let width = (size[0] + margin.left + margin.right).min(inner.width);
+        if x > inner.x && x + width > inner.right() {
+            align_baseline_line(&mut output[first..], &baselines[first..], ascent);
+            y += ascent + descent + style.gap;
+            x = inner.x;
+            first = output.len();
+            ascent = 0.0;
+            descent = 0.0;
+        }
+        let baseline = world
+            .get::<UiBaseline>(*child)
+            .map_or(size[1], |value| value.0.clamp(0.0, size[1]));
+        let outer_baseline = margin.top + baseline;
+        ascent = ascent.max(outer_baseline);
+        descent = descent.max(size[1] - baseline + margin.bottom);
+        output.push(Rect::new(
+            x + margin.left,
+            y + margin.top,
+            (width - margin.left - margin.right).max(0.0),
+            size[1],
+        ));
+        baselines.push(outer_baseline);
+        x += width + style.gap;
+    }
+    align_baseline_line(&mut output[first..], &baselines[first..], ascent);
+    output
+}
+
+fn align_baseline_line(rects: &mut [Rect], baselines: &[f32], ascent: f32) {
+    for (rect, baseline) in rects.iter_mut().zip(baselines) {
+        rect.y += ascent - baseline;
+    }
+}
+
 pub(super) fn align_child(
     world: &World,
     entity: Entity,
@@ -192,12 +249,12 @@ pub(super) fn align_child(
     let width = resolve_length(style.size.width, slot.width, measured[0]).0;
     let height = resolve_length(style.size.height, slot.height, measured[1]).0;
     let align_x = match parent.align_items {
-        UiAlign::Start | UiAlign::Stretch => 0.0,
+        UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
         UiAlign::Center => (slot.width - width) * 0.5,
         UiAlign::End => slot.width - width,
     };
     let align_y = match parent.align_items {
-        UiAlign::Start | UiAlign::Stretch => 0.0,
+        UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
         UiAlign::Center => (slot.height - height) * 0.5,
         UiAlign::End => slot.height - height,
     };
@@ -230,11 +287,14 @@ pub(super) fn inline_measure(
     gap: f32,
     max_width: f32,
     padding: UiEdges,
+    align: UiAlign,
 ) -> [f32; 2] {
     let mut line_width = 0.0_f32;
     let mut line_height = 0.0_f32;
     let mut measured_width = 0.0_f32;
     let mut measured_height = 0.0_f32;
+    let mut ascent = 0.0_f32;
+    let mut descent = 0.0_f32;
     for (child, size) in children.iter().zip(sizes) {
         let margin = world
             .get::<UiLayoutNode>(*child)
@@ -243,17 +303,38 @@ pub(super) fn inline_measure(
         let height = size[1] + margin.top + margin.bottom;
         if line_width > 0.0 && line_width + width > max_width {
             measured_width = measured_width.max((line_width - gap).max(0.0));
-            measured_height += line_height + gap;
+            measured_height += if align == UiAlign::Baseline {
+                ascent + descent
+            } else {
+                line_height
+            };
+            measured_height += gap;
             line_width = 0.0;
             line_height = 0.0;
+            ascent = 0.0;
+            descent = 0.0;
         }
         line_width += width + gap;
         line_height = line_height.max(height);
+        if align == UiAlign::Baseline {
+            let baseline = world
+                .get::<UiBaseline>(*child)
+                .map_or(size[1], |value| value.0.clamp(0.0, size[1]));
+            ascent = ascent.max(margin.top + baseline);
+            descent = descent.max(size[1] - baseline + margin.bottom);
+        }
     }
     measured_width = measured_width.max((line_width - gap).max(0.0));
     [
         measured_width + padding.left + padding.right,
-        measured_height + line_height + padding.top + padding.bottom,
+        measured_height
+            + if align == UiAlign::Baseline {
+                ascent + descent
+            } else {
+                line_height
+            }
+            + padding.top
+            + padding.bottom,
     ]
 }
 

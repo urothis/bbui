@@ -44,6 +44,7 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
                 world.register_component::<UiLayoutNode>(),
                 world.register_component::<UiContentReveal>(),
                 world.register_component::<UiIntrinsicSize>(),
+                world.register_component::<UiBaseline>(),
                 world.register_component::<UiWrapRowsIntrinsic>(),
                 world.register_component::<UiParent>(),
                 world.register_component::<UiChildren>(),
@@ -54,7 +55,10 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
             ];
             gate.initialized = true;
         }
-        let changed = ui_components_changed_since(world, &gate.components, gate.last);
+        let gate = &mut *gate;
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last);
         gate.last = world.read_change_tick();
         changed
     });
@@ -65,6 +69,7 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
             Changed<UiLayoutNode>,
             Changed<UiContentReveal>,
             Changed<UiIntrinsicSize>,
+            Changed<UiBaseline>,
             Changed<UiWrapRowsIntrinsic>,
             Changed<UiParent>,
             Changed<UiChildren>,
@@ -91,6 +96,10 @@ pub(super) fn collect_layout_changes(world: &mut World) -> Vec<LayoutInputChange
     removed.extend(read_removed::<UiIntrinsicSize>(
         world,
         &mut cache.removed_intrinsics,
+    ));
+    removed.extend(read_removed::<UiBaseline>(
+        world,
+        &mut cache.removed_baselines,
     ));
     removed.extend(read_removed::<UiWrapRowsIntrinsic>(
         world,
@@ -157,6 +166,7 @@ pub(super) fn layout_inputs(world: &World, entity: Entity) -> LayoutInputs {
         layout: world.get::<UiLayoutNode>(entity).copied(),
         content_reveal: world.get::<UiContentReveal>(entity).copied(),
         intrinsic: world.get::<UiIntrinsicSize>(entity).copied(),
+        baseline: world.get::<UiBaseline>(entity).copied(),
         wrap_intrinsic: world.get::<UiWrapRowsIntrinsic>(entity).cloned(),
         parent: world.get::<UiParent>(entity).copied(),
         children: world.get::<UiChildren>(entity).cloned(),
@@ -286,6 +296,22 @@ pub(super) fn is_independent_intrinsic_change(world: &World, change: &LayoutInpu
     let changed = [old_size[0] != new_size[0], old_size[1] != new_size[1]];
     if !changed.into_iter().any(|axis_changed| axis_changed) {
         return false;
+    }
+    // An explicit size keeps the rectangle allocated by the parent even when
+    // the text's content bounds change. Revisit only the leaf to refresh its
+    // public content_size; its siblings and ancestors need no reflow.
+    if world
+        .get::<UiFlexItem>(change.entity)
+        .is_none_or(|item| item.basis.is_none())
+        && (0..2).all(|axis| {
+            !changed[axis]
+                || matches!(
+                    axis_length(child_style.size, axis),
+                    UiLength::Px(_) | UiLength::Fill(_)
+                )
+        })
+    {
+        return true;
     }
     let parent_style = world
         .get::<UiLayoutNode>(parent)

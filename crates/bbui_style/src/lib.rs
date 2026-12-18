@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus, UiNode, UiParent,
-    UiRoutedEvent, UiRoutedEvents, UiSystems, refresh_ui_hover, ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
+    UiNode, UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, refresh_ui_hover,
 };
 use bbui_layout::{
     UiAlign, UiEdges, UiJustify, UiLayoutMode, UiLayoutNode, UiLength, compute_layout,
@@ -223,6 +223,7 @@ impl UiStylePaintOnlyOutputs {
 #[derive(Resource, Default)]
 struct UiStyleSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
 }

@@ -30,9 +30,9 @@ use crate::{
     menus::{PopupSide, PopupState},
 };
 use bbui_core::{
-    TextSelection, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
-    UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
-    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
+    TextSelection, UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain,
+    UiEnabled, UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode,
+    UiParent, UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
 };
@@ -451,6 +451,7 @@ struct CheckboxPaintStaticStamp {
 #[derive(Resource, Debug, Default)]
 struct WidgetPaintSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     removal_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,

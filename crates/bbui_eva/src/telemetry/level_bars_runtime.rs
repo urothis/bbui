@@ -126,10 +126,8 @@ impl LevelBarsHandle {
                     && (world
                         .get::<Label>(entity)
                         .is_none_or(|label| label.text != format!("{:.0}", column.value))
-                        || world.get::<UiInlineStyle>(entity).is_none_or(|style| {
-                            style.0.get(&UiStyleProperty::Foreground)
-                                != Some(&UiStyleValue::Color(resolved.color))
-                        })))
+                        || world.get::<LabelPaintColor>(entity)
+                            != Some(&LabelPaintColor(resolved.color))))
             {
                 return Err(LevelBarsUpdateError::StaleMount);
             }
@@ -187,7 +185,7 @@ impl LevelBarsHandle {
             || world.get::<MeterValueText>(column.entity).is_none()
             || (self.show_values
                 && (world.get::<Label>(column.entity).is_none()
-                    || world.get::<UiInlineStyle>(column.entity).is_none()))
+                    || world.get::<LabelPaintColor>(column.entity).is_none()))
             || column.label.as_ref().is_some_and(|(key, entity)| {
                 world
                     .get::<UiKey>(*entity)
@@ -249,14 +247,10 @@ impl LevelBarsHandle {
             {
                 label.text = displayed;
             }
-            if let Some(mut style) = world.get_mut::<UiInlineStyle>(column.entity)
-                && style.0.get(&UiStyleProperty::Foreground)
-                    != Some(&UiStyleValue::Color(resolved.color))
+            if let Some(mut paint_color) = world.get_mut::<LabelPaintColor>(column.entity)
+                && paint_color.0 != resolved.color
             {
-                style.set(
-                    UiStyleProperty::Foreground,
-                    UiStyleValue::Color(resolved.color),
-                );
+                paint_color.0 = resolved.color;
             }
         }
         if let Some((_, entity)) = column.label
@@ -278,7 +272,7 @@ mod tests {
     use bbui_widgets::WidgetTree;
 
     #[test]
-    fn direct_reading_updates_paint_label_style_and_accessible_meter() {
+    fn direct_reading_updates_paint_without_style_work_and_accessible_meter() {
         let theme = EvaTheme::default();
         let visuals = EvaVisuals::default();
         let options = LevelBarsOptions {
@@ -328,7 +322,14 @@ mod tests {
         let first = handle.columns[0].entity;
         let second = handle.columns[1].entity;
         let second_before = world.get::<MeterValue>(second).copied();
+        world.clear_trackers();
         assert_eq!(handle.set_value(&mut world, 0, 70.0), Ok(true));
+        assert!(
+            !bevy_ecs::change_detection::DetectChanges::is_changed(
+                &world.entity(first).get_ref::<UiInlineStyle>().unwrap()
+            ),
+            "reading color must not invalidate style resolution"
+        );
         assert_eq!(handle.set_value(&mut world, 0, 70.0), Ok(false));
         assert_eq!(
             world.get::<MeterValue>(first).map(|meter| meter.value),
@@ -352,10 +353,8 @@ mod tests {
             Some("70%")
         );
         assert_eq!(
-            world
-                .get::<UiInlineStyle>(first)
-                .and_then(|style| style.0.get(&UiStyleProperty::Foreground)),
-            Some(&UiStyleValue::Color(theme.palette.nominal))
+            world.get::<LabelPaintColor>(first),
+            Some(&LabelPaintColor(theme.palette.nominal))
         );
         columns[0].value = 70.0;
         let expected = level_bars_with(&theme, &columns, &options, &visuals).expect("valid bars");
@@ -499,6 +498,14 @@ mod tests {
         assert_eq!(
             foreground(&world),
             Some(UiStyleValue::Color(theme.palette.danger))
+        );
+        world.clear_trackers();
+        assert_eq!(handle.set_value(&mut world, 0, 25.0), Ok(true));
+        assert!(
+            !bevy_ecs::change_detection::DetectChanges::is_changed(
+                &world.entity(label).get_ref::<LabelPaintColor>().unwrap()
+            ),
+            "a same-tone reading must leave its label paint state unchanged"
         );
     }
 }

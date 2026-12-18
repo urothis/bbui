@@ -171,7 +171,7 @@ pub(super) fn distribute_flex(
             let outer_cross = cross_size + margin_cross;
             let cross_free = line_cross - outer_cross;
             let cross_offset = match align {
-                UiAlign::Start | UiAlign::Stretch => 0.0,
+                UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
                 UiAlign::Center => cross_free * 0.5,
                 UiAlign::End => cross_free,
             };

@@ -10,7 +10,7 @@ use bevy_ecs::{
 /// Caches the table columns relevant to a fixed set of component IDs.
 /// New archetype tables are indexed once when they appear; idle checks touch
 /// only columns that can contain the tracked components.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct UiComponentSummaryCache {
     table_count: usize,
     columns: Vec<(TableId, ComponentId)>,

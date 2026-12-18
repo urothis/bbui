@@ -175,6 +175,7 @@ pub(super) fn measure_content_with_available_uncached(
             style.gap,
             child_available[0],
             style.padding,
+            style.align_items,
         ),
         UiLayoutMode::Column | UiLayoutMode::Leaf => [
             sizes.iter().map(|size| size[0]).fold(0.0, f32::max)

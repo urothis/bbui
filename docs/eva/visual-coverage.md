@@ -1,6 +1,6 @@
 # Eva component visual coverage
 
-This table tracks animation evidence for the [42-component inventory](widget-namespace.md). The group clips use native BBUI examples at 60 visual samples per second: 120 frames over two seconds, except the 180-frame Connectors sweep over three seconds and the 240-frame Emergency takeover over four seconds. Visual coverage is separate from [published-source parity](source-audit.md); several widgets shown here remain preliminary adapters. These clips verify visual timing and changing frames, not hardware GPU frame time.
+This table tracks animation evidence for the [43-entry inventory](widget-namespace.md). The group clips use native BBUI examples at 60 visual samples per second: 120 frames over two seconds, except the 180-frame Connectors sweep over three seconds and the 240-frame Emergency takeover over four seconds. Visual coverage is separate from [published-source parity](source-audit.md); several widgets shown here remain preliminary adapters. These clips verify visual timing and changing frames, not hardware GPU frame time.
 
 The 43 rows reference 22 distinct WebP files, and the foundation gallery adds a 23rd clip. Each standard clip has 120 samples over two seconds; Connectors has 180 over three seconds, and Emergency takeover has 240 over four seconds. Individual frame delays are 16 or 17 ms. Every referenced clip changes on at least one frame transition; shared gallery motion does not prove that every static component within it animates.
 
@@ -54,4 +54,4 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 
 Dark and light screenshots for each clip are indexed in [the visuals catalog](../visuals/README.md). Regenerate a clip with `python3 scripts/eva/capture_animations.py --release --<gallery>` using the gallery name shown in the animation link; omit the gallery flag for the overview.
 
-Outside the 42-component inventory, the film-reference [Solenoid Graph study](solenoid.md) has separate [paired](../visuals/eva/animations/solenoid-gallery.webp) and [horizontal close-up](../visuals/eva/animations/solenoid-closeup.webp) 120-frame clips, each sampled at 60 fps. The capture script checks a few silhouette landmarks as well as frame count, duration, and motion.
+Outside the 43-entry inventory, the film-reference [Solenoid Graph study](solenoid.md) has separate [paired](../visuals/eva/animations/solenoid-gallery.webp) and [horizontal close-up](../visuals/eva/animations/solenoid-closeup.webp) 120-frame clips, each sampled at 60 fps. The capture script checks a few silhouette landmarks as well as frame count, duration, and motion.

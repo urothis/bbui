@@ -1,11 +1,12 @@
 //! Bevy component and systems that connect text metrics to BBUI layout and widgets.
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiFocus, UiParent,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, UiFocus, UiParent,
     ui_components_changed_since,
 };
 use bbui_layout::{
-    UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength, UiViewports,
+    UiAlign, UiBaseline, UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength,
+    UiViewports,
 };
 use bbui_style::{Theme, UiComputedStyle, UiStyleProperty};
 use bevy_asset::Assets;
@@ -35,6 +36,7 @@ pub(crate) struct TextWorkCache {
 #[derive(Resource, Default)]
 struct TextSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     font_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
@@ -59,13 +61,16 @@ pub(crate) fn collect_text_changes(world: &mut World) {
             gate.font_components = gate.components[6..].to_vec();
             gate.initialized = true;
         }
+        let gate = &mut *gate;
         let now = world.read_change_tick();
         let removed_font = gate
             .font_components
             .iter()
             .any(|component| world.removed_with_id(*component).next().is_some());
         let changed = removed_font
-            || ui_components_changed_since(world, &gate.components, gate.last)
+            || gate
+                .summary
+                .changed_since(world, &gate.components, gate.last)
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now))
@@ -149,6 +154,7 @@ pub(crate) fn collect_text_changes_query(
     >,
     font_changes: Query<Entity, Or<(Changed<UiFontAsset>, Changed<UiFontFace>)>>,
     children: Query<&UiChildren>,
+    baselines: Query<(), With<UiBaseline>>,
     theme: Res<Theme>,
     fonts: Res<Assets<Font>>,
     viewports: Option<Res<UiViewports>>,
@@ -202,7 +208,23 @@ pub(crate) fn collect_text_changes_query(
             dirty.mark(UiDirtyDomain::TextMeasure, entity);
             dirty.mark(UiDirtyDomain::TextLayout, entity);
             dirty.mark(UiDirtyDomain::TextSync, entity);
-        } else if result_changed {
+        }
+        if node
+            .as_ref()
+            .is_some_and(|node| node.last_changed().is_newer_than(last, now))
+        {
+            let had_baseline_children = children
+                .get(entity)
+                .is_ok_and(|children| children.0.iter().any(|child| baselines.contains(*child)));
+            if node
+                .as_ref()
+                .is_some_and(|node| node.align_items == UiAlign::Baseline)
+                || had_baseline_children
+            {
+                mark_text_subtree(entity, &children, &mut dirty);
+            }
+        }
+        if !measure_changed && result_changed {
             if layout
                 .as_ref()
                 .is_some_and(|layout| layout.wrap && layout.multiline)
@@ -353,6 +375,7 @@ pub struct UiTextLayout {
     shape_key: Option<ShapeKey>,
     intrinsic_key: Option<ShapeKey>,
     intrinsic_bounds: Option<crate::TextBounds>,
+    intrinsic_baseline: Option<f32>,
     last_error: Option<String>,
 }
 
@@ -389,6 +412,7 @@ impl Default for UiTextLayout {
             shape_key: None,
             intrinsic_key: None,
             intrinsic_bounds: None,
+            intrinsic_baseline: None,
             last_error: None,
         }
     }
