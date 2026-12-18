@@ -113,6 +113,17 @@ pub(super) fn sync_widget_fragment_bezier_group(
         if let Some((key, values)) = batch_values
             && let (Some(materials), Some(buffers)) = (materials.as_mut(), buffers.as_mut())
         {
+            for member in &run_keys {
+                if remove_cached_item(
+                    *member,
+                    commands,
+                    cache,
+                    hsv_wheel_materials,
+                    bezier_materials,
+                ) {
+                    stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
+                }
+            }
             let local_z = desired_local_z(
                 &run[0].0,
                 &cache.layout_order,
@@ -159,6 +170,38 @@ pub(super) fn sync_widget_fragment_bezier_group(
         }
 
         for (desired, item) in run {
+            let local_z = desired_local_z(
+                desired,
+                &cache.layout_order,
+                &cache.layout_order_labels,
+                &cache.widget_order_labels,
+            );
+            let clip_group = valid_clip(item.clip).then(|| {
+                ClipGroupKey::new(item.clip, desired.target_camera)
+                    .with_visual_scope(desired.visual_scope)
+            });
+            if let Some(cached) = cache.items.get_mut(&desired.key)
+                && cached.item == *item
+                && cached.target_camera == desired.target_camera
+                && cached.clip_group == clip_group
+            {
+                if cached.local_z != local_z {
+                    cached.nodes.set_local_z(commands, local_z);
+                    cached.local_z = local_z;
+                    stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
+                }
+                cached.generation = cache.generation;
+                continue;
+            }
+            if remove_cached_item(
+                desired.key,
+                commands,
+                cache,
+                hsv_wheel_materials,
+                bezier_materials,
+            ) {
+                stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
+            }
             spawn_incremental_item(
                 desired.key,
                 *desired,

@@ -1,6 +1,115 @@
 use super::*;
 
 #[test]
+pub(super) fn singleton_bezier_batch_group_retires_old_gpu_node_on_repaint() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    app.insert_resource(Assets::<BezierMaterial>::default());
+    app.insert_resource(Assets::<BezierBatchMaterial>::default());
+    app.insert_resource(Assets::<ShaderBuffer>::default());
+    let owner = app.world_mut().spawn_empty().id();
+    let link = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 80.0,
+    };
+    let fragment = |color| WidgetRenderFragment {
+        entity: link,
+        order: 0,
+        target_camera: None,
+        items: vec![DrawItem {
+            clip,
+            z: 0,
+            primitive: Primitive::Bezier {
+                points: [[5.0, 5.0], [25.0, 5.0], [85.0, 75.0], [115.0, 75.0]],
+                width: 2.0,
+                color,
+            },
+        }],
+    };
+    let group = WidgetFragmentBatchGroup { owner, chunk: 0 };
+    let first = Rgba(0.28, 0.55, 0.94, 1.0);
+    let second = Rgba(0.12, 0.35, 0.72, 1.0);
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(fragment(first), Some(group))
+    );
+    app.update();
+    let old_node = cached_single_node(
+        app.world().resource::<RenderCache>(),
+        RenderKey::WidgetFragment(link, 0),
+    );
+
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(fragment(second), Some(group))
+    );
+    app.update();
+    let new_node = cached_single_node(
+        app.world().resource::<RenderCache>(),
+        RenderKey::WidgetFragment(link, 0),
+    );
+    assert_ne!(new_node, old_node);
+    assert!(
+        app.world().get_entity(old_node).is_err(),
+        "the old curve node must be despawned"
+    );
+    let mut nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(
+        nodes.iter(app.world()).count(),
+        1,
+        "a singleton group owns one GPU curve node"
+    );
+    let handle = &app
+        .world()
+        .get::<MaterialNode<BezierMaterial>>(new_node)
+        .unwrap()
+        .0;
+    assert_eq!(
+        app.world()
+            .resource::<Assets<BezierMaterial>>()
+            .get(handle)
+            .unwrap()
+            .color,
+        Vec4::new(second.0, second.1, second.2, second.3)
+    );
+
+    let second_link = app.world_mut().spawn_empty().id();
+    let mut next_fragment = fragment(second);
+    next_fragment.entity = second_link;
+    next_fragment.order = 1;
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(next_fragment, Some(group))
+    );
+    app.update();
+    let mut single_nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(single_nodes.iter(app.world()).count(), 0);
+    let mut batch_nodes = app
+        .world_mut()
+        .query::<&MaterialNode<BezierBatchMaterial>>();
+    assert_eq!(batch_nodes.iter(app.world()).count(), 1);
+
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .remove_widget_fragment(second_link)
+    );
+    app.update();
+    let mut single_nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(single_nodes.iter(app.world()).count(), 1);
+    let mut batch_nodes = app
+        .world_mut()
+        .query::<&MaterialNode<BezierBatchMaterial>>();
+    assert_eq!(batch_nodes.iter(app.world()).count(), 0);
+}
+
+#[test]
 pub(super) fn bezier_gradient_keeps_distinct_endpoint_uniforms() {
     let item = DrawItem {
         clip: ClipRect {
