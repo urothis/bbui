@@ -252,6 +252,9 @@ pub struct TopoMarkersVisible(pub bool);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TopoZonesVisible(pub bool);
 
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TopoSpikesVisible(pub bool);
+
 impl TopoScene {
     pub fn spawn(
         world: &mut World,
@@ -314,6 +317,7 @@ impl TopoScene {
                 TopoInteraction::default().transform(),
                 TopoMarkersVisible(true),
                 TopoZonesVisible(true),
+                TopoSpikesVisible(true),
             ))
             .id();
         let terrain = world
@@ -581,6 +585,25 @@ impl TopoScene {
         }
     }
 
+    /// Hide or reveal the retained spike gauge mesh without changing spike data.
+    pub fn set_spikes_visible(&self, world: &mut World, visible: bool) {
+        if let Some(mut current) = world.get_mut::<TopoSpikesVisible>(self.camera) {
+            if current.0 == visible {
+                return;
+            }
+            current.0 = visible;
+        }
+        if let Some(entity) = self.spike_entity
+            && let Ok(mut spike) = world.get_entity_mut(entity)
+        {
+            spike.insert(if visible {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
+        }
+    }
+
     pub fn set_spikes(
         &mut self,
         world: &mut World,
@@ -592,7 +615,15 @@ impl TopoScene {
         let mut next_style = style.clone();
         next_style.spikes = spikes.to_vec();
         self.replace_terrain_assets(world, grid, &next_style)?;
-        Self::replace_mesh(world, &mut self.spike_entity, mesh, self.layer, false);
+        let entity = Self::replace_mesh(world, &mut self.spike_entity, mesh, self.layer, false);
+        let visible = world
+            .get::<TopoSpikesVisible>(self.camera)
+            .is_none_or(|state| state.0);
+        world.entity_mut(entity).insert(if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        });
         self.spike_data = spikes.to_vec();
         if !self.marker_data.is_empty() {
             let markers = self.marker_data.clone();
@@ -775,7 +806,16 @@ impl TopoScene {
         }
         if !spikes.is_empty() {
             let gauge = spike_mesh(grid, &next_style, &spikes)?;
-            Self::replace_mesh(world, &mut self.spike_entity, gauge, self.layer, false);
+            let entity =
+                Self::replace_mesh(world, &mut self.spike_entity, gauge, self.layer, false);
+            let visible = world
+                .get::<TopoSpikesVisible>(self.camera)
+                .is_none_or(|state| state.0);
+            world.entity_mut(entity).insert(if visible {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
         }
         if !layers.is_empty() {
             self.set_layers(world, grid, style, &layers)?;

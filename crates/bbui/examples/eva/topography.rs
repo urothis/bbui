@@ -1,18 +1,21 @@
 //! Native 3D Topographic Map in Original, Modern, and Mono presets.
 
 use bbui::prelude::*;
-use bbui_core::{UiKey, UiVisible};
+use bbui_core::{UiAccessibleName, UiKey, UiVisible};
 use bbui_eva::{
-    EvaPreset, EvaTheme,
+    EvaPreset, EvaTheme, EvaVisuals,
+    controls::{self, ButtonVariant},
     topography::{
-        ElevationGrid, EvaTopoMap, LayerKind, TopoCameraMotion, TopoInteraction, TopoLayer,
-        TopoLayerLegendItem, TopoMarker, TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene,
-        TopoSpike, TopoStyle, TopoTone, TopoView, TopoZone, ZoneShape,
+        ElevationGrid, EvaTopoMap, Landform, LayerKind, ProceduralTerrain, TopoCameraMotion,
+        TopoInteraction, TopoLayer, TopoLayerLegendItem, TopoMarker, TopoReadout, TopoScanPulse,
+        TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone, TopoView, TopoZone,
+        ZoneShape,
     },
 };
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_widgets::{Button, Label, WidgetEvent, WidgetEventQueue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
@@ -33,9 +36,17 @@ struct GalleryState {
     header: Option<Entity>,
     expanded: Option<Entity>,
     last_frame: Option<usize>,
+    surface: Option<ElevationGrid>,
+    procedural_region: bool,
+    step_mode: usize,
+    overlays: bool,
+    coordinates: bool,
 }
 
 struct GalleryCard {
+    name: &'static str,
+    scene: TopoScene,
+    style: TopoStyle,
     map: Entity,
     camera: Entity,
     column: Entity,
@@ -48,6 +59,20 @@ struct GalleryCard {
     last_expanded: bool,
     last_pose: Option<CameraPose>,
     auto_orbit: bool,
+}
+
+#[expect(clippy::expect_used, reason = "fixed gallery region must validate")]
+fn procedural_surface() -> ElevationGrid {
+    ProceduralTerrain {
+        seed: 47,
+        features: vec![
+            Landform::peak(-0.2, -0.15, 0.72, 0.44),
+            Landform::peak(0.48, 0.36, 0.48, 0.28),
+        ],
+        ..Default::default()
+    }
+    .generate(256)
+    .expect("fixed gallery region must validate")
 }
 
 fn gallery_distance(view: TopoView, expanded: bool) -> f32 {
@@ -232,21 +257,13 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 Visibility::Hidden
             });
         }
-        cards.push((
-            name,
-            scene.camera,
-            pulse,
-            layers,
-            layer_labels.clone(),
-            show_layers,
-        ));
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
         map.title = format!("{name} / KHUMBU");
         map.markers = scene.marker_anchors(&surface, &style);
         map.zone_labels = scene.zone_label_anchors(&surface, &style);
         map.show_labels = std::env::var_os("BBUI_EVA_TOPO_HIDE_LABELS").is_none();
         if show_layers {
-            map.layer_labels = layer_labels;
+            map.layer_labels = layer_labels.clone();
         }
         map.elevation_range = surface.range;
         if name == "ORIGINAL" {
@@ -271,6 +288,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         }
         map.frame = true;
         map.telemetry = true;
+        cards.push((name, scene, style, pulse, layers, layer_labels, show_layers));
         columns.push(
             WidgetNode::column([
                 WidgetNode::label(name)
@@ -290,18 +308,43 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .with_gap(9.0),
         );
     }
+    let controls_theme = EvaTheme::new(EvaPreset::Original, kind);
+    let control = |key: &str, label: &str| {
+        controls::button(
+            &controls_theme,
+            label,
+            ButtonVariant::Secondary,
+            &EvaVisuals::default(),
+        )
+        .with_key(key)
+        .with_width(UiLength::Px(144.0))
+    };
     let gallery = WidgetNode::column([
-        WidgetNode::label("EVA  /  TOPOGRAPHIC MAP")
-            .with_key("topo-gallery-header")
-            .with_style(text_style(
-                if kind == ThemeKind::Dark {
-                    Rgba(0.94, 0.89, 0.8, 1.0)
-                } else {
-                    Rgba(0.15, 0.15, 0.14, 1.0)
-                },
-                28.0,
-            ))
-            .with_height(UiLength::Px(44.0)),
+        WidgetNode::row([
+            WidgetNode::label("EVA  /  TOPOGRAPHIC MAP")
+                .with_key("topo-gallery-title")
+                .with_style(text_style(
+                    if kind == ThemeKind::Dark {
+                        Rgba(0.94, 0.89, 0.8, 1.0)
+                    } else {
+                        Rgba(0.15, 0.15, 0.14, 1.0)
+                    },
+                    28.0,
+                ))
+                .with_width(UiLength::Px(580.0))
+                .with_height(UiLength::Px(44.0)),
+            WidgetNode::row([
+                control("topo-region", "REGION KHUMBU"),
+                control("topo-step", "STEP AUTO"),
+                control("topo-overlays", "OVERLAYS ON"),
+                control("topo-coordinates", "COORDS ON"),
+            ])
+            .with_gap(7.0),
+        ])
+        .with_key("topo-gallery-header")
+        .with_height(UiLength::Px(44.0))
+        .with_align_items(UiAlign::Center)
+        .with_gap(10.0),
         WidgetNode::row(columns).with_gap(16.0),
     ])
     .with_gap(12.0);
@@ -316,9 +359,13 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .collect();
     let mut state = GalleryState {
         header: Some(header),
+        surface: Some(surface),
+        overlays: true,
+        coordinates: true,
         ..Default::default()
     };
-    for (name, camera, pulse, layers, layer_labels, layers_shown) in cards {
+    for (name, scene, style, pulse, layers, layer_labels, layers_shown) in cards {
+        let camera = scene.camera;
         let map = mounted
             .iter()
             .find(|(_, owned_camera)| *owned_camera == camera)
@@ -339,6 +386,9 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }
         }
         state.cards.push(GalleryCard {
+            name,
+            scene,
+            style,
             map,
             camera,
             column: keyed(world, &format!("topo-card-{name}")).expect("gallery card"),
@@ -402,6 +452,7 @@ fn animate(world: &mut World, frame: usize) {
             .last_frame
             .map_or(0, |last| frame.saturating_sub(last));
         let expanded = gallery.expanded;
+        let overlays = gallery.overlays;
         for card in &mut gallery.cards {
             if expanded.is_some_and(|target| target != card.map) {
                 continue;
@@ -440,7 +491,7 @@ fn animate(world: &mut World, frame: usize) {
                     None
                 };
                 card.last_pose = Some(CameraPose::from(&*interaction));
-                (view == TopoView::Stack, transform)
+                (view == TopoView::Stack && overlays, transform)
             };
             if let Some(transform) = transform
                 && let Some(mut camera) = world.get_mut::<Transform>(card.camera)
@@ -468,6 +519,183 @@ fn animate(world: &mut World, frame: usize) {
         }
         gallery.last_frame = Some(frame);
     });
+}
+
+fn set_control_label(world: &mut World, key: &str, label: &str) {
+    if let Some(entity) = keyed(world, key) {
+        if let Some(mut button) = world.get_mut::<Button>(entity) {
+            button.label = label.into();
+        }
+        world
+            .entity_mut(entity)
+            .insert(UiAccessibleName(label.into()));
+    }
+}
+
+fn handle_demo_controls(world: &mut World) {
+    let actions: Vec<_> = world
+        .resource_mut::<WidgetEventQueue>()
+        .take()
+        .into_iter()
+        .filter_map(|event| {
+            let WidgetEvent::Activated { target } = event else {
+                return None;
+            };
+            world.get::<UiKey>(target).map(|key| key.0.clone())
+        })
+        .collect();
+    for action in actions {
+        match action.as_str() {
+            "topo-region" => {
+                let procedural = !world.resource::<GalleryState>().procedural_region;
+                let surface = if procedural {
+                    procedural_surface()
+                } else {
+                    khumbu_surface()
+                };
+                world.resource_scope(|world, mut gallery: Mut<GalleryState>| {
+                    let overlays = gallery.overlays;
+                    for card in &mut gallery.cards {
+                        if let Err(error) =
+                            card.scene.update_elevation(world, &surface, &card.style)
+                        {
+                            eprintln!("topographic region update failed: {error:?}");
+                            return;
+                        }
+                        card.layers = card.scene.layer_entities().to_vec();
+                        let show_layers = overlays && card.last_view == TopoView::Stack;
+                        for &layer in &card.layers {
+                            world.entity_mut(layer).insert(if show_layers {
+                                Visibility::Visible
+                            } else {
+                                Visibility::Hidden
+                            });
+                        }
+                        card.layers_shown = show_layers;
+                        if let Some(mut map) = world.get_mut::<EvaTopoMap>(card.map) {
+                            map.title = format!(
+                                "{} / {}",
+                                card.name,
+                                if procedural { "PROCEDURAL" } else { "KHUMBU" }
+                            );
+                            map.elevation_range = surface.range;
+                            map.layer_labels = if show_layers {
+                                card.layer_labels.clone()
+                            } else {
+                                Vec::new()
+                            };
+                        }
+                        if let Some(mut subtitle) = world.get_mut::<Label>(card.subtitle) {
+                            subtitle.text = if procedural {
+                                "LOCAL MODEL  /  DETERMINISTIC RIDGES".into()
+                            } else {
+                                "HIMALAYAS  /  KHUMBU  /  14 KM RADIUS".into()
+                            };
+                        }
+                    }
+                    gallery.surface = Some(surface);
+                    gallery.procedural_region = procedural;
+                });
+                set_control_label(
+                    world,
+                    "topo-region",
+                    if procedural {
+                        "REGION MODEL"
+                    } else {
+                        "REGION KHUMBU"
+                    },
+                );
+            }
+            "topo-step" => {
+                let next = (world.resource::<GalleryState>().step_mode + 1) % 3;
+                world.resource_scope(|world, mut gallery: Mut<GalleryState>| {
+                    let gallery = &mut *gallery;
+                    let Some(surface) = gallery.surface.as_ref() else {
+                        return;
+                    };
+                    for card in &mut gallery.cards {
+                        card.style.elevation_step = match next {
+                            1 => Some(50.0),
+                            2 => Some(100.0),
+                            _ => None,
+                        };
+                        if let Err(error) = card.scene.update_contours(world, surface, &card.style)
+                        {
+                            eprintln!("topographic step update failed: {error:?}");
+                            return;
+                        }
+                    }
+                    gallery.step_mode = next;
+                });
+                set_control_label(
+                    world,
+                    "topo-step",
+                    match next {
+                        1 => "STEP 50M",
+                        2 => "STEP 100M",
+                        _ => "STEP AUTO",
+                    },
+                );
+            }
+            "topo-overlays" => {
+                let visible = !world.resource::<GalleryState>().overlays;
+                world.resource_scope(|world, mut gallery: Mut<GalleryState>| {
+                    for card in &mut gallery.cards {
+                        card.scene.set_markers_visible(world, visible);
+                        card.scene.set_zones_visible(world, visible);
+                        card.scene.set_spikes_visible(world, visible);
+                        let show_layers = visible && card.last_view == TopoView::Stack;
+                        for &layer in &card.layers {
+                            world.entity_mut(layer).insert(if show_layers {
+                                Visibility::Visible
+                            } else {
+                                Visibility::Hidden
+                            });
+                        }
+                        if let Some(mut map) = world.get_mut::<EvaTopoMap>(card.map) {
+                            map.layer_labels = if show_layers {
+                                card.layer_labels.clone()
+                            } else {
+                                Vec::new()
+                            };
+                        }
+                        card.layers_shown = show_layers;
+                    }
+                    gallery.overlays = visible;
+                });
+                set_control_label(
+                    world,
+                    "topo-overlays",
+                    if visible {
+                        "OVERLAYS ON"
+                    } else {
+                        "OVERLAYS OFF"
+                    },
+                );
+            }
+            "topo-coordinates" => {
+                let visible = !world.resource::<GalleryState>().coordinates;
+                world.resource_scope(|world, mut gallery: Mut<GalleryState>| {
+                    for card in &gallery.cards {
+                        if let Some(mut map) = world.get_mut::<EvaTopoMap>(card.map) {
+                            map.telemetry = visible;
+                        }
+                    }
+                    gallery.coordinates = visible;
+                });
+                set_control_label(
+                    world,
+                    "topo-coordinates",
+                    if visible { "COORDS ON" } else { "COORDS OFF" },
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+fn has_demo_events(queue: Res<WidgetEventQueue>) -> bool {
+    !queue.is_empty()
 }
 
 fn tick(world: &mut World) {
@@ -578,12 +806,114 @@ fn main() {
                 .chain()
                 .after(bbui_core::UiSystems::Widgets),
         )
+        .add_systems(
+            Update,
+            handle_demo_controls
+                .run_if(has_demo_events)
+                .after(bbui_core::UiSystems::Widgets),
+        )
         .run();
 }
 
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter"]
+fn gallery_demo_controls_change_retained_maps() {
+    use bbui_eva::topography::{TopoMarkersVisible, TopoSpikesVisible, TopoZonesVisible};
+
+    let (mut app, target) = capture::new_app(ThemeKind::Dark);
+    for _ in 0..3 {
+        app.update();
+    }
+    let map = app.world().resource::<GalleryState>().cards[0].map;
+    let terrain: Vec<_> = app
+        .world()
+        .resource::<GalleryState>()
+        .cards
+        .iter()
+        .map(|card| card.scene.mesh.id())
+        .collect();
+    let activate = |app: &mut App, key: &str| {
+        let entity = keyed(app.world(), key).unwrap();
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target: entity });
+        handle_demo_controls(app.world_mut());
+    };
+
+    activate(&mut app, "topo-step");
+    assert_eq!(app.world().resource::<GalleryState>().step_mode, 1);
+    assert!(
+        app.world()
+            .resource::<GalleryState>()
+            .cards
+            .iter()
+            .zip(&terrain)
+            .all(|(card, mesh)| card.style.elevation_step == Some(50.0)
+                && card.scene.mesh.id() == *mesh)
+    );
+    activate(&mut app, "topo-overlays");
+    let camera = app.world().resource::<GalleryState>().cards[0].camera;
+    assert!(!app.world().get::<TopoMarkersVisible>(camera).unwrap().0);
+    assert!(!app.world().get::<TopoZonesVisible>(camera).unwrap().0);
+    assert!(!app.world().get::<TopoSpikesVisible>(camera).unwrap().0);
+    activate(&mut app, "topo-coordinates");
+    assert!(!app.world().get::<EvaTopoMap>(map).unwrap().telemetry);
+    activate(&mut app, "topo-region");
+    assert!(app.world().resource::<GalleryState>().procedural_region);
+    assert!(
+        app.world()
+            .get::<EvaTopoMap>(map)
+            .unwrap()
+            .title
+            .contains("PROCEDURAL")
+    );
+    assert_eq!(
+        app.world().resource::<GalleryState>().cards[0]
+            .scene
+            .mesh
+            .id(),
+        terrain[0]
+    );
+    for card in &app.world().resource::<GalleryState>().cards {
+        assert!(!app.world().get::<TopoSpikesVisible>(card.camera).unwrap().0);
+        assert!(
+            card.layers.iter().all(|entity| {
+                app.world().get::<Visibility>(*entity) == Some(&Visibility::Hidden)
+            })
+        );
+        assert!(
+            app.world()
+                .get::<EvaTopoMap>(card.map)
+                .unwrap()
+                .layer_labels
+                .is_empty()
+        );
+    }
+    app.update();
+    app.update();
+    let pixels = capture::read_frame(&mut app, &target, 1003);
+    capture::save_png(
+        std::path::Path::new("/tmp/eva-topo-controls-after.png"),
+        &pixels,
+    );
+    activate(&mut app, "topo-step");
+    activate(&mut app, "topo-step");
+    assert_eq!(app.world().resource::<GalleryState>().step_mode, 0);
+    activate(&mut app, "topo-region");
+    assert!(!app.world().resource::<GalleryState>().procedural_region);
+    activate(&mut app, "topo-overlays");
+    assert!(app.world().get::<TopoMarkersVisible>(camera).unwrap().0);
+    assert!(app.world().get::<TopoZonesVisible>(camera).unwrap().0);
+    assert!(app.world().get::<TopoSpikesVisible>(camera).unwrap().0);
+    activate(&mut app, "topo-coordinates");
+    assert!(app.world().get::<EvaTopoMap>(map).unwrap().telemetry);
+}
 
 #[cfg(test)]
 #[test]
