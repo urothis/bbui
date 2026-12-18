@@ -38,6 +38,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::eva::connectors::bench(c);
     suite::eva::logic_flow::bench(c);
     suite::eva::system_map::bench(c);
+    suite::eva::topography::bench(c);
     suite::eva::core_controls::bench(c);
     suite::eva::gauges::bench(c);
 }

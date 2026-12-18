@@ -14,6 +14,7 @@ pub mod signals;
 pub mod sync_block;
 pub mod system_map;
 pub mod telemetry;
+pub mod topography;
 pub mod waveform;
 
 use bbui_core::CorePlugin;

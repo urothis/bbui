@@ -710,6 +710,50 @@ impl TopoScene {
         Ok(())
     }
 
+    /// Change contour density or colors without rebuilding the retained terrain,
+    /// markers, zones, or stacked layers. Use `update_elevation` when relief,
+    /// water level, or the elevation grid itself changes.
+    pub fn update_contours(
+        &self,
+        world: &mut World,
+        grid: &ElevationGrid,
+        style: &TopoStyle,
+    ) -> Result<(), TopoError> {
+        let next_contours = contour_mesh(grid, style)?;
+        let bounds = world
+            .resource::<Assets<Mesh>>()
+            .get(&self.mesh)
+            .ok_or(TopoError::InvalidSettings)
+            .and_then(height_bounds)?;
+        let next_extension = extension(style, grid, bounds);
+        if world
+            .resource::<Assets<TopoTerrainMaterial>>()
+            .get(self.terrain_material.id())
+            .is_none()
+            || world
+                .resource::<Assets<Mesh>>()
+                .get(&self.contour_mesh)
+                .is_none()
+        {
+            return Err(TopoError::InvalidSettings);
+        }
+        *world
+            .resource_mut::<Assets<Mesh>>()
+            .get_mut(&self.contour_mesh)
+            .ok_or(TopoError::InvalidSettings)? = next_contours;
+        let mut materials = world.resource_mut::<Assets<TopoTerrainMaterial>>();
+        let mut material = materials
+            .get_mut(self.terrain_material.id())
+            .ok_or(TopoError::InvalidSettings)?;
+        material.extension.height_bounds = next_extension.height_bounds;
+        material.extension.contour_color = next_extension.contour_color;
+        material.extension.cartography = next_extension.cartography;
+        material.extension.vein_color = next_extension.vein_color;
+        material.extension.glow_color = next_extension.glow_color;
+        material.extension.grain_color = next_extension.grain_color;
+        Ok(())
+    }
+
     pub fn update_elevation(
         &mut self,
         world: &mut World,
@@ -1101,5 +1145,35 @@ mod tests {
         assert_eq!(world.get::<Mesh3d>(scene.terrain).unwrap().0.id(), mesh);
         scene.despawn(&mut world);
         assert!(world.resource::<Assets<Mesh>>().get(mesh).is_none());
+    }
+
+    #[test]
+    fn contour_step_changes_keep_terrain_and_scan_phase_retained() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<TopoTerrainMaterial>>();
+        let grid = ElevationGrid::new(2, 2, vec![0.0, 30.0, 70.0, 100.0], None).unwrap();
+        let mut style = TopoStyle::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+        style.resolution = 64;
+        let mut scene = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        let pulse = scene
+            .enable_scan_pulse(&mut world, &style, TopoScanPulseStyle::default())
+            .unwrap();
+        pulse.set_phase(&mut world, 0.4).unwrap();
+        let terrain = scene.mesh.id();
+        let contour = scene.contour_mesh.id();
+        style.elevation_step = Some(5.0);
+        scene.update_contours(&mut world, &grid, &style).unwrap();
+        assert_eq!(world.get::<Mesh3d>(scene.terrain).unwrap().0.id(), terrain);
+        assert_eq!(world.get::<Mesh3d>(scene.contours).unwrap().0.id(), contour);
+        let material = world
+            .resource::<Assets<TopoTerrainMaterial>>()
+            .get(scene.terrain_material.id())
+            .unwrap();
+        assert_eq!(material.extension.height_bounds.z, 20.0);
+        assert_eq!(material.extension.params.x, 0.4);
+        scene.despawn(&mut world);
     }
 }
