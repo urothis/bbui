@@ -97,8 +97,18 @@ fn reuse_positioned_text(
         });
     }
     match (&mut cached.item.primitive, &next.primitive) {
-        (Primitive::TextWrapped { origin: previous, .. }, Primitive::TextWrapped { origin, .. })
-        | (Primitive::TextShared { origin: previous, .. }, Primitive::TextShared { origin, .. }) => {
+        (
+            Primitive::TextWrapped {
+                origin: previous, ..
+            },
+            Primitive::TextWrapped { origin, .. },
+        )
+        | (
+            Primitive::TextShared {
+                origin: previous, ..
+            },
+            Primitive::TextShared { origin, .. },
+        ) => {
             *previous = *origin;
         }
         _ => cached.item = next.clone(),
