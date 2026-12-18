@@ -451,10 +451,10 @@ impl TopoView {
     /// Source camera angles and targets with distance scaled to BBUI's viewport.
     pub fn camera_preset(self) -> (f32, f32, f32) {
         match self {
-            Self::Perspective => (38.0_f32.to_radians(), 16.0, 0.25),
-            Self::Top => (88.5_f32.to_radians(), 19.0, 0.0),
-            Self::Low => (22.0_f32.to_radians(), 15.0, 0.35),
-            Self::Stack => (24.0_f32.to_radians(), 19.0, 1.75),
+            Self::Perspective => (38.0_f32.to_radians(), 6.4, 0.25),
+            Self::Top => (88.5_f32.to_radians(), 6.2, 0.0),
+            Self::Low => (22.0_f32.to_radians(), 5.6, 0.35),
+            Self::Stack => (24.0_f32.to_radians(), 11.4, 1.75),
         }
     }
 }

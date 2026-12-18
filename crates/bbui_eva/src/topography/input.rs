@@ -9,10 +9,16 @@ pub struct TopoInteraction {
     pub pitch: f32,
     pub distance: f32,
     pub center: Vec3,
-    drag: Option<bbui_core::UiPointerButton>,
+    drag: Option<TopoDragMode>,
     /// `None` has not been selected locally; `Some(None)` explicitly clears the pin.
     pub selected_marker_id: Option<Option<String>>,
     pub hovered_marker_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TopoDragMode {
+    Orbit,
+    Pan,
 }
 
 impl Default for TopoInteraction {
@@ -105,6 +111,7 @@ pub(crate) fn process_topo_input(
     for event in &routed.events {
         let target = match event {
             UiRoutedEvent::PointerDown { target, .. }
+            | UiRoutedEvent::PointerDownWithModifiers { target, .. }
             | UiRoutedEvent::PointerMoved { target, .. }
             | UiRoutedEvent::PointerUp { target, .. }
             | UiRoutedEvent::PointerCancel { target, .. }
@@ -126,21 +133,59 @@ pub(crate) fn process_topo_input(
                     .hit(*position)
                     .is_none() =>
             {
-                state.drag = Some(*button);
+                state.drag = match button {
+                    UiPointerButton::Primary => Some(TopoDragMode::Orbit),
+                    UiPointerButton::Secondary | UiPointerButton::Middle => Some(TopoDragMode::Pan),
+                    UiPointerButton::Other(_) => None,
+                };
+            }
+            UiRoutedEvent::PointerDownWithModifiers {
+                button,
+                position,
+                modifiers,
+                ..
+            } if map.interactive
+                && inside(layout.rect, *position)
+                && TopoChromeGeometry::new(map, layout.rect)
+                    .hit(*position)
+                    .is_none() =>
+            {
+                state.drag = match button {
+                    UiPointerButton::Primary if modifiers.shift => Some(TopoDragMode::Pan),
+                    UiPointerButton::Primary => Some(TopoDragMode::Orbit),
+                    UiPointerButton::Secondary | UiPointerButton::Middle => Some(TopoDragMode::Pan),
+                    UiPointerButton::Other(_) => None,
+                };
             }
             UiRoutedEvent::PointerMoved {
                 delta, dragging, ..
             } if map.interactive && *dragging => match state.drag {
-                Some(UiPointerButton::Primary | UiPointerButton::Secondary) => {
-                    state.yaw -= delta[0] * 0.007;
-                    state.pitch = (state.pitch + delta[1] * 0.007).clamp(0.08, 1.56);
+                Some(TopoDragMode::Orbit) => {
+                    state.yaw -= delta[0] * 0.0075;
+                    state.pitch = (state.pitch + delta[1] * 0.0065)
+                        .clamp(16.0_f32.to_radians(), 88.5_f32.to_radians());
                     changed = true;
                 }
-                Some(UiPointerButton::Middle) => {
-                    let right = Vec3::new(state.yaw.cos(), 0.0, -state.yaw.sin());
-                    let up = Vec3::Y;
-                    let distance = state.distance;
-                    state.center += (-right * delta[0] + up * delta[1]) * distance * 0.002;
+                Some(TopoDragMode::Pan) => {
+                    let viewport = TopoChromeGeometry::new(map, layout.rect).viewport;
+                    let scale = state.distance * 2.0 * 19.0_f32.to_radians().tan()
+                        / viewport.height.max(1.0);
+                    let pan_right = -delta[0] * scale;
+                    let pan_forward = delta[1] * scale / state.pitch.sin().max(0.45);
+                    let (sin_yaw, cos_yaw) = state.yaw.sin_cos();
+                    let aspect = (viewport.width / viewport.height).clamp(0.65, 3.0);
+                    let zoom_fraction = ((35.0 - state.distance) / (35.0 - 2.6)).clamp(0.0, 1.0);
+                    let half_visible_y = state.distance * 19.0_f32.to_radians().tan();
+                    let half_visible_x = half_visible_y * aspect;
+                    let limit = |visible_half: f32| {
+                        3.6_f32
+                            .min((0.35 + 0.65 * zoom_fraction) * 5.0)
+                            .min((5.0 - visible_half * 0.55).max(0.3))
+                    };
+                    state.center.x = (state.center.x + pan_right * cos_yaw - pan_forward * sin_yaw)
+                        .clamp(-limit(half_visible_x), limit(half_visible_x));
+                    state.center.z = (state.center.z - pan_right * sin_yaw - pan_forward * cos_yaw)
+                        .clamp(-limit(half_visible_y), limit(half_visible_y));
                     changed = true;
                 }
                 _ => {}
@@ -163,7 +208,7 @@ pub(crate) fn process_topo_input(
                 } else {
                     delta[1]
                 };
-                state.distance = (state.distance * (-amount * 0.11).exp()).clamp(2.5, 35.0);
+                state.distance = (state.distance * (-amount * 0.11).exp()).clamp(2.6, 35.0);
                 changed = true;
             }
             UiRoutedEvent::Key {
@@ -192,10 +237,14 @@ pub(crate) fn process_topo_input(
                     match key {
                         UiKeyCode::ArrowLeft => state.yaw -= 0.08,
                         UiKeyCode::ArrowRight => state.yaw += 0.08,
-                        UiKeyCode::ArrowUp => state.pitch = (state.pitch + 0.08).min(1.56),
-                        UiKeyCode::ArrowDown => state.pitch = (state.pitch - 0.08).max(0.08),
+                        UiKeyCode::ArrowUp => {
+                            state.pitch = (state.pitch + 0.08).min(88.5_f32.to_radians())
+                        }
+                        UiKeyCode::ArrowDown => {
+                            state.pitch = (state.pitch - 0.08).max(16.0_f32.to_radians())
+                        }
                         UiKeyCode::Character('+') => {
-                            state.distance = (state.distance * 0.89).max(2.5)
+                            state.distance = (state.distance * 0.89).max(2.6)
                         }
                         UiKeyCode::Character('-') => {
                             state.distance = (state.distance * 1.12).min(35.0)
@@ -223,11 +272,11 @@ pub(crate) fn process_topo_input(
                                 fullscreen.write(TopoFullscreenRequested { target });
                             }
                             TopoChromeHit::ZoomIn => {
-                                state.distance = (state.distance * 0.8).max(2.5);
+                                state.distance = (state.distance * 0.82).max(2.6);
                                 *transform = state.transform();
                             }
                             TopoChromeHit::ZoomOut => {
-                                state.distance = (state.distance * 1.25).min(35.0);
+                                state.distance = (state.distance * 1.22).min(35.0);
                                 *transform = state.transform();
                             }
                             TopoChromeHit::View(view) => {
@@ -296,6 +345,80 @@ mod tests {
     use crate::EvaPreset;
     use bbui_core::{UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent, UiRoutedEvents};
     use bbui_layout::{Rect, UiLayoutResult};
+
+    #[test]
+    fn shift_drag_pans_on_terrain_plane_without_changing_orbit() {
+        let mut app = App::new();
+        app.insert_resource(UiRoutedEvents::default())
+            .add_message::<TopoMarkerSelected>()
+            .add_message::<TopoViewChanged>()
+            .add_message::<TopoFullscreenRequested>()
+            .add_systems(Update, process_topo_input);
+        let window = app.world_mut().spawn_empty().id();
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera3d::default(),
+                Projection::default(),
+                Transform::default(),
+            ))
+            .id();
+        let target = app
+            .world_mut()
+            .spawn((
+                EvaTopoMap::new(
+                    EvaTheme::new(EvaPreset::Original, bbui_style::ThemeKind::Dark),
+                    camera,
+                ),
+                TopoInteraction::default(),
+                UiLayoutResult {
+                    window,
+                    rect: Rect::new(0.0, 0.0, 402.0, 520.0),
+                    clip: None,
+                    z: 0,
+                    content_size: [402.0, 520.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![
+            UiRoutedEvent::PointerDown {
+                window,
+                target,
+                button: UiPointerButton::Primary,
+                position: [190.0, 300.0],
+            },
+            UiRoutedEvent::PointerDownWithModifiers {
+                window,
+                target,
+                button: UiPointerButton::Primary,
+                position: [190.0, 300.0],
+                modifiers: UiModifiers {
+                    shift: true,
+                    ..Default::default()
+                },
+            },
+            UiRoutedEvent::PointerMoved {
+                window,
+                target,
+                position: [240.0, 320.0],
+                delta: [50.0, 20.0],
+                dragging: true,
+            },
+        ];
+        app.update();
+        let state = app.world().get::<TopoInteraction>(target).unwrap();
+        let initial = TopoInteraction::default();
+        assert_eq!(state.yaw, initial.yaw);
+        assert_eq!(state.pitch, initial.pitch);
+        assert_eq!(state.center.y, initial.center.y);
+        assert_ne!(state.center.x, initial.center.x);
+        assert_ne!(state.center.z, initial.center.z);
+        assert_eq!(
+            app.world().get::<Transform>(camera).unwrap(),
+            &state.transform()
+        );
+    }
 
     #[test]
     fn clicking_locked_marker_toggles_pin_without_changing_controlled_state() {

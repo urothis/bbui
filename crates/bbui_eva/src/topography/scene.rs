@@ -306,6 +306,10 @@ impl TopoScene {
                     clear_color: bevy::camera::ClearColorConfig::Custom(background),
                     ..default()
                 },
+                Projection::Perspective(PerspectiveProjection {
+                    fov: 38.0_f32.to_radians(),
+                    ..default()
+                }),
                 bevy::camera::RenderTarget::Image(image.clone().into()),
                 TopoInteraction::default().transform(),
                 TopoMarkersVisible(true),
@@ -758,7 +762,7 @@ impl TopoScene {
         if view != TopoView::Top {
             state.yaw = yaw_degrees.to_radians();
         }
-        state.distance = (distance / zoom).clamp(2.5, 35.0);
+        state.distance = (distance / zoom).clamp(2.6, 35.0);
         let next = state.transform();
         let Some(mut transform) = world.get_mut::<Transform>(self.camera) else {
             return Err(TopoError::InvalidSettings);
@@ -849,7 +853,7 @@ mod tests {
         let state = world.get::<TopoInteraction>(map).unwrap();
         assert_eq!(state.view, TopoView::Low);
         assert!((state.yaw.to_degrees() - 70.0).abs() < 0.001);
-        assert!((state.distance - 7.5).abs() < 0.001);
+        assert!((state.distance - 2.8).abs() < 0.001);
         assert_eq!(
             *world.get::<Transform>(scene.camera).unwrap(),
             state.transform()

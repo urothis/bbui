@@ -45,8 +45,23 @@ struct GalleryCard {
     layer_labels: Vec<TopoLayerLegendItem>,
     layers_shown: bool,
     last_view: TopoView,
+    last_expanded: bool,
     last_pose: Option<CameraPose>,
     auto_orbit: bool,
+}
+
+fn gallery_distance(view: TopoView, expanded: bool) -> f32 {
+    if expanded {
+        return view.camera_preset().1;
+    }
+    // Three 402 px cards need a wider shot than the published single-map
+    // preview. Fullscreen returns to the component's source camera preset.
+    match view {
+        TopoView::Perspective => 13.8,
+        TopoView::Top => 22.9,
+        TopoView::Low => 18.0,
+        TopoView::Stack => 22.9,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -310,10 +325,14 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .expect("mounted map")
             .0;
         if let Some(mut interaction) = world.get_mut::<TopoInteraction>(map) {
-            // The real Khumbu ridges should occupy the gallery viewport, as
-            // they do in the published preview. The generic camera preset
-            // remains appropriate for arbitrary host terrain dimensions.
-            interaction.distance = 11.5;
+            interaction.distance = gallery_distance(
+                if layers_shown {
+                    TopoView::Stack
+                } else {
+                    TopoView::Perspective
+                },
+                false,
+            );
             let pose = interaction.transform();
             if let Some(mut camera_transform) = world.get_mut::<Transform>(camera) {
                 *camera_transform = pose;
@@ -333,6 +352,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             } else {
                 TopoView::Perspective
             },
+            last_expanded: false,
             last_pose: None,
             auto_orbit: true,
         });
@@ -354,6 +374,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             for (entity, camera) in maps {
                 if let Some(mut state) = world.get_mut::<TopoInteraction>(entity) {
                     state.set_view(view);
+                    state.distance = gallery_distance(view, false);
                     let transform = state.transform();
                     if let Some(mut camera) = world.get_mut::<Transform>(camera) {
                         *camera = transform;
@@ -390,6 +411,8 @@ fn animate(world: &mut World, frame: usize) {
                     continue;
                 };
                 let view = interaction.view;
+                let expanded_now = expanded == Some(card.map);
+                let framing_changed = view != card.last_view || expanded_now != card.last_expanded;
                 if view == card.last_view {
                     if card
                         .last_pose
@@ -400,8 +423,14 @@ fn animate(world: &mut World, frame: usize) {
                 } else {
                     card.last_view = view;
                 }
+                if framing_changed {
+                    interaction.distance = gallery_distance(view, expanded_now);
+                    card.last_expanded = expanded_now;
+                }
                 let transform = if card.auto_orbit && view != TopoView::Top && delta_frames > 0 {
                     interaction.yaw += delta_frames as f32 / 60.0 * 4.0_f32.to_radians();
+                    Some(interaction.transform())
+                } else if framing_changed {
                     Some(interaction.transform())
                 } else {
                     None
@@ -458,8 +487,8 @@ fn handle_expand(
     keys: Res<ButtonInput<KeyCode>>,
     mut gallery: ResMut<GalleryState>,
     styles: Query<&UiInlineStyle>,
-    mut maps: Query<&mut EvaTopoMap>,
-    mut cameras: Query<&mut Camera, With<Camera3d>>,
+    mut maps: Query<(&mut EvaTopoMap, &mut TopoInteraction)>,
+    mut cameras: Query<(&mut Camera, &mut Transform), With<Camera3d>>,
     mut commands: Commands,
 ) {
     let requested = requests.read().last().map(|request| request.target);
@@ -476,10 +505,17 @@ fn handle_expand(
             .entity(header)
             .insert(UiVisible(expanded.is_none()));
     }
-    for card in &gallery.cards {
+    for card in &mut gallery.cards {
         let shown = expanded.is_none_or(|target| target == card.map);
-        if let Ok(mut map) = maps.get_mut(card.map) {
-            map.expanded = expanded == Some(card.map);
+        let expanded_now = expanded == Some(card.map);
+        let mut next_pose = None;
+        if let Ok((mut map, mut state)) = maps.get_mut(card.map) {
+            map.expanded = expanded_now;
+            let distance = gallery_distance(state.view, expanded_now);
+            if state.distance != distance {
+                state.distance = distance;
+                next_pose = Some(state.transform());
+            }
         }
         commands.entity(card.column).insert(UiVisible(shown));
         commands
@@ -509,8 +545,12 @@ fn handle_expand(
             UiStyleValue::Length(UiLength::Px(if expanded.is_some() { 620.0 } else { 520.0 })),
         );
         commands.entity(card.map).insert(map_style);
-        if let Ok(mut camera) = cameras.get_mut(card.camera) {
+        card.last_expanded = expanded_now;
+        if let Ok((mut camera, mut transform)) = cameras.get_mut(card.camera) {
             camera.is_active = shown;
+            if let Some(pose) = next_pose {
+                *transform = pose;
+            }
         }
     }
 }
@@ -655,6 +695,11 @@ fn gallery_expand_shows_only_selected_map_and_restores_all_cards() {
     app.update();
     let gallery = app.world().resource::<GalleryState>();
     assert_eq!(gallery.expanded, Some(selected));
+    let expanded_state = app.world().get::<TopoInteraction>(selected).unwrap();
+    assert_eq!(
+        expanded_state.distance,
+        expanded_state.view.camera_preset().1
+    );
     for card in &gallery.cards {
         let selected_card = card.map == selected;
         assert_eq!(
@@ -697,6 +742,11 @@ fn gallery_expand_shows_only_selected_map_and_restores_all_cards() {
     app.update();
     app.update();
     assert!(app.world().resource::<GalleryState>().expanded.is_none());
+    let restored_state = app.world().get::<TopoInteraction>(selected).unwrap();
+    assert_eq!(
+        restored_state.distance,
+        gallery_distance(restored_state.view, false)
+    );
     for card in &app.world().resource::<GalleryState>().cards {
         assert!(app.world().get::<UiVisible>(card.column).unwrap().0);
         assert!(app.world().get::<Camera>(card.camera).unwrap().is_active);
