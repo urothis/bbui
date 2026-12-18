@@ -20,6 +20,7 @@ pub(super) fn uses_theme_font_size(primitive: &Primitive) -> bool {
             .as_ref()
             .and_then(|style| style.font.as_ref())
             .is_none(),
+        Primitive::TextShared { style, .. } => style.font.is_none(),
         _ => false,
     }
 }
@@ -30,6 +31,7 @@ pub(super) fn uses_theme_line_height(primitive: &Primitive) -> bool {
         Primitive::TextWrapped { style, .. } => {
             style.as_ref().and_then(|style| style.line_height).is_none()
         }
+        Primitive::TextShared { style, .. } => style.line_height.is_none(),
         _ => false,
     }
 }
@@ -232,18 +234,33 @@ pub(super) fn spawn_primitive(
                 true,
             ));
         }
-        Primitive::TextWrapped {
-            origin,
-            text,
-            color,
-            max_width,
-            wrap,
-            style,
-        } if origin.iter().all(|value| value.is_finite())
-            && max_width.is_finite()
-            && *max_width > 0.0
-            && !text.is_empty() =>
-        {
+        Primitive::TextWrapped { .. } | Primitive::TextShared { .. } => {
+            let (origin, text, color, max_width, wrap, style) = match &item.primitive {
+                Primitive::TextWrapped {
+                    origin,
+                    text,
+                    color,
+                    max_width,
+                    wrap,
+                    style,
+                } => (origin, text, color, max_width, wrap, style.as_ref()),
+                Primitive::TextShared {
+                    origin,
+                    text,
+                    color,
+                    max_width,
+                    wrap,
+                    style,
+                } => (origin, text, color, max_width, wrap, Some(style.as_ref())),
+                _ => return,
+            };
+            if !origin.iter().all(|value| value.is_finite())
+                || !max_width.is_finite()
+                || *max_width <= 0.0
+                || text.is_empty()
+            {
+                return;
+            }
             let bundle = (
                 Node {
                     position_type: PositionType::Absolute,

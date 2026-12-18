@@ -282,7 +282,9 @@ pub(super) fn spawn_incremental_item(
             item: item.clone(),
             nodes,
             text_base_origin: match &item.primitive {
-                Primitive::TextWrapped { origin, .. } => Some(*origin),
+                Primitive::TextWrapped { origin, .. } | Primitive::TextShared { origin, .. } => {
+                    Some(*origin)
+                }
                 _ => None,
             },
             local_z,

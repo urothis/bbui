@@ -8,6 +8,7 @@ use bbui_style::ThemeKind;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bbui_widgets::actions::measured_text_width_with_font;
 use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
+use std::sync::Arc;
 
 fn source_rgb(red: u8, green: u8, blue: u8) -> Rgba {
     Rgba(
@@ -113,7 +114,7 @@ struct SyncTextStyles {
     typography: crate::EvaTypography,
     preset: EvaPreset,
     font_scale: f32,
-    styles: [TextRenderStyle; 7],
+    styles: [Arc<TextRenderStyle>; 7],
 }
 
 impl SyncTextStyles {
@@ -131,7 +132,7 @@ impl SyncTextStyles {
             typography: theme.typography.clone(),
             preset: theme.preset,
             font_scale: theme.font_scale,
-            styles: std::array::from_fn(|index| sync_text_style(theme, ROLES[index])),
+            styles: std::array::from_fn(|index| Arc::new(sync_text_style(theme, ROLES[index]))),
         }
     }
 
@@ -141,8 +142,8 @@ impl SyncTextStyles {
             && self.typography == theme.typography
     }
 
-    fn get(&self, role: SyncTextRole) -> TextRenderStyle {
-        self.styles[role as usize].clone()
+    fn get(&self, role: SyncTextRole) -> Arc<TextRenderStyle> {
+        Arc::clone(&self.styles[role as usize])
     }
 }
 
@@ -249,13 +250,13 @@ fn sync_text(
     output.push(item(
         clip,
         z,
-        Primitive::TextWrapped {
+        Primitive::TextShared {
             origin,
             text: text.into(),
             color,
             max_width: (clip.x + clip.width - origin[0]).max(1.0),
             wrap: false,
-            style: Some(typeface.0.get(typeface.1)),
+            style: typeface.0.get(typeface.1),
         },
     ));
 }
@@ -1348,10 +1349,7 @@ mod sync_source_tests {
                 theme.palette.text,
                 (&SyncTextStyles::new(&theme), role),
             );
-            let Primitive::TextWrapped {
-                style: Some(style), ..
-            } = &items.last().unwrap().primitive
-            else {
+            let Primitive::TextShared { style, .. } = &items.last().unwrap().primitive else {
                 panic!("telemetry label should carry its source font");
             };
             assert_eq!(

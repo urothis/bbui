@@ -132,6 +132,16 @@ pub enum Primitive {
         wrap: bool,
         style: Option<TextRenderStyle>,
     },
+    /// Styled text whose immutable metrics are shared by a retained painter.
+    /// Cloning a draw item does not clone its font fallback list.
+    TextShared {
+        origin: [f32; 2],
+        text: String,
+        color: Rgba,
+        max_width: f32,
+        wrap: bool,
+        style: Arc<TextRenderStyle>,
+    },
     Image {
         rect: ClipRect,
         asset_id: u64,
@@ -349,6 +359,21 @@ impl UiPaint {
                 max_width: *max_width,
                 wrap: *wrap,
                 style: style.clone(),
+            },
+            Primitive::TextShared {
+                text,
+                color,
+                max_width,
+                wrap,
+                style,
+                ..
+            } => Primitive::TextShared {
+                origin: [layout.rect.x, layout.rect.y],
+                text: text.clone(),
+                color: *color,
+                max_width: *max_width,
+                wrap: *wrap,
+                style: Arc::clone(style),
             },
             Primitive::Image { asset_id, .. } => Primitive::Image {
                 rect,

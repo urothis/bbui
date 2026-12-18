@@ -1,5 +1,36 @@
 use super::*;
 
+type PositionedTextFields<'a> = (
+    &'a [f32; 2],
+    &'a String,
+    &'a Rgba,
+    &'a f32,
+    &'a bool,
+    Option<&'a TextRenderStyle>,
+);
+
+fn positioned_text_fields(primitive: &Primitive) -> Option<PositionedTextFields<'_>> {
+    match primitive {
+        Primitive::TextWrapped {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style,
+        } => Some((origin, text, color, max_width, wrap, style.as_ref())),
+        Primitive::TextShared {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style,
+        } => Some((origin, text, color, max_width, wrap, Some(style.as_ref()))),
+        _ => None,
+    }
+}
+
 /// Keep shaped text nodes when only their screen position changes. A UI
 /// transform moves their glyphs without invalidating layout or reshaping text.
 fn reuse_positioned_text(
@@ -19,24 +50,13 @@ fn reuse_positioned_text(
     {
         return false;
     }
-    let (
-        Primitive::TextWrapped {
-            origin: old_origin,
-            text: old_text,
-            color: old_color,
-            max_width: old_width,
-            wrap: old_wrap,
-            style: old_style,
-        },
-        Primitive::TextWrapped {
-            origin,
-            text,
-            color,
-            max_width,
-            wrap,
-            style,
-        },
-    ) = (&cached.item.primitive, &next.primitive)
+    let Some((old_origin, old_text, old_color, old_width, old_wrap, old_style)) =
+        positioned_text_fields(&cached.item.primitive)
+    else {
+        return false;
+    };
+    let Some((origin, text, color, max_width, wrap, style)) =
+        positioned_text_fields(&next.primitive)
     else {
         return false;
     };

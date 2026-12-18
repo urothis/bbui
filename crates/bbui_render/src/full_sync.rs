@@ -590,7 +590,8 @@ pub(super) fn sync_display_list_full(sync: RendererSync, changes: bbui_core::UiD
                 item: item.clone(),
                 nodes,
                 text_base_origin: match &item.primitive {
-                    Primitive::TextWrapped { origin, .. } => Some(*origin),
+                    Primitive::TextWrapped { origin, .. }
+                    | Primitive::TextShared { origin, .. } => Some(*origin),
                     _ => None,
                 },
                 local_z,

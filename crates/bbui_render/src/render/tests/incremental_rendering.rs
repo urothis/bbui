@@ -3,6 +3,67 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use bevy::ui_render::prelude::UiMaterial;
 
+#[test]
+fn shared_styled_text_keeps_its_shaped_node_when_moved() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let entity = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    let style = Arc::new(TextRenderStyle {
+        font: Some(TextFont::from_font_size(18.0)),
+        line_height: None,
+        letter_spacing: LetterSpacing::default(),
+        justify: Justify::Left,
+        line_break: LineBreak::NoWrap,
+        effect: None,
+        horizontal_scale: 1.0,
+        transform: None,
+    });
+    let make_text = |x| DrawItem {
+        clip,
+        z: 1,
+        primitive: Primitive::TextShared {
+            origin: [x, 20.0],
+            text: "SHARED".into(),
+            color: Rgba(1.0, 1.0, 1.0, 1.0),
+            max_width: 120.0,
+            wrap: false,
+            style: Arc::clone(&style),
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(entity, 1, None, vec![make_text(20.0)]));
+    app.update();
+    let key = RenderKey::WidgetFragment(entity, 0);
+    let text_node = cached_single_node(app.world().resource::<RenderCache>(), key);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(entity, 1, None, vec![make_text(35.0)]));
+    app.update();
+    assert_eq!(
+        cached_single_node(app.world().resource::<RenderCache>(), key),
+        text_node
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTransform>(text_node)
+            .unwrap()
+            .translation
+            .x,
+        Val::Px(15.0)
+    );
+    assert_eq!(
+        app.world().get::<TextFont>(text_node).unwrap().font_size,
+        bevy::text::FontSize::Px(18.0)
+    );
+}
+
 #[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
 struct TestMaterial {
     #[uniform(0)]
