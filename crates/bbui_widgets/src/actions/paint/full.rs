@@ -7,7 +7,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
     world: &mut World,
     batch: Option<UiDirtyBatch>,
 ) {
-    let base_theme = world.resource::<Theme>().clone();
+    let global_theme = world.resource::<Theme>().clone();
     let (
         mut fragments,
         mut paint_ranks,
@@ -92,8 +92,18 @@ pub(in crate::actions) fn collect_widget_paint_full(
     let mut changed_outputs = HashMap::new();
     let mut repainted_entities = 0;
     let mut recolored_fragments = 0;
+    let has_theme_scopes = world
+        .query::<&bbui_style::UiThemeScope>()
+        .iter(world)
+        .next()
+        .is_some();
 
     for &entity in &entities {
+        let scoped_theme = has_theme_scopes
+            .then(|| bbui_style::theme_override_for_entity(world, entity))
+            .flatten()
+            .cloned();
+        let base_theme = scoped_theme.as_ref().unwrap_or(&global_theme);
         if world.get::<UiLayoutResult>(entity).is_none() {
             if fragments.remove(&entity) {
                 removed_fragments.insert(entity);
@@ -114,21 +124,28 @@ pub(in crate::actions) fn collect_widget_paint_full(
         let Some(layout) = world.get::<UiLayoutResult>(entity).copied() else {
             continue;
         };
+        if world.get::<WidgetPaintOwner>(entity).is_some() {
+            if fragments.remove(&entity) {
+                removed_fragments.insert(entity);
+            }
+            continue;
+        }
         let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let is_box = matches!(
-            role,
-            Some(
-                "box"
-                    | "alert"
-                    | "skeleton"
-                    | "assistant-user-message"
-                    | "assistant-message"
-                    | "assistant-response-part"
-                    | "assistant-composer"
-                    | "assistant-tool"
-                    | "assistant-code-block"
-            )
-        );
+        let is_box = world.get::<bbui_render::UiPaint>(entity).is_none()
+            && matches!(
+                role,
+                Some(
+                    "box"
+                        | "alert"
+                        | "skeleton"
+                        | "assistant-user-message"
+                        | "assistant-message"
+                        | "assistant-response-part"
+                        | "assistant-composer"
+                        | "assistant-tool"
+                        | "assistant-code-block"
+                )
+            );
         let editor_frame = role.is_some_and(|role| {
             matches!(
                 role,
@@ -156,6 +173,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<ChoiceTabs>(entity).is_none()
             && world.get::<NumericField>(entity).is_none()
             && world.get::<Slider>(entity).is_none()
+            && world.get::<RangeSlider>(entity).is_none()
             && world.get::<TextField>(entity).is_none()
             && world.get::<TextArea>(entity).is_none()
             && world.get::<Dropdown>(entity).is_none()
@@ -207,7 +225,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
         let clip = ClipRect::from(clip_rect);
         let rect = layout.rect;
         let z = layout.z;
-        let entity_theme = styled_theme(world, entity, &base_theme);
+        let entity_theme = styled_theme(world, entity, base_theme);
         let theme = &entity_theme;
         let camera = world
             .get::<bevy_camera::Camera>(layout.window)
@@ -250,7 +268,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             let label = world
                 .get::<Label>(entity)
                 .map_or("Node graph", |label| label.text.as_str());
-            let canvas_surface = node_graph_canvas_surface(world, entity, &base_theme);
+            let canvas_surface = node_graph_canvas_surface(world, entity, base_theme);
             let stamp = node_graph_chrome_stamp(
                 graph,
                 &state,
@@ -298,11 +316,12 @@ pub(in crate::actions) fn collect_widget_paint_full(
             clip,
             z,
             theme,
-            base_theme: &base_theme,
+            base_theme,
             enabled,
             is_box,
             output: camera_items,
         };
+        paint_fill_effect(&mut paint);
         paint_edge_glow(&mut paint);
         let painted = paint_editor_widgets(&mut paint)
             || paint_indicators(&mut paint)

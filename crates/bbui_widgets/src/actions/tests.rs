@@ -1,5 +1,6 @@
 use super::*;
 use crate::WidgetPlugin;
+use crate::WidgetStatus;
 use crate::{ListItem, PanelOrderStore, WidgetNode, WidgetTree};
 use bbui_core::{
     CorePlugin, UiChildren, UiFocusable, UiHitBox, UiInputEvent, UiInputQueue, UiKey, UiKeyCode,
@@ -9,11 +10,179 @@ use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
 
 #[test]
+fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let button = app
+        .world_mut()
+        .spawn((Button::new("Open"), crate::PressVisualScale(0.97)))
+        .id();
+    let send = |app: &mut App, event| {
+        app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![event];
+        app.update();
+    };
+    send(
+        &mut app,
+        UiRoutedEvent::PointerEnter {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Hovered
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Pressed
+    );
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(button),
+        Some(&bbui_render::UiVisualScale(0.97))
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerLeave {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Idle
+    );
+    assert!(
+        app.world()
+            .get::<bbui_render::UiVisualScale>(button)
+            .is_none()
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerEnter {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Pressed
+    );
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(button),
+        Some(&bbui_render::UiVisualScale(0.97))
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerCancel {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Idle
+    );
+    assert!(
+        app.world()
+            .get::<bbui_render::UiVisualScale>(button)
+            .is_none()
+    );
+    assert!(
+        app.world()
+            .resource::<WidgetInteractionState>()
+            .pressed_buttons
+            .is_empty()
+    );
+    app.world_mut().entity_mut(button).insert(UiHitBox {
+        window: Some(window),
+        rect: UiRect::new(0.0, 0.0, 20.0, 20.0),
+        clip: None,
+        z_index: 0,
+    });
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerUp {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+            cancelled: false,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Hovered
+    );
+    app.world_mut().get_mut::<Button>(button).unwrap().enabled = false;
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Disabled
+    );
+}
+
+#[test]
+fn removing_meter_value_text_invalidates_accessibility_only() {
+    let mut world = World::new();
+    let meter = world
+        .spawn((
+            UiNode,
+            MeterValue {
+                value: 34.0,
+                min: 0.0,
+                max: 80.0,
+            },
+            MeterValueText("43%, below threshold".into()),
+        ))
+        .id();
+    collect_widget_paint_changes(&mut world);
+    world.resource_mut::<UiDirty>().take(UiDirtyDomain::Paint);
+    world
+        .resource_mut::<UiDirty>()
+        .take(UiDirtyDomain::Accessibility);
+    world.clear_trackers();
+
+    world.entity_mut(meter).remove::<MeterValueText>();
+    collect_widget_paint_changes(&mut world);
+    let dirty = world.resource::<UiDirty>();
+    assert!(dirty.is_marked(UiDirtyDomain::Accessibility, meter));
+    assert!(!dirty.is_marked(UiDirtyDomain::Paint, meter));
+}
+
+#[test]
 fn switch_animates_state_changes_and_snaps_for_reduced_motion() {
-    for role in ["switch", "switch-square"] {
+    for role in ["switch", "switch-square", "switch-row", "switch-row-square"] {
         let mut world = World::new();
         world.insert_resource(Theme::default());
         world.init_resource::<UiDirty>();
+        world.init_resource::<SwitchRoleRegistry>();
         let switch = world
             .spawn((Checkbox::new("", true), UiRole(role.into())))
             .id();
@@ -41,6 +210,7 @@ fn settled_switch_has_no_idle_work() {
     let mut world = World::new();
     world.insert_resource(Theme::default());
     world.init_resource::<UiDirty>();
+    world.init_resource::<SwitchRoleRegistry>();
     let switch = world
         .spawn((Checkbox::new("", true), UiRole("switch".into())))
         .id();

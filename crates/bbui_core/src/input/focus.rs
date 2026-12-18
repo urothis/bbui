@@ -146,6 +146,7 @@ pub(super) fn hit_test(world: &mut World, window: Entity, position: [f32; 2]) ->
         .filter(|&(entity, bounds)| {
             bounds.window.is_none_or(|owner| owner == window)
                 && bounds.contains(position)
+                && world.get::<UiHitTestExclude>(entity).is_none()
                 && is_interactable_in_window(world, entity, window)
         })
         .map(|(entity, bounds)| (bounds.z_index, hierarchy_order(world, entity), entity))

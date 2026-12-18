@@ -425,7 +425,7 @@ pub enum ThemeKind {
     Light,
 }
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Resource, Debug, Clone, PartialEq)]
 pub struct Theme {
     pub kind: ThemeKind,
     pub background: Rgba,

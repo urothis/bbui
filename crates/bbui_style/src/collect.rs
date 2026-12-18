@@ -20,7 +20,10 @@ pub(super) fn collect_style_component_changes_gated(world: &mut World) {
             ];
             gate.initialized = true;
         }
-        let changed = ui_components_changed_since(world, &gate.components, gate.last);
+        let gate = &mut *gate;
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last);
         gate.last = world.read_change_tick();
         changed
     });

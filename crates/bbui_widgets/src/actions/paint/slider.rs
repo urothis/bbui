@@ -1,6 +1,215 @@
 use super::*;
+use bevy_text::{FontSource, FontWeight};
+
+fn slider_value_text_font(
+    world: &World,
+    entity: Entity,
+    face: Option<&UiFontFace>,
+    theme: &Theme,
+) -> Option<TextFont> {
+    let face = face?;
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    let mut font = world
+        .get::<UiTextLayout>(entity)
+        .and_then(|layout| layout.font.clone())
+        .unwrap_or_else(|| ui_default_text_font(size));
+    font.font = FontSource::list([
+        FontSource::Family(face.family.clone().into()),
+        FontSource::Family(bbui_text::UI_DEFAULT_FONT_FAMILY.into()),
+        FontSource::Family(bbui_text::UI_SYMBOL_FONT_FAMILY.into()),
+    ]);
+    font.weight = FontWeight(face.weight);
+    Some(font)
+}
+
+pub(in crate::actions) fn slider_value_text_width(
+    world: &mut World,
+    entity: Entity,
+    slider: &Slider,
+    text: &str,
+    theme: &Theme,
+) -> f32 {
+    let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
+    else {
+        return measured_text_width(world, entity, text, theme);
+    };
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    measured_text_width_with_font(
+        world,
+        Some(entity),
+        text,
+        &font,
+        LetterSpacing::default(),
+        size,
+    )
+}
+
+pub(in crate::actions) fn range_value_text_width(
+    world: &mut World,
+    entity: Entity,
+    range: &RangeSlider,
+    text: &str,
+    theme: &Theme,
+) -> f32 {
+    let Some(font) = slider_value_text_font(world, entity, range.value_face.as_ref(), theme) else {
+        return measured_text_width(world, entity, text, theme);
+    };
+    let size = world
+        .get::<UiComputedStyle>(entity)
+        .and_then(|style| style.scalar(UiStyleProperty::FontSize))
+        .unwrap_or(theme.font_size);
+    measured_text_width_with_font(
+        world,
+        Some(entity),
+        text,
+        &font,
+        LetterSpacing::default(),
+        size,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct SourceSliderGeometry {
+    clip: ClipRect,
+    z: i32,
+    enabled: bool,
+    fui: bool,
+    left: f32,
+    right: f32,
+    center_y: f32,
+}
+
+impl SourceSliderGeometry {
+    fn paint_track(
+        self,
+        output: &mut Vec<DrawItem>,
+        theme: &Theme,
+        fill_left: f32,
+        fill_right: f32,
+    ) {
+        let Self {
+            clip,
+            z,
+            enabled,
+            fui,
+            left,
+            right,
+            center_y,
+        } = self;
+        let track_height = if fui { 1.0 } else { 5.0 };
+        let track = ClipRect {
+            x: left,
+            y: center_y - track_height * 0.5,
+            width: (right - left).max(0.0),
+            height: track_height,
+        };
+        output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: track,
+                radius: 0.0,
+                color: if enabled {
+                    theme.border.with_alpha(if fui { 0.45 } else { 0.35 })
+                } else {
+                    theme.disabled_border
+                },
+            },
+        ));
+        if fill_right > fill_left {
+            output.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: fill_left,
+                        y: center_y - if fui { 1.5 } else { 2.5 },
+                        width: fill_right - fill_left,
+                        height: if fui { 3.0 } else { 5.0 },
+                    },
+                    radius: 0.0,
+                    color: if enabled {
+                        theme.accent
+                    } else {
+                        theme.disabled
+                    },
+                },
+            ));
+        }
+    }
+
+    fn paint_thumb(self, output: &mut Vec<DrawItem>, theme: &Theme, x: f32, focused: bool) {
+        let Self {
+            clip,
+            z,
+            enabled,
+            fui,
+            center_y,
+            ..
+        } = self;
+        let width = if fui { 6.0 } else { 11.0 };
+        let thumb = ClipRect {
+            x: x - width * 0.5,
+            y: center_y - 9.0,
+            width,
+            height: 18.0,
+        };
+        let halo = ClipRect {
+            x: thumb.x - 2.0,
+            y: thumb.y - 2.0,
+            width: thumb.width + 4.0,
+            height: thumb.height + 4.0,
+        };
+        if focused && enabled {
+            output.push(item(
+                clip,
+                z.saturating_add(2),
+                Primitive::RoundedRect {
+                    rect: halo,
+                    radius: 0.0,
+                    color: theme.focus,
+                },
+            ));
+        }
+        output.push(item(
+            clip,
+            z.saturating_add(3),
+            Primitive::RoundedRect {
+                rect: if fui { halo } else { thumb },
+                radius: 0.0,
+                color: if fui { theme.background } else { theme.accent },
+            },
+        ));
+        output.push(item(
+            clip,
+            z.saturating_add(4),
+            Primitive::RoundedRect {
+                rect: if fui {
+                    thumb
+                } else {
+                    ClipRect {
+                        x: thumb.x + 2.0,
+                        y: thumb.y + 2.0,
+                        width: (thumb.width - 4.0).max(0.0),
+                        height: (thumb.height - 4.0).max(0.0),
+                    }
+                },
+                radius: 0.0,
+                color: if fui { theme.accent } else { theme.text },
+            },
+        ));
+    }
+}
 
 pub(in crate::actions) struct SliderPaint<'a> {
+    pub(in crate::actions) world: &'a World,
+    pub(in crate::actions) entity: Entity,
     pub(in crate::actions) slider: &'a Slider,
     pub(in crate::actions) label: &'a str,
     pub(in crate::actions) rect: Rect,
@@ -10,12 +219,16 @@ pub(in crate::actions) struct SliderPaint<'a> {
     pub(in crate::actions) focused: bool,
     pub(in crate::actions) dragging: bool,
     pub(in crate::actions) filled: bool,
+    pub(in crate::actions) source_fui: Option<bool>,
     pub(in crate::actions) value_width: Option<f32>,
+    pub(in crate::actions) value_text: Option<&'a str>,
     pub(in crate::actions) theme: &'a Theme,
 }
 
 pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<DrawItem>) {
     let SliderPaint {
+        world,
+        entity,
         slider,
         label,
         rect,
@@ -25,9 +238,79 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         focused,
         dragging,
         filled,
+        source_fui,
         value_width,
+        value_text,
         theme,
     } = paint;
+    if let Some(fui) = source_fui {
+        let layout = SliderTrackLayout::SourceScalar;
+        let (left, right) = slider_track_x(rect, theme, layout);
+        let compact = layout.compact(rect.width);
+        let center_y = if compact {
+            rect.y + rect.height - 10.0
+        } else {
+            rect.y + rect.height * 0.5
+        };
+        let text_y = if compact { rect.y } else { center_y - 6.0 };
+        let position = slider.normalized_value() as f32;
+        let handle_x = left + (right - left) * position;
+        let geometry = SourceSliderGeometry {
+            clip,
+            z,
+            enabled,
+            fui,
+            left,
+            right,
+            center_y,
+        };
+        geometry.paint_track(output, theme, left, handle_x);
+        geometry.paint_thumb(output, theme, handle_x, false);
+        let value = value_text.unwrap_or_default().to_owned();
+        let value_width = value_width.unwrap_or(0.0);
+        output.push(item(
+            clip,
+            z.saturating_add(2),
+            styled_text_primitive_for_entity(
+                world,
+                entity,
+                clip,
+                TextPlacement {
+                    origin: [rect.x, text_y],
+                    text: label.to_owned(),
+                },
+                if enabled {
+                    theme.accent
+                } else {
+                    theme.disabled
+                },
+                theme,
+                false,
+            ),
+        ));
+        let mut value_primitive = styled_text_primitive_for_entity(
+            world,
+            entity,
+            clip,
+            TextPlacement {
+                origin: [rect.x + rect.width - value_width, text_y],
+                text: value,
+            },
+            if enabled { theme.text } else { theme.disabled },
+            theme,
+            false,
+        );
+        if let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
+            && let Primitive::TextWrapped {
+                style: Some(style), ..
+            } = &mut value_primitive
+        {
+            style.font = Some(font);
+            style.letter_spacing = LetterSpacing::default();
+        }
+        output.push(item(clip, z.saturating_add(2), value_primitive));
+        return;
+    }
     if filled {
         let track = ClipRect::from(rect);
         output.push(item(
@@ -54,11 +337,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 },
             ));
         }
-        let value = if slider.kind() == NumericFieldKind::Float {
-            format!("{:.3}", slider.value_projection())
-        } else {
-            slider.value_text()
-        };
+        let value = value_text.unwrap_or_default().to_owned();
         let value_width = value_width.unwrap_or(0.0);
         let value_text = styled_text_primitive(
             clip,
@@ -81,7 +360,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
     } else {
         6.0
     };
-    let (left, right) = slider_track_x(rect, theme);
+    let (left, right) = slider_track_x(rect, theme, SliderTrackLayout::Native);
     let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius;
     let position = slider.normalized_value() as f32;
     let handle_x = left + (right - left) * position;
@@ -197,4 +476,112 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             },
         },
     ));
+}
+
+pub(in crate::actions) struct RangeSliderPaint<'a> {
+    pub world: &'a World,
+    pub entity: Entity,
+    pub range: &'a RangeSlider,
+    pub value: &'a str,
+    pub value_width: f32,
+    pub rect: Rect,
+    pub clip: ClipRect,
+    pub z: i32,
+    pub enabled: bool,
+    pub focused: bool,
+    pub theme: &'a Theme,
+}
+
+pub(in crate::actions) fn paint_range_slider(
+    paint: RangeSliderPaint<'_>,
+    output: &mut Vec<DrawItem>,
+) {
+    let RangeSliderPaint {
+        world,
+        entity,
+        range,
+        value,
+        value_width,
+        rect,
+        clip,
+        z,
+        enabled,
+        focused,
+        theme,
+    } = paint;
+    let enabled = enabled && range.enabled;
+    let layout = SliderTrackLayout::SourceRange;
+    let (left, right) = slider_track_x(rect, theme, layout);
+    let compact = layout.compact(rect.width);
+    let center_y = if compact {
+        rect.y + rect.height - 10.0
+    } else {
+        rect.y + rect.height * 0.5
+    };
+    let text_y = if compact { rect.y } else { center_y - 6.0 };
+    let [low, high] = range.normalized_values();
+    let low_x = left + (right - left) * low as f32;
+    let high_x = left + (right - left) * high as f32;
+    let source_fui = world
+        .get::<ControlFrameTreatment>(entity)
+        .is_some_and(|treatment| *treatment == ControlFrameTreatment::Underlined);
+    let geometry = SourceSliderGeometry {
+        clip,
+        z,
+        enabled,
+        fui: source_fui,
+        left,
+        right,
+        center_y,
+    };
+    geometry.paint_track(output, theme, low_x, high_x);
+    let label = if range.label.is_empty() {
+        "RANGE"
+    } else {
+        range.label.as_str()
+    };
+    output.push(item(
+        clip,
+        z.saturating_add(2),
+        styled_text_primitive_for_entity(
+            world,
+            entity,
+            clip,
+            TextPlacement {
+                origin: [rect.x, text_y],
+                text: label.to_owned(),
+            },
+            if enabled {
+                theme.accent
+            } else {
+                theme.disabled
+            },
+            theme,
+            false,
+        ),
+    ));
+    let mut value_primitive = styled_text_primitive_for_entity(
+        world,
+        entity,
+        clip,
+        TextPlacement {
+            origin: [rect.x + rect.width - value_width, text_y],
+            text: value.to_owned(),
+        },
+        if enabled { theme.text } else { theme.disabled },
+        theme,
+        false,
+    );
+    if let Some(font) = slider_value_text_font(world, entity, range.value_face.as_ref(), theme)
+        && let Primitive::TextWrapped {
+            style: Some(style), ..
+        } = &mut value_primitive
+    {
+        style.font = Some(font);
+        style.letter_spacing = LetterSpacing::default();
+    }
+    output.push(item(clip, z.saturating_add(2), value_primitive));
+    for (thumb, x) in [(RangeThumb::Lower, low_x), (RangeThumb::Upper, high_x)] {
+        geometry.paint_thumb(output, theme, x, focused && range.active_thumb == thumb);
+    }
 }

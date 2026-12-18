@@ -1,10 +1,11 @@
 //! Compact, single-choice tabs for settings and view modes.
 
-use bbui_core::{UiDirty, UiDirtyDomain};
-use bbui_style::{Theme, UiReducedMotion};
+use bbui_core::{UiDirty, UiDirtyDomain, UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength};
+use bbui_style::{Rgba, Theme, UiReducedMotion};
 use bevy_ecs::change_detection::DetectChangesMut;
 use bevy_ecs::prelude::Component;
-use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
+use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With, World};
 use bevy_time::Time;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +21,27 @@ pub enum ChoiceTabsCorners {
     Square,
 }
 
+/// Accessibility semantics for the generated option controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChoiceTabSemantics {
+    Selection,
+    Tabs,
+}
+
+/// Paint treatment for compact choices. These treatments are available to any theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChoiceTabsTreatment {
+    #[default]
+    Standard,
+    Segmented {
+        subtle: bool,
+    },
+    Rail {
+        subtle: bool,
+    },
+    LampBars,
+}
+
 #[derive(Component, Debug, Clone, PartialEq)]
 #[component(summary_tick)]
 pub struct ChoiceTabs {
@@ -27,9 +49,36 @@ pub struct ChoiceTabs {
     pub selected: usize,
     pub variant: ChoiceTabsVariant,
     pub corners: ChoiceTabsCorners,
+    pub semantics: ChoiceTabSemantics,
+    pub treatment: ChoiceTabsTreatment,
     pub enabled: bool,
+    /// Optional selected fill for each option; the theme accent is the fallback.
+    pub selected_colors: Vec<Option<Rgba>>,
+    /// Optional selected text color for each option; the variant's ink is the fallback.
+    pub selected_foregrounds: Vec<Option<Rgba>>,
     /// Rendered selection position in option units; smoothly approaches `selected`.
     pub visual_index: f32,
+    /// Opt out of the moving selection when cells have independent state visuals.
+    pub animate_selection: bool,
+}
+
+impl crate::WidgetDefinition for ChoiceTabs {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(
+            UiLength::Px(300.0),
+            if matches!(self.treatment, ChoiceTabsTreatment::Segmented { .. }) {
+                UiLength::Auto
+            } else {
+                UiLength::Px(34.0)
+            },
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiFocusable, UiTabIndex(0)));
+    }
 }
 
 impl ChoiceTabs {
@@ -41,8 +90,13 @@ impl ChoiceTabs {
             selected,
             variant: ChoiceTabsVariant::Pill,
             corners: ChoiceTabsCorners::Rounded,
+            semantics: ChoiceTabSemantics::Selection,
+            treatment: ChoiceTabsTreatment::Standard,
             enabled: true,
+            selected_colors: Vec::new(),
+            selected_foregrounds: Vec::new(),
             visual_index: selected as f32,
+            animate_selection: true,
         }
     }
 
@@ -53,6 +107,34 @@ impl ChoiceTabs {
 
     pub fn with_corners(mut self, corners: ChoiceTabsCorners) -> Self {
         self.corners = corners;
+        self
+    }
+
+    pub fn with_semantics(mut self, semantics: ChoiceTabSemantics) -> Self {
+        self.semantics = semantics;
+        self
+    }
+
+    pub fn with_treatment(mut self, treatment: ChoiceTabsTreatment) -> Self {
+        self.treatment = treatment;
+        self
+    }
+
+    pub fn with_selected_colors(mut self, colors: impl IntoIterator<Item = Option<Rgba>>) -> Self {
+        self.selected_colors = colors.into_iter().collect();
+        self
+    }
+
+    pub fn with_selected_foregrounds(
+        mut self,
+        colors: impl IntoIterator<Item = Option<Rgba>>,
+    ) -> Self {
+        self.selected_foregrounds = colors.into_iter().collect();
+        self
+    }
+
+    pub fn with_animated_selection(mut self, animate: bool) -> Self {
+        self.animate_selection = animate;
         self
     }
 
@@ -87,7 +169,7 @@ pub(crate) fn advance_choice_tabs(
     let delta = time.map_or(0.0, |time| time.delta_secs()).clamp(0.0, 0.05);
     for (entity, mut tab, animating) in &mut tabs {
         let difference = tab.selected as f32 - tab.visual_index;
-        let next = if still || difference.abs() < 0.002 {
+        let next = if still || !tab.animate_selection || difference.abs() < 0.002 {
             tab.selected as f32
         } else {
             tab.visual_index + difference * (delta * 20.0 / theme.motion_scale).clamp(0.0, 1.0)

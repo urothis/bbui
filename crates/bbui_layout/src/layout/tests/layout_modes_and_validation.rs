@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+pub(super) fn inline_baseline_aligns_different_text_sizes_and_measures_line_height() {
+    let mut world = World::new();
+    let (_, parent) = root(&mut world, Rect::new(0.0, 0.0, 100.0, 100.0));
+    world.entity_mut(parent).insert(UiLayoutNode::column(0.0));
+    let inline = world
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                mode: UiLayoutMode::Inline,
+                size: UiSize {
+                    width: UiLength::Px(100.0),
+                    height: UiLength::Auto,
+                },
+                align_items: UiAlign::Baseline,
+                ..Default::default()
+            },
+        ))
+        .id();
+    set_parent(&mut world, inline, parent).unwrap();
+    let value = world
+        .spawn((UiNode, UiIntrinsicSize([30.0, 40.0]), UiBaseline(30.0)))
+        .id();
+    let unit = world
+        .spawn((UiNode, UiIntrinsicSize([20.0, 15.0]), UiBaseline(12.0)))
+        .id();
+    let wrapped = world
+        .spawn((UiNode, UiIntrinsicSize([80.0, 20.0]), UiBaseline(15.0)))
+        .id();
+    set_parent(&mut world, value, inline).unwrap();
+    set_parent(&mut world, unit, inline).unwrap();
+    set_parent(&mut world, wrapped, inline).unwrap();
+    compute_layout(&mut world);
+    let value_rect = world.get::<UiLayoutResult>(value).unwrap().rect;
+    let unit_rect = world.get::<UiLayoutResult>(unit).unwrap().rect;
+    let row_rect = world.get::<UiLayoutResult>(inline).unwrap().rect;
+    let wrapped_rect = world.get::<UiLayoutResult>(wrapped).unwrap().rect;
+    assert_eq!(value_rect.y + 30.0, unit_rect.y + 12.0);
+    assert_eq!(wrapped_rect.y, value_rect.y + 40.0);
+    assert_eq!(row_rect.height, 60.0);
+}
+
+#[test]
 pub(super) fn widget_handled_wheel_does_not_scroll_its_ancestor() {
     let mut app = App::new();
     app.add_plugins((CorePlugin, LayoutPlugin));
@@ -660,6 +702,90 @@ pub(super) fn responsive_grid_reflows_at_width_threshold_and_uses_logical_pixels
     assert_eq!(second.x, 0.0);
     assert_eq!(second.y, 30.0);
     assert_eq!(world.get::<UiLayoutResult>(parent).unwrap().dpi_scale, 2.0);
+}
+
+#[test]
+pub(super) fn breakpoint_grid_switches_directly_from_four_to_two_columns() {
+    let mut world = World::new();
+    let window = world.spawn_empty().id();
+    let parent = world
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 830.0, 300.0), 1.0),
+            UiLayoutNode::breakpoint_grid(720, 2, 4, 1.0),
+        ))
+        .id();
+    let children: Vec<_> = (0..4)
+        .map(|_| world.spawn((UiNode, UiIntrinsicSize([20.0, 30.0]))).id())
+        .collect();
+    for child in &children {
+        set_parent(&mut world, *child, parent).unwrap();
+    }
+    compute_layout(&mut world);
+    assert_eq!(
+        world.get::<UiLayoutResult>(children[3]).unwrap().rect.y,
+        0.0
+    );
+    assert!(world.get::<UiLayoutResult>(children[3]).unwrap().rect.x > 600.0);
+
+    let mut root = *world.get::<UiLayoutRoot>(parent).unwrap();
+    root.viewport.width = 720.0;
+    world.entity_mut(parent).insert(root);
+    compute_layout(&mut world);
+    assert_eq!(
+        world.get::<UiLayoutResult>(children[2]).unwrap().rect.y,
+        31.0
+    );
+    assert_eq!(
+        world.get::<UiLayoutResult>(children[2]).unwrap().rect.x,
+        0.0
+    );
+    assert_eq!(
+        world.get::<UiLayoutResult>(children[3]).unwrap().rect.y,
+        31.0
+    );
+    assert_eq!(
+        world.get::<UiLayoutResult>(parent).unwrap().content_size[1],
+        61.0
+    );
+}
+
+#[test]
+pub(super) fn fixed_width_parent_measures_wrapped_grid_height_at_its_own_width() {
+    let mut world = World::new();
+    let (_, root) = root(&mut world, Rect::new(0.0, 0.0, 830.0, 300.0));
+    world.entity_mut(root).insert(UiLayoutNode {
+        mode: UiLayoutMode::Row,
+        align_items: UiAlign::Start,
+        ..UiLayoutNode::default()
+    });
+    let column = world
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                mode: UiLayoutMode::Column,
+                size: UiSize {
+                    width: UiLength::Px(680.0),
+                    height: UiLength::Auto,
+                },
+                ..UiLayoutNode::default()
+            },
+        ))
+        .id();
+    set_parent(&mut world, column, root).unwrap();
+    let grid = world
+        .spawn((UiNode, UiLayoutNode::breakpoint_grid(720, 2, 4, 1.0)))
+        .id();
+    set_parent(&mut world, grid, column).unwrap();
+    for _ in 0..4 {
+        let child = world.spawn((UiNode, UiIntrinsicSize([20.0, 30.0]))).id();
+        set_parent(&mut world, child, grid).unwrap();
+    }
+    compute_layout(&mut world);
+    let column_rect = world.get::<UiLayoutResult>(column).unwrap().rect;
+    let grid_rect = world.get::<UiLayoutResult>(grid).unwrap().rect;
+    assert_eq!(column_rect.height, 61.0);
+    assert_eq!(grid_rect.height, 61.0);
 }
 
 #[test]

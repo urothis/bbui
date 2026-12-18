@@ -8,19 +8,25 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::SystemSet;
 use bevy_ecs::{lifecycle::Remove, observer::On};
 
+pub mod accessibility;
 pub mod geometry;
 pub mod history;
 pub mod input;
 pub mod invalidation;
 pub mod search;
 
+pub use accessibility::{
+    AccessibilityNodeProviders, AccessibleProxyAction, register_accessibility_node_provider,
+};
 pub use geometry::UiRect;
 pub use history::{TextSelection, UiEditContext, UiHistory, UiHistoryRestore, UiValue};
 pub use input::{
     UiInputEvent, UiInputQueue, UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent,
     UiRoutedEvents, UiWheelUnit, clear_invalid_ui_focus, process_ui_input, refresh_ui_hover,
 };
-pub use invalidation::{UiDirty, UiDirtyBatch, UiDirtyDomain, ui_components_changed_since};
+pub use invalidation::{
+    UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, ui_components_changed_since,
+};
 
 /// Lossless values shared by numeric controls and expression variables.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -195,6 +201,15 @@ impl Default for UiLiveRegion {
 #[component(summary_tick)]
 pub struct UiFocusable;
 
+/// A virtual accessible child whose focus and activation belong to a widget owner.
+/// The owning package interprets routed actions using its own typed model.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct UiAccessibleProxy {
+    pub owner: Entity,
+    pub enabled: bool,
+}
+
 /// Send Tab to the focused control instead of moving focus. Terminals use it
 /// for shell completion and full-screen applications.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -229,6 +244,11 @@ pub struct UiHitBox {
     pub clip: Option<UiRect>,
     pub z_index: i32,
 }
+
+/// Painted node that allows pointer hits to reach a control behind it.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct UiHitTestExclude;
 
 impl UiHitBox {
     pub fn contains(self, position: [f32; 2]) -> bool {
@@ -645,7 +665,7 @@ impl Plugin for CorePlugin {
                 $(app.add_observer(mark_hit_test_component_removed::<$component>);)+
             };
         }
-        register_hit_test_removals!(UiNode, UiChildren);
+        register_hit_test_removals!(UiNode, UiChildren, UiHitTestExclude);
         app.add_observer(mark_hit_test_subtree_removed::<UiEnabled>);
         app.add_observer(mark_hit_test_subtree_removed::<UiVisible>);
         app.add_observer(mark_hit_test_subtree_removed::<UiParent>);

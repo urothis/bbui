@@ -6,8 +6,8 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::{change_detection::Tick, component::ComponentId};
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyDomain, UiHitBox, UiKeyCode, UiNode, UiParent, UiRoutedEvent,
-    UiRoutedEvents, UiSystems, UiVisible, UiWheelUnit, UiZIndex, ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiHitBox, UiKeyCode, UiNode,
+    UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible, UiWheelUnit, UiZIndex,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -101,6 +101,14 @@ pub enum UiLayoutMode {
         min_cell_width: u32,
         max_columns: usize,
     },
+    /// Equal-width grid that switches between explicit column counts at an
+    /// available-width breakpoint. This avoids an unintended intermediate
+    /// column count when a design calls for four columns and then two.
+    BreakpointGrid {
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+    },
     /// Horizontal flow that wraps children onto additional lines.
     Inline,
 }
@@ -112,7 +120,14 @@ pub enum UiAlign {
     Stretch,
     Center,
     End,
+    /// Align shaped text baselines in a horizontal inline line.
+    Baseline,
 }
+
+/// First shaped text baseline, measured from the content box top in logical pixels.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct UiBaseline(pub f32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UiJustify {
@@ -220,6 +235,23 @@ impl UiLayoutNode {
         }
     }
 
+    pub fn breakpoint_grid(
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+        gap: f32,
+    ) -> Self {
+        Self {
+            mode: UiLayoutMode::BreakpointGrid {
+                breakpoint,
+                narrow_columns,
+                wide_columns,
+            },
+            gap,
+            ..Self::default()
+        }
+    }
+
     pub fn leaf(width: UiLength, height: UiLength) -> Self {
         Self {
             mode: UiLayoutMode::Leaf,
@@ -256,6 +288,43 @@ impl Default for UiFlexItem {
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
 #[component(summary_tick)]
 pub struct UiIntrinsicSize(pub [f32; 2]);
+
+/// Measured widths for a leaf whose content flows into rows at its assigned width.
+/// Text shaping belongs to the widget; layout only packs the measured widths.
+#[derive(Component, Debug, Clone, PartialEq)]
+#[component(summary_tick)]
+pub struct UiWrapRowsIntrinsic {
+    pub widths: Vec<f32>,
+    pub row_height: f32,
+    pub single_row_height: f32,
+    pub horizontal_inset: f32,
+    pub vertical_inset: f32,
+}
+
+impl UiWrapRowsIntrinsic {
+    pub fn row_count(&self, width: f32) -> usize {
+        let available = (width - 2.0 * self.horizontal_inset).max(0.0);
+        let mut rows = usize::from(!self.widths.is_empty());
+        let mut used = 0.0_f32;
+        for item in &self.widths {
+            let item = item.max(0.0).min(available);
+            if used > 0.0 && used + item > available {
+                rows += 1;
+                used = 0.0;
+            }
+            used += item;
+        }
+        rows
+    }
+
+    pub fn height_for_width(&self, width: f32) -> f32 {
+        match self.row_count(width) {
+            0 => 0.0,
+            1 => self.single_row_height.max(0.0),
+            rows => rows as f32 * self.row_height.max(0.0) + 2.0 * self.vertical_inset.max(0.0),
+        }
+    }
+}
 
 /// Logical-pixel scroll position for a clipped layout container.
 ///
@@ -405,6 +474,8 @@ struct UiLayoutCache {
     removed_nodes: RemovedComponentReader<UiNode>,
     removed_layout_nodes: RemovedComponentReader<UiLayoutNode>,
     removed_intrinsics: RemovedComponentReader<UiIntrinsicSize>,
+    removed_baselines: RemovedComponentReader<UiBaseline>,
+    removed_wrap_intrinsics: RemovedComponentReader<UiWrapRowsIntrinsic>,
     removed_parents: RemovedComponentReader<UiParent>,
     removed_children: RemovedComponentReader<UiChildren>,
     removed_z_indices: RemovedComponentReader<UiZIndex>,
@@ -418,6 +489,7 @@ struct UiLayoutCache {
 #[derive(Resource, Default)]
 struct UiLayoutCollectorGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
 }
@@ -429,6 +501,8 @@ struct LayoutInputs {
     layout: Option<UiLayoutNode>,
     content_reveal: Option<UiContentReveal>,
     intrinsic: Option<UiIntrinsicSize>,
+    baseline: Option<UiBaseline>,
+    wrap_intrinsic: Option<UiWrapRowsIntrinsic>,
     parent: Option<UiParent>,
     children: Option<UiChildren>,
     z_index: Option<UiZIndex>,

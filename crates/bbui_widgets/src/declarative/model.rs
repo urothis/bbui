@@ -13,6 +13,11 @@ pub enum WidgetContainer {
         min_cell_width: u32,
         max_columns: usize,
     },
+    BreakpointGrid {
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+    },
     Flex {
         direction: UiFlexDirection,
         wrap: bool,
@@ -25,6 +30,7 @@ pub enum WidgetContainer {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetSpec {
+    Registered(RegisteredWidget),
     Container {
         kind: WidgetContainer,
         gap: f32,
@@ -37,15 +43,6 @@ pub enum WidgetSpec {
         asset_id: u64,
         width: f32,
         height: f32,
-    },
-    Tag {
-        tag: Tag,
-    },
-    Badge {
-        badge: Badge,
-    },
-    KeyboardHint {
-        hint: KeyboardHint,
     },
     Button {
         label: String,
@@ -65,9 +62,6 @@ pub enum WidgetSpec {
     RadioGroup {
         label: String,
         group: RadioGroup,
-    },
-    ChoiceTabs {
-        tabs: ChoiceTabs,
     },
     Number {
         label: String,
@@ -92,6 +86,7 @@ pub enum WidgetSpec {
         max: f64,
         step: f64,
         kind: NumericFieldKind,
+        value_face: Option<UiFontFace>,
     },
     Panel {
         title: String,
@@ -110,14 +105,12 @@ pub enum WidgetSpec {
     TextArea {
         label: String,
         value: String,
+        placeholder: String,
     },
     Dropdown {
         label: String,
         options: Vec<String>,
         selected: Option<usize>,
-    },
-    Combobox {
-        combo: Combobox,
     },
     Menu {
         label: String,
@@ -126,9 +119,10 @@ pub enum WidgetSpec {
     },
     Tooltip {
         text: String,
+        options: TooltipOptions,
     },
-    Progress {
-        progress: Progress,
+    PopoverPanel {
+        options: PopoverPanelOptions,
     },
     FileBrowser {
         directory: PathBuf,
@@ -171,6 +165,15 @@ pub enum WidgetSpec {
     },
 }
 
+impl WidgetSpec {
+    pub(crate) fn same_kind(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Registered(left), Self::Registered(right)) => left.type_id() == right.type_id(),
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+}
+
 #[derive(Component)]
 pub(crate) struct IntrinsicLabelText;
 
@@ -179,6 +182,10 @@ pub(crate) struct IntrinsicLabelText;
 pub struct WidgetImage {
     pub asset_id: u64,
 }
+
+/// Pressed state for a host-controlled toggle button, exposed to AccessKit.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToggleButtonPressed(pub bool);
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WidgetElement {
@@ -191,82 +198,150 @@ pub struct WidgetNode {
     pub key: Option<String>,
     pub spec: WidgetSpec,
     pub children: Vec<WidgetNode>,
+    pub attachments: Vec<WidgetAttachment>,
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    /// Font asset path relative to Bevy's asset root, inherited by descendants.
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
+    /// Optional independent face for virtualized table headers.
+    pub table_header_face: Option<UiFontFace>,
+    /// Extra spacing between glyphs in logical pixels for text-bearing nodes.
+    pub letter_spacing: Option<f32>,
+    pub label_horizontal_scale: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
-    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
     pub tab_list: bool,
-    pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
 pub(crate) struct WidgetProps {
+    pub attachments: Vec<WidgetAttachment>,
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub hit_test_exclude: bool,
     pub enabled: bool,
     pub style: Option<UiInlineStyle>,
+    pub font_asset: Option<String>,
+    pub font_face: Option<UiFontFace>,
+    pub table_header_face: Option<UiFontFace>,
+    pub letter_spacing: Option<f32>,
+    pub label_horizontal_scale: Option<f32>,
+    pub text_inset: Option<[f32; 2]>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
-    pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
     pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
+    pub toggle_pressed: Option<bool>,
     pub tab_list: bool,
-    pub palette_action_text: Option<crate::commands::PaletteActionText>,
 }
+
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub(crate) struct TableHeaderFace(pub UiFontFace);
 
 impl From<&WidgetNode> for WidgetProps {
     fn from(node: &WidgetNode) -> Self {
         Self {
+            attachments: node.attachments.clone(),
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
+            hit_test_exclude: node.hit_test_exclude,
             enabled: node.enabled,
             style: node.style.clone(),
+            font_asset: node.font_asset.clone(),
+            font_face: node.font_face.clone(),
+            table_header_face: node.table_header_face.clone(),
+            letter_spacing: node.letter_spacing,
+            label_horizontal_scale: node.label_horizontal_scale,
+            text_inset: node.text_inset,
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
-            switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
             submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
+            toggle_pressed: node.toggle_pressed,
             tab_list: node.tab_list,
-            palette_action_text: node.palette_action_text.clone(),
         }
     }
 }
 
 impl WidgetNode {
+    /// Declare a typed widget supplied by this crate or a widget plugin.
+    pub fn widget<T: WidgetDefinition>(definition: T) -> Self {
+        Self::new(WidgetSpec::Registered(RegisteredWidget::new(definition)))
+    }
     pub fn new(spec: WidgetSpec) -> Self {
         Self {
             key: None,
             spec,
             children: Vec::new(),
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            label_horizontal_scale: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
-            palette_action_text: None,
         }
+    }
+    /// Attach an arbitrary typed ECS component to this declarative node.
+    /// Reconciliation preserves the live component while its declaration is unchanged.
+    pub fn with_component<T: Component + Clone + PartialEq + std::fmt::Debug>(
+        mut self,
+        component: T,
+    ) -> Self {
+        let attachment = WidgetAttachment::new(component);
+        if let Some(existing) = self
+            .attachments
+            .iter_mut()
+            .find(|entry| entry.type_id() == attachment.type_id())
+        {
+            *existing = attachment;
+        } else {
+            self.attachments.push(attachment);
+        }
+        self
+    }
+    pub fn component<T: Component + 'static>(&self) -> Option<&T> {
+        self.attachments.iter().find_map(WidgetAttachment::get::<T>)
+    }
+    pub fn component_mut<T: Component + 'static>(&mut self) -> Option<&mut T> {
+        self.attachments
+            .iter_mut()
+            .find_map(WidgetAttachment::get_mut::<T>)
+    }
+    pub fn with_theme_scope(self, scope: UiThemeScope) -> Self {
+        self.with_component(scope)
     }
     pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
         Self::new(WidgetSpec::Image {
@@ -299,6 +374,21 @@ impl WidgetNode {
             WidgetContainer::ResponsiveGrid {
                 min_cell_width,
                 max_columns,
+            },
+            children,
+        )
+    }
+    pub fn breakpoint_grid(
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::container(
+            WidgetContainer::BreakpointGrid {
+                breakpoint,
+                narrow_columns,
+                wide_columns,
             },
             children,
         )
@@ -500,33 +590,78 @@ impl WidgetNode {
             .with_width(UiLength::Fill(1.0))
     }
     pub fn tooltip(text: impl Into<String>, child: Self) -> Self {
+        Self::tooltip_with_options(text, child, TooltipOptions::default())
+    }
+    /// An anchored, host-controlled panel containing an arbitrary BBUI subtree.
+    pub fn popover_panel(trigger: Self, content: Self, options: PopoverPanelOptions) -> Self {
+        fn raise_subtree(node: &mut WidgetNode) {
+            let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
+            layout.z_index = layout.z_index.max(200);
+            node.layout = Some(layout);
+            for child in &mut node.children {
+                raise_subtree(child);
+            }
+        }
+        let trigger = trigger
+            .with_width(UiLength::Px(f32::from(options.trigger_size[0])))
+            .with_height(UiLength::Px(f32::from(options.trigger_size[1])));
+        let mut content_layout = content.layout.unwrap_or_else(|| layout_for(&content.spec));
+        content_layout.size.width = UiLength::Px(f32::from(options.content_size[0]));
+        content_layout.size.height = UiLength::Px(f32::from(options.content_size[1]));
+        content_layout.translation = [
+            0.0,
+            f32::from(options.trigger_size[1]) + f32::from(options.side_offset),
+        ];
+        content_layout.z_index = content_layout.z_index.max(200);
+        let mut content = content.with_layout(content_layout);
+        raise_subtree(&mut content);
+        let mut node = Self::new(WidgetSpec::PopoverPanel { options });
+        node.children = vec![trigger, content];
+        node.role = Some("popover-host".into());
+        node
+    }
+    pub fn tooltip_with_options(
+        text: impl Into<String>,
+        child: Self,
+        options: TooltipOptions,
+    ) -> Self {
         Self {
             key: None,
-            spec: WidgetSpec::Tooltip { text: text.into() },
+            spec: WidgetSpec::Tooltip {
+                text: text.into(),
+                options,
+            },
             children: vec![child],
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            label_horizontal_scale: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
-            palette_action_text: None,
         }
     }
     pub fn container(kind: WidgetContainer, children: impl IntoIterator<Item = Self>) -> Self {
         let role = match kind {
             WidgetContainer::Row => Some("layout-row"),
             WidgetContainer::Column => Some("layout-column"),
-            WidgetContainer::Grid { .. } | WidgetContainer::ResponsiveGrid { .. } => {
-                Some("layout-grid")
-            }
+            WidgetContainer::Grid { .. }
+            | WidgetContainer::ResponsiveGrid { .. }
+            | WidgetContainer::BreakpointGrid { .. } => Some("layout-grid"),
             WidgetContainer::Flex { .. } => Some("layout-flex"),
             WidgetContainer::Inline => Some("layout-inline"),
             WidgetContainer::MenuBar
@@ -539,20 +674,27 @@ impl WidgetNode {
             key: None,
             spec: WidgetSpec::Container { kind, gap: 0.0 },
             children: children.into_iter().collect(),
+            attachments: Vec::new(),
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            label_horizontal_scale: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
-            palette_action_text: None,
         }
     }
     pub fn label(text: impl Into<String>) -> Self {
@@ -569,13 +711,13 @@ impl WidgetNode {
         })
     }
     pub fn tag(tag: Tag) -> Self {
-        Self::new(WidgetSpec::Tag { tag })
+        Self::widget(tag)
     }
     pub fn badge(badge: Badge) -> Self {
-        Self::new(WidgetSpec::Badge { badge })
+        Self::widget(badge)
     }
     pub fn keyboard_hint(hint: KeyboardHint) -> Self {
-        Self::new(WidgetSpec::KeyboardHint { hint })
+        Self::widget(hint)
     }
     pub fn button(label: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Button {
@@ -680,6 +822,7 @@ impl WidgetNode {
             max,
             step,
             kind,
+            value_face: None,
         })
     }
     pub fn panel(
@@ -694,20 +837,27 @@ impl WidgetNode {
                 expanded,
             },
             children: children.into_iter().collect(),
+            attachments: Vec::new(),
             layout: None,
             role: None,
             scrollable: false,
+            hit_test_exclude: false,
             enabled: true,
             style: None,
+            font_asset: None,
+            font_face: None,
+            table_header_face: None,
+            letter_spacing: None,
+            label_horizontal_scale: None,
+            text_inset: None,
             auto_animations: None,
             visual_effects: None,
-            switch_visuals: None,
             accessible_name: None,
             live_region: None,
             submit_on_enter: false,
             tab_selected: None,
+            toggle_pressed: None,
             tab_list: false,
-            palette_action_text: None,
         }
     }
     pub fn text_field(label: impl Into<String>, value: impl Into<String>) -> Self {
@@ -737,6 +887,7 @@ impl WidgetNode {
         group: InputGroup,
     ) -> Self {
         let clearable = group.clearable;
+        let clear_label = group.clear_label.clone();
         let mut node = Self::new(WidgetSpec::InputGroup {
             value: value.into(),
             placeholder: placeholder.into(),
@@ -744,25 +895,37 @@ impl WidgetNode {
         });
         if clearable {
             node.children.push(
-                Self::button("Clear text")
+                Self::button(clear_label.as_deref().unwrap_or("Clear text"))
                     .with_key("clear")
                     .with_role("input-group-clear")
                     .with_accessible_name("Clear text")
                     .with_layout(UiLayoutNode {
                         z_index: 5,
-                        ..UiLayoutNode::leaf(UiLength::Px(20.0), UiLength::Px(28.0))
+                        ..UiLayoutNode::leaf(
+                            UiLength::Px(if clear_label.is_some() { 40.0 } else { 20.0 }),
+                            UiLength::Px(28.0),
+                        )
                     }),
             );
         }
         node
     }
     pub fn choice_tabs(tabs: ChoiceTabs) -> Self {
-        Self::new(WidgetSpec::ChoiceTabs { tabs })
+        Self::widget(tabs)
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self::text_area_with_placeholder(label, value, "")
+    }
+
+    pub fn text_area_with_placeholder(
+        label: impl Into<String>,
+        value: impl Into<String>,
+        placeholder: impl Into<String>,
+    ) -> Self {
         Self::new(WidgetSpec::TextArea {
             label: label.into(),
             value: value.into(),
+            placeholder: placeholder.into(),
         })
     }
     pub fn dropdown(
@@ -777,7 +940,7 @@ impl WidgetNode {
         })
     }
     pub fn combobox(combo: Combobox) -> Self {
-        Self::new(WidgetSpec::Combobox { combo })
+        Self::widget(combo)
     }
     pub fn menu(label: impl Into<String>, entries: impl IntoIterator<Item = MenuEntry>) -> Self {
         Self::new(WidgetSpec::Menu {
@@ -814,18 +977,37 @@ impl WidgetNode {
         })
     }
     pub fn progress(value: f32) -> Self {
-        Self::new(WidgetSpec::Progress {
-            progress: Progress::new(value),
-        })
+        Self::widget(Progress::new(value))
     }
     pub fn indeterminate_progress() -> Self {
-        Self::new(WidgetSpec::Progress {
-            progress: Progress::indeterminate(),
-        })
+        Self::widget(Progress::indeterminate())
     }
     pub fn with_progress_style(mut self, style: crate::ProgressStyle) -> Self {
-        if let WidgetSpec::Progress { progress } = &mut self.spec {
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
+        {
             progress.style = style;
+        }
+        self
+    }
+    /// Caller-owned gradient palette phase, measured in turns.
+    pub fn with_progress_palette_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
+            && phase.is_finite()
+        {
+            progress.palette_phase = phase.rem_euclid(1.0);
+        }
+        self
+    }
+    /// Caller-owned indeterminate sweep phase, measured in turns.
+    pub fn with_progress_phase(mut self, phase: f32) -> Self {
+        if let WidgetSpec::Registered(definition) = &mut self.spec
+            && let Some(progress) = definition.get_mut::<Progress>()
+            && phase.is_finite()
+        {
+            progress.phase = phase.rem_euclid(1.0);
+            progress.manual_phase = true;
         }
         self
     }
@@ -957,6 +1139,16 @@ impl WidgetNode {
             .set(UiStyleProperty::Gap, UiStyleValue::Scalar(gap));
         self
     }
+    /// Align children on the cross axis without changing their content sizes.
+    pub fn with_align_items(mut self, align: UiAlign) -> Self {
+        let mut layout = self.layout.unwrap_or_else(|| layout_for(&self.spec));
+        layout.align_items = align;
+        self.layout = Some(layout);
+        self.style
+            .get_or_insert_with(UiInlineStyle::default)
+            .set(UiStyleProperty::AlignItems, UiStyleValue::Align(align));
+        self
+    }
     pub fn with_padding(mut self, padding: UiEdges) -> Self {
         let mut layout = self.layout.unwrap_or_else(|| layout_for(&self.spec));
         layout.padding = padding;
@@ -970,6 +1162,51 @@ impl WidgetNode {
         self.style = Some(style);
         self
     }
+    /// Use a font asset for this node and its descendants while it is visible.
+    pub fn with_font_asset(mut self, path: impl Into<String>) -> Self {
+        self.font_asset = Some(path.into());
+        self
+    }
+    /// Use a registered family and weight for this node and its descendants.
+    pub fn with_font_face(mut self, face: UiFontFace) -> Self {
+        self.font_face = Some(face);
+        self
+    }
+    /// Use an independent font face for virtualized data-table headers.
+    pub fn with_table_header_face(mut self, face: UiFontFace) -> Self {
+        self.table_header_face = Some(face);
+        self
+    }
+    /// Use an independent font face for a slider's numeric readout.
+    pub fn with_slider_value_face(mut self, face: UiFontFace) -> Self {
+        match &mut self.spec {
+            WidgetSpec::Slider { slider, .. } => slider.value_face = Some(face),
+            WidgetSpec::SliderRange { value_face, .. } => *value_face = Some(face),
+            _ => {}
+        }
+        self
+    }
+    /// Set text tracking without changing the accessible label text.
+    pub fn with_letter_spacing(mut self, pixels: f32) -> Self {
+        if pixels.is_finite() {
+            self.letter_spacing = Some(pixels);
+        }
+        self
+    }
+    /// Scale a display label's glyphs horizontally without changing its layout width.
+    pub fn with_label_horizontal_scale(mut self, scale: f32) -> Self {
+        if matches!(self.spec, WidgetSpec::Label { .. }) && scale.is_finite() && scale > 0.0 {
+            self.label_horizontal_scale = Some(scale);
+        }
+        self
+    }
+    /// Set the native editor's text inset without changing its outer layout.
+    pub fn with_text_inset(mut self, horizontal: f32, vertical: f32) -> Self {
+        if horizontal.is_finite() && vertical.is_finite() {
+            self.text_inset = Some([horizontal.max(0.0), vertical.max(0.0)]);
+        }
+        self
+    }
     pub fn with_auto_animations(mut self, animations: UiAutoAnimations) -> Self {
         self.auto_animations = Some(animations);
         self
@@ -978,6 +1215,10 @@ impl WidgetNode {
         self.visual_effects = Some(effects);
         self
     }
+    /// Paint a native primitive behind this node's children.
+    pub fn with_paint(self, paint: Primitive) -> Self {
+        self.with_component(UiPaint(paint))
+    }
     pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {
         self.visual_effects
             .get_or_insert_with(UiVisualEffects::default)
@@ -985,17 +1226,20 @@ impl WidgetNode {
         self
     }
     /// Attach state-aware track and thumb effects to either switch shape.
-    pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
-        self.switch_visuals = Some(visuals);
-        self
+    pub fn with_switch_visuals(self, visuals: SwitchVisuals) -> Self {
+        self.with_component(visuals)
     }
 
-    pub fn with_palette_action_text(mut self, text: crate::commands::PaletteActionText) -> Self {
-        self.palette_action_text = Some(text);
-        self
+    pub fn with_palette_action_text(self, text: crate::commands::PaletteActionText) -> Self {
+        self.with_component(text)
     }
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.role = Some(role.into());
+        self
+    }
+    /// Keep this painted node out of pointer hit testing so its parent can receive the hit.
+    pub fn with_hit_test_excluded(mut self) -> Self {
+        self.hit_test_exclude = true;
         self
     }
     pub fn with_enabled(mut self, enabled: bool) -> Self {
@@ -1006,6 +1250,10 @@ impl WidgetNode {
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
         self
+    }
+    /// Attach a numeric meter reading to this node's visible presentation.
+    pub fn with_meter_value(self, value: MeterValue) -> Self {
+        self.with_component(value)
     }
     /// Announce changes to this node using the host accessibility bridge.
     pub fn with_live_region(mut self, region: UiLiveRegion) -> Self {
@@ -1019,6 +1267,11 @@ impl WidgetNode {
     /// Mark this control as a selectable tab.
     pub fn with_tab_selected(mut self, selected: bool) -> Self {
         self.tab_selected = Some(selected);
+        self
+    }
+    /// Expose a host-controlled toggle button's pressed state to assistive technology.
+    pub fn with_toggle_pressed(mut self, pressed: bool) -> Self {
+        self.toggle_pressed = Some(pressed);
         self
     }
     /// Mark a container as a tab list.

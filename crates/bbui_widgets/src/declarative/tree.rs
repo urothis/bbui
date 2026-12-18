@@ -10,6 +10,18 @@ impl WidgetTree {
         Self { root }
     }
 
+    pub fn with_component<T: Component + Clone + PartialEq + std::fmt::Debug>(
+        mut self,
+        component: T,
+    ) -> Self {
+        self.root = self.root.with_component(component);
+        self
+    }
+
+    pub fn with_theme_scope(self, scope: UiThemeScope) -> Self {
+        self.with_component(scope)
+    }
+
     /// Spawn every declaration node as a Bevy entity, preserving tree order in `UiChildren`.
     ///
     /// The root is also attached to `parent` when supplied. Number declarations are validated
@@ -35,9 +47,10 @@ impl WidgetTree {
         if world.get::<WidgetElement>(root).is_none() {
             return Err(WidgetTreeError::MissingRoot);
         }
-        if world.get::<WidgetElement>(root).is_some_and(|element| {
-            std::mem::discriminant(&element.spec) != std::mem::discriminant(&self.root.spec)
-        }) {
+        if world
+            .get::<WidgetElement>(root)
+            .is_some_and(|element| !element.spec.same_kind(&self.root.spec))
+        {
             return Err(WidgetTreeError::RootTypeChanged);
         }
         preflight_reconcile(world, root, &self.root)?;
@@ -50,6 +63,11 @@ pub enum WidgetTreeError {
     MissingRoot,
     RootTypeChanged,
     DuplicateKey(String),
+    InvalidRegisteredWidget {
+        key: Option<String>,
+        widget: &'static str,
+        message: String,
+    },
     InvalidLayout {
         key: Option<String>,
         message: &'static str,
