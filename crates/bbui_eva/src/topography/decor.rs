@@ -224,6 +224,33 @@ fn ground_circle(
     }
 }
 
+fn marker_drop_line(
+    positions: &mut Vec<[f32; 3]>,
+    colors: &mut Vec<[f32; 4]>,
+    indices: &mut Vec<u32>,
+    ground: Vec3,
+    top_y: f32,
+    color: [f32; 4],
+) {
+    let mut low = ground.y + 0.03;
+    let high = top_y - 0.1;
+    while low < high {
+        let end = (low + 0.12).min(high);
+        let base = positions.len() as u32;
+        for point in [
+            [ground.x - 0.008, low, ground.z],
+            [ground.x + 0.008, low, ground.z],
+            [ground.x - 0.008, end, ground.z],
+            [ground.x + 0.008, end, ground.z],
+        ] {
+            positions.push(point);
+            colors.push(color);
+        }
+        indices.extend_from_slice(&[base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+        low += 0.21;
+    }
+}
+
 pub fn marker_mesh(
     grid: &ElevationGrid,
     style: &TopoStyle,
@@ -322,6 +349,16 @@ pub fn marker_mesh(
                 reticle + to,
                 0.012,
                 reticle_color,
+            );
+        }
+        if y - ground_y > 0.1 {
+            marker_drop_line(
+                &mut positions,
+                &mut colors,
+                &mut indices,
+                Vec3::new(x, ground_y, z),
+                y,
+                c,
             );
         }
     }
@@ -597,7 +634,9 @@ mod tests {
         marker.shape = MarkerShape::Ring;
         let ring = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
         marker.locked = true;
-        let locked = marker_mesh(&grid, &style, &[marker]).unwrap();
+        let locked = marker_mesh(&grid, &style, &[marker.clone()]).unwrap();
+        marker.altitude = 0.5;
+        let raised = marker_mesh(&grid, &style, &[marker]).unwrap();
         fn positions(mesh: &Mesh) -> &[[f32; 3]] {
             match mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap() {
                 bevy::mesh::VertexAttributeValues::Float32x3(v) => v,
@@ -608,6 +647,7 @@ mod tests {
         assert!(positions(&octahedron)[1][0] < positions(&diamond)[1][0]);
         assert!(positions(&ring).len() > positions(&pin).len());
         assert!(positions(&locked).len() > positions(&ring).len());
+        assert!(positions(&raised).len() > positions(&locked).len());
     }
 
     #[test]
