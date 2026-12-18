@@ -3,9 +3,11 @@
 use std::collections::HashMap;
 
 use crate::gpu_paint::EvaDirectPaint;
+use crate::gpu_paint::EvaGpuPaint;
 use bbui_render::{
     ClipRect, CustomMaterial, DrawItem, Primitive, UiPaint, register_ui_paint_material,
 };
+use bbui_style::{UiComputedStyle, UiStyleProperty};
 use bevy::{
     asset::{Asset, Assets, Handle},
     math::Vec4,
@@ -15,6 +17,7 @@ use bevy::{
     shader::ShaderRef,
     ui_render::prelude::UiMaterial,
 };
+use bevy_ecs::prelude::Or;
 use bevy_ecs::prelude::{Changed, Commands, Query, RemovedComponents, ResMut, With};
 
 pub(crate) mod scope;
@@ -103,7 +106,13 @@ struct EvaMaterialCache(HashMap<Entity, HashMap<usize, Handle<EvaGpuMaterial>>>)
 /// Declarative `UiPaint` is rendered directly by `bbui_render`, outside keyed
 /// widget fragments, so it needs its own package-owned material cache.
 #[derive(Resource, Default)]
-struct EvaDirectPaintCache(HashMap<Entity, Handle<EvaGpuMaterial>>);
+struct EvaDirectPaintCache(HashMap<Entity, DirectPaintMaterial>);
+
+#[derive(Clone)]
+struct DirectPaintMaterial {
+    handle: Handle<EvaGpuMaterial>,
+    source: EvaGpuPaint,
+}
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<Assets<EvaGpuMaterial>>()
@@ -234,38 +243,66 @@ pub(crate) fn resolve_fragment_items(world: &mut World, owner: Entity, items: &m
 )]
 fn convert_changed_ui_paints(
     mut commands: Commands,
-    paints: Query<(Entity, &UiPaint), (With<EvaDirectPaint>, Changed<UiPaint>)>,
+    paints: Query<
+        (Entity, &UiPaint, Option<&UiComputedStyle>),
+        (
+            With<EvaDirectPaint>,
+            Or<(Changed<UiPaint>, Changed<UiComputedStyle>)>,
+        ),
+    >,
     mut removed: RemovedComponents<UiPaint>,
     mut removed_markers: RemovedComponents<EvaDirectPaint>,
     mut cache: ResMut<EvaDirectPaintCache>,
     mut assets: ResMut<Assets<EvaGpuMaterial>>,
 ) {
     for entity in removed.read().chain(removed_markers.read()) {
-        if let Some(handle) = cache.0.remove(&entity) {
-            assets.remove(handle.id());
+        if let Some(entry) = cache.0.remove(&entity) {
+            assets.remove(entry.handle.id());
         }
     }
-    for (entity, paint) in &paints {
-        let Primitive::DeferredMaterial { rect, payload } = &paint.0 else {
-            let retained = matches!(&paint.0, Primitive::CustomMaterial { material, .. }
-                if cache.0.get(&entity).is_some_and(|handle| *material == CustomMaterial::new(handle.clone())));
-            if !retained && let Some(handle) = cache.0.remove(&entity) {
-                assets.remove(handle.id());
+    for (entity, paint, style) in &paints {
+        let (source, needs_conversion) = match &paint.0 {
+            Primitive::DeferredMaterial { rect, payload } => {
+                let Some(source) = payload.downcast_ref::<EvaGpuPaint>().cloned() else {
+                    if let Some(entry) = cache.0.remove(&entity) {
+                        assets.remove(entry.handle.id());
+                    }
+                    continue;
+                };
+                (source.with_rect(*rect), true)
+            }
+            Primitive::CustomMaterial { material, .. } => {
+                let Some(entry) = cache
+                    .0
+                    .get(&entity)
+                    .filter(|entry| *material == CustomMaterial::new(entry.handle.clone()))
+                else {
+                    continue;
+                };
+                (entry.source.clone(), false)
+            }
+            _ => {
+                if let Some(entry) = cache.0.remove(&entity) {
+                    assets.remove(entry.handle.id());
+                }
+                continue;
+            }
+        };
+        let Some(mut values) = super::gpu_values::gpu_values(&source) else {
+            if let Some(entry) = cache.0.remove(&entity) {
+                assets.remove(entry.handle.id());
             }
             continue;
         };
-        let Some(values) = payload
-            .downcast_ref::<super::gpu_paint::EvaGpuPaint>()
-            .cloned()
-            .and_then(|source| super::gpu_values::gpu_values(&source.with_rect(*rect)))
-        else {
-            if let Some(handle) = cache.0.remove(&entity) {
-                assets.remove(handle.id());
-            }
-            continue;
-        };
+        if matches!(source, EvaGpuPaint::AlarmTape { .. }) {
+            values.palette_options.w = style
+                .and_then(|style| style.scalar(UiStyleProperty::Opacity))
+                .filter(|opacity| opacity.is_finite())
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+        }
         let next = values.material();
-        let handle = match cache.0.get(&entity).cloned() {
+        let handle = match cache.0.get(&entity).map(|entry| entry.handle.clone()) {
             Some(handle) if assets.get(&handle).is_some() => {
                 if assets.get(&handle) != Some(&next)
                     && let Some(mut material) = assets.get_mut(&handle)
@@ -274,18 +311,23 @@ fn convert_changed_ui_paints(
                 }
                 handle
             }
-            _ => {
-                let handle = assets.add(next);
-                cache.0.insert(entity, handle.clone());
-                handle
-            }
+            _ => assets.add(next),
         };
-        commands
-            .entity(entity)
-            .insert(UiPaint(Primitive::CustomMaterial {
-                rect: values.rect,
-                material: CustomMaterial::new(handle),
-            }));
+        cache.0.insert(
+            entity,
+            DirectPaintMaterial {
+                handle: handle.clone(),
+                source,
+            },
+        );
+        if needs_conversion {
+            commands
+                .entity(entity)
+                .insert(UiPaint(Primitive::CustomMaterial {
+                    rect: values.rect,
+                    material: CustomMaterial::new(handle),
+                }));
+        }
     }
 }
 
@@ -373,7 +415,9 @@ mod tests {
             .id();
         let unrelated = app.world_mut().spawn(tile(Rgba(0.2, 0.2, 1.0, 1.0))).id();
         convert_changed_direct_paints(app.world_mut());
-        let handle = app.world().resource::<EvaDirectPaintCache>().0[&owner].clone();
+        let handle = app.world().resource::<EvaDirectPaintCache>().0[&owner]
+            .handle
+            .clone();
         assert!(matches!(
             app.world().get::<UiPaint>(owner).map(|paint| &paint.0),
             Some(Primitive::CustomMaterial { .. })
@@ -394,7 +438,7 @@ mod tests {
             .insert(tile(Rgba(0.2, 1.0, 0.1, 1.0)));
         convert_changed_direct_paints(app.world_mut());
         assert_eq!(
-            app.world().resource::<EvaDirectPaintCache>().0[&owner],
+            app.world().resource::<EvaDirectPaintCache>().0[&owner].handle,
             handle
         );
         assert_eq!(
@@ -420,5 +464,60 @@ mod tests {
                 .get(&handle)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn alarm_tape_opacity_updates_retained_gpu_uniform_without_replacing_paint() {
+        let mut app = App::new();
+        register(&mut app);
+        let tape = super::super::gpu_paint::primitive(EvaGpuPaint::AlarmTape {
+            rect: ClipRect {
+                x: 0.0,
+                y: 0.0,
+                width: 480.0,
+                height: 14.0,
+            },
+            mode: super::super::gpu_paint::AlarmTapeMode::HatchWide,
+            color: Rgba(1.0, 0.1, 0.05, 1.0),
+            field: Rgba(0.0, 0.0, 0.0, 1.0),
+            phase: 0.0,
+        });
+        let owner = app
+            .world_mut()
+            .spawn((UiPaint(tape), EvaDirectPaint, UiComputedStyle::default()))
+            .id();
+        convert_changed_direct_paints(app.world_mut());
+        let handle = app.world().resource::<EvaDirectPaintCache>().0[&owner]
+            .handle
+            .clone();
+        let paint = app.world().get::<UiPaint>(owner).cloned();
+        assert_eq!(
+            app.world()
+                .resource::<Assets<EvaGpuMaterial>>()
+                .get(&handle)
+                .map(|material| material.palette_options.w),
+            Some(1.0)
+        );
+        for opacity in [0.0, 0.5, 1.0] {
+            app.world_mut().entity_mut(owner).insert(UiComputedStyle {
+                properties: HashMap::from([(
+                    UiStyleProperty::Opacity,
+                    bbui_style::UiStyleValue::Scalar(opacity),
+                )]),
+            });
+            convert_changed_direct_paints(app.world_mut());
+            assert_eq!(
+                app.world().resource::<EvaDirectPaintCache>().0[&owner].handle,
+                handle
+            );
+            assert_eq!(
+                app.world()
+                    .resource::<Assets<EvaGpuMaterial>>()
+                    .get(&handle)
+                    .map(|material| material.palette_options.w),
+                Some(opacity)
+            );
+            assert_eq!(app.world().get::<UiPaint>(owner), paint.as_ref());
+        }
     }
 }

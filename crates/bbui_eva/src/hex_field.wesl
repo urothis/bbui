@@ -240,7 +240,7 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
         let coordinate = fract((pixel.x + pixel.y) / period) * period;
         let coverage = 1.0 - smoothstep(stripe_width - 0.5, stripe_width + 0.5, coordinate);
         let ink = mix(grid_color, background, coverage);
-        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a);
+        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * palette_options.w);
     }
     let height = input.size.y;
     var coverage = 0.0;

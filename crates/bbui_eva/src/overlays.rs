@@ -378,9 +378,6 @@ pub fn alert_dialog(
     visuals: &EvaVisuals,
 ) -> ModalDialog {
     let mut appearance = dialog_appearance(theme, EvaTone::Danger, visuals);
-    // AlarmTape is a package-owned GPU paint. It cannot yet follow the
-    // generic widget opacity transition, so reveal the alert as one surface.
-    appearance.motion = None;
     let danger = visuals.accent.unwrap_or(theme.palette.danger);
     if let Some(last) = actions.last() {
         let mut destructive = colored_style(theme, theme.palette.background, danger, danger);
