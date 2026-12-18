@@ -59,17 +59,19 @@ pub(crate) fn process_chart_input(
                 position,
                 ..
             } => {
-                if let Ok((chart, layout, _)) = charts.get_mut(target) {
+                if let Ok((chart, layout, header)) = charts.get_mut(target) {
+                    let measured_widths = header.and_then(|cache| cache.range_widths(&chart));
                     let choice =
                         chart
                             .range_options
                             .iter()
                             .enumerate()
                             .find_map(|(index, option)| {
-                                let [x, y, width, height] = chart.range_button_bounds(
+                                let [x, y, width, height] = chart.range_button_bounds_with_widths(
                                     [layout.rect.x, layout.rect.y],
                                     [layout.rect.width, layout.rect.height],
                                     index,
+                                    measured_widths,
                                 );
                                 (position[0] >= x
                                     && position[0] <= x + width

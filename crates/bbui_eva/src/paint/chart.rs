@@ -236,6 +236,10 @@ pub(crate) struct ChartHeaderMeasureCache {
 }
 
 impl ChartHeaderMeasureCache {
+    pub(crate) fn range_widths(&self, chart: &EvaChart) -> Option<&[f32]> {
+        self.matches(chart).then_some(self.widths.ranges.as_slice())
+    }
+
     fn matches(&self, chart: &EvaChart) -> bool {
         self.preset == chart.theme.preset
             && self.kind == chart.kind
@@ -659,8 +663,12 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         );
     }
     for (index, option) in chart.range_options.iter().enumerate() {
-        let [x, y, width, height] =
-            chart.range_button_bounds([rect.x, rect.y], [rect.width, rect.height], index);
+        let [x, y, width, height] = chart.range_button_bounds_with_widths(
+            [rect.x, rect.y],
+            [rect.width, rect.height],
+            index,
+            Some(&header_widths.ranges),
+        );
         let bounds = ClipRect {
             x,
             y,

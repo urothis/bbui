@@ -456,13 +456,27 @@ impl EvaChart {
     }
 
     pub fn range_button_bounds(&self, origin: [f32; 2], size: [f32; 2], index: usize) -> [f32; 4] {
+        self.range_button_bounds_with_widths(origin, size, index, None)
+    }
+
+    pub(crate) fn range_button_bounds_with_widths(
+        &self,
+        origin: [f32; 2],
+        size: [f32; 2],
+        index: usize,
+        measured_widths: Option<&[f32]>,
+    ) -> [f32; 4] {
         let gap = 3.0;
         let count = self.range_options.len().max(1) as f32;
-        let desired_width = self
-            .range_options
-            .iter()
-            .map(|option| option.label.chars().count() as f32 * 8.0 + 10.0)
-            .fold(43.0_f32, f32::max);
+        let desired_width = measured_widths
+            .filter(|widths| widths.len() == self.range_options.len())
+            .map(|widths| widths.iter().copied().fold(33.0_f32, f32::max) + 10.0)
+            .unwrap_or_else(|| {
+                self.range_options
+                    .iter()
+                    .map(|option| option.label.chars().count() as f32 * 8.0 + 10.0)
+                    .fold(43.0_f32, f32::max)
+            });
         let available_width = ((size[0] - 16.0 - gap * (count - 1.0)) / count).max(12.0);
         let width = desired_width.min(available_width);
         let all_width = self.range_options.len() as f32 * (width + gap) - gap;
@@ -888,6 +902,20 @@ mod tests {
         let [x, y, width, height] = chart.range_button_bounds([0.0, 0.0], [120.0, 220.0], 1);
         assert!(x >= 0.0 && x + width <= 120.0);
         assert_eq!((y, height), (5.0, 25.0));
+        let narrow = chart.range_button_bounds_with_widths(
+            [0.0, 0.0],
+            [220.0, 220.0],
+            1,
+            Some(&[19.0, 11.0]),
+        );
+        let wide = chart.range_button_bounds_with_widths(
+            [0.0, 0.0],
+            [220.0, 220.0],
+            1,
+            Some(&[65.0, 11.0]),
+        );
+        assert!(wide[2] > narrow[2]);
+        assert_eq!(wide[0] + wide[2], narrow[0] + narrow[2]);
         chart.set_hovered_sample(Some(1)).expect("valid hover");
         chart.set_range_points(Some(4)).expect("valid range");
         assert_eq!(chart.visible_start(), 4);
