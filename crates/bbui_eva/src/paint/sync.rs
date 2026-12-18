@@ -6,6 +6,7 @@ use crate::{
 use bbui_render::{DeferredMaterial, TextRenderStyle};
 use bbui_style::ThemeKind;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bbui_widgets::actions::measured_text_width_with_font;
 use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 fn source_rgb(red: u8, green: u8, blue: u8) -> Rgba {
@@ -107,7 +108,7 @@ enum SyncTextRole {
     Tag,
 }
 
-#[derive(Component)]
+#[derive(Clone, Component)]
 struct SyncTextStyles {
     typography: crate::EvaTypography,
     preset: EvaPreset,
@@ -143,6 +144,51 @@ impl SyncTextStyles {
     fn get(&self, role: SyncTextRole) -> TextRenderStyle {
         self.styles[role as usize].clone()
     }
+}
+
+#[derive(Component)]
+struct SyncHeaderWidths {
+    caption: Option<String>,
+    caption_jp: Option<String>,
+    unit: Option<String>,
+    typography: crate::EvaTypography,
+    preset: EvaPreset,
+    font_scale: f32,
+    caption_width: f32,
+    unit_width: f32,
+}
+
+impl SyncHeaderWidths {
+    fn matches(&self, view: &EvaSyncView, unit: &Option<String>) -> bool {
+        self.caption == view.caption
+            && self.caption_jp == view.caption_jp
+            && self.unit == *unit
+            && self.typography == view.theme.typography
+            && self.preset == view.theme.preset
+            && self.font_scale == view.theme.font_scale
+    }
+}
+
+fn measure_sync_header_width(
+    world: &mut World,
+    styles: &SyncTextStyles,
+    role: SyncTextRole,
+    text: Option<&str>,
+) -> f32 {
+    let Some(text) = text else { return 0.0 };
+    let style = &styles.styles[role as usize];
+    let Some(font) = &style.font else { return 0.0 };
+    measured_text_width_with_font(
+        world,
+        None,
+        text,
+        font,
+        style.letter_spacing,
+        match font.font_size {
+            bevy_text::FontSize::Px(size) => size,
+            _ => return 0.0,
+        },
+    )
 }
 
 fn sync_text_style(theme: &crate::EvaTheme, role: SyncTextRole) -> TextRenderStyle {
@@ -333,6 +379,54 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     let Some(styles) = new_styles.as_ref().or(cached_styles) else {
         return;
     };
+    let unit = view.unit_text();
+    let header_matches = paint
+        .world
+        .get::<SyncHeaderWidths>(paint.entity)
+        .is_some_and(|header| header.matches(view, &unit));
+    let new_header = if header_matches {
+        None
+    } else {
+        let styles = styles.clone();
+        let caption = view.caption.clone();
+        let caption_jp = view.caption_jp.clone();
+        let typography = view.theme.typography.clone();
+        let preset = view.theme.preset;
+        let font_scale = view.theme.font_scale;
+        Some(SyncHeaderWidths {
+            caption_width: measure_sync_header_width(
+                paint.world,
+                &styles,
+                SyncTextRole::Caption,
+                caption.as_deref(),
+            ),
+            unit_width: measure_sync_header_width(
+                paint.world,
+                &styles,
+                SyncTextRole::Unit,
+                unit.as_deref(),
+            ),
+            caption,
+            caption_jp,
+            unit: unit.clone(),
+            typography,
+            preset,
+            font_scale,
+        })
+    };
+    let Some(source_view) = paint.world.get::<EvaSyncView>(paint.entity) else {
+        return;
+    };
+    let themed = crate::themed_for_entity(paint.world, paint.entity, source_view);
+    let view = themed.as_ref().unwrap_or(source_view);
+    let cached_styles = paint.world.get::<SyncTextStyles>(paint.entity);
+    let Some(styles) = new_styles.as_ref().or(cached_styles) else {
+        return;
+    };
+    let cached_header = paint.world.get::<SyncHeaderWidths>(paint.entity);
+    let Some(header) = new_header.as_ref().or(cached_header) else {
+        return;
+    };
     let output = &mut *paint.output;
     let palette = view.theme.palette;
     output.push(item(
@@ -366,10 +460,7 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         );
     }
     if let Some(caption_jp) = &view.caption_jp {
-        let caption_end = view
-            .caption
-            .as_ref()
-            .map_or(0.0, |caption| caption.chars().count() as f32 * 8.5 + 30.0);
+        let caption_end = header.caption_width + 30.0;
         sync_text(
             output,
             clip,
@@ -380,14 +471,12 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             (styles, SyncTextRole::CaptionJp),
         );
     }
-    let unit = view.unit_text();
     if let Some(unit) = &unit {
-        let estimated_width = unit.chars().count() as f32 * 8.0;
         sync_text(
             output,
             clip,
             z + 3,
-            [rect.x + rect.width - estimated_width - 9.0, rect.y + 7.0],
+            [rect.x + rect.width - header.unit_width - 9.0, rect.y + 7.0],
             unit.clone(),
             palette.muted,
             (styles, SyncTextRole::Unit),
@@ -420,6 +509,9 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     }
     if let Some(styles) = new_styles {
         paint.world.entity_mut(paint.entity).insert(styles);
+    }
+    if let Some(header) = new_header {
+        paint.world.entity_mut(paint.entity).insert(header);
     }
 }
 
@@ -1196,6 +1288,40 @@ fn paint_offset_strips(
 #[cfg(test)]
 mod sync_source_tests {
     use super::*;
+
+    #[test]
+    fn header_width_cache_invalidates_for_text_and_typography() {
+        let theme = crate::EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let channel = crate::signals::SyncChannel::new(
+            "link-1",
+            "LINK 01",
+            5.0,
+            vec![],
+            crate::EvaTone::Live,
+        );
+        let model = std::sync::Arc::new(
+            crate::signals::SyncModel::new(vec![channel], 30.0, 90.0, 1.0, 12.0).unwrap(),
+        );
+        let mut view = EvaSyncView::new(SyncViewKind::Scope, theme, model).expect("scope");
+        view.caption = Some("CHANNEL A".into());
+        let unit = view.unit_text();
+        let cached = SyncHeaderWidths {
+            caption: view.caption.clone(),
+            caption_jp: view.caption_jp.clone(),
+            unit: unit.clone(),
+            typography: view.theme.typography.clone(),
+            preset: view.theme.preset,
+            font_scale: view.theme.font_scale,
+            caption_width: 70.0,
+            unit_width: 30.0,
+        };
+        assert!(cached.matches(&view, &unit));
+        view.caption = Some("CHANNEL B LONG".into());
+        assert!(!cached.matches(&view, &unit));
+        view.caption = cached.caption.clone();
+        view.theme.font_scale = 1.2;
+        assert!(!cached.matches(&view, &unit));
+    }
 
     #[test]
     fn telemetry_labels_use_published_original_and_fui_type_sizes() {
