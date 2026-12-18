@@ -185,6 +185,11 @@ pub struct TopoScene {
     layer_data: Vec<TopoLayer>,
 }
 
+/// Shared retained marker visibility for scene geometry, hit testing, and
+/// projected tooltips. `TopoScene::set_markers_visible` updates this state.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TopoMarkersVisible(pub bool);
+
 impl TopoScene {
     pub fn spawn(
         world: &mut World,
@@ -241,6 +246,7 @@ impl TopoScene {
                 },
                 bevy::camera::RenderTarget::Image(image.clone().into()),
                 TopoInteraction::default().transform(),
+                TopoMarkersVisible(true),
             ))
             .id();
         let terrain = world
@@ -365,10 +371,38 @@ impl TopoScene {
         let mut effective = style.clone();
         effective.spikes = self.spike_data.clone();
         let mesh = marker_mesh(grid, &effective, markers)?;
-        Self::replace_mesh(world, &mut self.marker_entity, mesh, self.layer, false);
+        let entity = Self::replace_mesh(world, &mut self.marker_entity, mesh, self.layer, false);
+        let visible = world
+            .get::<TopoMarkersVisible>(self.camera)
+            .is_none_or(|state| state.0);
+        world.entity_mut(entity).insert(if visible {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        });
         self.marker_data = markers.to_vec();
         self.sync_map_anchors(world, grid, style);
         Ok(())
+    }
+
+    /// Hide or reveal retained marker geometry and its map overlays without
+    /// regenerating the mesh or clearing host-supplied marker data.
+    pub fn set_markers_visible(&self, world: &mut World, visible: bool) {
+        if let Some(mut current) = world.get_mut::<TopoMarkersVisible>(self.camera) {
+            if current.0 == visible {
+                return;
+            }
+            current.0 = visible;
+        }
+        if let Some(entity) = self.marker_entity
+            && let Ok(mut marker) = world.get_entity_mut(entity)
+        {
+            marker.insert(if visible {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            });
+        }
     }
 
     pub fn set_zones(
@@ -643,6 +677,43 @@ mod tests {
             *world.get::<Transform>(scene.camera).unwrap(),
             state.transform()
         );
+        scene.despawn(&mut world);
+    }
+
+    #[test]
+    fn marker_visibility_keeps_mesh_and_host_data_retained() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<TopoTerrainMaterial>>();
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let style = TopoStyle::new(theme.clone());
+        let grid = ElevationGrid::flat();
+        let mut scene = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        let map = world.spawn(EvaTopoMap::new(theme, scene.camera)).id();
+        let markers = [TopoMarker::new("peak", "PEAK", 0.0, 0.0)];
+        scene
+            .set_markers(&mut world, &grid, &style, &markers)
+            .unwrap();
+        let entity = scene.marker_entity.unwrap();
+        let mesh = world.get::<Mesh3d>(entity).unwrap().0.id();
+        assert_eq!(world.get::<EvaTopoMap>(map).unwrap().markers.len(), 1);
+        scene.set_markers_visible(&mut world, false);
+        assert_eq!(
+            *world.get::<Visibility>(entity).unwrap(),
+            Visibility::Hidden
+        );
+        assert!(!world.get::<TopoMarkersVisible>(scene.camera).unwrap().0);
+        assert_eq!(world.get::<Mesh3d>(entity).unwrap().0.id(), mesh);
+        scene.set_markers_visible(&mut world, true);
+        assert_eq!(
+            *world.get::<Visibility>(entity).unwrap(),
+            Visibility::Visible
+        );
+        assert!(world.get::<TopoMarkersVisible>(scene.camera).unwrap().0);
+        assert_eq!(world.get::<EvaTopoMap>(map).unwrap().markers.len(), 1);
+        assert_eq!(world.get::<Mesh3d>(entity).unwrap().0.id(), mesh);
         scene.despawn(&mut world);
     }
 

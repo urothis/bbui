@@ -1974,3 +1974,46 @@ fn topographic_view_controls_work_without_connectors_mounted() {
             .any(|request| request.target == map)
     );
 }
+
+#[test]
+fn marker_camera_visibility_invalidates_only_its_topographic_map() {
+    use crate::topography::{EvaTopoMap, TopoMarkersVisible};
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 600.0), 1.0),
+        ))
+        .id();
+    let camera = app.world_mut().spawn(TopoMarkersVisible(true)).id();
+    let map = WidgetTree::new(
+        EvaTopoMap::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark), camera).view(),
+    )
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    app.update();
+    app.world_mut()
+        .get_mut::<TopoMarkersVisible>(camera)
+        .unwrap()
+        .0 = false;
+    app.world_mut()
+        .run_system_cached(collect_eva_dirty)
+        .unwrap();
+    assert_eq!(
+        app.world().resource::<EvaPaintDirty>().topography,
+        vec![map]
+    );
+    assert!(app.world_mut().run_system_cached(eva_paint_dirty).unwrap());
+}

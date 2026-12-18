@@ -331,6 +331,7 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<solenoid::EvaSolenoidGraph>(),
                     world.register_component::<waveform::EvaWaveform>(),
                     world.register_component::<crate::topography::EvaTopoMap>(),
+                    world.register_component::<crate::topography::TopoMarkersVisible>(),
                     world.register_component::<signals::EvaSyncView>(),
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
@@ -452,6 +453,10 @@ fn collect_eva_dirty_query(
             )>,
         ),
     >,
+    marker_links: (
+        Query<Entity, Changed<crate::topography::TopoMarkersVisible>>,
+        Query<(Entity, &crate::topography::EvaTopoMap)>,
+    ),
     sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
     cards: Query<Entity, PaintChanges<EvaShowCard>>,
     disclosures: Query<
@@ -478,11 +483,20 @@ fn collect_eva_dirty_query(
     bars: Query<Entity, PaintChanges<telemetry::LevelBarsPaint>>,
     hierarchy: Query<Entity, HierarchyChanges>,
 ) {
+    let mut topography_dirty: std::collections::HashSet<_> = topography.iter().collect();
+    let changed_cameras: std::collections::HashSet<_> = marker_links.0.iter().collect();
+    if !changed_cameras.is_empty() {
+        topography_dirty.extend(
+            marker_links.1.iter().filter_map(|(entity, map)| {
+                changed_cameras.contains(&map.camera).then_some(entity)
+            }),
+        );
+    }
     *pending = EvaPaintDirty {
         hex: hex.iter().collect(),
         solenoid: solenoids.iter().collect(),
         waveform: waveforms.iter().collect(),
-        topography: topography.iter().collect(),
+        topography: topography_dirty.into_iter().collect(),
         sync: sync_views.iter().collect(),
         cards: cards.iter().collect(),
         disclosures: disclosures.iter().collect(),
@@ -505,6 +519,7 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.hex.is_empty()
         || !pending.solenoid.is_empty()
         || !pending.waveform.is_empty()
+        || !pending.topography.is_empty()
         || !pending.sync.is_empty()
         || !pending.cards.is_empty()
         || !pending.disclosures.is_empty()

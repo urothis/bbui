@@ -58,12 +58,13 @@ pub struct TopoFullscreenRequested {
 
 fn hit_marker(
     map: &EvaTopoMap,
+    markers_visible: bool,
     layout: &bbui_layout::UiLayoutResult,
     camera: &Camera,
     transform: &GlobalTransform,
     position: [f32; 2],
 ) -> Option<String> {
-    if map.tooltip == TopoTooltip::Off {
+    if !markers_visible || map.tooltip == TopoTooltip::Off {
         return None;
     }
     let top = if map.header { 58.0 } else { 0.0 };
@@ -96,7 +97,15 @@ pub(crate) fn process_topo_input(
         &bbui_layout::UiLayoutResult,
         &mut TopoInteraction,
     )>,
-    mut cameras: Query<(&Camera, &GlobalTransform, &mut Transform), With<Camera3d>>,
+    mut cameras: Query<
+        (
+            &Camera,
+            &GlobalTransform,
+            &mut Transform,
+            Option<&TopoMarkersVisible>,
+        ),
+        With<Camera3d>,
+    >,
     mut selected: MessageWriter<TopoMarkerSelected>,
     mut view_changed: MessageWriter<TopoViewChanged>,
     mut fullscreen: MessageWriter<TopoFullscreenRequested>,
@@ -207,7 +216,8 @@ pub(crate) fn process_topo_input(
             }
             _ => {}
         }
-        if let Ok((camera, global, mut transform)) = cameras.get_mut(map.camera) {
+        if let Ok((camera, global, mut transform, marker_visibility)) = cameras.get_mut(map.camera)
+        {
             if changed {
                 *transform = state.transform();
             }
@@ -239,7 +249,14 @@ pub(crate) fn process_topo_input(
                             }
                         }
                     } else if map.interactive {
-                        let id = hit_marker(map, layout, camera, global, *position);
+                        let id = hit_marker(
+                            map,
+                            marker_visibility.is_none_or(|state| state.0),
+                            layout,
+                            camera,
+                            global,
+                            *position,
+                        );
                         if state.selected_marker_id != id {
                             state.selected_marker_id = id.clone();
                             selected.write(TopoMarkerSelected { target, id });
@@ -251,7 +268,14 @@ pub(crate) fn process_topo_input(
                     dragging: false,
                     ..
                 } if map.interactive && map.tooltip == TopoTooltip::Hover => {
-                    let id = hit_marker(map, layout, camera, global, *position);
+                    let id = hit_marker(
+                        map,
+                        marker_visibility.is_none_or(|state| state.0),
+                        layout,
+                        camera,
+                        global,
+                        *position,
+                    );
                     if state.hovered_marker_id != id {
                         state.hovered_marker_id = id;
                     }

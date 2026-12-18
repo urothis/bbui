@@ -318,7 +318,12 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
             },
         ));
     }
-    if map.tooltip == TopoTooltip::Off {
+    if !paint
+        .world
+        .get::<crate::topography::TopoMarkersVisible>(map.camera)
+        .is_none_or(|state| state.0)
+        || map.tooltip == TopoTooltip::Off
+    {
         return;
     }
     let selected = state.and_then(|state| {
