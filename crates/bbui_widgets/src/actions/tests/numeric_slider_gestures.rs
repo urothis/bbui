@@ -1,6 +1,99 @@
 use super::*;
 
 #[test]
+fn source_slider_inline_track_uses_the_same_bounds_for_paint_and_drag() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let rect = UiRect::new(20.0, 30.0, 350.0, 36.0);
+    let target = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiVisible(true),
+            UiEnabled(true),
+            ControlFrameTreatment::Framed,
+            Slider::new(25.0, 0.0, 100.0, 1.0).unwrap(),
+            UiHitBox {
+                window: Some(window),
+                rect,
+                clip: None,
+                z_index: 1,
+            },
+            UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let theme = app.world().resource::<Theme>();
+    let (left, right) = slider_track_x(rect, theme, true);
+    assert_eq!((left, right), (120.0, 294.0));
+    assert_eq!(
+        slider_track_x(UiRect::new(20.0, 30.0, 180.0, 36.0), theme, true),
+        (30.0, 190.0)
+    );
+    let compact_rect = UiRect::new(20.0, 80.0, 180.0, 36.0);
+    let compact = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiVisible(true),
+            UiEnabled(true),
+            ControlFrameTreatment::Framed,
+            Slider::new(25.0, 0.0, 100.0, 1.0).unwrap(),
+            UiLayoutResult {
+                window,
+                rect: compact_rect,
+                clip: None,
+                z: 1,
+                content_size: [compact_rect.width, compact_rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    assert!(
+        app.world().resource::<DisplayList>().widget_fragments()[&compact]
+            .items
+            .iter()
+            .any(
+                |item| matches!(item.primitive, Primitive::RoundedRect { rect, .. }
+            if rect.x == 30.0 && rect.width == 160.0 && rect.y == 103.5)
+            )
+    );
+    let midpoint = (left + right) * 0.5;
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![
+        UiRoutedEvent::PointerDown {
+            window,
+            target,
+            button: UiPointerButton::Primary,
+            position: [midpoint, 48.0],
+        },
+        UiRoutedEvent::PointerUp {
+            window,
+            target,
+            button: UiPointerButton::Primary,
+            position: [midpoint, 48.0],
+            cancelled: false,
+        },
+    ];
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<Slider>(target)
+            .unwrap()
+            .value_projection(),
+        50.0
+    );
+}
+
+#[test]
 fn range_slider_drag_streams_changes_commits_once_and_undoes() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
@@ -43,7 +136,7 @@ fn range_slider_drag_streams_changes_commits_once_and_undoes() {
             >= 5
     );
     let base_theme = app.world().resource::<Theme>().clone();
-    let (left, right) = slider_track_x(rect, &base_theme);
+    let (left, right) = slider_track_x(rect, &base_theme, false);
     let x = |position: f32| left + (right - left) * position;
     app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![
         UiRoutedEvent::PointerDown {

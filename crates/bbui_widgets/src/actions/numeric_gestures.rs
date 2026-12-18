@@ -74,16 +74,26 @@ pub(super) fn exact_scrub_value(
     }
 }
 
-pub(super) fn slider_track_x(rect: Rect, theme: &Theme) -> (f32, f32) {
-    let padding = theme.spacing.control.padding_x.max(0.0);
-    let handle_radius = theme.spacing.editor.handle_radius;
-    let handle_radius = if handle_radius.is_finite() {
-        handle_radius.clamp(3.0, 9.0)
+pub(super) fn slider_track_x(rect: Rect, theme: &Theme, source_inline: bool) -> (f32, f32) {
+    let (left, right) = if source_inline && rect.width < 220.0 {
+        (rect.x + 10.0, rect.x + rect.width - 10.0)
+    } else if source_inline {
+        // Reserve space for the label, two gaps, and the wider two-thumb
+        // readout. Paint and pointer gestures use exactly these bounds.
+        (rect.x + 100.0, rect.x + rect.width - 76.0)
     } else {
-        6.0
+        let padding = theme.spacing.control.padding_x.max(0.0);
+        let handle_radius = theme.spacing.editor.handle_radius;
+        let handle_radius = if handle_radius.is_finite() {
+            handle_radius.clamp(3.0, 9.0)
+        } else {
+            6.0
+        };
+        (
+            rect.x + padding + handle_radius,
+            rect.x + rect.width - padding - handle_radius,
+        )
     };
-    let left = rect.x + padding + handle_radius;
-    let right = rect.x + rect.width - padding - handle_radius;
     if left <= right {
         (left, right)
     } else {
@@ -126,7 +136,8 @@ pub(super) fn begin_range_slider_drag(
     };
     let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let theme = styled_theme(world, target, &base_theme);
-    let (track_left, track_right) = slider_track_x(rect, &theme);
+    let source_inline = world.get::<ControlFrameTreatment>(target).is_some();
+    let (track_left, track_right) = slider_track_x(rect, &theme, source_inline);
     let before = range.values();
     let bounds = range.bounds();
     let position = slider_value_at_x(position[0], track_left, track_right);
@@ -266,7 +277,8 @@ pub(super) fn begin_slider_drag(
     };
     let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let theme = styled_theme(world, target, &base_theme);
-    let (track_left, track_right) = slider_track_x(rect, &theme);
+    let source_inline = world.get::<ControlFrameTreatment>(target).is_some();
+    let (track_left, track_right) = slider_track_x(rect, &theme, source_inline);
     let before = slider.typed_value();
     if let Some(mut slider) = world.get_mut::<Slider>(target) {
         let _ =

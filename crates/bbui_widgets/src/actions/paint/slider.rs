@@ -244,8 +244,14 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         theme,
     } = paint;
     if let Some(fui) = source_fui {
-        let (left, right) = slider_track_x(rect, theme);
-        let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - 9.0;
+        let (left, right) = slider_track_x(rect, theme, true);
+        let compact = rect.width < 220.0;
+        let center_y = if compact {
+            rect.y + rect.height - 10.0
+        } else {
+            rect.y + rect.height * 0.5
+        };
+        let text_y = if compact { rect.y } else { center_y - 6.0 };
         let position = slider.normalized_value() as f32;
         let handle_x = left + (right - left) * position;
         let geometry = SourceSliderGeometry {
@@ -269,7 +275,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 entity,
                 clip,
                 TextPlacement {
-                    origin: [rect.x + 4.0, rect.y + 5.0],
+                    origin: [rect.x, text_y],
                     text: label.to_owned(),
                 },
                 if enabled {
@@ -286,7 +292,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             entity,
             clip,
             TextPlacement {
-                origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
+                origin: [rect.x + rect.width - value_width, text_y],
                 text: value,
             },
             if enabled { theme.text } else { theme.disabled },
@@ -353,7 +359,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
     } else {
         6.0
     };
-    let (left, right) = slider_track_x(rect, theme);
+    let (left, right) = slider_track_x(rect, theme, false);
     let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius;
     let position = slider.normalized_value() as f32;
     let handle_x = left + (right - left) * position;
@@ -503,8 +509,14 @@ pub(in crate::actions) fn paint_range_slider(
         theme,
     } = paint;
     let enabled = enabled && range.enabled;
-    let (left, right) = slider_track_x(rect, theme);
-    let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - 9.0;
+    let (left, right) = slider_track_x(rect, theme, true);
+    let compact = rect.width < 220.0;
+    let center_y = if compact {
+        rect.y + rect.height - 10.0
+    } else {
+        rect.y + rect.height * 0.5
+    };
+    let text_y = if compact { rect.y } else { center_y - 6.0 };
     let [low, high] = range.normalized_values();
     let low_x = left + (right - left) * low as f32;
     let high_x = left + (right - left) * high as f32;
@@ -534,7 +546,7 @@ pub(in crate::actions) fn paint_range_slider(
             entity,
             clip,
             TextPlacement {
-                origin: [rect.x + 4.0, rect.y + 5.0],
+                origin: [rect.x, text_y],
                 text: label.to_owned(),
             },
             if enabled {
@@ -551,7 +563,7 @@ pub(in crate::actions) fn paint_range_slider(
         entity,
         clip,
         TextPlacement {
-            origin: [rect.x + rect.width - value_width - 4.0, rect.y + 5.0],
+            origin: [rect.x + rect.width - value_width, text_y],
             text: value.to_owned(),
         },
         if enabled { theme.text } else { theme.disabled },

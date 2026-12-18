@@ -1276,7 +1276,7 @@ pub fn slider(
     .with_slider_value_face(theme.typography.face(EvaFontRole::Mono).clone())
     .with_letter_spacing(0.96 * theme.font_scale)
     .with_width(UiLength::Fill(1.0))
-    .with_height(UiLength::Px(64.0 * theme.density))
+    .with_height(UiLength::Px(36.0 * theme.density))
 }
 
 /// Two-thumb source slider. The host owns the selected pair and receives
@@ -1324,7 +1324,7 @@ pub fn range_slider(
         .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
         .with_letter_spacing(0.96 * theme.font_scale)
         .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Px(64.0 * theme.density)))
+        .with_height(UiLength::Px(36.0 * theme.density)))
 }
 
 /// One toggle per stable ID. BBUI button events carry the key back to the host.
