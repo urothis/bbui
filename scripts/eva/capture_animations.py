@@ -187,7 +187,7 @@ def main() -> None:
     elif args.charts:
         example, size, prefix = "eva_chart_gallery", (1280, 1170), "chart-gallery"
     elif args.telemetry:
-        example, size, prefix = "eva_telemetry_gallery", (1280, 1000), "telemetry-gallery"
+        example, size, prefix = "eva_telemetry_gallery", (1280, 1120), "telemetry-gallery"
     elif args.overlay:
         example, size, prefix = "eva_overlay_gallery", (1280, 900), "overlay-gallery"
     else:

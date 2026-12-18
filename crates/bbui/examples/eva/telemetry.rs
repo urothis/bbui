@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 1000.0;
+const HEIGHT: f32 = 1120.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "telemetry-gallery";
 #[cfg(test)]
@@ -144,7 +144,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, frame: usize) -> Widge
             .with_height(UiLength::Px(105.0)),
         telemetry::level_bars(&theme, &channels, 0.75, &visuals)
             .with_key(format!("levels-{name}"))
-            .with_height(UiLength::Px(215.0)),
+            .with_height(UiLength::Px(265.0)),
         level_variant(&theme, preset, frame).with_key(format!("variant-{name}")),
         WidgetNode::label("Snapshot updates only; idle view stays retained")
             .with_style(label_style(theme.palette.muted, 11.0))

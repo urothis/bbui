@@ -33,6 +33,15 @@ fn text(color: Rgba, size: f32) -> UiInlineStyle {
     style
 }
 
+fn rgb(hex: u32) -> Rgba {
+    Rgba(
+        ((hex >> 16) & 255) as f32 / 255.0,
+        ((hex >> 8) & 255) as f32 / 255.0,
+        (hex & 255) as f32 / 255.0,
+        1.0,
+    )
+}
+
 /// Power source controls the countdown chassis and digit palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CountdownPower {
@@ -432,11 +441,42 @@ pub struct LevelBarsPaint {
     pub segments: u16,
     pub active: SmallVec<[u16; 16]>,
     pub colors: SmallVec<[Rgba; 16]>,
-    pub gradient_allowed: SmallVec<[bool; 16]>,
+    pub states: SmallVec<[LevelBarCellState; 16]>,
     pub track: Rgba,
     pub threshold: Option<f32>,
     pub threshold_color: Rgba,
     pub gradient: Option<[Rgba; 2]>,
+    pub fui: Option<LevelBarsFuiPaint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LevelBarCellState(u8);
+
+impl LevelBarCellState {
+    /// Per-column paint flags stored in one byte for wide retained groups.
+    pub fn new(gradient_allowed: bool, bad: bool, custom_color: bool) -> Self {
+        Self(u8::from(gradient_allowed) | u8::from(bad) << 1 | u8::from(custom_color) << 2)
+    }
+
+    pub fn gradient_allowed(self) -> bool {
+        self.0 & 1 != 0
+    }
+    pub fn bad(self) -> bool {
+        self.0 & 2 != 0
+    }
+    pub fn custom_color(self) -> bool {
+        self.0 & 4 != 0
+    }
+}
+
+/// Source Modern/Mono cell inks. Kept on the retained fragment, so idle views
+/// do not allocate or recalculate cell colors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelBarsFuiPaint {
+    pub alternate: Rgba,
+    pub inactive_border: Rgba,
+    pub alert_fill: Rgba,
+    pub center_mark: Rgba,
 }
 
 impl WidgetDefinition for LevelBarsPaint {
@@ -459,6 +499,8 @@ struct ResolvedLevelBar {
     color: Rgba,
     gradient_allowed: bool,
     below_threshold: bool,
+    bad: bool,
+    custom_color: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -468,6 +510,7 @@ struct LevelBarResolution {
     threshold: Option<f32>,
     accent: Option<Rgba>,
     palette: EvaPalette,
+    fui: bool,
 }
 
 impl LevelBarResolution {
@@ -478,6 +521,7 @@ impl LevelBarResolution {
             threshold: options.threshold,
             accent: visuals.accent,
             palette: theme.palette,
+            fui: theme.preset != super::EvaPreset::Original,
         }
     }
 }
@@ -507,20 +551,30 @@ fn resolve_level_bar(
     } else {
         EvaTone::Nominal
     });
+    let custom_color = (tone.is_some() && resolved_tone != EvaTone::Danger)
+        || color.is_some()
+        || config.accent.is_some();
+    let bad = resolved_tone == EvaTone::Danger && !custom_color;
     ResolvedLevelBar {
         active: if value <= 0.0 {
             0
         } else {
             (fraction * f32::from(config.segments)).round().max(1.0) as u16
         },
-        color: color
-            .or(config.accent)
-            .unwrap_or(config.palette.tone(resolved_tone)),
+        color: color.or(config.accent).unwrap_or(
+            if config.fui && tone.is_none() && !below_threshold {
+                config.palette.secondary
+            } else {
+                config.palette.tone(resolved_tone)
+            },
+        ),
         gradient_allowed: !below_threshold
             && tone.is_none()
             && color.is_none()
             && config.accent.is_none(),
         below_threshold,
+        bad,
+        custom_color,
     }
 }
 
@@ -551,19 +605,37 @@ pub fn level_bars_with(
         segments: options.segments,
         active: SmallVec::from_elem(0, columns.len()),
         colors: SmallVec::from_elem(theme.palette.nominal, columns.len()),
-        gradient_allowed: SmallVec::from_elem(false, columns.len()),
+        states: SmallVec::from_elem(LevelBarCellState::default(), columns.len()),
         track: theme.palette.raised,
         threshold: options
             .threshold
             .filter(|_| options.threshold_line)
             .map(|value| value / options.max),
-        threshold_color: theme.palette.danger,
+        threshold_color: if theme.preset == super::EvaPreset::Original {
+            theme.palette.danger
+        } else {
+            theme.palette.text.with_alpha(0.7)
+        },
         gradient: visuals
             .gradient
             .first()
             .copied()
             .zip(visuals.gradient.last().copied())
             .map(|(start, end)| [start, end]),
+        fui: (theme.preset != super::EvaPreset::Original).then(|| LevelBarsFuiPaint {
+            alternate: match (theme.preset, theme.kind) {
+                (super::EvaPreset::Modern, bbui_style::ThemeKind::Dark) => rgb(0x8f9bdc),
+                (super::EvaPreset::Mono, bbui_style::ThemeKind::Dark) => rgb(0xb4b4b4),
+                _ => theme.palette.secondary.mix(theme.palette.text, 0.35),
+            },
+            inactive_border: theme.palette.grid,
+            alert_fill: match (theme.preset, theme.kind) {
+                (super::EvaPreset::Modern, bbui_style::ThemeKind::Dark) => rgb(0x7e1f10),
+                (super::EvaPreset::Mono, bbui_style::ThemeKind::Dark) => rgb(0x8c8c8c),
+                _ => theme.palette.danger.with_alpha(0.35),
+            },
+            center_mark: theme.palette.live,
+        }),
     };
     let mut values = Vec::with_capacity(columns.len());
     let show_labels = options.labels && columns.iter().any(|column| column.label.is_some());
@@ -573,6 +645,11 @@ pub fn level_bars_with(
     let mut seen =
         (columns.len() > 16).then(|| std::collections::HashSet::with_capacity(columns.len()));
     let resolution = LevelBarResolution::new(theme, options, visuals);
+    let column_width = if columns.len() <= 16 {
+        UiLength::Fill(1.0)
+    } else {
+        UiLength::Px(30.0 * theme.density)
+    };
     for (index, column) in columns.iter().enumerate() {
         if column.id.is_empty() || !column.value.is_finite() {
             return Err(LevelBarsError::InvalidColumn(index));
@@ -592,7 +669,11 @@ pub fn level_bars_with(
         let resolved = resolve_level_bar(&resolution, column.value, column.tone, column.color, max);
         paint.active[index] = resolved.active;
         paint.colors[index] = resolved.color;
-        paint.gradient_allowed[index] = resolved.gradient_allowed;
+        paint.states[index] = LevelBarCellState::new(
+            resolved.gradient_allowed,
+            resolved.bad,
+            resolved.custom_color,
+        );
         let name = column
             .label
             .as_ref()
@@ -601,7 +682,7 @@ pub fn level_bars_with(
         let value_node = if options.show_values {
             WidgetNode::label(format!("{:.0}", column.value))
                 .with_style(text(resolved.color, 11.0 * theme.font_scale))
-                .with_width(UiLength::Px(30.0 * theme.density))
+                .with_width(column_width)
                 .with_height(UiLength::Px(16.0 * theme.density))
         } else {
             WidgetNode::row([])
@@ -636,20 +717,28 @@ pub fn level_bars_with(
             };
             labels.push(
                 label
-                    .with_width(UiLength::Px(30.0 * theme.density))
+                    .with_width(column_width)
                     .with_height(UiLength::Px(16.0 * theme.density)),
             );
         }
     }
-    let width = (columns.len() as f32 * 30.0 + (columns.len() - 1) as f32 * 12.0) * theme.density;
-    let cells_height = (f32::from(options.segments) * 9.0 - 2.0) * theme.density;
+    let width = (columns.len() as f32 * 30.0 + (columns.len() - 1) as f32 * 10.0) * theme.density;
+    let cells_height = (f32::from(options.segments) * 13.0 - 3.0) * theme.density;
     let mut bars = WidgetNode::row([])
         .with_key("level-cells")
-        .with_width(UiLength::Px(width))
+        .with_width(if columns.len() <= 16 {
+            UiLength::Fill(1.0)
+        } else {
+            UiLength::Px(width)
+        })
         .with_height(UiLength::Px(cells_height));
     bars = bars.with_component(paint);
     let value_row = if options.show_values {
-        Some(WidgetNode::row(values).with_gap(12.0 * theme.density))
+        Some(
+            WidgetNode::row(values)
+                .with_gap(10.0 * theme.density)
+                .with_width(UiLength::Fill(1.0)),
+        )
     } else {
         bars.children = values;
         None
@@ -685,7 +774,11 @@ pub fn level_bars_with(
     }
     content.push(bars);
     if show_labels {
-        content.push(WidgetNode::row(labels).with_gap(12.0 * theme.density));
+        content.push(
+            WidgetNode::row(labels)
+                .with_gap(10.0 * theme.density)
+                .with_width(UiLength::Fill(1.0)),
+        );
     }
     let root = if options.box_frame {
         plate(theme, EvaTone::Nominal, content, visuals)
@@ -881,6 +974,79 @@ mod level_bars_tests {
     use bbui_widgets::WidgetTree;
 
     #[test]
+    fn fui_level_bars_resolve_published_blue_alert_and_custom_cells() {
+        for preset in [
+            super::super::EvaPreset::Modern,
+            super::super::EvaPreset::Mono,
+        ] {
+            let theme = EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+            let columns = [
+                LevelBarColumn {
+                    id: "normal".into(),
+                    label: None,
+                    value: 80.0,
+                    max: None,
+                    tone: None,
+                    color: None,
+                },
+                LevelBarColumn {
+                    id: "low".into(),
+                    label: None,
+                    value: 20.0,
+                    max: None,
+                    tone: None,
+                    color: None,
+                },
+                LevelBarColumn {
+                    id: "amber".into(),
+                    label: None,
+                    value: 20.0,
+                    max: None,
+                    tone: Some(EvaTone::Live),
+                    color: None,
+                },
+            ];
+            let node = level_bars_with(
+                &theme,
+                &columns,
+                &LevelBarsOptions {
+                    threshold: Some(55.0),
+                    ..Default::default()
+                },
+                &EvaVisuals::default(),
+            )
+            .unwrap();
+            let paint = node
+                .children
+                .iter()
+                .find_map(|child| child.component::<LevelBarsPaint>())
+                .unwrap();
+            assert_eq!(
+                paint.colors.as_slice(),
+                &[
+                    theme.palette.secondary,
+                    theme.palette.danger,
+                    theme.palette.live
+                ]
+            );
+            assert_eq!(
+                paint.states.iter().map(|s| s.bad()).collect::<Vec<_>>(),
+                [false, true, false]
+            );
+            assert_eq!(
+                paint
+                    .states
+                    .iter()
+                    .map(|s| s.custom_color())
+                    .collect::<Vec<_>>(),
+                [false, false, true]
+            );
+            assert_eq!(paint.threshold_color, theme.palette.text.with_alpha(0.7));
+            assert!(paint.fui.is_some());
+        }
+    }
+
+    #[test]
     fn composed_level_labels_keep_meter_names_and_native_child_actions() {
         let theme = EvaTheme::default();
         let columns = [LevelBarColumn {
@@ -978,11 +1144,11 @@ mod level_bars_tests {
             .find_map(|child| child.component::<LevelBarsPaint>().cloned())
             .unwrap();
         assert!(
-            !gradient_paint.gradient_allowed[0],
+            !gradient_paint.states[0].gradient_allowed(),
             "low status keeps danger color"
         );
-        assert!(!gradient_paint.gradient_allowed[1]);
-        assert!(gradient_paint.gradient_allowed[2]);
+        assert!(!gradient_paint.states[1].gradient_allowed());
+        assert!(gradient_paint.states[2].gradient_allowed());
     }
 
     #[test]

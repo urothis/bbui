@@ -131,31 +131,44 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 },
             ));
             let selected_cell = geometry.visual_cell(tabs.visual_index).unwrap_or(frame);
-            let selected = ClipRect {
-                x: selected_cell.x + if fui { 3.0 } else { 0.0 },
-                y: selected_cell.y + if fui { 3.0 } else { 0.0 },
-                width: (selected_cell.width - if fui { 6.0 } else { 0.0 }).max(0.0),
-                height: (selected_cell.height - if fui { 6.0 } else { 0.0 }).max(0.0),
-            };
+            let selected = ClipRect::from(selected_cell);
             let tone_color = tabs
                 .selected_colors
                 .get(tabs.selected)
                 .and_then(|color| *color);
-            let selected_color = tone_color.unwrap_or(theme.accent);
+            let selected_color = tone_color.unwrap_or(if fui { theme.text } else { theme.accent });
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),
                 Primitive::RoundedRect {
                     rect: selected,
                     radius: (radius - 2.0).max(0.0),
-                    color: if fui {
-                        selected_color.with_alpha(if tone_color.is_some() { 0.12 } else { 0.045 })
+                    color: if fui && tone_color.is_none() {
+                        selected_color.with_alpha(0.045)
                     } else {
                         selected_color
                     },
                 },
             ));
             if fui {
+                if let Some(tone_color) = tone_color {
+                    camera_items.push(item(
+                        clip,
+                        z.saturating_add(2),
+                        Primitive::Line {
+                            from: [
+                                selected_cell.x,
+                                selected_cell.y + selected_cell.height - 1.0,
+                            ],
+                            to: [
+                                selected_cell.x + selected_cell.width,
+                                selected_cell.y + selected_cell.height - 1.0,
+                            ],
+                            width: 1.0,
+                            color: tone_color.with_alpha(1.0),
+                        },
+                    ));
+                }
                 camera_items.push(item(
                     clip,
                     z.saturating_add(2),
@@ -197,9 +210,9 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             }
             for (index, label) in tabs.options.iter().enumerate() {
                 let cell = geometry.cells[index];
-                let available = (cell.width - 12.0).max(0.0);
+                let available = (cell.width - if fui { 26.0 } else { 24.0 }).max(0.0);
                 let measured = measured_text_width(world, entity, label, theme);
-                let visible = if measured > available {
+                let visible = if measured > available + 0.25 {
                     fit_text_to_width(world, entity, label, theme, available)
                 } else {
                     label.clone()
@@ -227,7 +240,10 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                             theme.disabled
                         } else if index == tabs.selected {
                             if fui {
-                                selected_color
+                                tabs.selected_foregrounds
+                                    .get(index)
+                                    .and_then(|color| *color)
+                                    .unwrap_or(theme.text)
                             } else {
                                 tabs.selected_foregrounds
                                     .get(index)

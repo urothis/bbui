@@ -139,8 +139,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                     ],
                     if preset == EvaPreset::Modern { 1 } else { 2 },
                     &plain,
-                )
-                .with_height(UiLength::Px(36.0)),
+                ),
                 heading("SEGMENTED / NARROW WRAP", &theme),
                 controls::segmented_control(&theme, ["STANDBY", "SYNC", "CRITICAL"], 1, &plain)
                     .with_key(format!("segmented-wrap-{name}"))

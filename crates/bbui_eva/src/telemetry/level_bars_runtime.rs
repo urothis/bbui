@@ -154,7 +154,7 @@ impl LevelBarsHandle {
                     || paint.segments != self.resolution.segments
                     || paint.active.len() != count
                     || paint.colors.len() != count
-                    || paint.gradient_allowed.len() != count
+                    || paint.states.len() != count
             })
             || world
                 .get::<UiKey>(column.entity)
@@ -185,12 +185,21 @@ impl LevelBarsHandle {
             .is_some_and(|paint| {
                 paint.active[index] != resolved.active
                     || paint.colors[index] != resolved.color
-                    || paint.gradient_allowed[index] != resolved.gradient_allowed
+                    || paint.states[index]
+                        != LevelBarCellState::new(
+                            resolved.gradient_allowed,
+                            resolved.bad,
+                            resolved.custom_color,
+                        )
             });
         if paint_changed && let Some(mut paint) = world.get_mut::<LevelBarsPaint>(self.cells) {
             paint.active[index] = resolved.active;
             paint.colors[index] = resolved.color;
-            paint.gradient_allowed[index] = resolved.gradient_allowed;
+            paint.states[index] = LevelBarCellState::new(
+                resolved.gradient_allowed,
+                resolved.bad,
+                resolved.custom_color,
+            );
         }
         let meter_value = value.clamp(0.0, column.max);
         if world
@@ -397,6 +406,45 @@ mod tests {
         assert_eq!(
             world.get::<LevelBarsPaint>(handle.cells),
             painted_cells(&expected).as_ref()
+        );
+    }
+
+    #[test]
+    fn modern_bound_reading_switches_source_alert_cells_at_threshold() {
+        let theme = EvaTheme::new(
+            super::super::super::EvaPreset::Modern,
+            bbui_style::ThemeKind::Dark,
+        );
+        let visuals = EvaVisuals::default();
+        let options = LevelBarsOptions {
+            threshold: Some(55.0),
+            ..Default::default()
+        };
+        let columns = vec![LevelBarColumn {
+            id: "disk".into(),
+            label: Some("DISK".into()),
+            value: 20.0,
+            max: None,
+            tone: None,
+            color: None,
+        }];
+        let mut world = World::new();
+        let root = WidgetTree::new(level_bars_with(&theme, &columns, &options, &visuals).unwrap())
+            .spawn(&mut world, None)
+            .unwrap();
+        let mut handle =
+            LevelBarsHandle::bind(&world, root, &columns, &options, &theme, &visuals).unwrap();
+        assert!(world.get::<LevelBarsPaint>(handle.cells).unwrap().states[0].bad());
+        assert_eq!(handle.set_value(&mut world, 0, 80.0), Ok(true));
+        let paint = world.get::<LevelBarsPaint>(handle.cells).unwrap();
+        assert!(!paint.states[0].bad());
+        assert_eq!(paint.colors[0], theme.palette.secondary);
+        assert_eq!(
+            world
+                .get::<MeterValueText>(handle.columns[0].entity)
+                .unwrap()
+                .0,
+            "80%"
         );
     }
 }

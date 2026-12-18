@@ -987,11 +987,20 @@ pub fn segmented_control(
         "eva-segmented-fui"
     })
     .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
-    .with_letter_spacing(0.72 * theme.font_scale);
-    node.style.get_or_insert_with(UiInlineStyle::default).set(
+    .with_letter_spacing(
+        if theme.preset == EvaPreset::Original {
+            0.72
+        } else {
+            0.6
+        } * theme.font_scale,
+    );
+    apply_segmented_visuals(theme, &mut node, visuals);
+    let style = node.style.get_or_insert_with(UiInlineStyle::default);
+    style.set(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(12.0 * theme.font_scale),
     );
+    style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     node
 }
 
@@ -1003,15 +1012,27 @@ pub fn segmented_control_with_tones(
     visuals: &EvaVisuals,
 ) -> WidgetNode {
     let options: Vec<_> = options.into_iter().collect();
+    let fui = theme.preset != EvaPreset::Original;
     let colors = options.iter().map(|(_, tone)| match tone {
         EvaTone::Neutral | EvaTone::Live => None,
+        EvaTone::Nominal if fui => Some(theme.palette.muted.with_alpha(0.08)),
+        EvaTone::Danger if fui => Some(theme.palette.danger.with_alpha(0.26)),
+        tone if fui => Some(theme.palette.tone(*tone).with_alpha(0.12)),
         tone => Some(theme.palette.tone(*tone)),
     });
     let selected_foregrounds = options.iter().map(|(_, tone)| {
-        Some(match (theme.kind, tone) {
-            (bbui_style::ThemeKind::Dark, EvaTone::Nominal) => rgb(0x050a07),
-            (bbui_style::ThemeKind::Dark, EvaTone::Danger) => rgb(0x4a0700),
-            _ => theme.palette.background,
+        Some(if fui {
+            if *tone == EvaTone::Danger {
+                theme.palette.danger
+            } else {
+                theme.palette.text
+            }
+        } else {
+            match (theme.kind, tone) {
+                (bbui_style::ThemeKind::Dark, EvaTone::Nominal) => rgb(0x050a07),
+                (bbui_style::ThemeKind::Dark, EvaTone::Danger) => rgb(0x4a0700),
+                _ => theme.palette.background,
+            }
         })
     });
     let mut tabs = ChoiceTabs::new(options.iter().map(|(label, _)| label.clone()), selected)
@@ -1025,9 +1046,7 @@ pub fn segmented_control_with_tones(
             ChoiceTabsCorners::Rounded
         })
         .with_selected_colors(colors);
-    if theme.preset == EvaPreset::Original {
-        tabs = tabs.with_selected_foregrounds(selected_foregrounds);
-    }
+    tabs = tabs.with_selected_foregrounds(selected_foregrounds);
     let mut node = styled(
         theme,
         WidgetNode::choice_tabs(tabs),
@@ -1041,12 +1060,43 @@ pub fn segmented_control_with_tones(
         "eva-segmented-fui"
     })
     .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
-    .with_letter_spacing(0.72 * theme.font_scale);
-    node.style.get_or_insert_with(UiInlineStyle::default).set(
+    .with_letter_spacing(
+        if theme.preset == EvaPreset::Original {
+            0.72
+        } else {
+            0.6
+        } * theme.font_scale,
+    );
+    apply_segmented_visuals(theme, &mut node, visuals);
+    let style = node.style.get_or_insert_with(UiInlineStyle::default);
+    style.set(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(12.0 * theme.font_scale),
     );
+    style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.0));
     node
+}
+
+fn apply_segmented_visuals(theme: &EvaTheme, node: &mut WidgetNode, visuals: &EvaVisuals) {
+    if theme.preset != EvaPreset::Original {
+        let style = node.style.get_or_insert_with(UiInlineStyle::default);
+        if visuals.background.is_none() {
+            style.set(
+                UiStyleProperty::Background,
+                UiStyleValue::Color(match (theme.preset, theme.kind) {
+                    (EvaPreset::Modern, bbui_style::ThemeKind::Dark) => rgb(0x27272a),
+                    (EvaPreset::Mono, bbui_style::ThemeKind::Dark) => rgb(0x212121),
+                    _ => theme.palette.raised,
+                }),
+            );
+        }
+        if visuals.border.is_none() {
+            style.set(
+                UiStyleProperty::BorderColor,
+                UiStyleValue::Color(theme.palette.border),
+            );
+        }
+    }
 }
 
 /// Stable source values attached to a native option control for host event mapping.

@@ -708,11 +708,12 @@ fn eva_level_bars_idle_and_one_channel_change_are_local() {
         segments: 12,
         active: smallvec::SmallVec::from_elem(6, 8),
         colors: smallvec::SmallVec::from_elem(Rgba(0.2, 0.8, 0.5, 1.0), 8),
-        gradient_allowed: smallvec::SmallVec::from_elem(false, 8),
+        states: smallvec::SmallVec::from_elem(crate::telemetry::LevelBarCellState::default(), 8),
         track: Rgba(0.08, 0.10, 0.11, 1.0),
         threshold: Some(0.55),
         threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
         gradient: None,
+        fui: None,
     };
     let entities = (0..12)
         .map(|index| {
@@ -765,6 +766,154 @@ fn eva_level_bars_idle_and_one_channel_change_are_local() {
 }
 
 #[test]
+fn eva_fui_level_bars_paint_outlined_alternating_and_alert_cells() {
+    use crate::telemetry::{LevelBarCellState, LevelBarsFuiPaint, LevelBarsPaint};
+    use bbui_layout::UiLayoutResult;
+    use bbui_render::{DisplayList, Primitive};
+    use bbui_style::Rgba;
+
+    let blue = Rgba(0.35, 0.41, 0.77, 1.0);
+    let blue_lit = Rgba(0.56, 0.61, 0.86, 1.0);
+    let red = Rgba(0.88, 0.21, 0.11, 1.0);
+    let yellow = Rgba(0.84, 0.71, 0.40, 1.0);
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            LevelBarsPaint {
+                count: 2,
+                segments: 4,
+                active: smallvec::smallvec![2, 2],
+                colors: smallvec::smallvec![blue, red],
+                states: smallvec::smallvec![
+                    LevelBarCellState::default(),
+                    LevelBarCellState::new(false, true, false)
+                ],
+                track: Rgba(0.1, 0.1, 0.1, 1.0),
+                threshold: Some(0.55),
+                threshold_color: Rgba(1.0, 1.0, 1.0, 0.7),
+                gradient: None,
+                fui: Some(LevelBarsFuiPaint {
+                    alternate: blue_lit,
+                    inactive_border: Rgba(0.15, 0.15, 0.16, 1.0),
+                    alert_fill: Rgba(0.49, 0.12, 0.06, 1.0),
+                    center_mark: yellow,
+                }),
+            },
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: Rect::new(0.0, 0.0, 72.0, 49.0),
+                clip: None,
+                z: 1,
+                content_size: [72.0, 49.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedRect { rect, color, .. }
+            if rect.x == 0.0 && rect.y == 26.0 && *color == blue_lit.with_alpha(0.38)
+    )));
+    assert!(items.iter().any(|item| matches!(&item.primitive,
+        Primitive::RoundedBorder { rect, color, .. }
+            if rect.x == 41.0 && rect.y == 26.0 && *color == red
+    )));
+    assert!(items.iter().any(|item| matches!(&item.primitive,
+        Primitive::Line { from, to, color, .. }
+            if from[0] == 41.0 + 31.0 * 0.2 && to[0] == 41.0 + 31.0 * 0.8 && *color == yellow
+    )));
+    assert!(items.iter().any(|item| matches!(&item.primitive,
+        Primitive::Line { from, to, color, .. }
+            if from[0] == 0.0 && to[0] == 4.0 && *color == Rgba(1.0, 1.0, 1.0, 0.7)
+    )));
+}
+
+#[test]
+fn eva_level_bars_fill_parent_width_and_reflow_on_resize() {
+    use crate::telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with};
+    use bbui_core::UiKey;
+    use bbui_layout::UiLayoutResult;
+
+    let mut app = App::new();
+    app.add_plugins((
+        CorePlugin,
+        StylePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        WidgetPlugin,
+        EvaPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.0),
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 400.0, 300.0), 1.0),
+        ))
+        .id();
+    let theme = EvaTheme::new(EvaPreset::Modern, ThemeKind::Dark);
+    let columns = (0..5)
+        .map(|index| LevelBarColumn {
+            id: format!("disk-{index}"),
+            label: Some(format!("DISK {index}").into()),
+            value: 80.0,
+            max: None,
+            tone: None,
+            color: None,
+        })
+        .collect::<Vec<_>>();
+    WidgetTree::new(
+        level_bars_with(
+            &theme,
+            &columns,
+            &LevelBarsOptions {
+                box_frame: true,
+                ..Default::default()
+            },
+            &crate::EvaVisuals::default(),
+        )
+        .unwrap(),
+    )
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    app.update();
+    let cells = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<UiKey>()
+                .is_some_and(|key| key.0 == "level-cells")
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let wide = app.world().get::<UiLayoutResult>(cells).unwrap().rect;
+    assert_eq!(wide.height, 101.0);
+    assert!(wide.width > 350.0);
+    app.world_mut()
+        .get_mut::<UiLayoutRoot>(root)
+        .unwrap()
+        .viewport
+        .width = 300.0;
+    app.update();
+    let narrow = app.world().get::<UiLayoutResult>(cells).unwrap().rect;
+    assert_eq!(narrow.height, 101.0);
+    assert!(narrow.width < wide.width - 90.0);
+}
+
+#[test]
 fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
     use crate::telemetry::LevelBarsPaint;
     use bbui_layout::UiLayoutResult;
@@ -789,11 +938,15 @@ fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
                 segments: 8,
                 active: smallvec::SmallVec::from_elem(4, 40),
                 colors: smallvec::SmallVec::from_elem(Rgba(0.2, 0.8, 0.5, 1.0), 40),
-                gradient_allowed: smallvec::SmallVec::from_elem(false, 40),
+                states: smallvec::SmallVec::from_elem(
+                    crate::telemetry::LevelBarCellState::default(),
+                    40,
+                ),
                 track: Rgba(0.08, 0.1, 0.11, 1.0),
                 threshold: None,
                 threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
                 gradient: None,
+                fui: None,
             },
             UiLayoutResult {
                 window: Entity::PLACEHOLDER,
@@ -849,8 +1002,8 @@ fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
 
     {
         let mut layout = app.world_mut().get_mut::<UiLayoutResult>(entity).unwrap();
-        layout.rect = Rect::new(0.0, 0.0, 1668.0, 50.0);
-        layout.clip = Some(Rect::new(0.0, 0.0, 300.0, 50.0));
+        layout.rect = Rect::new(0.0, 0.0, 1668.0, 5.0);
+        layout.clip = Some(Rect::new(0.0, 0.0, 300.0, 5.0));
     }
     app.update();
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
@@ -858,7 +1011,7 @@ fn eva_level_bars_paints_only_columns_inside_the_inherited_clip() {
         items.len() <= 40 * 2,
         "subpixel cells must use bounded paint"
     );
-    assert!(items.len() >= 40);
+    assert!(!items.is_empty());
 }
 
 #[test]

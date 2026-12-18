@@ -22,6 +22,41 @@ pub(super) fn remove_segmented_intrinsic(on: On<Remove<ChoiceTabs>>, mut command
     commands.entity(on.entity).remove::<UiWrapRowsIntrinsic>();
 }
 
+fn measure_segmented_wrap(
+    world: &mut World,
+    owner: Entity,
+    tabs: &ChoiceTabs,
+    theme: &Theme,
+) -> UiWrapRowsIntrinsic {
+    let fui = matches!(
+        tabs.treatment,
+        ChoiceTabsTreatment::Segmented { subtle: true }
+    );
+    let inset = if fui { 4.0 } else { 1.5 };
+    let row_height = theme.font_size * theme.line_height + 12.0 + if fui { 2.0 } else { 0.0 };
+    UiWrapRowsIntrinsic {
+        widths: tabs
+            .options
+            .iter()
+            .enumerate()
+            .map(|(index, label)| {
+                let border = if fui {
+                    2.0
+                } else if index + 1 < tabs.options.len() {
+                    1.0
+                } else {
+                    0.0
+                };
+                measured_text_width(world, owner, label, theme).max(0.0) + 24.0 + border
+            })
+            .collect(),
+        row_height,
+        single_row_height: row_height + 2.0 * inset,
+        horizontal_inset: inset,
+        vertical_inset: inset,
+    }
+}
+
 /// Shape labels only when their model or font metrics change. Layout packs the
 /// cached widths at the assigned width before the first frame is painted.
 pub(super) fn sync_segmented_intrinsics(world: &mut World) {
@@ -65,18 +100,7 @@ pub(super) fn sync_segmented_intrinsics(world: &mut World) {
             owner,
             &world.get_resource::<Theme>().cloned().unwrap_or_default(),
         );
-        let widths = tabs
-            .options
-            .iter()
-            .map(|label| measured_text_width(world, owner, label, &theme).max(0.0) + 24.0)
-            .collect();
-        let intrinsic = UiWrapRowsIntrinsic {
-            widths,
-            row_height: (theme.font_size * theme.line_height + 12.0).max(24.0),
-            single_row_height: 34.0,
-            horizontal_inset: 1.5,
-            vertical_inset: 1.5,
-        };
+        let intrinsic = measure_segmented_wrap(world, owner, &tabs, &theme);
         if world.get::<UiWrapRowsIntrinsic>(owner) != Some(&intrinsic) {
             world.entity_mut(owner).insert(intrinsic);
         }
@@ -143,17 +167,7 @@ pub(super) fn measured_segmented_geometry(
     if let Some(wrap) = world.get::<UiWrapRowsIntrinsic>(owner) {
         return Some(segmented_geometry_from_widths(rect, wrap));
     }
-    let wrap = UiWrapRowsIntrinsic {
-        widths: tabs
-            .options
-            .iter()
-            .map(|label| measured_text_width(world, owner, label, theme).max(0.0) + 24.0)
-            .collect(),
-        row_height: (theme.font_size * theme.line_height + 12.0).max(24.0),
-        single_row_height: 34.0,
-        horizontal_inset: 1.5,
-        vertical_inset: 1.5,
-    };
+    let wrap = measure_segmented_wrap(world, owner, tabs, theme);
     Some(segmented_geometry_from_widths(rect, &wrap))
 }
 

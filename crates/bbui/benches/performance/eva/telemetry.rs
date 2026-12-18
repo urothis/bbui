@@ -141,11 +141,12 @@ pub fn bench(c: &mut Criterion) {
                 segments: 24,
                 active: std::iter::repeat_n(12, 40).collect(),
                 colors: std::iter::repeat_n(Rgba(0.2, 0.8, 0.5, 1.0), 40).collect(),
-                gradient_allowed: std::iter::repeat_n(false, 40).collect(),
+                states: std::iter::repeat_n(telemetry::LevelBarCellState::default(), 40).collect(),
                 track: Rgba(0.08, 0.1, 0.11, 1.0),
                 threshold: None,
                 threshold_color: Rgba(0.9, 0.2, 0.1, 1.0),
                 gradient: None,
+                fui: None,
             },
             UiLayoutResult {
                 window: Entity::PLACEHOLDER,

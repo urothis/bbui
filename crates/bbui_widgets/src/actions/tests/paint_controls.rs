@@ -159,16 +159,122 @@ pub(super) fn eva_fui_segmented_selection_is_a_subtle_tinted_surface() {
         dpi_scale: 1.0,
     });
     app.update();
+    let selected = app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells[1];
     let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
-        Primitive::RoundedRect { color, .. } if color.3 > 0.0 && color.3 < 0.2
+        Primitive::RoundedRect { rect, color, .. }
+            if *rect == ClipRect::from(selected) && color.3 > 0.0 && color.3 < 0.2
     )));
     assert!(
         items
             .iter()
             .any(|item| matches!(&item.primitive, Primitive::RoundedBorder { width: 1.0, .. }))
     );
+}
+
+#[test]
+fn eva_fui_segmented_selected_states_follow_published_tones() {
+    for preset in [crate::eva::EvaPreset::Modern, crate::eva::EvaPreset::Mono] {
+        for kind in [bbui_style::ThemeKind::Dark, bbui_style::ThemeKind::Light] {
+            let theme = crate::eva::EvaTheme::new(preset, kind);
+            for selected in 0..3 {
+                let mut app = App::new();
+                app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+                let window = app.world_mut().spawn_empty().id();
+                let owner = WidgetTree::new(crate::eva::controls::segmented_control_with_tones(
+                    &theme,
+                    [
+                        ("STANDBY".into(), crate::eva::EvaTone::Live),
+                        ("SYNC".into(), crate::eva::EvaTone::Nominal),
+                        ("CRITICAL".into(), crate::eva::EvaTone::Danger),
+                    ],
+                    selected,
+                    &crate::eva::EvaVisuals::default(),
+                ))
+                .spawn(app.world_mut(), None)
+                .unwrap();
+                app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+                    window,
+                    rect: UiRect::new(10.0, 20.0, 400.0, 34.0),
+                    clip: None,
+                    z: 1,
+                    content_size: [400.0, 34.0],
+                    dpi_scale: 1.0,
+                });
+                app.update();
+                let cell = app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells[selected];
+                let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+                let expected_frame = match (preset, kind) {
+                    (crate::eva::EvaPreset::Modern, bbui_style::ThemeKind::Dark) => {
+                        bbui_style::Rgba(39.0 / 255.0, 39.0 / 255.0, 42.0 / 255.0, 1.0)
+                    }
+                    (crate::eva::EvaPreset::Mono, bbui_style::ThemeKind::Dark) => {
+                        bbui_style::Rgba(33.0 / 255.0, 33.0 / 255.0, 33.0 / 255.0, 1.0)
+                    }
+                    _ => theme.palette.raised,
+                };
+                assert!(items.iter().any(|item| matches!(
+                    &item.primitive,
+                    Primitive::RoundedRect { rect, color, .. }
+                        if *rect == ClipRect::from(app.world().get::<ChoiceTabGeometry>(owner).unwrap().frame)
+                            && *color == expected_frame
+                )));
+                assert!(items.iter().any(|item| matches!(
+                    &item.primitive,
+                    Primitive::RoundedBorder { rect, color, .. }
+                        if *rect == ClipRect::from(cell) && *color == theme.palette.border
+                )));
+                let expected_fill = match selected {
+                    0 => theme.palette.text.with_alpha(0.045),
+                    1 => theme.palette.muted.with_alpha(0.08),
+                    _ => theme.palette.danger.with_alpha(0.26),
+                };
+                assert!(
+                    items.iter().any(|item| matches!(
+                        &item.primitive,
+                        Primitive::RoundedRect { rect, color, .. }
+                            if *rect == ClipRect::from(cell) && *color == expected_fill
+                    )),
+                    "{preset:?} {kind:?} selected {selected} fill"
+                );
+                let label = ["STANDBY", "SYNC", "CRITICAL"][selected];
+                let expected_ink = if selected == 2 {
+                    theme.palette.danger
+                } else {
+                    theme.palette.text
+                };
+                assert!(
+                    items.iter().any(|item| matches!(
+                        &item.primitive,
+                        Primitive::TextWrapped { text, color, .. }
+                            if text == label && *color == expected_ink
+                    )),
+                    "{preset:?} {kind:?} selected {selected} ink, cells {:?}, intrinsic {:?}: {:?}",
+                    app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells,
+                    app.world().get::<UiWrapRowsIntrinsic>(owner),
+                    items
+                        .iter()
+                        .filter_map(|item| match &item.primitive {
+                            Primitive::TextWrapped { text, color, .. } => Some((text, color)),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                );
+                let has_tone_line = items.iter().any(|item| {
+                    matches!(
+                        &item.primitive,
+                        Primitive::Line { from, to, width: 1.0, .. }
+                            if from[1] == cell.y + cell.height - 1.0
+                                && to[1] == from[1]
+                                && from[0] == cell.x
+                                && to[0] == cell.x + cell.width
+                    )
+                });
+                assert_eq!(has_tone_line, selected != 0);
+            }
+        }
+    }
 }
 
 #[test]
@@ -358,6 +464,52 @@ fn eva_segmented_wraps_rows_with_matching_paint_and_option_bounds() {
 }
 
 #[test]
+fn eva_segmented_auto_height_matches_published_preset_metrics() {
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, UiLayoutNode, UiLayoutRoot};
+    use bbui_text::TextPlugin;
+
+    for (preset, height, row_height, inset) in [
+        (crate::eva::EvaPreset::Original, 27.0, 24.0, 1.5),
+        (crate::eva::EvaPreset::Modern, 34.0, 26.0, 4.0),
+        (crate::eva::EvaPreset::Mono, 34.0, 26.0, 4.0),
+    ] {
+        let mut app = App::new();
+        app.add_plugins((
+            CorePlugin,
+            bbui_style::StylePlugin,
+            LayoutPlugin,
+            TextPlugin,
+            WidgetPlugin,
+        ));
+        let window = app.world_mut().spawn_empty().id();
+        let root = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiLayoutRoot::new(window, UiRect::new(0.0, 0.0, 400.0, 100.0), 1.0),
+                UiLayoutNode::column(0.0),
+            ))
+            .id();
+        let theme = crate::eva::EvaTheme::new(preset, bbui_style::ThemeKind::Dark);
+        let owner = WidgetTree::new(crate::eva::controls::segmented_control(
+            &theme,
+            ["STANDBY", "SYNC", "CRITICAL"],
+            1,
+            &crate::eva::EvaVisuals::default(),
+        ))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+        app.update();
+        let layout = app.world().get::<UiLayoutResult>(owner).unwrap();
+        let wrap = app.world().get::<UiWrapRowsIntrinsic>(owner).unwrap();
+        assert!((layout.rect.height - height).abs() < 0.01, "{preset:?}");
+        assert!((wrap.row_height - row_height).abs() < 0.01, "{preset:?}");
+        assert!((wrap.horizontal_inset - inset).abs() < 0.01, "{preset:?}");
+    }
+}
+
+#[test]
 fn eva_segmented_auto_height_moves_following_content_after_wrap() {
     use bbui_core::{CorePlugin, UiNode};
     use bbui_layout::{LayoutPlugin, UiLayoutNode, UiLayoutRoot, UiLength};
@@ -443,7 +595,7 @@ fn eva_segmented_auto_height_moves_following_content_after_wrap() {
     let wide = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
     let wide_next = app.world().get::<UiLayoutResult>(following).unwrap().rect;
     let wide_cells = &app.world().get::<ChoiceTabGeometry>(owner).unwrap().cells;
-    assert!((wide.height - 34.0).abs() < 0.5);
+    assert!((wide.height - 27.0).abs() < 0.5);
     assert!((wide_cells[0].y - wide_cells[2].y).abs() < 0.5);
     assert!(wide_next.y < next.y);
     let scans = app.world().resource::<OptionSyncGate>().scans;
@@ -497,8 +649,8 @@ fn eva_segmented_fits_labels_inside_narrow_cells() {
     for ((origin, text), cell) in labels.iter().zip(cells) {
         let width =
             measured_text_width(app.world_mut(), owner, text, &bbui_style::Theme::default());
-        assert!(origin[0] >= cell.x + 5.5);
-        assert!(origin[0] + width <= cell.x + cell.width - 5.5);
+        assert!(origin[0] >= cell.x + 11.5);
+        assert!(origin[0] + width <= cell.x + cell.width - 11.5);
     }
 }
 
