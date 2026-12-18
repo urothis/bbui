@@ -139,7 +139,12 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     .into_iter()
     {
         let theme = EvaTheme::new(preset, kind);
-        let style = TopoStyle::new(theme.clone());
+        let mut style = TopoStyle::new(theme.clone());
+        if name == "ORIGINAL" && kind == ThemeKind::Dark {
+            let effects = std::env::var("BBUI_EVA_TOPO_EFFECTS").unwrap_or_else(|_| "both".into());
+            style.cartography.glow = f32::from(effects == "both" || effects == "glow");
+            style.cartography.grain = f32::from(effects == "both" || effects == "grain");
+        }
         let mut scene = TopoScene::spawn(world, &surface, &style).expect("valid scene");
         let pulse = scene
             .enable_scan_pulse(world, &style, TopoScanPulseStyle::default())
