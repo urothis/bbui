@@ -2,7 +2,7 @@
 //! display-list fragment; its geometry is rebuilt only when its snapshot or
 //! layout changes.
 
-use super::{EvaTheme, EvaTone};
+use super::{EvaPreset, EvaTheme, EvaTone};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
@@ -41,6 +41,13 @@ impl PartialEq for ChartValueFormatter {
 pub const MAX_CHART_POINTS: usize = 256;
 pub const MAX_CHART_SERIES: usize = 4;
 pub const MAX_CHART_RANGES: usize = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct OriginalChartHeader {
+    pub height: f32,
+    pub description_top: f32,
+    pub status_top: f32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChartRangeOption {
@@ -476,27 +483,34 @@ impl EvaChart {
     }
 
     pub fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
-        let header_height = if self.range_options.is_empty() {
-            16.0
-        } else {
-            29.0
-        } + self.status.len() as f32 * 15.0
-            + if self.annotations.title.is_some() {
-                23.0
-            } else {
-                0.0
-            }
-            + if self.annotations.description.is_some() {
-                16.0
-            } else {
-                0.0
-            };
-        let footer_height =
-            if self.annotations.footer.is_some() || self.annotations.footer_note.is_some() {
-                23.0
-            } else {
-                0.0
-            };
+        let header_height = self.original_plate_header(size[0]).map_or_else(
+            || {
+                (if self.range_options.is_empty() {
+                    16.0
+                } else {
+                    29.0
+                }) + self.status.len() as f32 * 15.0
+                    + if self.annotations.title.is_some() {
+                        23.0
+                    } else {
+                        0.0
+                    }
+                    + if self.annotations.description.is_some() {
+                        16.0
+                    } else {
+                        0.0
+                    }
+            },
+            |layout| layout.height,
+        );
+        let footer_height = match (
+            self.annotations.footer.is_some(),
+            self.annotations.footer_note.is_some(),
+        ) {
+            (true, true) => 39.0,
+            (true, false) | (false, true) => 23.0,
+            (false, false) => 0.0,
+        };
         let tags_height = if self.kind == ChartKind::Bar && !self.annotations.tags.is_empty() {
             19.0
         } else {
@@ -513,6 +527,76 @@ impl EvaChart {
                 - tags_height)
                 .max(1.0),
         ]
+    }
+
+    /// Shared paint and pointer geometry for the Original Bar/Line header.
+    pub(crate) fn original_plate_header(&self, width: f32) -> Option<OriginalChartHeader> {
+        if self.theme.preset != EvaPreset::Original || self.kind == ChartKind::Area {
+            return None;
+        }
+        let title_height = if self.annotations.title.is_some() {
+            34.0
+        } else {
+            0.0
+        };
+        let description_height = if self.annotations.description.is_some() {
+            22.0
+        } else {
+            0.0
+        };
+        let ranges_height = if self.range_options.is_empty() {
+            0.0
+        } else {
+            24.0
+        };
+        let status_height = if self.status.is_empty() {
+            0.0
+        } else {
+            self.status.len() as f32 * 26.0 + (self.status.len() - 1) as f32 * 6.0
+        };
+        let title_width = self.annotations.title.as_ref().map_or(0.0, |title| {
+            title.chars().count() as f32 * 9.0
+                + self
+                    .annotations
+                    .title_jp
+                    .as_ref()
+                    .map_or(0.0, |jp| jp.chars().count() as f32 * 13.0 + 10.0)
+                + 24.0
+        });
+        let status_width = self
+            .status
+            .iter()
+            .map(|status| {
+                status.label.chars().count() as f32 * 6.0
+                    + status.value.chars().count() as f32 * 8.0
+                    + 27.0
+            })
+            .fold(0.0_f32, f32::max);
+        let right_height = ranges_height
+            + if ranges_height > 0.0 && status_height > 0.0 {
+                6.0
+            } else {
+                0.0
+            }
+            + status_height;
+        let title_block: f32 = title_height + description_height;
+        let wrapped =
+            title_width > 0.0 && status_width > 0.0 && title_width + status_width + 28.0 > width;
+        let status_top = if wrapped {
+            title_block.max(ranges_height) + 8.0
+        } else {
+            ranges_height + if ranges_height > 0.0 { 6.0 } else { 0.0 }
+        };
+        let content_height = if wrapped {
+            status_top + status_height
+        } else {
+            title_block.max(right_height)
+        };
+        Some(OriginalChartHeader {
+            height: 16.0 + content_height,
+            description_top: title_height + 6.0,
+            status_top,
+        })
     }
 
     pub fn accessible_name(&self) -> String {
@@ -888,6 +972,38 @@ mod tests {
         assert_eq!(chart.validate(), Ok(()));
         chart.annotations.tags.push("X".repeat(25));
         assert_eq!(chart.validate(), Err(ChartError::InvalidAnnotations));
+    }
+
+    #[test]
+    fn original_header_status_wraps_below_title_at_narrow_width_with_shared_plot_bounds() {
+        let theme = EvaTheme::new(super::super::EvaPreset::Original, ThemeKind::Dark);
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.annotations.title = Some("LINK MONITOR".into());
+        chart.annotations.title_jp = Some("回線監視".into());
+        chart.annotations.description = Some("CHANNEL TRACE".into());
+        chart.status = vec![
+            ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live),
+            ChartStatusLine::new("READ BY", "NODE 3", EvaTone::Nominal),
+        ];
+        let wide = chart.original_plate_header(374.0).unwrap();
+        let narrow = chart.original_plate_header(260.0).unwrap();
+        assert_eq!(wide.status_top, 0.0);
+        assert!(narrow.status_top >= wide.description_top + 22.0);
+        assert!(narrow.height > wide.height);
+        assert_eq!(
+            chart.plot_bounds([0.0, 0.0], [374.0, 264.0])[1],
+            wide.height
+        );
+        assert_eq!(
+            chart.plot_bounds([0.0, 0.0], [260.0, 264.0])[1],
+            narrow.height
+        );
     }
 
     #[test]

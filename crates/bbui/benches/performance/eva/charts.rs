@@ -2,8 +2,8 @@ use bbui_core::{CorePlugin, UiKey, UiNode};
 use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
     charts::{
-        BarSpike, BarSpikePhase, ChartKind, ChartRangeOption, ChartSeries, ChartValueFormatter,
-        EvaChart,
+        BarSpike, BarSpikePhase, ChartKind, ChartRangeOption, ChartSeries, ChartStatusLine,
+        ChartValueFormatter, EvaChart,
     },
 };
 use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
@@ -77,6 +77,7 @@ pub fn bench(c: &mut Criterion) {
         chart.annotations.title_jp = Some("回線監視".into());
         chart.annotations.description = Some("CHANNEL TRACE / THRESHOLD".into());
         chart.annotations.footer = Some("SIGNAL INTEGRITY STABLE".into());
+        chart.status = vec![ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live)];
         chart.legend = true;
     }
     annotated_app.update();

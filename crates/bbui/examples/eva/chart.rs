@@ -100,7 +100,12 @@ fn charts(preset: EvaPreset, kind: ThemeKind, name: &str) -> [WidgetNode; 3] {
     line.annotations.description = Some("CHANNEL TRACE / THRESHOLD".into());
     line.annotations.footer = Some("SIGNAL INTEGRITY STABLE".into());
     line.annotations.footer_note = Some("REF 1.0 Hz".into());
-    if preset == EvaPreset::Mono {
+    if preset == EvaPreset::Original {
+        line.status = vec![
+            ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live),
+            ChartStatusLine::new("READ BY", "NODE 3", EvaTone::Nominal),
+        ];
+    } else if preset == EvaPreset::Mono {
         line.status = vec![ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Neutral)];
     }
     if preset != EvaPreset::Original {
@@ -357,3 +362,41 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter and writes a temporary narrow chart still"]
+fn narrow_original_chart_status_wraps_without_covering_the_plot() {
+    let (mut app, target) = capture::new_app(ThemeKind::Dark);
+    app.update();
+    let line = capture::keyed(app.world(), "line-original").expect("original line chart");
+    let mut style = app
+        .world_mut()
+        .get_mut::<UiInlineStyle>(line)
+        .expect("line style");
+    style.set(
+        UiStyleProperty::Width,
+        UiStyleValue::Length(UiLength::Px(260.0)),
+    );
+    style.set(
+        UiStyleProperty::Height,
+        UiStyleValue::Length(UiLength::Px(350.0)),
+    );
+    for _ in 0..10 {
+        app.update();
+    }
+    let layout = app
+        .world()
+        .get::<bbui_layout::UiLayoutResult>(line)
+        .unwrap();
+    assert_eq!(layout.rect.width, 260.0);
+    let chart = app.world().get::<EvaChart>(line).unwrap();
+    let plot = chart.plot_bounds([layout.rect.x, layout.rect.y], [260.0, layout.rect.height]);
+    assert!(plot[1] > layout.rect.y + 100.0);
+    assert!(plot[3] >= 100.0);
+    let pixels = capture::read_frame(&mut app, &target, 700);
+    capture::save_png(
+        std::path::Path::new("/tmp/eva-chart-original-narrow.png"),
+        &pixels,
+    );
+}

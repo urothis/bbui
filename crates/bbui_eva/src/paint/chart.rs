@@ -36,9 +36,13 @@ struct ChartTypeface<'a> {
     ui: &'a Theme,
 }
 
-fn chart_heading_spec(theme: &EvaTheme) -> (EvaFontRole, f32, f32) {
+fn chart_heading_spec(theme: &EvaTheme, kind: ChartKind) -> (EvaFontRole, f32, f32) {
     if theme.preset == EvaPreset::Original {
-        (EvaFontRole::Action, 17.0, 0.68)
+        if kind == ChartKind::Area {
+            (EvaFontRole::Action, 17.0, 0.68)
+        } else {
+            (EvaFontRole::Action, 21.0, -0.21)
+        }
     } else {
         (EvaFontRole::Wide, 18.0, 0.9)
     }
@@ -154,26 +158,19 @@ impl ChartTypeface<'_> {
     }
 }
 
-fn measured_chart_title_width(world: &mut World, entity: Entity) -> f32 {
-    let Some((title, face, font_scale, base_size, base_spacing)) =
-        world.get::<EvaChart>(entity).and_then(|chart| {
-            chart.annotations.title_jp.as_ref()?;
-            let (role, size, spacing) = chart_heading_spec(&chart.theme);
-            Some((
-                chart.annotations.title.as_ref()?.clone(),
-                chart.theme.typography.face(role).clone(),
-                chart.theme.font_scale,
-                size,
-                spacing,
-            ))
-        })
-    else {
-        return 0.0;
-    };
-    let size = base_size * font_scale;
+fn measure_chart_text(
+    world: &mut World,
+    theme: &EvaTheme,
+    role: EvaFontRole,
+    base_size: f32,
+    base_spacing: f32,
+    text: &str,
+) -> f32 {
+    let face = theme.typography.face(role);
+    let size = base_size * theme.font_scale;
     let font = TextFont {
         font: FontSource::list([
-            FontSource::Family(face.family.into()),
+            FontSource::Family(face.family.clone().into()),
             FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
         ]),
         weight: bevy_text::FontWeight(face.weight),
@@ -182,11 +179,111 @@ fn measured_chart_title_width(world: &mut World, entity: Entity) -> f32 {
     measured_text_width_with_font(
         world,
         None,
-        &title,
+        text,
         &font,
-        LetterSpacing::Px(base_spacing * font_scale),
+        LetterSpacing::Px(base_spacing * theme.font_scale),
         size,
     )
+}
+
+#[derive(Clone, Default)]
+struct ChartHeaderWidths {
+    title: f32,
+    japanese: f32,
+    status: Vec<(f32, f32)>,
+}
+
+#[derive(Component)]
+struct ChartHeaderMeasureCache {
+    preset: EvaPreset,
+    kind: ChartKind,
+    typography: crate::EvaTypography,
+    font_scale: f32,
+    title: Option<String>,
+    japanese: Option<String>,
+    status: Vec<crate::charts::ChartStatusLine>,
+    widths: ChartHeaderWidths,
+}
+
+fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths {
+    let Some(chart) = world.get::<EvaChart>(entity) else {
+        return ChartHeaderWidths::default();
+    };
+    if let Some(cached) = world.get::<ChartHeaderMeasureCache>(entity)
+        && cached.preset == chart.theme.preset
+        && cached.kind == chart.kind
+        && cached.typography == chart.theme.typography
+        && cached.font_scale == chart.theme.font_scale
+        && cached.title == chart.annotations.title
+        && cached.japanese == chart.annotations.title_jp
+        && cached.status == chart.status
+    {
+        return cached.widths.clone();
+    }
+    let theme = chart.theme.clone();
+    let kind = chart.kind;
+    let title = chart.annotations.title.clone();
+    let japanese = chart.annotations.title_jp.clone();
+    let status = chart.status.clone();
+    let (role, size, spacing) = chart_heading_spec(&theme, kind);
+    let title_width = title
+        .as_deref()
+        .filter(|_| {
+            japanese.is_some() || (theme.preset == EvaPreset::Original && kind != ChartKind::Area)
+        })
+        .map_or(0.0, |title| {
+            measure_chart_text(world, &theme, role, size, spacing, title)
+        });
+    let japanese_width = if theme.preset == EvaPreset::Original && kind != ChartKind::Area {
+        japanese.as_deref().map_or(0.0, |japanese| {
+            measure_chart_text(world, &theme, EvaFontRole::Mincho, 13.0, 0.0, japanese)
+        })
+    } else {
+        0.0
+    };
+    let status_widths = if theme.preset == EvaPreset::Original && kind != ChartKind::Area {
+        status
+            .iter()
+            .map(|line| {
+                (
+                    measure_chart_text(
+                        world,
+                        &theme,
+                        EvaFontRole::Action,
+                        10.0,
+                        0.2,
+                        &format!("{}:", line.label),
+                    ),
+                    measure_chart_text(
+                        world,
+                        &theme,
+                        EvaFontRole::Action,
+                        15.0,
+                        -0.15,
+                        &line.value,
+                    ),
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let widths = ChartHeaderWidths {
+        title: title_width,
+        japanese: japanese_width,
+        status: status_widths,
+    };
+    world.entity_mut(entity).insert(ChartHeaderMeasureCache {
+        preset: theme.preset,
+        kind,
+        typography: theme.typography,
+        font_scale: theme.font_scale,
+        title,
+        japanese,
+        status,
+        widths: widths.clone(),
+    });
+    widths
 }
 
 fn stroke(
@@ -324,7 +421,7 @@ fn bar_spike_sample(
 }
 
 pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
-    let title_width = measured_chart_title_width(paint.world, paint.entity);
+    let header_widths = measured_chart_header(paint.world, paint.entity);
     let Some(chart) = paint.world.get::<EvaChart>(paint.entity) else {
         return;
     };
@@ -353,6 +450,7 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         eva: &chart.theme,
         ui: &ui_theme,
     };
+    let original_plate = chart.original_plate_header(rect.width);
     output.push(item(
         clip,
         z,
@@ -377,27 +475,82 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         },
     ));
     if let Some(title) = &chart.annotations.title {
-        let (role, size, spacing) = chart_heading_spec(&chart.theme);
+        let (role, size, spacing) = chart_heading_spec(&chart.theme, chart.kind);
+        if original_plate.is_some() {
+            let plate_width = (header_widths.title
+                + if chart.annotations.title_jp.is_some() {
+                    header_widths.japanese + 10.0
+                } else {
+                    0.0
+                }
+                + 24.0)
+                .min((rect.width - 16.0).max(1.0));
+            let plate = ClipRect {
+                x: rect.x + 8.0,
+                y: rect.y + 5.0,
+                width: plate_width,
+                height: 34.0,
+            };
+            output.push(item(
+                clip,
+                z + 2,
+                Primitive::RoundedBorder {
+                    rect: plate,
+                    radius: 8.0,
+                    width: 7.0,
+                    color: palette.caution.with_alpha(0.2),
+                },
+            ));
+            output.push(item(
+                clip,
+                z + 3,
+                Primitive::RoundedBorder {
+                    rect: plate,
+                    radius: 8.0,
+                    width: 3.0,
+                    color: palette.caution,
+                },
+            ));
+        }
         typeface.draw(
             output,
             clip,
             z + 4,
-            [rect.x + 8.0, rect.y + 5.0],
+            if original_plate.is_some() {
+                [rect.x + 20.0, rect.y + 12.0]
+            } else {
+                [rect.x + 8.0, rect.y + 5.0]
+            },
             title.clone(),
-            palette.text,
+            if original_plate.is_some() {
+                palette.caution
+            } else {
+                palette.text
+            },
             role,
             size,
             spacing,
         );
         if let Some(japanese) = &chart.annotations.title_jp {
-            let x = rect.x + 18.0 + title_width;
+            let x = if original_plate.is_some() {
+                rect.x + 30.0 + header_widths.title
+            } else {
+                rect.x + 18.0 + header_widths.title
+            };
             typeface.draw(
                 output,
                 clip,
                 z + 4,
-                [x, rect.y + 5.0],
+                [
+                    x,
+                    rect.y + if original_plate.is_some() { 16.0 } else { 5.0 },
+                ],
                 japanese.clone(),
-                palette.live,
+                if original_plate.is_some() {
+                    palette.caution.with_alpha(0.8)
+                } else {
+                    palette.live
+                },
                 EvaFontRole::Mincho,
                 13.0,
                 0.0,
@@ -405,20 +558,31 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         }
     }
     if let Some(description) = &chart.annotations.description {
+        let source_plate = original_plate.is_some();
         typeface.draw(
             output,
             clip,
             z + 4,
-            [rect.x + 8.0, rect.y + 24.0],
+            if let Some(layout) = original_plate {
+                [rect.x + 20.0, rect.y + 5.0 + layout.description_top]
+            } else {
+                [rect.x + 8.0, rect.y + 24.0]
+            },
             description.clone(),
-            palette.muted,
-            if chart.theme.preset == EvaPreset::Original {
+            if source_plate {
+                palette.caution
+            } else {
+                palette.muted
+            },
+            if source_plate {
+                EvaFontRole::Action
+            } else if chart.theme.preset == EvaPreset::Original {
                 EvaFontRole::Mono
             } else {
                 EvaFontRole::Wide
             },
-            12.0,
-            0.0,
+            if source_plate { 13.0 } else { 12.0 },
+            if source_plate { 0.26 } else { 0.0 },
         );
     }
     for (index, option) in chart.range_options.iter().enumerate() {
@@ -479,6 +643,62 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         );
     }
     for (index, status) in chart.status.iter().enumerate() {
+        if let Some(layout) = original_plate {
+            let (label_width, value_width) = header_widths.status[index];
+            let width = (label_width + value_width + 27.0).min((rect.width - 16.0).max(1.0));
+            let bounds = ClipRect {
+                x: rect.x + rect.width - width - 8.0,
+                y: rect.y + 5.0 + layout.status_top + index as f32 * 32.0,
+                width,
+                height: 26.0,
+            };
+            let tone = palette.tone(status.tone);
+            output.push(item(
+                clip,
+                z + 2,
+                Primitive::RoundedBorder {
+                    rect: bounds,
+                    radius: 7.0,
+                    width: 6.0,
+                    color: tone.with_alpha(0.2),
+                },
+            ));
+            output.push(item(
+                clip,
+                z + 3,
+                Primitive::RoundedBorder {
+                    rect: bounds,
+                    radius: 7.0,
+                    width: 2.5,
+                    color: tone,
+                },
+            ));
+            typeface.draw(
+                output,
+                clip,
+                z + 4,
+                [bounds.x + 8.0, bounds.y + 8.0],
+                format!("{}:", status.label),
+                tone,
+                EvaFontRole::Action,
+                10.0,
+                0.2,
+            );
+            typeface.draw_box(
+                output,
+                clip,
+                z + 4,
+                [bounds.x + 14.0 + label_width, bounds.y + 5.0],
+                (bounds.width - label_width - 22.0).max(1.0),
+                Justify::Left,
+                status.value.clone(),
+                tone,
+                EvaFontRole::Action,
+                15.0,
+                -0.15,
+            );
+            continue;
+        }
         let top = rect.y
             + if chart.range_options.is_empty() {
                 5.0
@@ -1193,13 +1413,15 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         }
     }
     if chart.legend {
+        let footer_rows = usize::from(chart.annotations.footer.is_some())
+            + usize::from(chart.annotations.footer_note.is_some());
         for (index, series) in chart.series.iter().enumerate() {
             let x = plot.x + index as f32 * 105.0;
             let yy = rect.y + rect.height
-                - if chart.annotations.footer.is_some() || chart.annotations.footer_note.is_some() {
-                    44.0
-                } else {
-                    22.0
+                - match footer_rows {
+                    2 => 60.0,
+                    1 => 44.0,
+                    _ => 22.0,
                 };
             output.push(item(
                 clip,
@@ -1233,7 +1455,15 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             output,
             clip,
             z + 8,
-            [rect.x + 8.0, rect.y + rect.height - 19.0],
+            [
+                rect.x + 8.0,
+                rect.y + rect.height
+                    - if chart.annotations.footer_note.is_some() {
+                        36.0
+                    } else {
+                        19.0
+                    },
+            ],
             footer.clone(),
             palette.text,
             if chart.theme.preset == EvaPreset::Original {
@@ -1250,17 +1480,11 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         );
     }
     if let Some(note) = &chart.annotations.footer_note {
-        let box_width = (rect.width * 0.5 - 12.0).max(1.0);
-        typeface.draw_box(
+        typeface.draw(
             output,
             clip,
             z + 8,
-            [
-                rect.x + rect.width - box_width - 8.0,
-                rect.y + rect.height - 19.0,
-            ],
-            box_width,
-            Justify::Right,
+            [rect.x + 8.0, rect.y + rect.height - 18.0],
             note.clone(),
             palette.muted,
             if chart.theme.preset == EvaPreset::Original {
@@ -1276,14 +1500,112 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
 
 #[cfg(test)]
 mod source_curve_tests {
-    use super::{ChartTypeface, bar_spike_sample, monotone_tangents};
+    use super::{
+        ChartHeaderMeasureCache, ChartTypeface, PaintEntityContext, bar_spike_sample,
+        measured_chart_header, monotone_tangents, paint_eva_chart,
+    };
     use crate::{
         EvaFontRole, EvaPreset, EvaTheme, EvaTone,
-        charts::{BarSpike, BarSpikePhase, ChartKind, ChartSeries, EvaChart},
+        charts::{BarSpike, BarSpikePhase, ChartKind, ChartSeries, ChartStatusLine, EvaChart},
     };
+    use bbui_layout::Rect;
     use bbui_render::{ClipRect, Primitive};
     use bbui_style::{Rgba, Theme, ThemeKind};
+    use bevy_ecs::change_detection::DetectChanges;
+    use bevy_ecs::prelude::World;
     use bevy_text::Justify;
+
+    #[test]
+    fn chart_header_measurements_survive_data_updates_and_invalidate_on_text_changes() {
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.annotations.title = Some("LINK MONITOR".into());
+        chart.status = vec![ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live)];
+        let mut world = World::new();
+        let entity = world.spawn(chart).id();
+        let first = measured_chart_header(&mut world, entity);
+        assert!(first.title > 0.0 && first.status[0].1 > 0.0);
+        let initial_tick = world
+            .entity(entity)
+            .get_ref::<ChartHeaderMeasureCache>()
+            .unwrap()
+            .last_changed();
+        world
+            .get_mut::<EvaChart>(entity)
+            .unwrap()
+            .set_values(0, vec![20.0, 30.0])
+            .unwrap();
+        let second = measured_chart_header(&mut world, entity);
+        assert_eq!(first.title, second.title);
+        assert_eq!(first.status, second.status);
+        assert_eq!(
+            world
+                .entity(entity)
+                .get_ref::<ChartHeaderMeasureCache>()
+                .unwrap()
+                .last_changed(),
+            initial_tick
+        );
+        world.get_mut::<EvaChart>(entity).unwrap().annotations.title =
+            Some("LONGER LINK MONITOR".into());
+        let third = measured_chart_header(&mut world, entity);
+        assert!(third.title > first.title);
+    }
+
+    #[test]
+    fn original_line_header_paints_source_sized_title_and_status_plates() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.annotations.title = Some("LINK MONITOR".into());
+        chart.annotations.title_jp = Some("回線監視".into());
+        chart.status = vec![ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live)];
+        let mut world = World::new();
+        world.insert_resource(Theme::default());
+        let entity = world.spawn(chart).id();
+        let rect = Rect::new(0.0, 0.0, 374.0, 265.0);
+        let clip = ClipRect::from(rect);
+        let mut items = Vec::new();
+        paint_eva_chart(&mut PaintEntityContext {
+            world: &mut world,
+            entity,
+            rect,
+            clip,
+            z: 1,
+            output: &mut items,
+        });
+        assert!(items.iter().any(|item| matches!(
+            item.primitive,
+            Primitive::RoundedBorder {
+                radius: 8.0,
+                width: 3.0,
+                ..
+            }
+        )));
+        assert!(items.iter().any(|item| matches!(
+            item.primitive,
+            Primitive::RoundedBorder {
+                radius: 7.0,
+                width: 2.5,
+                ..
+            }
+        )));
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::TextWrapped { text, style: Some(style), .. }
+                if text == "LINK MONITOR" && style.font.as_ref().is_some_and(|font| font.font_size == bevy_text::FontSize::Px(21.0))
+        )));
+    }
 
     #[test]
     fn chart_text_boxes_align_shaped_glyphs_inside_explicit_widths() {
