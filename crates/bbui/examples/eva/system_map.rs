@@ -58,7 +58,6 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         false,
     );
     modern.state = berserk_state;
-    modern.colors.ok_gradient = Some([modern.theme().palette.live, modern.theme().palette.caution]);
     let mut mono = EvaSystemMap::new(
         EvaTheme::new(EvaPreset::Mono, kind),
         k8s,

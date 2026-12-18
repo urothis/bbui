@@ -1,9 +1,9 @@
 //! Host-owned system topology, retained layouts, and stepped failure state.
 mod presets;
-use super::EvaTheme;
+use super::{EvaPreset, EvaTheme};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
-use bbui_style::Rgba;
+use bbui_style::{Rgba, ThemeKind};
 use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::{Component, Entity, Resource, World};
 mod runtime;
@@ -833,7 +833,11 @@ impl MapGeometry {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MapColors {
     pub background: Rgba,
+    /// Node and link status surface, separate from approval text.
     pub ok: Rgba,
+    pub route_ok: Rgba,
+    pub packet: Rgba,
+    pub approval: Rgba,
     pub warn: Rgba,
     pub fail: Rgba,
     pub offline: Rgba,
@@ -850,14 +854,40 @@ impl MapColors {
         let p = theme.palette;
         Self {
             background: p.background,
-            ok: p.live,
+            ok: if theme.kind == ThemeKind::Dark {
+                match theme.preset {
+                    EvaPreset::Original => p.nominal,
+                    EvaPreset::Modern | EvaPreset::Mono => p.grid,
+                }
+            } else {
+                p.raised
+            },
+            route_ok: if theme.preset == EvaPreset::Original {
+                p.live
+            } else {
+                p.muted.mix(p.grid, 0.36)
+            },
+            packet: if theme.preset == EvaPreset::Original {
+                p.background
+            } else {
+                p.live
+            },
+            approval: if theme.preset == EvaPreset::Original {
+                p.nominal
+            } else {
+                p.live
+            },
             warn: p.caution,
             fail: p.danger,
             offline: p.muted,
             idle: p.border,
             text: p.text,
             muted: p.muted,
-            frame: p.border,
+            frame: if theme.preset == EvaPreset::Original {
+                p.live
+            } else {
+                p.border
+            },
             selected: p.text,
             ok_gradient: None,
             fail_gradient: None,
@@ -876,6 +906,9 @@ impl MapColors {
         [
             self.background,
             self.ok,
+            self.route_ok,
+            self.packet,
+            self.approval,
             self.warn,
             self.fail,
             self.offline,
@@ -950,7 +983,8 @@ impl EvaSystemMap {
         }
         self.colors = crate::rebase_theme_colors!(
             self.colors, MapColors::from_theme(&self.theme), MapColors::from_theme(&theme);
-            background, ok, warn, fail, offline, idle, text, muted, frame, selected,
+            background, ok, route_ok, packet, approval, warn, fail, offline, idle, text, muted,
+            frame, selected,
             ok_gradient, fail_gradient
         );
         self.theme = theme;
@@ -1045,6 +1079,14 @@ impl WidgetDefinition for EvaSystemMap {
         EvaSystemMap::validate(self).map_err(|error| format!("{error:?}"))
     }
     fn insert(&self, world: &mut World, entity: Entity) {
+        for face in [
+            &self.theme.typography.action,
+            &self.theme.typography.mincho,
+            &self.theme.typography.mono,
+            &self.theme.typography.serif,
+        ] {
+            bbui_text::register_ui_font_face_if_used(world, face);
+        }
         world.entity_mut(entity).insert(self.clone());
         if self.interactive {
             world
@@ -1061,6 +1103,32 @@ impl WidgetDefinition for EvaSystemMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy_text::FontCx;
+
+    #[test]
+    fn paint_only_map_registers_source_faces() {
+        let mut world = World::new();
+        crate::theme::install_fonts(&mut world);
+        let (topology, _) = system_map_triad(MapAlert::Contact, &[]).unwrap();
+        let map = EvaSystemMap::new(
+            EvaTheme::new(EvaPreset::Original, bbui_style::ThemeKind::Dark),
+            topology,
+            MapLayout::Triad,
+            false,
+        );
+        let entity = world.spawn_empty().id();
+        <EvaSystemMap as WidgetDefinition>::insert(&map, &mut world, entity);
+        let mut fonts = world.resource_mut::<FontCx>();
+        let fonts = &mut fonts.collection;
+        for family in [
+            map.theme.typography.action.family.as_str(),
+            map.theme.typography.mincho.family.as_str(),
+            map.theme.typography.mono.family.as_str(),
+        ] {
+            assert!(fonts.family_id(family).is_some(), "missing {family}");
+        }
+    }
+
     #[test]
     fn triad_verdict_and_hub_failure_are_consistent() {
         let Ok((triad, state)) = system_map_triad(MapAlert::Contact, &[]) else {

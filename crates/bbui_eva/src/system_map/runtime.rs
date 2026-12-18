@@ -165,6 +165,20 @@ pub(crate) fn sync_map_base_views(world: &mut World) {
     if pending.is_empty() && removed.is_empty() {
         return;
     }
+    // Direct component theme updates bypass WidgetDefinition::insert. Register
+    // faces only when the retained base fragment actually changes.
+    for (_, snapshot, _, _, _) in &pending {
+        if let Some(MapBasePaint(map)) = snapshot {
+            for face in [
+                &map.theme.typography.action,
+                &map.theme.typography.mincho,
+                &map.theme.typography.mono,
+                &map.theme.typography.serif,
+            ] {
+                bbui_text::register_ui_font_face_if_used(world, face);
+            }
+        }
+    }
     let mut items = world.remove_resource::<MapBaseItems>().unwrap_or_default();
     for owner in removed {
         if let Some(previous) = items.0.remove(&owner)

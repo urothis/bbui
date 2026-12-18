@@ -1,8 +1,9 @@
 use super::*;
 use crate::system_map::{EvaSystemMap, MapGeometry, MapPlaced, MapStatus, MapVerdict};
+use crate::{EvaFontRole, EvaTheme};
 use bbui_render::TextRenderStyle;
-use bbui_text::ui_default_text_font;
-use bevy_text::{Justify, LetterSpacing, LineBreak, LineHeight};
+use bbui_text::UI_SYMBOL_FONT_FAMILY;
+use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
 
 #[derive(Clone, Copy)]
 pub(crate) struct MapFrame {
@@ -113,6 +114,7 @@ fn triad_tube_anchor(node: &MapPlaced, other: [f32; 2]) -> [f32; 2] {
 }
 struct MapPaint<'a> {
     out: &'a mut Vec<DrawItem>,
+    eva: &'a EvaTheme,
     clip: ClipRect,
     z: i32,
     frame: MapFrame,
@@ -173,6 +175,26 @@ impl MapPaint<'_> {
         size: f32,
         max_width: f32,
     ) {
+        self.text_with_role(
+            level,
+            origin,
+            text,
+            color,
+            max_width,
+            (size, EvaFontRole::Action),
+        );
+    }
+    fn text_with_role(
+        &mut self,
+        level: i32,
+        origin: [f32; 2],
+        text: &str,
+        color: Rgba,
+        max_width: f32,
+        typeface: (f32, EvaFontRole),
+    ) {
+        let (size, role) = typeface;
+        let face = self.eva.typography.face(role);
         self.out.push(item(
             self.clip,
             self.z + level,
@@ -183,7 +205,14 @@ impl MapPaint<'_> {
                 max_width: max_width * self.frame.scale,
                 wrap: false,
                 style: Some(TextRenderStyle {
-                    font: Some(ui_default_text_font(size * self.frame.scale)),
+                    font: Some(TextFont {
+                        font: FontSource::list([
+                            FontSource::Family(face.family.clone().into()),
+                            FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                        ]),
+                        weight: FontWeight(face.weight),
+                        ..TextFont::from_font_size(size * self.frame.scale * self.eva.font_scale)
+                    }),
                     line_height: Some(LineHeight::RelativeToFont(1.0)),
                     letter_spacing: LetterSpacing::default(),
                     justify: Justify::Left,
@@ -310,7 +339,11 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         else {
             continue;
         };
-        let color = map.colors.status(status);
+        let color = if !triad && status == MapStatus::Ok {
+            map.colors.route_ok
+        } else {
+            map.colors.status(status)
+        };
         let width = half_width * 2.0;
         let draw_bar = |ctx: &mut MapPaint<'_>, start, end, color| {
             if triad && matches!(status, MapStatus::Ok | MapStatus::Warn) {
@@ -422,7 +455,7 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     },
                 );
             }
-            ctx.text(
+            ctx.text_with_role(
                 7,
                 [
                     label_rect.x + 4.0 * frame.scale,
@@ -434,8 +467,8 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 } else {
                     map.colors.frame
                 },
-                9.0,
                 width / frame.scale - 8.0,
+                (9.0, EvaFontRole::Mono),
             );
         }
     }
@@ -495,7 +528,11 @@ fn draw_packets(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeomet
                         width: size * 2.0,
                         height: size * 2.0,
                     },
-                    map.colors.text,
+                    if triad {
+                        map.colors.approval
+                    } else {
+                        map.colors.packet
+                    },
                 );
             }
         }
@@ -571,8 +608,12 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             map.colors.frame
         } else if status == MapStatus::Offline {
             map.colors.muted
-        } else {
+        } else if map.theme().preset == crate::EvaPreset::Original
+            && map.theme().kind == bbui_style::ThemeKind::Dark
+        {
             map.colors.background
+        } else {
+            map.colors.text
         };
         let size = if p.core {
             if geometry.layout == crate::system_map::MapLayout::Triad {
@@ -618,7 +659,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             };
             let value_width =
                 (value.chars().count() as f32 * value_size * 0.55).min(p.size[0] - 10.0);
-            ctx.text(
+            ctx.text_with_role(
                 5,
                 [
                     bounds.x + (p.size[0] - value_width) * 0.5 * frame.scale,
@@ -626,8 +667,8 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 ],
                 value,
                 name_color,
-                value_size,
                 p.size[0] - 10.0,
+                (value_size, EvaFontRole::Mono),
             );
         }
         if let Some(verdict) = map.state.verdicts[p.node] {
@@ -637,7 +678,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 MapVerdict::Pending => "審議",
             };
             let tone = match verdict {
-                MapVerdict::Approve => map.colors.ok,
+                MapVerdict::Approve => map.colors.approval,
                 MapVerdict::Reject => map.colors.fail,
                 MapVerdict::Pending => map.colors.warn,
             };
@@ -686,7 +727,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                 }
                 let fs = if map.compact { 16.0 } else { 20.0 };
                 for (row, ch) in word.chars().enumerate() {
-                    ctx.text(
+                    ctx.text_with_role(
                         8,
                         [
                             x + 5.0 * frame.scale,
@@ -698,8 +739,15 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                         } else {
                             tone
                         },
-                        fs,
                         plaque_width - 8.0,
+                        (
+                            fs,
+                            if map.theme().preset == crate::EvaPreset::Original {
+                                EvaFontRole::Mincho
+                            } else {
+                                EvaFontRole::Action
+                            },
+                        ),
                     );
                 }
             } else {
@@ -795,25 +843,25 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
     let lines = selected.map_or(plate.lines.as_slice(), |node| node.meta.as_slice());
     let max_lines = if map.compact { 3 } else { 5 };
     for (row, line) in lines.iter().take(max_lines).enumerate() {
-        ctx.text(
+        ctx.text_with_role(
             8,
             frame.point([x, y + 16.0 + row as f32 * 14.0]),
             line,
             map.colors.muted,
-            if map.compact { 9.0 } else { 10.0 },
             design[0] * 0.5,
+            (if map.compact { 9.0 } else { 10.0 }, EvaFontRole::Mono),
         );
     }
     if let Some(node) = selected {
         let kind = node.kind.as_deref().unwrap_or("NODE");
         let status = map.state.statuses[map.state.selected.unwrap_or(0)];
-        ctx.text(
+        ctx.text_with_role(
             8,
             frame.point([x, y + 16.0 + max_lines as f32 * 14.0]),
             &format!("{} / {:?}", kind.to_uppercase(), status),
             map.colors.status(status),
-            9.0,
             design[0] * 0.5,
+            (9.0, EvaFontRole::Mono),
         );
     }
     if let Some(title) = &plate.title {
@@ -828,13 +876,20 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             } else {
                 190.0
             };
-        ctx.text(
+        ctx.text_with_role(
             8,
             frame.point([x, if map.compact { 22.0 } else { 26.0 }]),
             title,
             map.colors.text,
-            size,
             170.0,
+            (
+                size,
+                if map.theme().preset == crate::EvaPreset::Original {
+                    EvaFontRole::Mincho
+                } else {
+                    EvaFontRole::Action
+                },
+            ),
         );
     }
     if let Some((label, status)) = &plate.result {
@@ -846,14 +901,45 @@ fn draw_plate(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             width: 155.0 * frame.scale,
             height: 28.0 * frame.scale,
         };
-        ctx.rect(8, bounds, map.colors.status(*status));
-        ctx.text(
+        let fui = map.theme().preset != crate::EvaPreset::Original;
+        let fill = match status {
+            MapStatus::Fail if fui => map.colors.background.mix(map.colors.fail, 0.4),
+            MapStatus::Fail => map.colors.fail,
+            _ => map.colors.background,
+        };
+        let ink = match status {
+            MapStatus::Fail if fui => map.colors.text,
+            MapStatus::Fail => map.colors.background,
+            MapStatus::Warn => map.colors.warn,
+            _ => map.colors.approval,
+        };
+        let border = if fui && *status == MapStatus::Ok {
+            map.colors.idle
+        } else {
+            ink
+        };
+        ctx.rect(8, bounds, fill);
+        let tl = [bounds.x, bounds.y];
+        let tr = [bounds.x + bounds.width, bounds.y];
+        let br = [bounds.x + bounds.width, bounds.y + bounds.height];
+        let bl = [bounds.x, bounds.y + bounds.height];
+        for (from, to) in [(tl, tr), (tr, br), (br, bl), (bl, tl)] {
+            ctx.line(8, from, to, if fui { 1.0 } else { 2.0 }, border);
+        }
+        ctx.text_with_role(
             9,
             [bounds.x + 7.0 * frame.scale, bounds.y + 4.0 * frame.scale],
             label,
-            map.colors.background,
-            16.0,
+            ink,
             145.0,
+            (
+                16.0,
+                if fui {
+                    EvaFontRole::Action
+                } else {
+                    EvaFontRole::Mincho
+                },
+            ),
         );
     }
 }
@@ -875,6 +961,7 @@ pub(crate) fn paint_eva_system_map_base(paint: &mut PaintEntityContext<'_>) {
     let geometry = map.geometry();
     let mut ctx = MapPaint {
         out: &mut *paint.output,
+        eva: map.theme(),
         clip: paint.clip,
         z: paint.z,
         frame,
@@ -902,6 +989,7 @@ pub(crate) fn paint_eva_system_map_packets(paint: &mut PaintEntityContext<'_>) {
     }
     let mut ctx = MapPaint {
         out: &mut *paint.output,
+        eva: map.theme(),
         clip: paint.clip,
         z: paint.z,
         frame: map_frame(map, rect),
@@ -1010,6 +1098,7 @@ mod tests {
             let mut output = Vec::new();
             let mut ctx = MapPaint {
                 out: &mut output,
+                eva: map.theme(),
                 clip: rect,
                 z: 0,
                 frame: MapFrame {
@@ -1078,6 +1167,7 @@ mod tests {
             draw_links(
                 &mut MapPaint {
                     out: &mut output,
+                    eva: map.theme(),
                     clip: rect,
                     z: 0,
                     frame: MapFrame {
