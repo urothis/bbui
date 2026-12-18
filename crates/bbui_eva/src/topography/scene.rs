@@ -52,6 +52,8 @@ pub struct EvaTopoMap {
     pub header: bool,
     pub telemetry: bool,
     pub controls: bool,
+    /// Allow camera gestures, zoom, and marker interaction.
+    pub interactive: bool,
     pub fullscreen: bool,
     /// Host-owned presentation state for the expand/collapse action label.
     pub expanded: bool,
@@ -76,6 +78,7 @@ impl EvaTopoMap {
             header: true,
             telemetry: false,
             controls: true,
+            interactive: true,
             fullscreen: true,
             expanded: false,
             elevation_ruler: false,

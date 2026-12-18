@@ -120,7 +120,8 @@ pub(crate) fn process_topo_input(
         match event {
             UiRoutedEvent::PointerDown {
                 button, position, ..
-            } if inside(layout.rect, *position)
+            } if map.interactive
+                && inside(layout.rect, *position)
                 && TopoChromeGeometry::new(map, layout.rect)
                     .hit(*position)
                     .is_none() =>
@@ -129,7 +130,7 @@ pub(crate) fn process_topo_input(
             }
             UiRoutedEvent::PointerMoved {
                 delta, dragging, ..
-            } if *dragging => match state.drag {
+            } if map.interactive && *dragging => match state.drag {
                 Some(UiPointerButton::Primary | UiPointerButton::Secondary) => {
                     state.yaw -= delta[0] * 0.007;
                     state.pitch = (state.pitch + delta[1] * 0.007).clamp(0.08, 1.56);
@@ -153,7 +154,10 @@ pub(crate) fn process_topo_input(
                 unit,
                 modifiers,
                 ..
-            } if inside(layout.rect, *position) && (modifiers.control || modifiers.super_key) => {
+            } if map.interactive
+                && inside(layout.rect, *position)
+                && (modifiers.control || modifiers.super_key) =>
+            {
                 let amount = if *unit == UiWheelUnit::Pixels {
                     delta[1] / 60.0
                 } else {
@@ -180,6 +184,9 @@ pub(crate) fn process_topo_input(
                 } else {
                     if *key == UiKeyCode::Character('f') && map.fullscreen {
                         fullscreen.write(TopoFullscreenRequested { target });
+                        continue;
+                    }
+                    if !map.interactive {
                         continue;
                     }
                     match key {
@@ -231,7 +238,7 @@ pub(crate) fn process_topo_input(
                                 }
                             }
                         }
-                    } else {
+                    } else if map.interactive {
                         let id = hit_marker(map, layout, camera, global, *position);
                         if state.selected_marker_id != id {
                             state.selected_marker_id = id.clone();
@@ -243,7 +250,7 @@ pub(crate) fn process_topo_input(
                     position,
                     dragging: false,
                     ..
-                } if map.tooltip == TopoTooltip::Hover => {
+                } if map.interactive && map.tooltip == TopoTooltip::Hover => {
                     let id = hit_marker(map, layout, camera, global, *position);
                     if state.hovered_marker_id != id {
                         state.hovered_marker_id = id;
@@ -263,4 +270,92 @@ fn inside(rect: bbui_layout::Rect, position: [f32; 2]) -> bool {
         && position[1] >= rect.y
         && position[0] < rect.x + rect.width
         && position[1] < rect.y + rect.height
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::EvaPreset;
+    use bbui_core::{UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent, UiRoutedEvents};
+    use bbui_layout::{Rect, UiLayoutResult};
+
+    #[test]
+    fn static_map_blocks_camera_gestures_but_allows_view_selection() {
+        let mut app = App::new();
+        app.insert_resource(UiRoutedEvents::default())
+            .add_message::<TopoMarkerSelected>()
+            .add_message::<TopoViewChanged>()
+            .add_message::<TopoFullscreenRequested>()
+            .add_systems(Update, process_topo_input);
+        let window = app.world_mut().spawn_empty().id();
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera3d::default(),
+                Camera::default(),
+                Transform::default(),
+                GlobalTransform::default(),
+            ))
+            .id();
+        let mut map = EvaTopoMap::new(
+            EvaTheme::new(EvaPreset::Original, bbui_style::ThemeKind::Dark),
+            camera,
+        );
+        map.interactive = false;
+        let target = app
+            .world_mut()
+            .spawn((
+                map,
+                TopoInteraction::default(),
+                UiLayoutResult {
+                    window,
+                    rect: Rect::new(0.0, 0.0, 402.0, 520.0),
+                    clip: None,
+                    z: 0,
+                    content_size: [402.0, 520.0],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        let send = |app: &mut App, event| {
+            app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![event];
+            app.update();
+        };
+        let yaw = app.world().get::<TopoInteraction>(target).unwrap().yaw;
+        send(
+            &mut app,
+            UiRoutedEvent::PointerDown {
+                window,
+                target,
+                button: UiPointerButton::Primary,
+                position: [150.0, 150.0],
+            },
+        );
+        send(
+            &mut app,
+            UiRoutedEvent::PointerMoved {
+                window,
+                target,
+                position: [170.0, 150.0],
+                delta: [20.0, 0.0],
+                dragging: true,
+            },
+        );
+        assert_eq!(app.world().get::<TopoInteraction>(target).unwrap().yaw, yaw);
+        send(
+            &mut app,
+            UiRoutedEvent::Key {
+                window,
+                target,
+                key: UiKeyCode::Character('2'),
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            },
+        );
+        assert_eq!(
+            app.world().get::<TopoInteraction>(target).unwrap().view,
+            TopoView::Top
+        );
+    }
 }

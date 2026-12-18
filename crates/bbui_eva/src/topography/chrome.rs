@@ -38,7 +38,7 @@ impl TopoChromeGeometry {
                 height: 24.0,
             })
         });
-        let zoom = (map.controls && rect.width >= 260.0).then_some({
+        let zoom = (map.controls && map.interactive && rect.width >= 260.0).then_some({
             [
                 ClipRect {
                     x: rect.x + rect.width - 66.0,
@@ -123,5 +123,18 @@ mod tests {
             g.hit([g.fullscreen.unwrap().x + 5.0, g.fullscreen.unwrap().y + 5.0]),
             Some(TopoChromeHit::Fullscreen)
         );
+    }
+
+    #[test]
+    fn static_map_keeps_views_and_fullscreen_but_hides_zoom() {
+        let mut map = EvaTopoMap::new(
+            crate::EvaTheme::new(crate::EvaPreset::Original, bbui_style::ThemeKind::Dark),
+            bevy::prelude::Entity::PLACEHOLDER,
+        );
+        map.interactive = false;
+        let chrome = TopoChromeGeometry::new(&map, Rect::new(0.0, 0.0, 402.0, 520.0));
+        assert!(chrome.views.is_some());
+        assert!(chrome.fullscreen.is_some());
+        assert!(chrome.zoom.is_none());
     }
 }
