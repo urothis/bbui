@@ -728,18 +728,21 @@ pub fn level_bars_with(
             let label_color = level_bar_label_color(&resolution, resolved);
             let label = match &column.label {
                 Some(EvaContent::Node(node)) => WidgetNode::row([(**node).clone()]).with_key(key),
-                Some(EvaContent::Text(text_value)) => WidgetNode::label(text_value.clone())
-                    .with_key(key)
-                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale))
-                    .with_component(LabelPaintColor(label_color))
-                    .with_font_face(label_face.clone())
-                    .with_letter_spacing(label_tracking),
-                None => WidgetNode::label("")
-                    .with_key(key)
-                    .with_style(text(theme.palette.muted, 11.0 * theme.font_scale))
-                    .with_component(LabelPaintColor(label_color))
-                    .with_font_face(label_face.clone())
-                    .with_letter_spacing(label_tracking),
+                text_content => {
+                    let label_text = text_content
+                        .as_ref()
+                        .and_then(EvaContent::as_text)
+                        .unwrap_or_default();
+                    let mut label = WidgetNode::label(label_text)
+                        .with_key(key)
+                        .with_style(text(theme.palette.muted, 11.0 * theme.font_scale))
+                        .with_component(LabelPaintColor(label_color))
+                        .with_font_face(label_face.clone());
+                    if fui {
+                        label = label.with_letter_spacing(label_tracking);
+                    }
+                    label
+                }
             };
             labels.push(
                 label
@@ -1123,6 +1126,7 @@ mod level_bars_tests {
             let label = &node.children[2].children[0];
             assert_eq!(heading.font_face.as_ref(), Some(face));
             assert_eq!(label.font_face.as_ref(), Some(face));
+            assert_eq!(label.letter_spacing, fui.then_some(0.55));
             assert_eq!(
                 heading
                     .style
