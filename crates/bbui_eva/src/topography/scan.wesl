@@ -10,6 +10,8 @@ var<uniform> topo_scan_params: vec4<f32>;
 var<uniform> topo_scan_color: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102)
 var<uniform> topo_height_bounds: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103)
+var<uniform> topo_contour_color: vec4<f32>;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -22,6 +24,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     var out: FragmentOutput;
     out.color = pbr_input.material.base_color;
+    if topo_height_bounds.w > 0.5 {
+        // The source uses three contour tiers. Keep the primary/index lines
+        // in the retained contour mesh and draw the fine tier per fragment.
+        // Derivatives hold the line width near one pixel at any camera zoom.
+        let height_span = max(topo_height_bounds.y - topo_height_bounds.x, 0.1);
+        let normalized_height = clamp(
+            (in.world_position.y - topo_height_bounds.x) / height_span,
+            0.0,
+            1.0,
+        );
+        let micro_band = normalized_height * topo_height_bounds.z * 3.0;
+        let pixel_width = max(fwidth(micro_band), 0.0005);
+        let distance = abs(fract(micro_band - 0.5) - 0.5) / pixel_width;
+        let line = (1.0 - min(distance / 1.02, 1.0))
+            * smoothstep(0.0014, 0.009, fwidth(normalized_height));
+        let bed = out.color.rgb * 0.18;
+        out.color = vec4<f32>(mix(bed, topo_contour_color.rgb, line * 0.68), out.color.a);
+    }
     if topo_scan_params.w > 0.5 {
         // Descend through actual terrain elevations: peaks first, valleys last.
         let height_span = max(topo_height_bounds.y - topo_height_bounds.x, 0.1);

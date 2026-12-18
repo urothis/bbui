@@ -224,7 +224,7 @@ impl TopoScene {
                         cull_mode: None,
                         ..default()
                     },
-                    extension: extension(style, bounds),
+                    extension: extension(style, grid, bounds),
                 });
         let camera = world
             .spawn((
@@ -478,12 +478,13 @@ impl TopoScene {
             };
             *contours = next_contours;
         }
-        world
-            .resource_mut::<Assets<TopoTerrainMaterial>>()
+        let next_extension = extension(style, grid, bounds);
+        let mut materials = world.resource_mut::<Assets<TopoTerrainMaterial>>();
+        let mut material = materials
             .get_mut(self.terrain_material.id())
-            .ok_or(TopoError::InvalidSettings)?
-            .extension
-            .height_bounds = Vec4::new(bounds.0, bounds.1, 0.0, 0.0);
+            .ok_or(TopoError::InvalidSettings)?;
+        material.extension.height_bounds = next_extension.height_bounds;
+        material.extension.contour_color = next_extension.contour_color;
         Ok(())
     }
 
@@ -692,6 +693,20 @@ mod tests {
                 .x,
             0.5
         );
+        let mut changed = style.clone();
+        changed.contour_levels = 44;
+        changed.colors.contour = bbui_style::Rgba(0.2, 0.8, 0.4, 1.0);
+        scene
+            .update_elevation(&mut world, &ElevationGrid::flat(), &changed)
+            .unwrap();
+        let material = world
+            .resource::<Assets<TopoTerrainMaterial>>()
+            .get(scene.terrain_material.id())
+            .unwrap();
+        assert_eq!(material.extension.height_bounds.z, 44.0);
+        assert_eq!(material.extension.contour_color.y, 0.8);
+        assert_eq!(material.extension.params.x, 0.5);
+        assert_eq!(world.get::<Mesh3d>(scene.terrain).unwrap().0.id(), mesh);
         scene.despawn(&mut world);
         assert!(world.resource::<Assets<Mesh>>().get(mesh).is_none());
     }

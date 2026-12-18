@@ -24,6 +24,9 @@ pub(crate) struct TopoScanExtension {
     /// Lowest and highest elevations in the retained terrain mesh.
     #[uniform(102)]
     pub height_bounds: Vec4,
+    /// Source-inspired micro contour color. The mesh carries major lines.
+    #[uniform(103)]
+    pub contour_color: Vec4,
 }
 
 impl MaterialExtension for TopoScanExtension {
@@ -128,12 +131,33 @@ pub(crate) fn height_bounds(mesh: &Mesh) -> Result<(f32, f32), TopoError> {
     Ok((low, high))
 }
 
-pub(crate) fn extension(style: &TopoStyle, bounds: (f32, f32)) -> TopoScanExtension {
+pub(crate) fn extension(
+    style: &TopoStyle,
+    grid: &super::ElevationGrid,
+    bounds: (f32, f32),
+) -> TopoScanExtension {
     let color = style.colors.contour_major;
+    let contour = style.colors.contour;
+    let span = (grid.range[1] - grid.range[0]).max(0.0001);
+    let levels = style
+        .elevation_step
+        .map(|step| (span / step).ceil())
+        .unwrap_or(style.contour_levels as f32)
+        .clamp(2.0, 128.0);
     TopoScanExtension {
         params: Vec4::ZERO,
         color: Vec4::new(color.0, color.1, color.2, color.3),
-        height_bounds: Vec4::new(bounds.0, bounds.1, 0.0, 0.0),
+        height_bounds: Vec4::new(
+            bounds.0,
+            bounds.1,
+            levels,
+            if style.theme.kind == bbui_style::ThemeKind::Dark {
+                1.0
+            } else {
+                0.0
+            },
+        ),
+        contour_color: Vec4::new(contour.0, contour.1, contour.2, contour.3),
     }
 }
 
