@@ -5,9 +5,9 @@ use bbui_core::{UiKey, UiVisible};
 use bbui_eva::{
     EvaPreset, EvaTheme,
     topography::{
-        EvaTopoMap, Landform, LayerKind, ProceduralTerrain, TopoInteraction, TopoLayer, TopoMarker,
-        TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone,
-        TopoView, TopoZone, ZoneShape,
+        ElevationGrid, EvaTopoMap, LayerKind, TopoInteraction, TopoLayer, TopoMarker, TopoReadout,
+        TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone, TopoView,
+        TopoZone, ZoneShape,
     },
 };
 use bbui_layout::Rect;
@@ -18,6 +18,10 @@ use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 720.0;
+const KHUMBU_DEM: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/eva/khumbu-terrain-256.u16le"
+));
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "topography-gallery";
 #[cfg(test)]
@@ -81,6 +85,20 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
 
 #[expect(
     clippy::expect_used,
+    reason = "checked-in deterministic DEM has fixed dimensions"
+)]
+fn khumbu_surface() -> ElevationGrid {
+    let values = KHUMBU_DEM
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|sample| f32::from(u16::from_le_bytes([sample[0], sample[1]])))
+        .collect();
+    ElevationGrid::new(256, 256, values, None).expect("bundled Khumbu DEM must be valid")
+}
+
+#[expect(
+    clippy::expect_used,
     reason = "fixed gallery data must validate and mount"
 )]
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
@@ -112,24 +130,15 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .id();
     let mut columns = Vec::new();
     let mut cards = Vec::new();
-    for (name, preset, seed) in [
-        ("ORIGINAL", EvaPreset::Original, 3),
-        ("MODERN", EvaPreset::Modern, 11),
-        ("MONO", EvaPreset::Mono, 23),
+    let surface = khumbu_surface();
+    for (name, preset) in [
+        ("ORIGINAL", EvaPreset::Original),
+        ("MODERN", EvaPreset::Modern),
+        ("MONO", EvaPreset::Mono),
     ]
     .into_iter()
     {
         let theme = EvaTheme::new(preset, kind);
-        let surface = ProceduralTerrain {
-            seed,
-            features: vec![
-                Landform::peak(-0.3, -0.2, 1180.0, 0.46),
-                Landform::peak(0.6, -0.2, 1460.0, 0.38),
-            ],
-            ..Default::default()
-        }
-        .generate(196)
-        .expect("valid terrain");
         let style = TopoStyle::new(theme.clone());
         let mut scene = TopoScene::spawn(world, &surface, &style).expect("valid scene");
         let pulse = scene
@@ -201,7 +210,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         }
         cards.push((name, scene.camera, pulse, layers, show_layers));
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
-        map.title = format!("{name} / TERRAIN");
+        map.title = format!("{name} / KHUMBU");
         map.markers = scene.marker_anchors(&surface, &style);
         map.elevation_range = surface.range;
         if name == "ORIGINAL" {
@@ -231,7 +240,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 WidgetNode::label(name)
                     .with_style(text_style(theme.palette.live, 24.0))
                     .with_height(UiLength::Px(32.0)),
-                WidgetNode::label("PROCEDURAL  /  SLOW ORBIT  /  CONTOUR SCAN")
+                WidgetNode::label("HIMALAYAS  /  KHUMBU  /  14 KM RADIUS")
                     .with_key(format!("topo-subtitle-{name}"))
                     .with_style(text_style(theme.palette.muted, 11.0))
                     .with_height(UiLength::Px(23.0)),
@@ -279,6 +288,16 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .find(|(_, owned_camera)| *owned_camera == camera)
             .expect("mounted map")
             .0;
+        if let Some(mut interaction) = world.get_mut::<TopoInteraction>(map) {
+            // The real Khumbu ridges should occupy the gallery viewport, as
+            // they do in the published preview. The generic camera preset
+            // remains appropriate for arbitrary host terrain dimensions.
+            interaction.distance = 11.5;
+            let pose = interaction.transform();
+            if let Some(mut camera_transform) = world.get_mut::<Transform>(camera) {
+                *camera_transform = pose;
+            }
+        }
         state.cards.push(GalleryCard {
             map,
             camera,
@@ -536,13 +555,15 @@ fn terrain_scan_shader_renders_surface() {
                 .count()
         };
         bright_regions.push((
-            bright_count(320, 380, 365, 415),
-            bright_count(230, 380, 520, 610),
+            // The bundled Khumbu grid places a high ridge in the center and
+            // a lower basin at the left edge of this fixed gallery view.
+            bright_count(150, 280, 350, 465),
+            bright_count(29, 115, 490, 570),
         ));
     }
     assert!(
-        bright_regions[0].0 > bright_regions[1].0 + 150
-            && bright_regions[1].1 > bright_regions[0].1 + 300,
+        bright_regions[0].0 > bright_regions[1].0 + 400
+            && bright_regions[1].1 > bright_regions[0].1 + 100,
         "scan must light the peak before the basin: {bright_regions:?}"
     );
     let map = app.world().resource::<GalleryState>().cards[0].map;

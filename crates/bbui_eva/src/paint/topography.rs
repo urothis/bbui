@@ -267,16 +267,44 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
     if let Some(footer) = &map.footer {
         paint.output.push(item(
             clip,
+            z + 4,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: viewport.x,
+                    y: viewport.y + viewport.height - 61.0,
+                    width: viewport.width,
+                    height: 29.0,
+                },
+                radius: 0.0,
+                color: p.surface,
+            },
+        ));
+        paint.output.push(item(
+            clip,
             z + 5,
             Primitive::Text {
                 origin: [viewport.x + 12.0, viewport.y + viewport.height - 52.0],
                 text: footer.clone(),
-                color: p.muted,
+                color: p.text,
             },
         ));
     }
     let state = paint.world.get::<TopoInteraction>(paint.entity);
     if map.telemetry {
+        paint.output.push(item(
+            clip,
+            z + 4,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: viewport.x,
+                    y: viewport.y + viewport.height - 32.0,
+                    width: viewport.width,
+                    height: 32.0,
+                },
+                radius: 0.0,
+                color: p.surface,
+            },
+        ));
         let (yaw, pitch) = state
             .map(|s| (s.yaw.to_degrees().rem_euclid(360.0), s.pitch.to_degrees()))
             .unwrap_or((22.0, 30.0));
