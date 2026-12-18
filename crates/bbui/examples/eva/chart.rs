@@ -313,6 +313,9 @@ fn animate(world: &mut World, frame: usize) {
             chart
                 .set_values(0, line_values(phase))
                 .expect("line update");
+            if name == "original" {
+                chart.set_alarm_time_millis(frame as u64 * 1000 / 60, false);
+            }
         }
         if let Some(entity) = capture::keyed(world, &format!("bar-{name}"))
             && let Some(mut chart) = world.get_mut::<EvaChart>(entity)

@@ -218,6 +218,9 @@ pub struct EvaChart {
     pub range_options: Vec<ChartRangeOption>,
     pub dots: bool,
     pub alarm_labels: Vec<String>,
+    /// Host-sampled visibility for the Original alarm plates. Settled charts
+    /// require no clock or paint work; hosts advance this only while tripped.
+    pub alarm_visible: bool,
     pub status: Vec<ChartStatusLine>,
     pub annotations: ChartAnnotations,
     /// Host-sampled source Bar spike; settled charts schedule no clock.
@@ -227,6 +230,36 @@ pub struct EvaChart {
 }
 
 impl EvaChart {
+    /// Sample the source's one-second Original alarm blink from a host clock.
+    /// Returns whether the retained chart needs publishing. Reduced-motion
+    /// views keep the warning visible rather than blinking it.
+    pub fn set_alarm_time_millis(&mut self, elapsed_millis: u64, reduced_motion: bool) -> bool {
+        if self.kind != ChartKind::Line
+            || self.theme.preset != crate::EvaPreset::Original
+            || self.limit.is_none()
+            || self.alarm_labels.is_empty()
+        {
+            return false;
+        }
+        let visible = reduced_motion || (elapsed_millis / 500).is_multiple_of(2);
+        if self.alarm_visible == visible {
+            return false;
+        }
+        let Some(limit) = self.limit else {
+            return false;
+        };
+        let start = self.visible_start();
+        if !self
+            .series
+            .iter()
+            .any(|series| series.values[start..].iter().any(|value| *value >= limit))
+        {
+            return false;
+        }
+        self.alarm_visible = visible;
+        true
+    }
+
     pub fn new(
         kind: ChartKind,
         theme: EvaTheme,
@@ -259,6 +292,7 @@ impl EvaChart {
             } else {
                 Vec::new()
             },
+            alarm_visible: true,
             status: Vec::new(),
             annotations: ChartAnnotations::default(),
             spike: None,
@@ -776,6 +810,34 @@ mod tests {
         assert_eq!(chart.validate(), Ok(()));
         chart.alarm_labels.push("THIRD ALARM".into());
         assert_eq!(chart.validate(), Err(ChartError::InvalidAnnotations));
+    }
+
+    #[test]
+    fn original_alarm_blinks_only_on_phase_changes_and_respects_reduced_motion() {
+        let theme = EvaTheme::new(super::super::EvaPreset::Original, ThemeKind::Dark);
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            theme,
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.limit = Some(70.0);
+        assert!(!chart.set_alarm_time_millis(499, false));
+        assert!(chart.set_alarm_time_millis(500, false));
+        assert!(!chart.alarm_visible);
+        assert!(!chart.set_alarm_time_millis(999, false));
+        assert!(chart.set_alarm_time_millis(1000, false));
+        assert!(chart.alarm_visible);
+        assert!(chart.set_alarm_time_millis(1500, false));
+        assert!(chart.set_alarm_time_millis(1500, true));
+        assert!(chart.alarm_visible);
+        chart.series[0].values = vec![10.0, 20.0];
+        assert!(!chart.set_alarm_time_millis(1500, false));
+        assert!(chart.alarm_visible);
+        chart.theme.preset = crate::EvaPreset::Modern;
+        chart.series[0].values[1] = 75.0;
+        assert!(!chart.set_alarm_time_millis(1500, false));
     }
 
     #[test]

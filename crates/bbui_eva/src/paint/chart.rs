@@ -574,10 +574,11 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
                 1.0,
             );
         }
-        if chart
-            .series
-            .iter()
-            .any(|series| series.values[start..].iter().any(|value| *value >= limit))
+        if (chart.theme.preset != crate::EvaPreset::Original || chart.alarm_visible)
+            && chart
+                .series
+                .iter()
+                .any(|series| series.values[start..].iter().any(|value| *value >= limit))
         {
             let widths = chart
                 .alarm_labels
