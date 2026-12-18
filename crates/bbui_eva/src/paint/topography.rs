@@ -40,6 +40,85 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
             camera: map.camera,
         },
     ));
+    if map.show_labels && !map.layer_labels.is_empty() {
+        let legend = ClipRect {
+            x: viewport.x + 14.0,
+            y: viewport.y + 12.0,
+            width: 120.0,
+            height: 12.0 + map.layer_labels.len() as f32 * 15.0,
+        };
+        paint.output.push(item(
+            clip,
+            z + 5,
+            Primitive::RoundedRect {
+                rect: legend,
+                radius: 0.0,
+                color: p.surface,
+            },
+        ));
+        paint.output.push(item(
+            clip,
+            z + 6,
+            Primitive::RoundedBorder {
+                rect: legend,
+                radius: 0.0,
+                width: 1.0,
+                color: p.border,
+            },
+        ));
+        for (index, layer) in map.layer_labels.iter().enumerate() {
+            let y = legend.y + 7.0 + index as f32 * 15.0;
+            paint.output.push(item(
+                clip,
+                z + 7,
+                Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: legend.x + 9.0,
+                        y: y + 5.0,
+                        width: 10.0,
+                        height: 2.0,
+                    },
+                    radius: 0.0,
+                    color: layer.color,
+                },
+            ));
+            paint.output.push(item(
+                clip,
+                z + 7,
+                Primitive::TextWrapped {
+                    origin: [legend.x + 26.0, y],
+                    text: layer.label.to_uppercase(),
+                    color: p.muted,
+                    max_width: legend.width - 32.0,
+                    wrap: false,
+                    style: Some(TextRenderStyle {
+                        font: Some(TextFont {
+                            font: FontSource::list([
+                                FontSource::Family(
+                                    map.theme
+                                        .typography
+                                        .face(EvaFontRole::Mono)
+                                        .family
+                                        .clone()
+                                        .into(),
+                                ),
+                                FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                            ]),
+                            weight: FontWeight(600),
+                            ..TextFont::from_font_size(9.5 * map.theme.font_scale)
+                        }),
+                        line_height: Some(LineHeight::RelativeToFont(1.0)),
+                        letter_spacing: LetterSpacing::Px(0.665 * map.theme.font_scale),
+                        justify: Justify::Left,
+                        line_break: LineBreak::NoWrap,
+                        effect: None,
+                        horizontal_scale: 1.0,
+                        transform: None,
+                    }),
+                },
+            ));
+        }
+    }
     if map.header {
         paint.output.push(item(
             clip,
@@ -103,10 +182,36 @@ pub(crate) fn paint_eva_topo_map(paint: &mut PaintEntityContext<'_>) {
             paint.output.push(item(
                 clip,
                 z + 6,
-                Primitive::Text {
+                Primitive::TextWrapped {
                     origin: [button.x + 4.0, button.y + 5.0],
                     text: label.into(),
                     color: if active == view { p.background } else { p.text },
+                    max_width: button.width - 6.0,
+                    wrap: false,
+                    style: Some(TextRenderStyle {
+                        font: Some(TextFont {
+                            font: FontSource::list([
+                                FontSource::Family(
+                                    map.theme
+                                        .typography
+                                        .face(EvaFontRole::Mono)
+                                        .family
+                                        .clone()
+                                        .into(),
+                                ),
+                                FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                            ]),
+                            weight: FontWeight(700),
+                            ..TextFont::from_font_size(10.5 * map.theme.font_scale)
+                        }),
+                        line_height: Some(LineHeight::RelativeToFont(1.0)),
+                        letter_spacing: LetterSpacing::Px(0.6 * map.theme.font_scale),
+                        justify: Justify::Left,
+                        line_break: LineBreak::NoWrap,
+                        effect: None,
+                        horizontal_scale: 1.0,
+                        transform: None,
+                    }),
                 },
             ));
         }

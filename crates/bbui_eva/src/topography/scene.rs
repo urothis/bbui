@@ -20,6 +20,12 @@ pub struct TopoZoneLabelAnchor {
     pub color: Rgba,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TopoLayerLegendItem {
+    pub label: String,
+    pub color: Rgba,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TopoTooltip {
     Hover,
@@ -72,6 +78,7 @@ pub struct EvaTopoMap {
     pub readouts: Vec<TopoReadout>,
     pub markers: Vec<TopoMarkerAnchor>,
     pub zone_labels: Vec<TopoZoneLabelAnchor>,
+    pub layer_labels: Vec<TopoLayerLegendItem>,
     pub show_labels: bool,
     pub tooltip: TopoTooltip,
 }
@@ -98,6 +105,7 @@ impl EvaTopoMap {
             readouts: Vec::new(),
             markers: Vec::new(),
             zone_labels: Vec::new(),
+            layer_labels: Vec::new(),
             show_labels: true,
             tooltip: TopoTooltip::Hover,
         }
@@ -134,6 +142,10 @@ impl bbui_widgets::WidgetDefinition for EvaTopoMap {
                         .iter()
                         .any(|channel| !channel.is_finite())
             })
+            || self
+                .layer_labels
+                .iter()
+                .any(|item| item.label.trim().is_empty())
         {
             return Err("invalid topographic map configuration".into());
         }
@@ -603,7 +615,27 @@ impl TopoScene {
             self.layer_entities.push(id);
         }
         self.layer_data = layers.to_vec();
+        let labels = self.layer_legend_items(style);
+        for mut map in world.query::<&mut EvaTopoMap>().iter_mut(world) {
+            if map.camera == self.camera && map.layer_labels != labels {
+                map.layer_labels = labels.clone();
+            }
+        }
         Ok(())
+    }
+
+    pub fn layer_legend_items(&self, style: &TopoStyle) -> Vec<TopoLayerLegendItem> {
+        self.layer_data
+            .iter()
+            .rev()
+            .filter(|layer| layer.visible)
+            .filter_map(|layer| {
+                layer.label.as_ref().map(|label| TopoLayerLegendItem {
+                    label: label.clone(),
+                    color: layer.color.unwrap_or_else(|| layer.tone.color(style)),
+                })
+            })
+            .collect()
     }
 
     /// Entities for the optional surfaces above the terrain. Hosts may control
@@ -880,6 +912,44 @@ mod tests {
         assert_eq!(
             *world.get::<Visibility>(updated).unwrap(),
             Visibility::Visible
+        );
+        scene.despawn(&mut world);
+    }
+
+    #[test]
+    fn layer_legend_tracks_visible_labeled_layers_and_color_override() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<Image>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<TopoTerrainMaterial>>();
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let style = TopoStyle::new(theme.clone());
+        let grid = ElevationGrid::flat();
+        let mut scene = TopoScene::spawn(&mut world, &grid, &style).unwrap();
+        let map = world.spawn(EvaTopoMap::new(theme, scene.camera)).id();
+        let mut thermal = TopoLayer::new("thermal", LayerKind::Heatmap);
+        thermal.label = Some("THERMAL".into());
+        thermal.color = Some(Rgba::new(0.3, 0.5, 0.7, 1.0));
+        let mut grid_layer = TopoLayer::new("grid", LayerKind::Grid);
+        grid_layer.label = Some("GRID".into());
+        scene
+            .set_layers(&mut world, &grid, &style, &[thermal.clone(), grid_layer])
+            .unwrap();
+        let labels = &world.get::<EvaTopoMap>(map).unwrap().layer_labels;
+        assert_eq!(labels.len(), 2);
+        assert_eq!(labels[0].label, "GRID");
+        assert_eq!(labels[1].color, thermal.color.unwrap());
+        thermal.visible = false;
+        scene
+            .set_layers(&mut world, &grid, &style, &[thermal])
+            .unwrap();
+        assert!(
+            world
+                .get::<EvaTopoMap>(map)
+                .unwrap()
+                .layer_labels
+                .is_empty()
         );
         scene.despawn(&mut world);
     }

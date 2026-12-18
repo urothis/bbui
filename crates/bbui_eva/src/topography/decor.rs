@@ -146,6 +146,7 @@ pub struct TopoLayer {
     pub density: u16,
     pub opacity: f32,
     pub tone: TopoTone,
+    pub color: Option<Rgba>,
     pub visible: bool,
 }
 
@@ -163,6 +164,7 @@ impl TopoLayer {
             density: 20,
             opacity: 0.65,
             tone: TopoTone::Mint,
+            color: None,
             visible: true,
         }
     }
@@ -561,7 +563,7 @@ pub fn layer_mesh(
     let mut indices = Vec::new();
     let chosen = layer.elevation.as_ref().unwrap_or(grid);
     let base_y = layer.offset_y.unwrap_or(2.6 + index as f32 * 1.45);
-    let tone = layer.tone.color(style);
+    let tone = layer.color.unwrap_or_else(|| layer.tone.color(style));
     let muted = style.colors.bed_dark;
     let mut c = match layer.kind {
         LayerKind::Heatmap => tone,

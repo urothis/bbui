@@ -5,9 +5,9 @@ use bbui_core::{UiKey, UiVisible};
 use bbui_eva::{
     EvaPreset, EvaTheme,
     topography::{
-        ElevationGrid, EvaTopoMap, LayerKind, TopoInteraction, TopoLayer, TopoMarker, TopoReadout,
-        TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike, TopoStyle, TopoTone, TopoView,
-        TopoZone, ZoneShape,
+        ElevationGrid, EvaTopoMap, LayerKind, TopoInteraction, TopoLayer, TopoLayerLegendItem,
+        TopoMarker, TopoReadout, TopoScanPulse, TopoScanPulseStyle, TopoScene, TopoSpike,
+        TopoStyle, TopoTone, TopoView, TopoZone, ZoneShape,
     },
 };
 use bbui_layout::Rect;
@@ -42,6 +42,7 @@ struct GalleryCard {
     subtitle: Entity,
     pulse: TopoScanPulse,
     layers: Vec<Entity>,
+    layer_labels: Vec<TopoLayerLegendItem>,
     layers_shown: bool,
     last_view: TopoView,
     last_pose: Option<CameraPose>,
@@ -187,6 +188,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             .expect("zone");
         let show_layers = std::env::var("BBUI_EVA_TOPO_VIEW").is_ok_and(|view| view == "stack");
         let mut heatmap = TopoLayer::new("thermal-field", LayerKind::Heatmap);
+        heatmap.label = Some("THERMAL FIELD".into());
         heatmap.offset_y = Some(3.0);
         heatmap.relief = 0.15;
         heatmap.scale = 0.9;
@@ -198,6 +200,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             EvaPreset::Mono => TopoTone::Amber,
         };
         let mut grid = TopoLayer::new("sensor-grid", LayerKind::Grid);
+        grid.label = Some("SENSOR GRID".into());
         grid.offset_y = Some(5.0);
         grid.tilt_degrees = 12.0;
         grid.scale = 0.9;
@@ -205,6 +208,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         scene
             .set_layers(world, &surface, &style, &[heatmap, grid])
             .expect("layer");
+        let layer_labels = scene.layer_legend_items(&style);
         let layers = scene.layer_entities().to_vec();
         for &layer in &layers {
             world.entity_mut(layer).insert(if show_layers {
@@ -213,11 +217,21 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                 Visibility::Hidden
             });
         }
-        cards.push((name, scene.camera, pulse, layers, show_layers));
+        cards.push((
+            name,
+            scene.camera,
+            pulse,
+            layers,
+            layer_labels.clone(),
+            show_layers,
+        ));
         let mut map = EvaTopoMap::new(theme.clone(), scene.camera);
         map.title = format!("{name} / KHUMBU");
         map.markers = scene.marker_anchors(&surface, &style);
         map.zone_labels = scene.zone_label_anchors(&surface, &style);
+        if show_layers {
+            map.layer_labels = layer_labels;
+        }
         map.elevation_range = surface.range;
         if name == "ORIGINAL" {
             map.readouts = vec![
@@ -288,7 +302,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         header: Some(header),
         ..Default::default()
     };
-    for (name, camera, pulse, layers, layers_shown) in cards {
+    for (name, camera, pulse, layers, layer_labels, layers_shown) in cards {
         let map = mounted
             .iter()
             .find(|(_, owned_camera)| *owned_camera == camera)
@@ -311,6 +325,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             subtitle: keyed(world, &format!("topo-subtitle-{name}")).expect("gallery subtitle"),
             pulse,
             layers,
+            layer_labels,
             layers_shown,
             last_view: if layers_shown {
                 TopoView::Stack
@@ -405,6 +420,13 @@ fn animate(world: &mut World, frame: usize) {
                     } else {
                         Visibility::Hidden
                     });
+                }
+                if let Some(mut map) = world.get_mut::<EvaTopoMap>(card.map) {
+                    map.layer_labels = if show_layers {
+                        card.layer_labels.clone()
+                    } else {
+                        Vec::new()
+                    };
                 }
                 card.layers_shown = show_layers;
             }

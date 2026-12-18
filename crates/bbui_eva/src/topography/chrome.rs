@@ -32,9 +32,9 @@ impl TopoChromeGeometry {
         let y = viewport.y + 10.0;
         let views = (map.controls && rect.width >= 260.0).then(|| {
             std::array::from_fn(|index| ClipRect {
-                x: rect.x + rect.width - 200.0 + index as f32 * 48.0,
+                x: rect.x + rect.width - 256.0 + index as f32 * 42.0,
                 y,
-                width: 44.0,
+                width: 40.0,
                 height: 24.0,
             })
         });
@@ -55,7 +55,7 @@ impl TopoChromeGeometry {
             ]
         });
         let fullscreen = map.fullscreen.then_some(ClipRect {
-            x: rect.x + 10.0,
+            x: rect.x + rect.width - 80.0,
             y,
             width: 72.0,
             height: 24.0,
