@@ -31,6 +31,17 @@ fn positioned_text_fields(primitive: &Primitive) -> Option<PositionedTextFields<
     }
 }
 
+fn same_positioned_text_style(previous: &Primitive, next: &Primitive) -> bool {
+    match (previous, next) {
+        (Primitive::TextShared { style: a, .. }, Primitive::TextShared { style: b, .. }) => a == b,
+        _ => {
+            let old_style = positioned_text_fields(previous).and_then(|fields| fields.5);
+            let new_style = positioned_text_fields(next).and_then(|fields| fields.5);
+            old_style == new_style
+        }
+    }
+}
+
 /// Keep shaped text nodes when only their screen position changes. A UI
 /// transform moves their glyphs without invalidating layout or reshaping text.
 fn reuse_positioned_text(
@@ -57,8 +68,7 @@ fn reuse_positioned_text(
     else {
         return false;
     };
-    let Some((origin, text, color, max_width, wrap, style)) =
-        positioned_text_fields(&next.primitive)
+    let Some((origin, text, color, max_width, wrap, _)) = positioned_text_fields(&next.primitive)
     else {
         return false;
     };
@@ -66,7 +76,7 @@ fn reuse_positioned_text(
         || old_color != color
         || old_width != max_width
         || old_wrap != wrap
-        || old_style != style
+        || !same_positioned_text_style(&cached.item.primitive, &next.primitive)
         || old_style.as_ref().is_some_and(|style| {
             style.effect.is_some() || style.transform.is_some() || style.horizontal_scale != 1.0
         })

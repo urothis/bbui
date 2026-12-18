@@ -214,6 +214,32 @@ fn shared_styled_text_keeps_its_shaped_node_when_moved() {
         app.world().get::<TextFont>(text_node).unwrap().font_size,
         bevy::text::FontSize::Px(18.0)
     );
+    let changed_identity = SharedTextRenderStyle::new((*style).clone());
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![DrawItem {
+                clip,
+                z: 1,
+                primitive: Primitive::TextShared {
+                    origin: [40.0, 20.0],
+                    text: "SHARED".into(),
+                    color: Rgba(1.0, 1.0, 1.0, 1.0),
+                    max_width: 120.0,
+                    wrap: false,
+                    style: changed_identity,
+                },
+            }],
+        ));
+    app.update();
+    assert_ne!(
+        cached_single_node(app.world().resource::<RenderCache>(), key),
+        text_node,
+        "a new immutable style identity must invalidate the shaped node"
+    );
 }
 
 #[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
