@@ -461,6 +461,7 @@ impl TopoView {
 pub struct TopoStyle {
     pub theme: EvaTheme,
     pub colors: TopoColors,
+    pub tones: TopoTonePalette,
     pub cartography: TopoCartography,
     pub contour_levels: u16,
     pub elevation_step: Option<f32>,
@@ -474,6 +475,7 @@ impl TopoStyle {
     pub fn new(theme: EvaTheme) -> Self {
         Self {
             colors: TopoColors::from_theme(&theme),
+            tones: TopoTonePalette::from_theme(&theme),
             cartography: TopoCartography::from_theme(&theme),
             theme,
             contour_levels: 22,
@@ -523,6 +525,11 @@ impl TopoStyle {
                 self.colors.vein,
                 self.colors.glow,
                 self.colors.grain_tint,
+                self.tones.red,
+                self.tones.blue,
+                self.tones.yellow,
+                self.tones.amber,
+                self.tones.mint,
             ]
             .iter()
             .any(|c| [c.0, c.1, c.2, c.3].into_iter().any(|v| !v.is_finite()))
@@ -530,6 +537,56 @@ impl TopoStyle {
             return Err(TopoError::InvalidSettings);
         }
         Ok(())
+    }
+}
+
+/// Annotation colors are distinct from the general Eva semantic palette in
+/// the published map. A host may override any tone for one map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TopoTonePalette {
+    pub red: bbui_style::Rgba,
+    pub blue: bbui_style::Rgba,
+    pub yellow: bbui_style::Rgba,
+    pub amber: bbui_style::Rgba,
+    pub mint: bbui_style::Rgba,
+}
+
+impl TopoTonePalette {
+    pub fn from_theme(theme: &EvaTheme) -> Self {
+        if theme.kind != bbui_style::ThemeKind::Dark
+            || theme.palette != crate::EvaPalette::preset(theme.preset, theme.kind)
+        {
+            return Self {
+                red: theme.palette.danger,
+                blue: theme.palette.secondary,
+                yellow: theme.palette.caution,
+                amber: theme.palette.focus,
+                mint: theme.palette.live,
+            };
+        }
+        match theme.preset {
+            crate::EvaPreset::Original => Self {
+                red: rgb(0xff2d20),
+                blue: rgb(0x1da8ff),
+                yellow: rgb(0xffd028),
+                amber: rgb(0xf08724),
+                mint: rgb(0x52ff8e),
+            },
+            crate::EvaPreset::Modern => Self {
+                red: rgb(0xe84125),
+                blue: rgb(0x4f7bf5),
+                yellow: rgb(0xe8c44a),
+                amber: rgb(0xd5b465),
+                mint: rgb(0x74c9a0),
+            },
+            crate::EvaPreset::Mono => Self {
+                red: rgb(0xffffff),
+                blue: rgb(0xb8b8b8),
+                yellow: rgb(0xdcdcdc),
+                amber: rgb(0xcccccc),
+                mint: rgb(0xa3a3a3),
+            },
+        }
     }
 }
 
@@ -726,6 +783,29 @@ pub fn terrain_mesh(grid: &ElevationGrid, style: &TopoStyle) -> Result<Mesh, Top
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annotation_tones_match_source_and_preserve_theme_overrides() {
+        let original = EvaTheme::new(crate::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+        let source = TopoStyle::new(original.clone());
+        assert_eq!(source.tones.red, rgb(0xff2d20));
+        assert_eq!(source.tones.blue, rgb(0x1da8ff));
+        assert_eq!(source.tones.mint, rgb(0x52ff8e));
+        let mut custom = original;
+        custom.palette.danger = bbui_style::Rgba(0.2, 0.4, 0.6, 1.0);
+        let styled = TopoStyle::new(custom.clone());
+        assert_eq!(styled.tones.red, custom.palette.danger);
+        assert_eq!(TopoTone::Red.color(&styled), custom.palette.danger);
+        assert_eq!(
+            TopoStyle::new(EvaTheme::new(
+                crate::EvaPreset::Mono,
+                bbui_style::ThemeKind::Dark
+            ))
+            .tones
+            .red,
+            rgb(0xffffff)
+        );
+    }
+
     #[test]
     fn bilinear_sampling_and_validation() {
         let grid = ElevationGrid::new(2, 2, vec![0.0, 1.0, 2.0, 3.0], None).unwrap();

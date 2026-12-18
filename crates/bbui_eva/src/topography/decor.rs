@@ -17,7 +17,14 @@ pub enum TopoTone {
 
 impl TopoTone {
     pub fn color(self, style: &TopoStyle) -> Rgba {
-        self.color_theme(&style.theme)
+        let p = &style.tones;
+        match self {
+            Self::Red => p.red,
+            Self::Blue => p.blue,
+            Self::Yellow => p.yellow,
+            Self::Amber => p.amber,
+            Self::Mint => p.mint,
+        }
     }
     pub fn color_theme(self, theme: &crate::EvaTheme) -> Rgba {
         let p = &theme.palette;
@@ -338,11 +345,7 @@ pub fn marker_mesh(
             }
         }
         let reticle = Vec3::new(x, ground_y + 0.035, z);
-        let reticle_color = if m.locked {
-            rgba(style.theme.palette.danger)
-        } else {
-            c
-        };
+        let reticle_color = if m.locked { rgba(style.tones.red) } else { c };
         let radius = if m.locked { 0.34 } else { 0.16 };
         ground_circle(
             &mut positions,
