@@ -165,7 +165,7 @@ impl WidgetDefinition for EvaShowCard {
     }
 
     fn default_layout(&self) -> UiLayoutNode {
-        UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(196.0))
+        UiLayoutNode::leaf(UiLength::Px(230.0), UiLength::Px(196.0))
     }
 
     fn insert(&self, world: &mut World, entity: Entity) {

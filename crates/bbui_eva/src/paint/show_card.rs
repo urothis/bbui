@@ -333,10 +333,14 @@ pub(crate) fn paint_eva_show_card(
                     width: rect.width - 2.0 * inset,
                     size: 11.0,
                     color: ink.with_alpha(if dark { 0.7 } else { 0.9 }),
-                    role: EvaFontRole::Action,
+                    role: if original {
+                        EvaFontRole::Action
+                    } else {
+                        EvaFontRole::Wide
+                    },
                     centered: false,
                     scale_x: 1.0,
-                    spacing: 1.1,
+                    spacing: if original { 1.1 } else { 0.55 },
                     outline: 0.0,
                     wrap: true,
                 },
