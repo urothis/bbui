@@ -3,12 +3,11 @@ use crate::{
     EvaFontRole, EvaPreset,
     signals::{EvaSyncView, SyncState, SyncViewKind},
 };
-use bbui_render::{DeferredMaterial, TextRenderStyle};
+use bbui_render::{DeferredMaterial, SharedTextRenderStyle, TextRenderStyle};
 use bbui_style::ThemeKind;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bbui_widgets::actions::measured_text_width_with_font;
 use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
-use std::sync::Arc;
 
 fn source_rgb(red: u8, green: u8, blue: u8) -> Rgba {
     Rgba(
@@ -114,7 +113,7 @@ struct SyncTextStyles {
     typography: crate::EvaTypography,
     preset: EvaPreset,
     font_scale: f32,
-    styles: [Arc<TextRenderStyle>; 7],
+    styles: [SharedTextRenderStyle; 7],
 }
 
 impl SyncTextStyles {
@@ -132,7 +131,9 @@ impl SyncTextStyles {
             typography: theme.typography.clone(),
             preset: theme.preset,
             font_scale: theme.font_scale,
-            styles: std::array::from_fn(|index| Arc::new(sync_text_style(theme, ROLES[index]))),
+            styles: std::array::from_fn(|index| {
+                SharedTextRenderStyle::new(sync_text_style(theme, ROLES[index]))
+            }),
         }
     }
 
@@ -142,8 +143,8 @@ impl SyncTextStyles {
             && self.typography == theme.typography
     }
 
-    fn get(&self, role: SyncTextRole) -> Arc<TextRenderStyle> {
-        Arc::clone(&self.styles[role as usize])
+    fn get(&self, role: SyncTextRole) -> SharedTextRenderStyle {
+        self.styles[role as usize].clone()
     }
 }
 

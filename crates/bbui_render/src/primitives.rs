@@ -49,6 +49,38 @@ impl TextRenderStyle {
     }
 }
 
+/// An immutable style identity shared by retained text draw items.
+/// Distinct identities repaint even when their values happen to match.
+#[derive(Debug, Clone)]
+pub struct SharedTextRenderStyle(Arc<TextRenderStyle>);
+
+impl SharedTextRenderStyle {
+    pub fn new(style: TextRenderStyle) -> Self {
+        Self(Arc::new(style))
+    }
+
+}
+
+impl AsRef<TextRenderStyle> for SharedTextRenderStyle {
+    fn as_ref(&self) -> &TextRenderStyle {
+        self.0.as_ref()
+    }
+}
+
+impl std::ops::Deref for SharedTextRenderStyle {
+    type Target = TextRenderStyle;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_ref()
+    }
+}
+
+impl PartialEq for SharedTextRenderStyle {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextEffectRender {
     pub colors: [Rgba; 4],
@@ -140,7 +172,7 @@ pub enum Primitive {
         color: Rgba,
         max_width: f32,
         wrap: bool,
-        style: Arc<TextRenderStyle>,
+        style: SharedTextRenderStyle,
     },
     Image {
         rect: ClipRect,
@@ -373,7 +405,7 @@ impl UiPaint {
                 color: *color,
                 max_width: *max_width,
                 wrap: *wrap,
-                style: Arc::clone(style),
+                style: style.clone(),
             },
             Primitive::Image { asset_id, .. } => Primitive::Image {
                 rect,

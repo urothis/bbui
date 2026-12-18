@@ -14,7 +14,7 @@ fn shared_styled_text_keeps_its_shaped_node_when_moved() {
         width: 200.0,
         height: 100.0,
     };
-    let style = Arc::new(TextRenderStyle {
+    let style = SharedTextRenderStyle::new(TextRenderStyle {
         font: Some(TextFont::from_font_size(18.0)),
         line_height: None,
         letter_spacing: LetterSpacing::default(),
@@ -33,7 +33,7 @@ fn shared_styled_text_keeps_its_shaped_node_when_moved() {
             color: Rgba(1.0, 1.0, 1.0, 1.0),
             max_width: 120.0,
             wrap: false,
-            style: Arc::clone(&style),
+            style: style.clone(),
         },
     };
     app.world_mut()
