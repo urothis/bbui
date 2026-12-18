@@ -158,6 +158,16 @@ impl ChartTypeface<'_> {
     }
 }
 
+fn source_x_tick_step(kind: ChartKind, count: usize, plot_width: f32) -> usize {
+    let spacing = match kind {
+        ChartKind::Area => 72.0,
+        ChartKind::Bar => 56.0,
+        ChartKind::Line => 64.0,
+    };
+    let capacity = (plot_width / spacing).floor().max(2.0) as usize;
+    count.div_ceil(capacity).max(1)
+}
+
 fn measure_chart_text(
     world: &mut World,
     theme: &EvaTheme,
@@ -703,17 +713,14 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
                 color: palette.border,
             },
         ));
-        let visible_chars = ((width - 8.0) / 8.0).floor().max(1.0) as usize;
-        let text = option.label.chars().take(visible_chars).collect::<String>();
-        typeface.draw(
+        typeface.draw_box(
             output,
             clip,
             z + 4,
-            [
-                x + ((width - header_widths.ranges[index]) * 0.5).max(0.0),
-                y + 7.0,
-            ],
-            text,
+            [x + 4.0, y + 7.0],
+            (width - 8.0).max(1.0),
+            Justify::Center,
+            option.label.clone(),
             if selected {
                 if chart.theme.preset == EvaPreset::Original {
                     palette.background
@@ -1493,11 +1500,12 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             );
         }
     }
-    for index in [0, (count - 1) / 2, count - 1] {
+    let tick_step = source_x_tick_step(chart.kind, count, plot.width);
+    for index in (0..count).step_by(tick_step) {
         let x = plot.x + plot.width * index as f32 / (count - 1) as f32;
         let tick = &chart.labels[start + index];
-        let width = (plot.width / 3.0).clamp(30.0, 90.0);
-        let label_x = (x - width * 0.5)
+        let width = (plot.width * tick_step as f32 / (count - 1) as f32).clamp(20.0, 90.0);
+        let label_x = (x - if index == 0 { 0.0 } else { width * 0.5 })
             .max(if chart.axes {
                 plot.x + 4.0
             } else {
@@ -1510,7 +1518,11 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             z + 8,
             [label_x, plot.y + plot.height + 7.0],
             width,
-            Justify::Center,
+            if index == 0 {
+                Justify::Left
+            } else {
+                Justify::Center
+            },
             tick.clone(),
             palette.muted,
             EvaFontRole::Mono,
@@ -1660,7 +1672,7 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
 mod source_curve_tests {
     use super::{
         ChartHeaderMeasureCache, ChartTypeface, PaintEntityContext, bar_spike_sample,
-        measured_chart_header, monotone_tangents, paint_eva_chart,
+        measured_chart_header, monotone_tangents, paint_eva_chart, source_x_tick_step,
     };
     use crate::{
         EvaFontRole, EvaPreset, EvaTheme, EvaTone,
@@ -1672,6 +1684,15 @@ mod source_curve_tests {
     use bevy_ecs::change_detection::DetectChanges;
     use bevy_ecs::prelude::World;
     use bevy_text::Justify;
+
+    #[test]
+    fn x_axis_tick_density_uses_each_published_chart_spacing() {
+        assert_eq!(source_x_tick_step(ChartKind::Area, 90, 630.0), 12);
+        assert_eq!(source_x_tick_step(ChartKind::Area, 24, 320.0), 6);
+        assert_eq!(source_x_tick_step(ChartKind::Bar, 24, 320.0), 5);
+        assert_eq!(source_x_tick_step(ChartKind::Line, 24, 320.0), 5);
+        assert_eq!(source_x_tick_step(ChartKind::Area, 24, 120.0), 12);
+    }
 
     #[test]
     fn chart_header_measurements_survive_data_updates_and_invalidate_on_text_changes() {

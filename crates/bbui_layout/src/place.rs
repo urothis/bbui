@@ -244,6 +244,14 @@ pub(super) fn align_child(
         .copied()
         .unwrap_or_default()
         .sanitized();
+    // A stretched child with an explicit height needs no intrinsic width:
+    // placement uses the full slot width regardless of the measured value.
+    if parent.align_items == UiAlign::Stretch
+        && matches!(style.size.width, UiLength::Auto | UiLength::Fill(_))
+        && let Some(height) = resolve_exact_length(style.size.height, slot.height)
+    {
+        return Rect::new(slot.x, slot.y, slot.width.max(0.0), height);
+    }
     let measured =
         measured_node_with_available(world, entity, [slot.width, slot.height], measurements);
     let width = resolve_length(style.size.width, slot.width, measured[0]).0;

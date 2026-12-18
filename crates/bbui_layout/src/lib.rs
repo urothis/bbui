@@ -101,6 +101,14 @@ pub enum UiLayoutMode {
         min_cell_width: u32,
         max_columns: usize,
     },
+    /// Equal-width grid that switches between explicit column counts at an
+    /// available-width breakpoint. This avoids an unintended intermediate
+    /// column count when a design calls for four columns and then two.
+    BreakpointGrid {
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+    },
     /// Horizontal flow that wraps children onto additional lines.
     Inline,
 }
@@ -221,6 +229,23 @@ impl UiLayoutNode {
             mode: UiLayoutMode::ResponsiveGrid {
                 min_cell_width,
                 max_columns,
+            },
+            gap,
+            ..Self::default()
+        }
+    }
+
+    pub fn breakpoint_grid(
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+        gap: f32,
+    ) -> Self {
+        Self {
+            mode: UiLayoutMode::BreakpointGrid {
+                breakpoint,
+                narrow_columns,
+                wide_columns,
             },
             gap,
             ..Self::default()

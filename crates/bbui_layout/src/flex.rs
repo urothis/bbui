@@ -36,6 +36,18 @@ pub(super) fn distribute_children(
             max_columns,
             measurements,
         ),
+        UiLayoutMode::BreakpointGrid {
+            breakpoint,
+            narrow_columns,
+            wide_columns,
+        } => distribute_equal_grid(
+            world,
+            children,
+            style,
+            inner,
+            breakpoint_grid_columns(inner.width, breakpoint, narrow_columns, wide_columns),
+            measurements,
+        ),
         UiLayoutMode::Inline => distribute_inline(world, children, style, inner, measurements),
         UiLayoutMode::Leaf => Vec::new(),
     }
@@ -297,18 +309,29 @@ pub(super) fn distribute_responsive_grid(
     let columns =
         responsive_grid_columns_with_gap(inner.width, min_cell_width, max_columns, style.gap)
             .min(children.len().max(1));
+    distribute_equal_grid(world, children, style, inner, columns, measurements)
+}
+
+fn distribute_equal_grid(
+    world: &World,
+    children: &[Entity],
+    style: UiLayoutNode,
+    inner: Rect,
+    columns: usize,
+    measurements: &mut MeasurementMap,
+) -> Vec<Rect> {
+    let columns = columns.max(1).min(children.len().max(1));
     let rows = children.len().div_ceil(columns);
     let cell_width =
         (inner.width - style.gap * columns.saturating_sub(1) as f32).max(0.0) / columns as f32;
     let mut row_heights = vec![0.0_f32; rows];
     for (index, child) in children.iter().enumerate() {
-        let measured =
-            measured_node_with_available(world, *child, [cell_width, inner.height], measurements);
+        let height = grid_child_height(world, *child, [cell_width, inner.height], measurements);
         let margin = world
             .get::<UiLayoutNode>(*child)
             .map_or(UiEdges::ZERO, |node| node.margin.sanitized());
         row_heights[index / columns] =
-            row_heights[index / columns].max(measured[1] + margin.top + margin.bottom);
+            row_heights[index / columns].max(height + margin.top + margin.bottom);
     }
     let row_gap_total = style.gap * rows.saturating_sub(1) as f32;
     let used_height = row_heights.iter().sum::<f32>() + row_gap_total;

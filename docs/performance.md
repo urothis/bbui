@@ -77,3 +77,31 @@ cargo test --workspace --all-targets --locked
 See [visual captures](visuals/README.md) when a rendering optimization changes layout, clipping, text, or animation timing.
 
 The retained System Map paint split keeps node slabs, labels, and channels cached while packet markers move. A 20-sample release full-plugin benchmark of one animated 200-node map among four with semantic nodes measured **226.61 µs** per packet update, versus **1.0600 ms** in the prior run. The status-change target measured **845.35 µs** after the split, versus **877.42 µs** before in a separate run. These CPU app-update measurements exclude GPU presentation.
+
+## Eva source completion gate
+
+The final source pass was measured on the same ARM host after compilation stopped. Criterion used 20 samples, a 250 ms warmup, a 750 ms measurement window, and alternating pre-change/current release binaries. Values below are median microseconds per `app.update()`; each pair is adjacent in time.
+
+| Workload | Previous 1 | Final 1 | Previous 2 | Final 2 |
+| --- | ---: | ---: | ---: | ---: |
+| 48 Signal views, idle | 18.021 | 18.042 | 18.078 | 18.287 |
+| One Phase Plot changed among 48 | 23.105 | 23.141 | 22.989 | 23.059 |
+| Four Sync Blocks, idle | 28.584 | 28.410 | 28.755 | 29.023 |
+| One Sync Block changed among four | 229.77 | 225.11 | 223.77 | 232.33 |
+
+The small idle differences and the opposite-direction Sync Block change pairs do not establish a repeatable regression. The extra label comparisons occur only when an already scheduled Signal paint runs; settled views do not schedule that painter. Building a Dialog with a native editable body measured **2.964 µs**; building an Alert Dialog with an interactive body measured **3.922 µs**. Modal content elevation runs when the tree mounts, not each frame.
+
+The affected final gallery sweep used 240 offscreen frames at a 120 Hz host clock on the NVIDIA GB10 Vulkan adapter. Each result includes app updates, render submission, GPU completion, and one final readback; it excludes window presentation and WebP encoding.
+
+| Gallery | ms/frame | frames/s |
+| --- | ---: | ---: |
+| Modal | 1.091 | 916.8 |
+| Sync Block | 3.017 | 331.4 |
+| Signals | 2.816 | 355.1 |
+| Topographic Map | 2.386 | 419.0 |
+| Overlays | 0.832 | 1202.5 |
+| Logic Flow | 1.349 | 741.5 |
+| Charts | 4.088 | 244.6 |
+| Emergency takeover with GPU grain | 1.136 | 880.1 |
+
+All affected galleries are below the **8.33 ms/frame** 120 Hz offscreen budget. The complete earlier gallery sweep is above; untouched gallery results remain at that checkpoint. These measurements do not promise a presented 120 Hz window on every device.

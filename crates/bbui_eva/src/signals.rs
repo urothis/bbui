@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::{EvaFontRole, EvaPreset, EvaTheme, EvaTone};
 use bbui_layout::UiLayoutNode;
 use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiLength};
+use bbui_render::{ClipRect, UiPaint};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{UiBorderEffect, UiFillEffect, UiVisualEffects, WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
@@ -526,73 +527,121 @@ impl EvaSyncBlock {
                 format!("{:+.1} ms · {}", readout.worst_milliseconds, channel.label)
             });
             let fastest = &self.model.channels[readout.fastest_channel_index].label;
+            let readouts = [
+                super::display::stat_tile_with(
+                    &self.theme,
+                    &super::display::StatTileOptions {
+                        label: Some("SYNC RATIO".into()),
+                        label_jp: Some("同期率".into()),
+                        value: Some(format!("{:.1}", readout.ratio_percent).into()),
+                        unit: Some("%".into()),
+                        caption: Some("MEAN COS Δφ".into()),
+                        ..Default::default()
+                    },
+                    &visuals,
+                ),
+                super::display::stat_tile_with(
+                    &self.theme,
+                    &super::display::StatTileOptions {
+                        label: Some("WORST OFFSET".into()),
+                        label_jp: Some("最大偏差".into()),
+                        value: Some(format!("{:+.1}", readout.worst_degrees).into()),
+                        unit: Some("°".into()),
+                        caption: worst_caption.map(Into::into),
+                        tone: if state == SyncState::Locked {
+                            EvaTone::Neutral
+                        } else {
+                            tone
+                        },
+                        ..Default::default()
+                    },
+                    &visuals,
+                ),
+                super::display::stat_tile_with(
+                    &self.theme,
+                    &super::display::StatTileOptions {
+                        label: Some("DRIFT RATE".into()),
+                        label_jp: Some("偏差速度".into()),
+                        value: Some(format!("{:+.1}", readout.drift_degrees_per_second).into()),
+                        unit: Some("°/s".into()),
+                        caption: Some(fastest.clone().into()),
+                        ..Default::default()
+                    },
+                    &visuals,
+                ),
+                super::display::stat_tile_with(
+                    &self.theme,
+                    &super::display::StatTileOptions {
+                        label: Some("OUT OF PHASE".into()),
+                        label_jp: Some("逸脱".into()),
+                        value: Some(
+                            format!("{}/{}", readout.out_of_phase, self.model.channels.len())
+                                .into(),
+                        ),
+                        caption: Some(
+                            format!("LIMIT ±{:.0}°", self.model.threshold_degrees).into(),
+                        ),
+                        tone: if state == SyncState::Lost {
+                            EvaTone::Danger
+                        } else {
+                            EvaTone::Neutral
+                        },
+                        ..Default::default()
+                    },
+                    &visuals,
+                ),
+            ];
+            let divider = if self.theme.preset == EvaPreset::Original {
+                self.theme.palette.live.with_alpha(0.35)
+            } else {
+                self.theme.palette.border
+            };
+            let bottom_color = if self.theme.preset == EvaPreset::Original {
+                self.theme.palette.live
+            } else {
+                divider
+            };
             rows.push(
-                WidgetNode::row([
-                    super::display::stat_tile_with(
-                        &self.theme,
-                        &super::display::StatTileOptions {
-                            label: Some("SYNC RATIO".into()),
-                            label_jp: Some("同期率".into()),
-                            value: Some(format!("{:.1}", readout.ratio_percent).into()),
-                            unit: Some("%".into()),
-                            caption: Some("MEAN COS Δφ".into()),
-                            ..Default::default()
+                WidgetNode::breakpoint_grid(
+                    720,
+                    2,
+                    4,
+                    readouts.into_iter().enumerate().map(|(index, tile)| {
+                        tile.with_width(UiLength::Fill(1.0))
+                            // These four source readouts have the same three
+                            // fixed line boxes. Give the grid their exact
+                            // height so changing a signal does not remeasure
+                            // every nested glyph row.
+                            .with_height(UiLength::Px(
+                                if self.theme.preset == EvaPreset::Original {
+                                    89.0
+                                } else {
+                                    94.0
+                                } * self.theme.density,
+                            ))
+                            .with_key(format!("sync-readout-{index}"))
+                    }),
+                )
+                .with_gap(0.0)
+                .with_width(UiLength::Fill(1.0))
+                .with_component(UiPaint(crate::gpu_paint::primitive(
+                    crate::gpu_paint::EvaGpuPaint::SyncFrame {
+                        rect: ClipRect {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1.0,
+                            height: 1.0,
                         },
-                        &visuals,
-                    ),
-                    super::display::stat_tile_with(
-                        &self.theme,
-                        &super::display::StatTileOptions {
-                            label: Some("WORST OFFSET".into()),
-                            label_jp: Some("最大偏差".into()),
-                            value: Some(format!("{:+.1}", readout.worst_degrees).into()),
-                            unit: Some("°".into()),
-                            caption: worst_caption.map(Into::into),
-                            tone: if state == SyncState::Locked {
-                                EvaTone::Neutral
-                            } else {
-                                tone
-                            },
-                            ..Default::default()
+                        divider,
+                        bottom: bottom_color,
+                        bottom_width: if self.theme.preset == EvaPreset::Original {
+                            2.0
+                        } else {
+                            1.0
                         },
-                        &visuals,
-                    ),
-                    super::display::stat_tile_with(
-                        &self.theme,
-                        &super::display::StatTileOptions {
-                            label: Some("DRIFT RATE".into()),
-                            label_jp: Some("偏差速度".into()),
-                            value: Some(format!("{:+.1}", readout.drift_degrees_per_second).into()),
-                            unit: Some("°/s".into()),
-                            caption: Some(fastest.clone().into()),
-                            ..Default::default()
-                        },
-                        &visuals,
-                    ),
-                    super::display::stat_tile_with(
-                        &self.theme,
-                        &super::display::StatTileOptions {
-                            label: Some("OUT OF PHASE".into()),
-                            label_jp: Some("逸脱".into()),
-                            value: Some(
-                                format!("{}/{}", readout.out_of_phase, self.model.channels.len())
-                                    .into(),
-                            ),
-                            caption: Some(
-                                format!("LIMIT ±{:.0}°", self.model.threshold_degrees).into(),
-                            ),
-                            tone: if state == SyncState::Lost {
-                                EvaTone::Danger
-                            } else {
-                                EvaTone::Neutral
-                            },
-                            ..Default::default()
-                        },
-                        &visuals,
-                    ),
-                ])
-                .with_gap(8.0)
-                .with_height(UiLength::Px(104.0)),
+                    },
+                )))
+                .with_component(crate::gpu_paint::EvaDirectPaint),
             );
         }
         let mut scopes = Vec::new();

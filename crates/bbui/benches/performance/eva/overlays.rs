@@ -42,12 +42,40 @@ pub fn bench(c: &mut Criterion) {
             ))
         })
     });
+    c.bench_function("eva_overlays/dialog_with_content_build", |b| {
+        b.iter(|| {
+            black_box(overlays::dialog_with_content(
+                &theme,
+                "設定",
+                "ENTRY PLUG CONFIGURATION",
+                "Update the unit designation",
+                WidgetNode::text_field("UNIT DESIGNATION", "KESTREL-04"),
+                vec![ModalAction::new("commit", "COMMIT")],
+                &visuals,
+            ))
+        })
+    });
     c.bench_function("eva_overlays/alert_dialog_build", |b| {
         b.iter(|| {
             black_box(overlays::alert_dialog(
                 &theme,
                 "STOP CHANNEL",
                 "Confirm the shutdown",
+                vec![
+                    ModalAction::new("cancel", "CANCEL"),
+                    ModalAction::new("stop", "STOP CHANNEL"),
+                ],
+                &visuals,
+            ))
+        })
+    });
+    c.bench_function("eva_overlays/alert_dialog_with_content_build", |b| {
+        b.iter(|| {
+            black_box(overlays::alert_dialog_with_content(
+                &theme,
+                "STOP CHANNEL",
+                "Confirm the shutdown",
+                WidgetNode::label("Disconnect telemetry before reset"),
                 vec![
                     ModalAction::new("cancel", "CANCEL"),
                     ModalAction::new("stop", "STOP CHANNEL"),

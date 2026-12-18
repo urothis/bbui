@@ -163,7 +163,7 @@ def main() -> None:
     elif args.gauges:
         example, size, prefix = "eva_gauges_gallery", (1280, 980), "gauges-gallery"
     elif args.core_controls:
-        example, size, prefix = "eva_core_controls_gallery", (1280, 1510), "core-controls-gallery"
+        example, size, prefix = "eva_core_controls_gallery", (1280, 1740), "core-controls-gallery"
     elif args.system_map:
         example, size, prefix = "eva_system_map_gallery", (1320, 1720), "system-map-gallery"
     elif args.logic_flow:
@@ -233,9 +233,59 @@ def main() -> None:
                 env={
                     **os.environ,
                     "BBUI_EVA_OPEN_CONTENT_POPOVER": "1",
+                    "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
+                },
+                check=True,
+            )
+            tooltip_output = frames_dir / "tooltip"
+            subprocess.run(
+                [
+                    "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
+                    "capture_gallery", "--locked", "--", "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "BBUI_EVA_CAPTURE_OUTPUT": str(tooltip_output),
                     "BBUI_EVA_CAPTURE_OPEN_TOOLTIP": "1",
                     "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan"),
                 },
+                check=True,
+            )
+            for tone in ("dark", "light"):
+                shutil.copyfile(
+                    tooltip_output / f"overlay-gallery-{tone}.png",
+                    ROOT / f"docs/visuals/eva/examples/overlay-tooltip-{tone}.png",
+                )
+        if args.sync_block and not args.frames_dir:
+            subprocess.run(
+                [
+                    "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
+                    "narrow_readouts_use_two_columns", "--locked", "--", "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={**os.environ, "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
+                check=True,
+            )
+            subprocess.run(
+                [
+                    "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
+                    "host_channel_labels_reserve_their_measured_gutter", "--locked", "--",
+                    "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={**os.environ, "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
+                check=True,
+            )
+        if args.core_controls and not args.frames_dir:
+            subprocess.run(
+                [
+                    "cargo", "test", *profile_args, "-p", "bbui", "--example", example,
+                    "narrow_sliders_wrap_below_the_source_inline_breakpoints", "--locked", "--",
+                    "--ignored", "--nocapture",
+                ],
+                cwd=ROOT,
+                env={**os.environ, "WGPU_BACKEND": os.environ.get("WGPU_BACKEND", "vulkan")},
                 check=True,
             )
         paths = sorted(frames_dir.glob("[0-9][0-9][0-9].png"))
@@ -252,9 +302,9 @@ def main() -> None:
         if args.core_controls:
             screenshot = ROOT / "docs/visuals/eva/examples/core-controls-gallery-light.png"
             with Image.open(screenshot) as light:
-                for x in (90, 500, 900):
-                    if min(light.getpixel((x, 710))[:3]) < 190:
-                        raise RuntimeError(f"low-contrast light input fill near ({x}, 710) in {screenshot}")
+                for x in (300, 600, 1000):
+                    if min(light.getpixel((x, 970))[:3]) < 190:
+                        raise RuntimeError(f"low-contrast light input fill near ({x}, 970) in {screenshot}")
         if len(paths) != frame_count:
             raise RuntimeError(f"expected {frame_count} frames, got {len(paths)}")
         frames = []

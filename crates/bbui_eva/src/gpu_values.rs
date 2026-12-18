@@ -7,6 +7,38 @@ use bbui_style::Rgba;
 use bevy::math::Vec4;
 
 pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
+    if let EvaGpuPaint::SyncFrame {
+        rect,
+        divider,
+        bottom,
+        bottom_width,
+    } = primitive
+    {
+        if !valid_clip(*rect)
+            || !divider.is_finite()
+            || !bottom.is_finite()
+            || !bottom_width.is_finite()
+            || !(0.5..=4.0).contains(bottom_width)
+        {
+            return None;
+        }
+        let color = |value: Rgba| Vec4::new(value.0, value.1, value.2, value.3);
+        return Some(EvaGpuValues {
+            rect: *rect,
+            parameters: Vec4::new(*bottom_width, 720.0, 0.0, 13.0),
+            pointer: Vec4::ZERO,
+            background: Vec4::ZERO,
+            grid: color(*divider),
+            active: color(*bottom),
+            active_end: Vec4::ZERO,
+            accent: Vec4::ZERO,
+            ripple: Vec4::ZERO,
+            active_mid: Vec4::ZERO,
+            palette_options: Vec4::ZERO,
+            background_mid: Vec4::ZERO,
+            background_end: Vec4::ZERO,
+        });
+    }
     if let EvaGpuPaint::SolenoidGraph {
         rect,
         phase,

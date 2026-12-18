@@ -217,11 +217,11 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
                     label: Some("SECTOR N".into()),
                     shape: ZoneShape::Circle {
                         center: [-0.18, 0.18],
-                        radius: 0.32,
+                        radius: 0.18,
                     },
                     tone: TopoTone::Blue,
                     color: None,
-                    opacity: 0.24,
+                    opacity: 0.08,
                     contour_aware: true,
                 }],
             )

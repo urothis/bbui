@@ -1,6 +1,6 @@
 //! Host-owned register graph and deterministic intrusion schedule.
 
-use super::EvaTheme;
+use super::{EvaPreset, EvaTheme};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
 use bbui_style::Rgba;
@@ -754,6 +754,33 @@ pub struct FlowColors {
 impl FlowColors {
     pub fn from_theme(theme: &EvaTheme) -> Self {
         let p = theme.palette;
+        if theme.preset == EvaPreset::Original && theme.kind == bbui_style::ThemeKind::Dark {
+            // Logic Flow has its own phosphor palette in the published CSS.
+            // Preserve each source role until its corresponding semantic
+            // palette field changes; overriding one field must not reset all
+            // the other roles to the general Eva palette.
+            let preset = crate::EvaPalette::preset(theme.preset, theme.kind);
+            let choose = |value: Rgba, original: Rgba, source: Rgba| {
+                if value == original { source } else { value }
+            };
+            let rgb = |r: u8, g: u8, b: u8| {
+                Rgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0)
+            };
+            return Self {
+                background: choose(p.background, preset.background, rgb(1, 3, 2)),
+                grid: choose(p.border, preset.border, rgb(25, 52, 35)),
+                cell: choose(p.live, preset.live, rgb(147, 238, 177)),
+                breached: choose(p.danger, preset.danger, rgb(226, 58, 43)),
+                cell_gradient: None,
+                breached_gradient: None,
+                text: choose(p.text, preset.text, rgb(142, 234, 176)),
+                muted: choose(p.muted, preset.muted, rgb(96, 158, 117)),
+                link: choose(p.live, preset.live, rgb(134, 227, 168)),
+                link_gradient: None,
+                breached_link_gradient: None,
+                border: choose(p.border, preset.border, rgb(134, 227, 168)),
+            };
+        }
         Self {
             background: p.background,
             grid: p.border,
@@ -876,13 +903,17 @@ impl EvaLogicFlow {
 
     pub fn new(theme: EvaTheme, graph: Arc<FlowGraph>) -> Self {
         let colors = FlowColors::from_theme(&theme);
+        let mut style = FlowStyle::default();
+        if theme.preset == EvaPreset::Original && theme.kind == bbui_style::ThemeKind::Dark {
+            style.link_glow = 0.45;
+        }
         Self {
             theme,
             graph,
             breached: BTreeSet::new(),
             edge_breach: FlowEdgeBreach::Both,
             colors,
-            style: FlowStyle::default(),
+            style,
             pan: [0.0, 0.0],
             zoom: 1.0,
             positions: HashMap::new(),
@@ -1140,5 +1171,31 @@ mod tests {
             Arc::new(graph),
         );
         assert!(flow.is_breached("port"));
+    }
+
+    #[test]
+    fn original_flow_uses_source_phosphor_palette_and_custom_theme() {
+        use bbui_style::ThemeKind;
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let source = FlowColors::from_theme(&theme);
+        assert_eq!(
+            source.cell,
+            Rgba(147.0 / 255.0, 238.0 / 255.0, 177.0 / 255.0, 1.0)
+        );
+        assert_eq!(
+            source.breached,
+            Rgba(226.0 / 255.0, 58.0 / 255.0, 43.0 / 255.0, 1.0)
+        );
+        assert_eq!(
+            source.background,
+            Rgba(1.0 / 255.0, 3.0 / 255.0, 2.0 / 255.0, 1.0)
+        );
+        let mut custom = theme.palette;
+        custom.live = Rgba(0.1, 0.7, 0.8, 1.0);
+        let overridden = FlowColors::from_theme(&theme.with_palette(custom));
+        assert_eq!(overridden.cell, custom.live);
+        assert_eq!(overridden.link, custom.live);
+        assert_eq!(overridden.background, source.background);
+        assert_eq!(overridden.text, source.text);
     }
 }

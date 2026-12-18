@@ -78,6 +78,31 @@ pub(super) fn save_png_with_size(path: &std::path::Path, padded: &[u8], width: u
     .expect("save eva gallery capture");
 }
 
+#[allow(clippy::expect_used, dead_code)]
+pub(super) fn save_png_region(
+    path: &std::path::Path,
+    padded: &[u8],
+    source_width: u32,
+    region: [u32; 4],
+) {
+    let [left, top, width, height] = region;
+    let stride = ((source_width as usize * 4).div_ceil(256)) * 256;
+    let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+    for y in top..top + height {
+        let start = y as usize * stride + left as usize * 4;
+        pixels.extend_from_slice(&padded[start..start + width as usize * 4]);
+    }
+    image::save_buffer_with_format(
+        path,
+        &pixels,
+        width,
+        height,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .expect("save eva focused capture");
+}
+
 pub(super) fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {
     new_app_with_size(kind, WIDTH as u32, HEIGHT as u32)
 }
@@ -304,7 +329,7 @@ fn capture_gallery() {
             app.update();
             app.update();
             if std::env::var_os("BBUI_EVA_ANIMATE_OVERLAY_INTERACTIONS").is_some()
-                && [0, 35, 74, 110].contains(&frame)
+                && [0, 35, 74, 95, 110].contains(&frame)
             {
                 use bbui_core::{UiChildren, UiVisible};
                 let panel = keyed(app.world(), "content-popover-Original")
@@ -314,7 +339,7 @@ fn capture_gallery() {
                     .get::<UiChildren>(panel)
                     .expect("panel children")
                     .0[1];
-                let expected_panel = frame == 35 || frame == 74;
+                let expected_panel = frame == 35;
                 assert_eq!(
                     app.world()
                         .get::<UiVisible>(content)
@@ -330,10 +355,10 @@ fn capture_gallery() {
                     .expect("source tooltip state");
                 assert_eq!(
                     tooltip.visible,
-                    frame == 74,
+                    frame == 95,
                     "Tooltip dwell at frame {frame}"
                 );
-                if frame == 74 {
+                if frame == 95 {
                     assert_eq!(tooltip.reveal_progress, 1000);
                 }
             }

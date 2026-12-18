@@ -310,9 +310,9 @@ pub(crate) fn paint_eva_logic_flow_base(paint: &mut PaintEntityContext<'_>) {
             crate::gpu_paint::primitive(crate::gpu_paint::EvaGpuPaint::RadialOverlay {
                 rect,
                 color: Rgba(
-                    colors.cell.0,
-                    colors.cell.1,
-                    colors.cell.2,
+                    colors.cell.0 * 0.35,
+                    colors.cell.1 * 0.35,
+                    colors.cell.2 * 0.35,
                     (0.07 * flow.style.field_strength).min(1.0),
                 ),
                 center: [0.45, 0.45],

@@ -234,3 +234,139 @@ fn animate(world: &mut World, frame: usize) {
 #[path = "capture.rs"]
 #[allow(dead_code)]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter and refreshes narrow Sync stills"]
+fn narrow_readouts_use_two_columns_on_first_resized_layout() {
+    for (kind, suffix) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let (mut app, target) = capture::new_app(kind);
+        app.update();
+        let full = capture::keyed(app.world(), "full").expect("full Sync Block");
+        app.world_mut()
+            .get_mut::<UiInlineStyle>(full)
+            .expect("full block width style")
+            .set(
+                UiStyleProperty::Width,
+                UiStyleValue::Length(UiLength::Px(680.0)),
+            );
+        app.update();
+        let first = capture::keyed(app.world(), "sync-readout-0").expect("first readout");
+        let third = capture::keyed(app.world(), "sync-readout-2").expect("third readout");
+        let first = app
+            .world()
+            .get::<bbui_layout::UiLayoutResult>(first)
+            .unwrap()
+            .rect;
+        let third = app
+            .world()
+            .get::<bbui_layout::UiLayoutResult>(third)
+            .unwrap()
+            .rect;
+        assert_eq!(third.x, first.x);
+        assert!(third.y >= first.y + first.height);
+        let full_rect = app
+            .world()
+            .get::<bbui_layout::UiLayoutResult>(full)
+            .unwrap()
+            .rect;
+        let strips = app
+            .world()
+            .get::<bbui_core::UiChildren>(full)
+            .expect("full block children")
+            .0
+            .iter()
+            .copied()
+            .find(|child| {
+                app.world()
+                    .get::<bbui_core::UiKey>(*child)
+                    .is_some_and(|key| key.0 == "sync-strips")
+            })
+            .expect("full block offset strips");
+        let strips_rect = app
+            .world()
+            .get::<bbui_layout::UiLayoutResult>(strips)
+            .unwrap()
+            .rect;
+        assert!(
+            full_rect.y + full_rect.height >= strips_rect.y + strips_rect.height,
+            "{suffix}: full {full_rect:?}, strips {strips_rect:?}"
+        );
+        let pixels = capture::read_frame(&mut app, &target, 701);
+        capture::save_png(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../docs/visuals/eva/examples/sync-block-narrow-{suffix}.png"
+            )),
+            &pixels,
+        );
+        let stride = (WIDTH as usize * 4).div_ceil(256) * 256;
+        let pixel_at = |x: isize, y: isize| {
+            let offset = y as usize * stride + x as usize * 4;
+            &pixels[offset..offset + 3]
+        };
+        let has_divider = |x: f32, y: f32, vertical: bool| {
+            let x = x.round() as isize;
+            let y = y.round() as isize;
+            let background = if vertical {
+                pixel_at(x - 4, y)
+            } else {
+                pixel_at(x, y - 4)
+            };
+            (-2..=2).any(|offset| {
+                let pixel = if vertical {
+                    pixel_at(x + offset, y)
+                } else {
+                    pixel_at(x, y + offset)
+                };
+                pixel
+                    .iter()
+                    .zip(background)
+                    .map(|(ink, base)| ink.abs_diff(*base) as u16)
+                    .sum::<u16>()
+                    > 25
+            })
+        };
+        assert!(
+            has_divider(first.x + first.width, first.y + first.height * 0.5, true),
+            "GPU vertical readout divider is missing"
+        );
+        assert!(
+            has_divider(first.x + first.width * 0.5, first.y + first.height, false),
+            "GPU horizontal readout divider is missing"
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires Vulkan and refreshes the long-label signal stills"]
+fn host_channel_labels_reserve_their_measured_gutter() {
+    for (kind, suffix) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let (mut app, target) = capture::new_app(kind);
+        app.update();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<Entity, With<EvaSyncView>>();
+        let entities: Vec<Entity> = query.iter(app.world()).collect();
+        for entity in entities {
+            let Some(mut view) = app.world_mut().get_mut::<EvaSyncView>(entity) else {
+                continue;
+            };
+            let mut model = (*view.model).clone();
+            for (index, channel) in model.channels.iter_mut().enumerate() {
+                channel.label = format!("SUPERCONDUCTOR VECTOR {index:02}");
+            }
+            view.model = Arc::new(model);
+        }
+        app.update();
+        let pixels = capture::read_frame(&mut app, &target, 702);
+        capture::save_png_region(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../docs/visuals/eva/examples/sync-host-labels-{suffix}.png"
+            )),
+            &pixels,
+            WIDTH as u32,
+            [28, 122, 830, 714],
+        );
+    }
+}

@@ -341,7 +341,10 @@ pub(super) fn is_independent_intrinsic_change(world: &World, change: &LayoutInpu
                     UiLength::Px(_) | UiLength::Percent(_) | UiLength::Fill(_)
                 )
         }
-        UiLayoutMode::Overlay | UiLayoutMode::Grid { .. } | UiLayoutMode::ResponsiveGrid { .. } => {
+        UiLayoutMode::Overlay
+        | UiLayoutMode::Grid { .. }
+        | UiLayoutMode::ResponsiveGrid { .. }
+        | UiLayoutMode::BreakpointGrid { .. } => {
             (0..2).all(|axis| !changed[axis] || size_is_fixed(axis))
         }
         UiLayoutMode::Leaf | UiLayoutMode::Inline => false,

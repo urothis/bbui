@@ -4,8 +4,10 @@ use bbui::modal::ModalAction;
 #[cfg(test)]
 use bbui::modal::dismiss_dialog;
 use bbui::prelude::*;
+#[cfg(test)]
+use bbui_core::UiChildren;
 use bbui_eva::{
-    EvaPreset, EvaTheme, EvaVisuals,
+    EvaPreset, EvaTheme, EvaVisuals, controls,
     overlays::{self, AlarmLevel},
 };
 use bbui_layout::Rect;
@@ -13,6 +15,7 @@ use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, Theme, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
+use std::sync::OnceLock;
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 700.0;
@@ -32,8 +35,17 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     style
 }
 
+fn selected_preset() -> EvaPreset {
+    static PRESET: OnceLock<EvaPreset> = OnceLock::new();
+    *PRESET.get_or_init(|| match std::env::var("BBUI_EVA_PRESET").as_deref() {
+        Ok("modern") => EvaPreset::Modern,
+        Ok("mono") => EvaPreset::Mono,
+        _ => EvaPreset::Original,
+    })
+}
+
 fn modal(kind: ThemeKind, stage: usize) -> bbui::modal::ModalDialog {
-    let theme = EvaTheme::new(EvaPreset::Original, kind);
+    let theme = EvaTheme::new(selected_preset(), kind);
     let visuals = EvaVisuals::default();
     if stage == 1 {
         overlays::alert_dialog(
@@ -47,13 +59,15 @@ fn modal(kind: ThemeKind, stage: usize) -> bbui::modal::ModalDialog {
             &visuals,
         )
     } else {
-        overlays::dialog(
+        overlays::dialog_with_content(
             &theme,
-            "OPEN UNIT REPORT",
-            "The host owns this dialog and restores focus when it closes.",
+            "挿入管設定",
+            "ENTRY PLUG CONFIGURATION",
+            "Update unit callsign and neural dampening offset before launch confirmation.",
+            controls::input(&theme, "UNIT DESIGNATION", "KESTREL-04", &visuals),
             vec![
-                ModalAction::new("dismiss", "DISMISS"),
-                ModalAction::new("review", "REVIEW"),
+                ModalAction::new("dismiss", "CLOSE"),
+                ModalAction::new("review", "COMMIT"),
             ],
             &visuals,
         )
@@ -61,7 +75,7 @@ fn modal(kind: ThemeKind, stage: usize) -> bbui::modal::ModalDialog {
 }
 
 fn gallery(kind: ThemeKind, frame: usize) -> WidgetNode {
-    let theme = EvaTheme::new(EvaPreset::Original, kind);
+    let theme = EvaTheme::new(selected_preset(), kind);
     let heading = theme.palette.text;
     let stage = frame / 40;
     let level = if stage == 1 {
@@ -185,3 +199,45 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires Vulkan and checks interactive modal paint"]
+fn interactive_dialog_body_is_visible() {
+    let (mut app, target) = capture::new_app(ThemeKind::Dark);
+    for _ in 0..10 {
+        app.update();
+    }
+    let body = capture::keyed(app.world(), "modal:body").expect("modal body");
+    let content = app.world().get::<UiChildren>(body).expect("body child").0[0];
+    let field = app
+        .world()
+        .get::<UiChildren>(content)
+        .expect("field children")
+        .0[1];
+    let field_rect = app
+        .world()
+        .get::<bbui_layout::UiLayoutResult>(field)
+        .expect("field layout");
+    assert!(
+        field_rect.z > 10_002,
+        "field must paint above the modal card"
+    );
+    let rect = field_rect.rect;
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(160),
+    ));
+    app.update();
+    let pixels = capture::read_frame(&mut app, &target, 505);
+    let stride = ((WIDTH as usize * 4).div_ceil(256)) * 256;
+    let mut painted = 0;
+    for y in rect.y as usize..(rect.y + rect.height) as usize {
+        for x in rect.x as usize..(rect.x + rect.width) as usize {
+            let at = y * stride + x * 4;
+            if pixels[at] > 120 && pixels[at + 1] > 55 && pixels[at + 2] < 100 {
+                painted += 1;
+            }
+        }
+    }
+    assert!(painted > 80, "native input border and text must be visible");
+}

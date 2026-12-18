@@ -14,7 +14,7 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Radio Group | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Segmented Control | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Select | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
-| Slider | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
+| Slider | [core-controls](../visuals/eva/animations/core-controls-gallery.webp); [narrow dark](../visuals/eva/examples/core-controls-narrow-dark.png) and [narrow light](../visuals/eva/examples/core-controls-narrow-light.png) show wrapped scalar and range controls |
 | Switch | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Toggle Group | [core-controls](../visuals/eva/animations/core-controls-gallery.webp) |
 | Accordion | [disclosures](../visuals/eva/animations/disclosures-gallery.webp) · [narrow dark](../visuals/eva/examples/disclosures-narrow-dark.png) · [narrow light](../visuals/eva/examples/disclosures-narrow-light.png) |
@@ -31,7 +31,7 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Emergency | [full-window takeover](../visuals/eva/animations/emergency-takeover-gallery.webp) |
 | Popover | [overlays](../visuals/eva/animations/overlay-gallery.webp): host-opened panel and return to closed state |
 | Toast | [overlays](../visuals/eva/animations/overlay-gallery.webp) |
-| Tooltip | [overlays](../visuals/eva/animations/overlay-gallery.webp): pointer dwell, reveal, and departure |
+| Tooltip | [overlays](../visuals/eva/animations/overlay-gallery.webp): pointer dwell, reveal, and departure; [dark](../visuals/eva/examples/overlay-tooltip-dark.png) and [light](../visuals/eva/examples/overlay-tooltip-light.png) open-state stills |
 | Tabs | [catalog](../visuals/eva/animations/catalog-gallery.webp) |
 | Area Chart | [charts](../visuals/eva/animations/chart-gallery.webp) |
 | Bar Chart | [charts](../visuals/eva/animations/chart-gallery.webp) |
@@ -50,7 +50,7 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | System Map | [system-map](../visuals/eva/animations/system-map-gallery.webp) |
 | Topographic Map | [topography](../visuals/eva/animations/topography-gallery.webp): slow source-speed orbit and BBUI scan sweep; [STACK](../visuals/eva/examples/topography-view-stack-dark.png) in all presets; [EXPAND](../visuals/eva/examples/topography-view-expanded-dark.png) |
 | Table | [catalog](../visuals/eva/animations/catalog-gallery.webp) |
-| Sync Block | [sync-block](../visuals/eva/animations/sync-block-gallery.webp) |
+| Sync Block | [sync-block](../visuals/eva/animations/sync-block-gallery.webp); [narrow dark](../visuals/eva/examples/sync-block-narrow-dark.png) and [narrow light](../visuals/eva/examples/sync-block-narrow-light.png) show its two-column readouts; [long labels dark](../visuals/eva/examples/sync-host-labels-dark.png) and [long labels light](../visuals/eva/examples/sync-host-labels-light.png) check the shared measured gutter |
 
 Dark and light screenshots for each clip are indexed in [the visuals catalog](../visuals/README.md). Regenerate a clip with `python3 scripts/eva/capture_animations.py --release --<gallery>` using the gallery name shown in the animation link; omit the gallery flag for the overview.
 

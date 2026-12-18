@@ -20,6 +20,12 @@ pub enum AlarmTapeMode {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum EvaGpuPaint {
+    SyncFrame {
+        rect: ClipRect,
+        divider: Rgba,
+        bottom: Rgba,
+        bottom_width: f32,
+    },
     ChamferedRect {
         rect: ClipRect,
         fill: Rgba,
@@ -141,6 +147,7 @@ pub enum EvaGpuPaint {
 impl EvaGpuPaint {
     pub fn rect(&self) -> ClipRect {
         match self {
+            Self::SyncFrame { rect, .. } => *rect,
             Self::ChamferedRect { rect, .. } => *rect,
             Self::CutCornerRect { rect, .. } => *rect,
             Self::HexField { rect, .. } => *rect,
@@ -156,6 +163,7 @@ impl EvaGpuPaint {
 
     pub fn with_rect(mut self, next: ClipRect) -> Self {
         match &mut self {
+            Self::SyncFrame { rect, .. } => *rect = next,
             Self::ChamferedRect { rect, .. } => *rect = next,
             Self::CutCornerRect { rect, .. } => *rect = next,
             Self::HexField { rect, .. } => *rect = next,

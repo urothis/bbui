@@ -36,6 +36,28 @@ impl ModalAction {
     }
 }
 
+fn raise_modal_content(node: &mut WidgetNode) {
+    let local_z = node
+        .style
+        .as_ref()
+        .and_then(|style| style.0.get(&UiStyleProperty::ZIndex))
+        .and_then(|value| match value {
+            UiStyleValue::Integer(value) => Some(*value),
+            _ => None,
+        })
+        .or_else(|| node.layout.as_ref().map(|layout| layout.z_index))
+        .unwrap_or_default();
+    if local_z < 10_000 {
+        node.style.get_or_insert_with(UiInlineStyle::default).set(
+            UiStyleProperty::ZIndex,
+            UiStyleValue::Integer((10_004 + local_z).max(10_003)),
+        );
+    }
+    for child in &mut node.children {
+        raise_modal_content(child);
+    }
+}
+
 /// The host owns the decision represented by each action ID.
 #[derive(Debug, Clone)]
 pub struct ModalDialog {
@@ -279,7 +301,13 @@ impl ModalDialog {
         .with_width(UiLength::Fill(1.0))
         .with_padding(appearance.padding)
         .with_gap(appearance.gap);
-        let card = self.content.unwrap_or(default_card);
+        let mut card = self.content.unwrap_or(default_card);
+        // Custom trees may contain ordinary controls whose local z-index is
+        // zero. The card surface sits at 10_002, so those controls otherwise
+        // occupy layout space while their paint remains hidden behind it.
+        for child in &mut card.children {
+            raise_modal_content(child);
+        }
         let card = if let Some(paint) = appearance.card_paint {
             card.with_paint(paint)
         } else {

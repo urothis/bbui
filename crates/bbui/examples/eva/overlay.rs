@@ -71,7 +71,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, window: Entity) -> Wid
             .to_owned(),
         )
     });
-    toast = toast.with_height(UiLength::Px(250.0));
+    toast = toast.with_height(UiLength::Px(205.0));
     WidgetNode::column([
         WidgetNode::label(name.to_uppercase())
             .with_style(text_style(theme.palette.live, 24.0))
@@ -260,9 +260,9 @@ fn animate(world: &mut World, frame: usize) {
         if let Some(entity) = capture::keyed(world, "content-popover-Original")
             && let Some(mut panel) = world.get_mut::<bbui::widgets::PopoverPanel>(entity)
         {
-            panel.options.open = (16..88).contains(&frame);
+            panel.options.open = (16..60).contains(&frame);
         }
-        if frame == 45 || frame == 105 {
+        if frame == 65 || frame == 105 {
             use bbui_core::{UiChildren, UiInputEvent, UiInputQueue};
             use bbui_layout::UiLayoutResult;
             let host = capture::keyed(world, "tooltip-Original").expect("source tooltip host");
@@ -272,7 +272,7 @@ fn animate(world: &mut World, frame: usize) {
                 .find(|entry| entry.contains::<PrimaryWindow>())
                 .expect("capture window")
                 .id();
-            let position = if frame == 45 {
+            let position = if frame == 65 {
                 let rect = world
                     .get::<UiLayoutResult>(trigger)
                     .expect("tooltip trigger layout")

@@ -13,6 +13,11 @@ pub enum WidgetContainer {
         min_cell_width: u32,
         max_columns: usize,
     },
+    BreakpointGrid {
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+    },
     Flex {
         direction: UiFlexDirection,
         wrap: bool,
@@ -373,6 +378,21 @@ impl WidgetNode {
             children,
         )
     }
+    pub fn breakpoint_grid(
+        breakpoint: u32,
+        narrow_columns: usize,
+        wide_columns: usize,
+        children: impl IntoIterator<Item = Self>,
+    ) -> Self {
+        Self::container(
+            WidgetContainer::BreakpointGrid {
+                breakpoint,
+                narrow_columns,
+                wide_columns,
+            },
+            children,
+        )
+    }
     pub fn flex(
         direction: UiFlexDirection,
         wrap: bool,
@@ -639,9 +659,9 @@ impl WidgetNode {
         let role = match kind {
             WidgetContainer::Row => Some("layout-row"),
             WidgetContainer::Column => Some("layout-column"),
-            WidgetContainer::Grid { .. } | WidgetContainer::ResponsiveGrid { .. } => {
-                Some("layout-grid")
-            }
+            WidgetContainer::Grid { .. }
+            | WidgetContainer::ResponsiveGrid { .. }
+            | WidgetContainer::BreakpointGrid { .. } => Some("layout-grid"),
             WidgetContainer::Flex { .. } => Some("layout-flex"),
             WidgetContainer::Inline => Some("layout-inline"),
             WidgetContainer::MenuBar

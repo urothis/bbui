@@ -120,21 +120,48 @@ pub fn dialog_appearance(
         UiStyleProperty::BorderWidth,
         UiStyleValue::Scalar(if fui { 1.0 } else { 2.5 } * theme.density),
     );
-    appearance.card_effects = Some(UiVisualEffects::default().with_border(
-        if visuals.gradient.is_empty() {
-            UiBorderEffect::solid(
-                border,
-                if fui { 1.0 } else { 2.5 } * theme.density,
-                theme.corner_radius,
-            )
+    let mut card_effects = UiVisualEffects::default().with_border(if visuals.gradient.is_empty() {
+        UiBorderEffect::solid(
+            border,
+            if fui { 1.0 } else { 2.5 } * theme.density,
+            theme.corner_radius,
+        )
+    } else {
+        UiBorderEffect::gradient(
+            visuals.gradient.iter().copied(),
+            if fui { 1.0 } else { 2.5 } * theme.density,
+            theme.corner_radius,
+        )
+    });
+    let glow_strength = visuals.glow_strength.unwrap_or_else(|| {
+        if theme.preset == EvaPreset::Original {
+            if tone == EvaTone::Danger {
+                if theme.kind == ThemeKind::Dark {
+                    0.32
+                } else {
+                    0.16
+                }
+            } else if theme.kind == ThemeKind::Dark {
+                0.25
+            } else {
+                0.14
+            }
         } else {
-            UiBorderEffect::gradient(
-                visuals.gradient.iter().copied(),
-                if fui { 1.0 } else { 2.5 } * theme.density,
-                theme.corner_radius,
-            )
-        },
-    ));
+            0.0
+        }
+    });
+    if glow_strength > 0.0 {
+        // The native shadow falloff extends farther than CSS box-shadow at the
+        // same nominal radius; these values match the published visible halo.
+        let blur = if tone == EvaTone::Danger { 9.0 } else { 8.0 } * theme.density;
+        card_effects.edge_glow = Some(if visuals.gradient.is_empty() {
+            UiEdgeGlow::solid(border, blur, 0.0).with_strength(glow_strength)
+        } else {
+            UiEdgeGlow::gradient(visuals.gradient.iter().copied(), blur, 0.0)
+                .with_strength(glow_strength)
+        });
+    }
+    appearance.card_effects = Some(card_effects);
     let mut content_style = colored_style(theme, foreground, background, border);
     content_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
     appearance.content_style = content_style;
@@ -238,11 +265,50 @@ pub fn dialog_with_japanese(
         &title,
         &message,
         &actions,
-        false,
+        DialogContentOptions {
+            body: None,
+            emergency: false,
+        },
     );
     ModalDialog::new(title, message, actions)
         .with_appearance(appearance)
         .with_content(content)
+}
+
+/// Source heading and an arbitrary interactive BBUI body inside the modal.
+/// The native modal keeps its focus scope and routes its action IDs to the host.
+pub fn dialog_with_content(
+    theme: &EvaTheme,
+    japanese: impl Into<String>,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    body: WidgetNode,
+    actions: Vec<ModalAction>,
+    visuals: &EvaVisuals,
+) -> ModalDialog {
+    let title = title.into();
+    let message = message.into();
+    let appearance = dialog_appearance(theme, EvaTone::Live, visuals);
+    let content = source_dialog_content(
+        theme,
+        &appearance,
+        &japanese.into(),
+        &title,
+        &message,
+        &actions,
+        DialogContentOptions {
+            body: Some(body),
+            emergency: false,
+        },
+    );
+    ModalDialog::new(title, message, actions)
+        .with_appearance(appearance)
+        .with_content(content)
+}
+
+struct DialogContentOptions {
+    body: Option<WidgetNode>,
+    emergency: bool,
 }
 
 fn source_dialog_content(
@@ -252,8 +318,9 @@ fn source_dialog_content(
     title: &str,
     message: &str,
     actions: &[ModalAction],
-    emergency: bool,
+    options: DialogContentOptions,
 ) -> WidgetNode {
+    let DialogContentOptions { body, emergency } = options;
     let mut jp_style = colored_style(
         theme,
         theme.palette.danger,
@@ -310,7 +377,7 @@ fn source_dialog_content(
     });
     let mut actions_layout = UiLayoutNode::row(10.0 * theme.density);
     actions_layout.justify_content = UiJustify::End;
-    let inner = WidgetNode::column([
+    let mut content = vec![
         WidgetNode::label(japanese)
             .with_key("modal:jp")
             .with_style(jp_style)
@@ -319,13 +386,25 @@ fn source_dialog_content(
             .with_role("presentation"),
         title_node,
         message_node,
+    ];
+    if let Some(body) = body {
+        let mut body_style = UiInlineStyle::default();
+        body_style.set(UiStyleProperty::ZIndex, UiStyleValue::Integer(10_004));
+        content.push(
+            WidgetNode::column([body])
+                .with_key("modal:body")
+                .with_style(body_style),
+        );
+    }
+    content.push(
         WidgetNode::row(buttons)
             .with_layout(actions_layout)
             .with_width(UiLength::Fill(1.0)),
-    ])
-    .with_padding(appearance.padding)
-    .with_gap(appearance.gap)
-    .with_width(UiLength::Fill(1.0));
+    );
+    let inner = WidgetNode::column(content)
+        .with_padding(appearance.padding)
+        .with_gap(appearance.gap)
+        .with_width(UiLength::Fill(1.0));
     let mut children = Vec::with_capacity(if emergency { 2 } else { 1 });
     if emergency {
         let mut hazard_style = UiInlineStyle::default();
@@ -375,6 +454,29 @@ pub fn alert_dialog(
     theme: &EvaTheme,
     title: impl Into<String>,
     message: impl Into<String>,
+    actions: Vec<ModalAction>,
+    visuals: &EvaVisuals,
+) -> ModalDialog {
+    alert_dialog_with_optional_content(theme, title, message, None, actions, visuals)
+}
+
+/// Destructive confirmation with arbitrary interactive BBUI body content.
+pub fn alert_dialog_with_content(
+    theme: &EvaTheme,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    body: WidgetNode,
+    actions: Vec<ModalAction>,
+    visuals: &EvaVisuals,
+) -> ModalDialog {
+    alert_dialog_with_optional_content(theme, title, message, Some(body), actions, visuals)
+}
+
+fn alert_dialog_with_optional_content(
+    theme: &EvaTheme,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    body: Option<WidgetNode>,
     actions: Vec<ModalAction>,
     visuals: &EvaVisuals,
 ) -> ModalDialog {
@@ -433,8 +535,18 @@ pub fn alert_dialog(
     }
     let title = title.into();
     let message = message.into();
-    let content =
-        source_dialog_content(theme, &appearance, "警報", &title, &message, &actions, true);
+    let content = source_dialog_content(
+        theme,
+        &appearance,
+        "警報",
+        &title,
+        &message,
+        &actions,
+        DialogContentOptions {
+            body,
+            emergency: true,
+        },
+    );
     ModalDialog::new(title, message, actions)
         .with_appearance(appearance)
         .with_content(content)
@@ -1562,6 +1674,44 @@ mod tests {
     }
 
     #[test]
+    fn source_dialogs_keep_interactive_body_keys_inside_the_focus_scope() {
+        let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let body = || WidgetNode::button("CHOOSE UNIT").with_key("unit-choice");
+        let dialog = dialog_with_content(
+            &theme,
+            "設定",
+            "Entry plug configuration",
+            "Select a unit",
+            body(),
+            vec![ModalAction::new("commit", "COMMIT")],
+            &EvaVisuals::default(),
+        );
+        let inner = &dialog
+            .content
+            .as_ref()
+            .expect("custom dialog body")
+            .children[0];
+        assert_eq!(inner.children[3].key.as_deref(), Some("modal:body"));
+        assert_eq!(
+            inner.children[3].children[0].key.as_deref(),
+            Some("unit-choice")
+        );
+        let alert = alert_dialog_with_content(
+            &theme,
+            "Stop?",
+            "Disconnect this channel?",
+            body(),
+            vec![ModalAction::new("stop", "STOP")],
+            &EvaVisuals::default(),
+        );
+        let inner = &alert.content.as_ref().expect("custom alert body").children[1];
+        assert_eq!(
+            inner.children[3].children[0].key.as_deref(),
+            Some("unit-choice")
+        );
+    }
+
+    #[test]
     fn source_dialog_uses_distinct_title_and_description_roles() {
         let theme = EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let appearance = dialog_appearance(&theme, EvaTone::Live, &EvaVisuals::default());
@@ -1583,6 +1733,12 @@ mod tests {
         );
         assert_eq!(appearance.title_letter_spacing, Some(1.1));
         assert_eq!(appearance.max_width, 480.0);
+        let live_glow = appearance
+            .card_effects
+            .as_ref()
+            .and_then(|effects| effects.edge_glow.as_ref())
+            .expect("Original Dialog source glow");
+        assert_eq!((live_glow.blur, live_glow.strength), (8.0, 0.25));
         assert_eq!(
             appearance.title_style.0.get(&UiStyleProperty::ZIndex),
             Some(&UiStyleValue::Integer(10_004))
@@ -1597,5 +1753,32 @@ mod tests {
             Some(&UiStyleValue::Scalar(18.0))
         );
         assert_eq!(modern_appearance.title_letter_spacing, Some(0.9));
+        assert!(
+            modern_appearance
+                .card_effects
+                .as_ref()
+                .is_some_and(|effects| effects.edge_glow.is_none())
+        );
+        let emergency = dialog_appearance(&theme, EvaTone::Danger, &EvaVisuals::default());
+        let emergency_glow = emergency
+            .card_effects
+            .as_ref()
+            .and_then(|effects| effects.edge_glow.as_ref())
+            .expect("Original Alert Dialog source glow");
+        assert_eq!((emergency_glow.blur, emergency_glow.strength), (9.0, 0.32));
+        let disabled = dialog_appearance(
+            &theme,
+            EvaTone::Live,
+            &EvaVisuals {
+                glow_strength: Some(0.0),
+                ..Default::default()
+            },
+        );
+        assert!(
+            disabled
+                .card_effects
+                .as_ref()
+                .is_some_and(|effects| effects.edge_glow.is_none())
+        );
     }
 }

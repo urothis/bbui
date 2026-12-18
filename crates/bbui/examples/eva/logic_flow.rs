@@ -5,8 +5,8 @@ use bbui_eva::flow::{FlowIntrusion, FlowIntrusionOptions};
 use bbui_eva::{
     EvaPreset, EvaTheme,
     flow::{
-        EvaLogicFlow, FlowBanner, FlowCell, FlowEndpoint, FlowGraph, FlowLink, FlowListing,
-        FlowListingSection, FlowNode, FlowPort, FlowStack, FlowTag,
+        EvaLogicFlow, FlowCell, FlowEndpoint, FlowGraph, FlowLink, FlowListing, FlowListingSection,
+        FlowNode, FlowPort, FlowStack, FlowTag,
     },
 };
 use bbui_layout::Rect;
@@ -66,7 +66,7 @@ fn graph() -> Option<Arc<FlowGraph>> {
             label: "B-1".into(),
         },
     ];
-    let mut b = FlowStack::new(
+    let b = FlowStack::new(
         "b",
         "RXsys",
         [-340.0, 20.0],
@@ -84,15 +84,6 @@ fn graph() -> Option<Arc<FlowGraph>> {
             ],
         ),
     );
-    b.banner = Some(FlowBanner {
-        text: "MAIN".into(),
-        sub: vec![
-            "kmain".into(),
-            "rv 4".into(),
-            "op 1.3".into(),
-            "k4 sys".into(),
-        ],
-    });
     let mut listing = FlowListing::generated("c", "ASSEMBLY / 03", [-90.0, 34.0], 42, 12);
     listing.ports = vec![
         FlowPort {
@@ -205,12 +196,6 @@ fn view(preset: EvaPreset, kind: ThemeKind, graph: Arc<FlowGraph>) -> EvaLogicFl
             .unwrap_or(graph)
     };
     let mut flow = EvaLogicFlow::new(EvaTheme::new(preset, kind), graph);
-    flow.breached = [
-        "a0", "a1", "a2", "a3", "a4", "b0", "b1", "b2", "b3", "c0", "d0",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
     if preset == EvaPreset::Modern {
         flow.colors.cell_gradient = Some([flow.theme().palette.live, flow.theme().palette.caution]);
         flow.colors.breached_gradient =
@@ -358,12 +343,15 @@ fn animate(world: &mut World, frame: usize) {
                 })
         })
     });
-    let progress = frame as f32 / 119.0;
+    // Hold the source's nominal mint state before the host starts intrusion.
+    let progress = frame.saturating_sub(6) as f32 / 113.0;
     for key in ["flow-original", "flow-modern", "flow-mono"] {
         if let Some(entity) = capture::keyed(world, key)
             && let Some(mut flow) = world.get_mut::<EvaLogicFlow>(entity)
         {
-            if let Some((intrusion, first_listing_hit, scan_ms)) = intrusion {
+            if frame >= 6
+                && let Some((intrusion, first_listing_hit, scan_ms)) = intrusion
+            {
                 let elapsed = (intrusion.total_ms() as f32 * progress) as u32;
                 if flow.breached.len() != intrusion.step(elapsed) {
                     flow.breached = intrusion.breached_at(elapsed);

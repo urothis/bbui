@@ -186,6 +186,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
                 )
                 .with_height(UiLength::Px(104.0)),
                 controls::slider(&theme, "SYNC RATIO", 68.0, 0.0, 100.0, 1.0, &plain)
+                    .with_key(format!("sync-ratio-{name}"))
                     .with_height(UiLength::Px(55.0)),
                 controls::range_slider(
                     &theme,
@@ -371,3 +372,57 @@ fn animate(world: &mut World, frame: usize) {
 #[cfg(test)]
 #[path = "capture.rs"]
 mod capture;
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a Vulkan render adapter and refreshes narrow Slider stills"]
+fn narrow_sliders_wrap_below_the_source_inline_breakpoints() {
+    for (kind, suffix) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
+        let (mut app, target) = capture::new_app(kind);
+        app.update();
+        for name in ["original", "modern", "mono"] {
+            for (key, width) in [("sync-ratio", 245.0), ("signal-band", 280.0)] {
+                let entity = capture::keyed(app.world(), &format!("{key}-{name}"))
+                    .expect("source Slider row");
+                app.world_mut()
+                    .get_mut::<UiInlineStyle>(entity)
+                    .expect("Slider inline style")
+                    .set(
+                        UiStyleProperty::Width,
+                        UiStyleValue::Length(UiLength::Px(width)),
+                    );
+            }
+        }
+        app.update();
+        let mut bounds = [f32::INFINITY, f32::INFINITY, 0.0_f32, 0.0_f32];
+        for name in ["original", "modern", "mono"] {
+            for (key, width) in [("sync-ratio", 245.0), ("signal-band", 280.0)] {
+                let entity = capture::keyed(app.world(), &format!("{key}-{name}"))
+                    .expect("source Slider row");
+                let rect = app
+                    .world()
+                    .get::<bbui_layout::UiLayoutResult>(entity)
+                    .expect("Slider layout")
+                    .rect;
+                assert!((rect.width - width).abs() < 0.1, "{name} {key}: {rect:?}");
+                bounds[0] = bounds[0].min(rect.x);
+                bounds[1] = bounds[1].min(rect.y);
+                bounds[2] = bounds[2].max(rect.x + rect.width);
+                bounds[3] = bounds[3].max(rect.y + rect.height);
+            }
+        }
+        let pixels = capture::read_frame(&mut app, &target, 702);
+        let left = (bounds[0] - 10.0).max(0.0).floor() as u32;
+        let top = (bounds[1] - 10.0).max(0.0).floor() as u32;
+        let right = (bounds[2] + 10.0).min(WIDTH).ceil() as u32;
+        let bottom = (bounds[3] + 10.0).min(HEIGHT).ceil() as u32;
+        capture::save_png_region(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../docs/visuals/eva/examples/core-controls-narrow-{suffix}.png"
+            )),
+            &pixels,
+            WIDTH as u32,
+            [left, top, right - left, bottom - top],
+        );
+    }
+}

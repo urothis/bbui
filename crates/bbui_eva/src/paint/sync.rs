@@ -155,12 +155,37 @@ struct SyncHeaderWidths {
     unit: Option<String>,
     caption_width: f32,
     unit_width: f32,
+    channel_labels: Vec<String>,
+    channel_width: f32,
 }
 
 impl SyncHeaderWidths {
     fn matches(&self, view: &EvaSyncView, unit: &Option<String>) -> bool {
-        self.caption == view.caption && self.caption_jp == view.caption_jp && self.unit == *unit
+        self.caption == view.caption
+            && self.caption_jp == view.caption_jp
+            && self.unit == *unit
+            && self.channel_labels.len() == view.model.channels.len()
+            && self
+                .channel_labels
+                .iter()
+                .zip(&view.model.channels)
+                .all(|(cached, channel)| cached == &channel.label)
     }
+}
+
+fn sync_label_gutter(rect_width: f32, measured_width: f32, show_labels: bool) -> f32 {
+    if !show_labels {
+        return 0.0;
+    }
+    (measured_width + 12.0)
+        .max(68.0)
+        .min((rect_width - 110.0).max(68.0))
+}
+
+#[derive(Clone, Copy)]
+struct SyncPlotGeometry {
+    rect: ClipRect,
+    label_gutter: f32,
 }
 
 fn measure_sync_header_width(
@@ -248,6 +273,29 @@ fn sync_text(
             text: text.into(),
             color,
             max_width: (clip.x + clip.width - origin[0]).max(1.0),
+            wrap: false,
+            style: typeface.0.get(typeface.1),
+        },
+    ));
+}
+
+fn sync_text_bounded(
+    output: &mut Vec<DrawItem>,
+    clip: ClipRect,
+    z: i32,
+    origin: [f32; 2],
+    text: impl Into<String>,
+    color: Rgba,
+    typeface: (&SyncTextStyles, SyncTextRole, f32),
+) {
+    output.push(item(
+        clip,
+        z,
+        Primitive::TextShared {
+            origin,
+            text: text.into(),
+            color,
+            max_width: typeface.2.max(1.0),
             wrap: false,
             style: typeface.0.get(typeface.1),
         },
@@ -385,6 +433,12 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         let styles = styles.clone();
         let caption = view.caption.clone();
         let caption_jp = view.caption_jp.clone();
+        let channel_labels: Vec<String> = view
+            .model
+            .channels
+            .iter()
+            .map(|channel| channel.label.clone())
+            .collect();
         Some(SyncHeaderWidths {
             caption_width: measure_sync_header_width(
                 paint.world,
@@ -398,6 +452,18 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
                 SyncTextRole::Unit,
                 unit.as_deref(),
             ),
+            channel_width: channel_labels
+                .iter()
+                .map(|label| {
+                    measure_sync_header_width(
+                        paint.world,
+                        &styles,
+                        SyncTextRole::Channel,
+                        Some(label),
+                    )
+                })
+                .fold(0.0, f32::max),
+            channel_labels,
             caption,
             caption_jp,
             unit: unit.clone(),
@@ -437,38 +503,62 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             color: palette.border,
         },
     ));
+    let unit_display_width = header.unit_width.min(rect.width * 0.3);
+    let unit_x = rect.x + rect.width - unit_display_width - 9.0;
+    let caption_jp_limit = if unit.is_some() {
+        unit_x - 24.0
+    } else {
+        rect.x + rect.width - 24.0
+    };
+    let caption_jp_x = (rect.x + (header.caption_width + 30.0).max(145.0))
+        .min(caption_jp_limit)
+        .max(rect.x + 24.0);
     if let Some(caption) = &view.caption {
-        sync_text(
+        let next_x = if view.caption_jp.is_some() {
+            caption_jp_x
+        } else if unit.is_some() {
+            unit_x
+        } else {
+            rect.x + rect.width - 9.0
+        };
+        sync_text_bounded(
             output,
             clip,
             z + 3,
             [rect.x + 10.0, rect.y + 7.0],
             caption.clone(),
             palette.muted,
-            (styles, SyncTextRole::Caption),
+            (styles, SyncTextRole::Caption, next_x - rect.x - 20.0),
         );
     }
     if let Some(caption_jp) = &view.caption_jp {
-        let caption_end = header.caption_width + 30.0;
-        sync_text(
+        sync_text_bounded(
             output,
             clip,
             z + 3,
-            [rect.x + caption_end.max(145.0), rect.y + 7.0],
+            [caption_jp_x, rect.y + 7.0],
             caption_jp.clone(),
             palette.muted,
-            (styles, SyncTextRole::CaptionJp),
+            (
+                styles,
+                SyncTextRole::CaptionJp,
+                if unit.is_some() {
+                    unit_x - caption_jp_x - 8.0
+                } else {
+                    rect.x + rect.width - caption_jp_x - 9.0
+                },
+            ),
         );
     }
     if let Some(unit) = &unit {
-        sync_text(
+        sync_text_bounded(
             output,
             clip,
             z + 3,
-            [rect.x + rect.width - header.unit_width - 9.0, rect.y + 7.0],
+            [unit_x, rect.y + 7.0],
             unit.clone(),
             palette.muted,
-            (styles, SyncTextRole::Unit),
+            (styles, SyncTextRole::Unit, unit_display_width),
         );
     }
     let heading_height = if view.caption.is_some() || view.caption_jp.is_some() || unit.is_some() {
@@ -476,10 +566,24 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     } else {
         10.0
     };
+    // Source labels fit in a 68 px gutter. Longer host labels get a measured
+    // gutter, bounded so the plot keeps useful width on a compact card.
+    let label_gutter = sync_label_gutter(rect.width, header.channel_width, view.show_labels);
     let plot = ClipRect {
-        x: rect.x + if view.show_labels { 78.0 } else { 12.0 },
+        x: rect.x
+            + if view.show_labels {
+                label_gutter + 10.0
+            } else {
+                12.0
+            },
         y: rect.y + heading_height,
-        width: (rect.width - if view.show_labels { 98.0 } else { 24.0 }).max(1.0),
+        width: (rect.width
+            - if view.show_labels {
+                label_gutter + 30.0
+            } else {
+                24.0
+            })
+        .max(1.0),
         height: (rect.height
             - heading_height
             - if view.show_scale || view.show_time_axis {
@@ -490,10 +594,21 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         .max(1.0),
     };
     match view.kind {
-        SyncViewKind::PhasePlot => paint_phase_plot(output, clip, z, view, plot, styles),
-        SyncViewKind::OffsetStrips => {
-            paint_offset_strips(output, clip, z, view, plot, reduced_motion, styles)
+        SyncViewKind::PhasePlot => {
+            paint_phase_plot(output, clip, z, view, plot, label_gutter, styles)
         }
+        SyncViewKind::OffsetStrips => paint_offset_strips(
+            output,
+            clip,
+            z,
+            view,
+            SyncPlotGeometry {
+                rect: plot,
+                label_gutter,
+            },
+            reduced_motion,
+            styles,
+        ),
         SyncViewKind::Scope => paint_scope(output, clip, z, view, plot, reduced_motion, styles),
     }
     if let Some(styles) = new_styles {
@@ -801,6 +916,7 @@ fn paint_phase_plot(
     z: i32,
     view: &EvaSyncView,
     plot: ClipRect,
+    label_gutter: f32,
     styles: &SyncTextStyles,
 ) {
     let palette = view.theme.palette;
@@ -857,17 +973,21 @@ fn paint_phase_plot(
                 * 0.5;
         let color = channel_color(view, index);
         if view.show_labels {
-            sync_text(
+            sync_text_bounded(
                 output,
                 clip,
                 z + 6,
-                [plot.x - 68.0, start_y - 6.0],
+                [plot.x - label_gutter, start_y - 6.0],
                 channel.label.clone(),
                 color,
-                (styles, SyncTextRole::Channel),
+                (styles, SyncTextRole::Channel, label_gutter - 8.0),
             );
         }
-        let source_lead = if view.show_labels { 84.0 } else { 16.0 };
+        let source_lead = if view.show_labels {
+            label_gutter + 16.0
+        } else {
+            16.0
+        };
         let bend = (150.0 + index as f32 * 6.0 - source_lead) / (470.0 - source_lead);
         let bend_x = plot.x + plot.width * bend;
         for (from, to, gradient) in [
@@ -959,10 +1079,14 @@ fn paint_offset_strips(
     clip: ClipRect,
     z: i32,
     view: &EvaSyncView,
-    plot: ClipRect,
+    geometry: SyncPlotGeometry,
     reduced_motion: bool,
     styles: &SyncTextStyles,
 ) {
+    let SyncPlotGeometry {
+        rect: plot,
+        label_gutter,
+    } = geometry;
     let palette = view.theme.palette;
     let (in_ink, out_ink, band_fill, band_edge) = strip_inks(view);
     let count = view.model.channels.len();
@@ -1035,14 +1159,14 @@ fn paint_offset_strips(
             1.0,
         );
         if view.show_labels {
-            sync_text(
+            sync_text_bounded(
                 output,
                 clip,
                 z + 5,
-                [plot.x - 68.0, baseline - 7.0],
+                [plot.x - label_gutter, baseline - 7.0],
                 channel.label.clone(),
                 color,
-                (styles, SyncTextRole::Channel),
+                (styles, SyncTextRole::Channel, label_gutter - 8.0),
             );
         }
         let values = &channel.history_degrees;
@@ -1300,14 +1424,28 @@ mod sync_source_tests {
             unit: unit.clone(),
             caption_width: 70.0,
             unit_width: 30.0,
+            channel_labels: vec!["LINK 01".into()],
+            channel_width: 40.0,
         };
         assert!(cached.matches(&view, &unit));
         view.caption = Some("CHANNEL B LONG".into());
         assert!(!cached.matches(&view, &unit));
         view.caption = cached.caption.clone();
+        let mut renamed = (*view.model).clone();
+        renamed.channels[0].label = "HOST SUPPLIED LONG CHANNEL NAME".into();
+        view.model = std::sync::Arc::new(renamed);
+        assert!(!cached.matches(&view, &unit));
         let styles = SyncTextStyles::new(&view.theme);
         view.theme.font_scale = 1.2;
         assert!(!styles.matches(&view.theme));
+    }
+
+    #[test]
+    fn measured_channel_gutter_preserves_plot_width() {
+        assert_eq!(sync_label_gutter(500.0, 40.0, true), 68.0);
+        assert_eq!(sync_label_gutter(500.0, 140.0, true), 152.0);
+        assert_eq!(sync_label_gutter(200.0, 140.0, true), 90.0);
+        assert_eq!(sync_label_gutter(200.0, 140.0, false), 0.0);
     }
 
     #[test]
@@ -1569,7 +1707,10 @@ mod sync_source_tests {
                 rect,
                 0,
                 &view,
-                rect,
+                SyncPlotGeometry {
+                    rect,
+                    label_gutter: 68.0,
+                },
                 false,
                 &SyncTextStyles::new(&view.theme),
             );
@@ -1613,7 +1754,10 @@ mod sync_source_tests {
                 rect,
                 0,
                 &view,
-                rect,
+                SyncPlotGeometry {
+                    rect,
+                    label_gutter: 68.0,
+                },
                 false,
                 &SyncTextStyles::new(&view.theme),
             );

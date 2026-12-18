@@ -112,6 +112,15 @@ fn triad_tube_anchor(node: &MapPlaced, other: [f32; 2]) -> [f32; 2] {
         node.center
     }
 }
+fn painted_node_status(map: &EvaSystemMap, node: usize) -> MapStatus {
+    let current = map.state.statuses[node];
+    map.state.flicker.get(&node).map_or(
+        current,
+        |(before, step)| {
+            if step % 2 == 0 { *before } else { current }
+        },
+    )
+}
 struct MapPaint<'a> {
     out: &'a mut Vec<DrawItem>,
     eva: &'a EvaTheme,
@@ -305,8 +314,18 @@ fn link_route(
     // Every filled node slab covers its tube at a higher paint level.
     // Extend solid tubes beneath both slabs to avoid flat-cap gaps at
     // cut corners. Packets and failure breaks use the visible segment.
-    let tube_from = frame.point(from_anchor);
-    let tube_to = frame.point(to_anchor);
+    // Offline nodes only have a dashed outline, so they cannot cover a tube
+    // extended beneath their slab. Stop at the visible boundary instead.
+    let tube_from = if painted_node_status(map, from_at) == MapStatus::Offline {
+        from
+    } else {
+        frame.point(from_anchor)
+    };
+    let tube_to = if painted_node_status(map, to_at) == MapStatus::Offline {
+        to
+    } else {
+        frame.point(to_anchor)
+    };
     let half_width = link.weight as f32
         * if triad {
             if map.compact { 3.6 } else { 4.2 }
@@ -344,7 +363,13 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         } else {
             map.colors.status(status)
         };
-        let width = half_width * 2.0;
+        // Keep a failed route legible without letting a heavy hub link turn
+        // the small failed node into a solid starburst.
+        let width = if !triad && status == MapStatus::Fail {
+            (half_width * 2.0).min(4.4)
+        } else {
+            half_width * 2.0
+        };
         let draw_bar = |ctx: &mut MapPaint<'_>, start, end, color| {
             if triad && matches!(status, MapStatus::Ok | MapStatus::Warn) {
                 ctx.line(
@@ -390,7 +415,7 @@ fn draw_links(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     / len;
                 let near = p(0.5 - gap * 0.5);
                 let far = p(0.5 + gap * 0.5);
-                let slant = half_width * 1.4;
+                let slant = width * 0.7;
                 let near_length = (near[0] - tube_from[0]).hypot(near[1] - tube_from[1]);
                 let far_length = (tube_to[0] - far[0]).hypot(tube_to[1] - far[1]);
                 ctx.polygon_bar(
@@ -559,15 +584,7 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
         {
             continue;
         }
-        let current = map.state.statuses[p.node];
-        let status = map
-            .state
-            .flicker
-            .get(&p.node)
-            .map_or(
-                current,
-                |(before, step)| if step % 2 == 0 { *before } else { current },
-            );
+        let status = painted_node_status(map, p.node);
         let color = if p.core && status != MapStatus::Fail {
             map.colors.background
         } else {
@@ -604,17 +621,20 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             ));
         }
         let label = node.display_name();
-        let name_color = if p.core && status != MapStatus::Fail {
-            map.colors.frame
-        } else if status == MapStatus::Offline {
-            map.colors.muted
-        } else if map.theme().preset == crate::EvaPreset::Original
-            && map.theme().kind == bbui_style::ThemeKind::Dark
-        {
-            map.colors.background
-        } else {
-            map.colors.text
-        };
+        let name_color =
+            if status == MapStatus::Fail && map.theme().preset == crate::EvaPreset::Mono {
+                map.colors.background
+            } else if p.core && status != MapStatus::Fail {
+                map.colors.frame
+            } else if status == MapStatus::Offline {
+                map.colors.muted
+            } else if map.theme().preset == crate::EvaPreset::Original
+                && map.theme().kind == bbui_style::ThemeKind::Dark
+            {
+                map.colors.background
+            } else {
+                map.colors.text
+            };
         let size = if p.core {
             if geometry.layout == crate::system_map::MapLayout::Triad {
                 20.0
@@ -1205,5 +1225,47 @@ mod tests {
                 "far stub must parallel the original route"
             );
         }
+    }
+
+    #[test]
+    fn failed_kubernetes_links_stop_at_unfilled_offline_nodes() {
+        let (topology, state) = system_map_kubernetes(&["node-c"]).expect("fixture");
+        let mut map = EvaSystemMap::new(
+            EvaTheme::new(EvaPreset::Mono, ThemeKind::Dark),
+            topology,
+            MapLayout::Clusters,
+            false,
+        );
+        map.state = state;
+        let rect = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: map.geometry().size[0],
+            height: map.geometry().size[1],
+        };
+        let frame = MapFrame {
+            rect,
+            origin: [0.0, 0.0],
+            scale: 1.0,
+        };
+        let mut checked = 0;
+        for (at, &(from_node, to_node)) in map.topology.link_endpoints().iter().enumerate() {
+            if map.state.link_status(&map.topology, at) != MapStatus::Fail {
+                continue;
+            }
+            let route = link_route(&map, map.geometry(), frame, at).expect("route");
+            if painted_node_status(&map, from_node) == MapStatus::Offline {
+                assert_eq!(route.tube_from, route.from);
+                checked += 1;
+            }
+            if painted_node_status(&map, to_node) == MapStatus::Offline {
+                assert_eq!(route.tube_to, route.to);
+                checked += 1;
+            }
+        }
+        assert!(
+            checked > 0,
+            "fixture must include failed links to offline nodes"
+        );
     }
 }

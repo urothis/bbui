@@ -60,6 +60,12 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
             WidgetContainer::ResponsiveGrid { max_columns: 0, .. } => {
                 Some("responsive grid maximum columns must be positive")
             }
+            WidgetContainer::BreakpointGrid {
+                narrow_columns: 0, ..
+            } => Some("breakpoint grid narrow columns must be positive"),
+            WidgetContainer::BreakpointGrid {
+                wide_columns: 0, ..
+            } => Some("breakpoint grid wide columns must be positive"),
             _ => None,
         };
         if let Some(message) = invalid {
@@ -409,6 +415,15 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
                 } => UiLayoutMode::ResponsiveGrid {
                     min_cell_width: *min_cell_width,
                     max_columns: *max_columns,
+                },
+                WidgetContainer::BreakpointGrid {
+                    breakpoint,
+                    narrow_columns,
+                    wide_columns,
+                } => UiLayoutMode::BreakpointGrid {
+                    breakpoint: *breakpoint,
+                    narrow_columns: *narrow_columns,
+                    wide_columns: *wide_columns,
                 },
                 WidgetContainer::Flex { direction, wrap } => UiLayoutMode::Flex {
                     direction: *direction,

@@ -35,10 +35,6 @@ fn hex_distance(point: vec2<f32>, radius: f32) -> f32 {
     return max(p.x * 0.57735027 + p.y, p.x * 1.15470054) * 0.75 - radius * 0.75;
 }
 
-fn hash_cell(cell: vec2<f32>) -> f32 {
-    return fract(sin(dot(cell, vec2<f32>(127.1, 311.7))) * 43758.5453);
-}
-
 fn source_hash2(x: i32, y: i32) -> f32 {
     var h = u32(x) * 374761393u + u32(y) * 668265263u;
     h = (h ^ (h >> 13u)) * 1274126177u;
@@ -63,6 +59,27 @@ fn source_fbm(p: vec2<f32>) -> f32 {
     return 0.55 * source_vnoise(p)
         + 0.3 * source_vnoise(p * 2.1 + vec2<f32>(7.3, -3.1))
         + 0.15 * source_vnoise(p * 4.3 + vec2<f32>(-1.7, 5.9));
+}
+
+// The published Emergency Hex grain is a stitched 160 px tile with two
+// fractal-noise octaves (base frequency 0.9, seed 7). Hashing lattice points
+// modulo the octave period keeps adjacent tile edges continuous on the GPU.
+fn grain_vnoise(p: vec2<f32>, period: i32) -> f32 {
+    let base = floor(p);
+    let fraction = p - base;
+    let blend = fraction * fraction * (vec2<f32>(3.0) - 2.0 * fraction);
+    let x = i32(base.x);
+    let y = i32(base.y);
+    let x0 = (x % period + period) % period;
+    let y0 = (y % period + period) % period;
+    let x1 = (x0 + 1) % period;
+    let y1 = (y0 + 1) % period;
+    let a = source_hash2(x0 + 7, y0 + 7);
+    let b = source_hash2(x1 + 7, y0 + 7);
+    let c = source_hash2(x0 + 7, y1 + 7);
+    let d = source_hash2(x1 + 7, y1 + 7);
+    return a + (b - a) * blend.x + (c - a) * blend.y
+        + (a - b - c + d) * blend.x * blend.y;
 }
 
 // The tile uses the source SVG's 200 x sqrt(3)*100 flat-top geometry.
@@ -133,8 +150,10 @@ fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
     if grain_strength <= 0.0 {
         return vec4<f32>(srgb_to_linear(base), alpha);
     }
-    let pixel = floor(uv * size);
-    let noise = clamp(hash_cell(pixel) * 2.4 - 0.7, 0.0, 1.0);
+    let pixel = floor(uv * size) % vec2<f32>(160.0);
+    let fractal = (grain_vnoise(pixel * 0.9, 144)
+        + 0.5 * grain_vnoise(pixel * 1.8, 288)) / 1.5;
+    let noise = clamp(fractal * 2.4 - 0.7, 0.0, 1.0);
     var hard_light = 2.0 * base * noise;
     if noise >= 0.5 {
         hard_light = 1.0 - 2.0 * (1.0 - base) * (1.0 - noise);
@@ -447,6 +466,23 @@ fn solenoid_graph_fragment(input: UiVertexOutput) -> vec4<f32> {
 
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
+    if parameters.w >= 12.5 {
+        let pixel = input.uv * input.size;
+        let columns = select(4.0, 2.0, input.size.x <= parameters.y);
+        var divider = 0.0;
+        for (var column = 1; column < 4; column = column + 1) {
+            if f32(column) < columns {
+                let x = input.size.x * f32(column) / columns;
+                divider = max(divider, 1.0 - smoothstep(0.0, 1.0, abs(pixel.x - x)));
+            }
+        }
+        if columns == 2.0 {
+            divider = max(divider, 1.0 - smoothstep(0.0, 1.0, abs(pixel.y - input.size.y * 0.5)));
+        }
+        let bottom = select(0.0, 1.0, pixel.y >= input.size.y - parameters.x);
+        let ink = select(grid_color, active_color, bottom > 0.0);
+        return vec4<f32>(srgb_to_linear(ink.rgb), max(divider * grid_color.a, bottom * active_color.a));
+    }
     if parameters.w >= 11.5 {
         return solenoid_graph_fragment(input);
     }

@@ -1075,6 +1075,39 @@ fn invalid_grid_declaration_is_rejected_before_spawning_any_entities() {
 }
 
 #[test]
+fn breakpoint_grid_mounts_typed_columns_and_rejects_zero_columns() {
+    let mut world = World::new();
+    let grid = WidgetTree::new(WidgetNode::breakpoint_grid(
+        720,
+        2,
+        4,
+        [WidgetNode::label("Cell")],
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    assert_eq!(
+        world.get::<UiLayoutNode>(grid).unwrap().mode,
+        UiLayoutMode::BreakpointGrid {
+            breakpoint: 720,
+            narrow_columns: 2,
+            wide_columns: 4,
+        }
+    );
+    let before = world.iter_entities().count();
+    assert!(matches!(
+        WidgetTree::new(WidgetNode::breakpoint_grid(
+            720,
+            0,
+            4,
+            [WidgetNode::label("Invalid")],
+        ))
+        .spawn(&mut world, None),
+        Err(WidgetTreeError::InvalidLayout { .. })
+    ));
+    assert_eq!(world.iter_entities().count(), before);
+}
+
+#[test]
 fn data_table_declaration_spawns_validated_focusable_model() {
     let mut world = World::new();
     let table = DataTable {

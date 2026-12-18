@@ -656,7 +656,7 @@ pub fn stat_tile_with(
         lines.push(
             WidgetNode::inline(heading)
                 .with_gap(5.0 * theme.density)
-                .with_height(UiLength::Px(18.0 * theme.density)),
+                .with_height(UiLength::Px(14.0 * theme.density)),
         );
     }
     if options.value.is_some() || options.unit.is_some() {
@@ -693,7 +693,7 @@ pub fn stat_tile_with(
                 );
             }
             value.push(value_node.with_height(UiLength::Px(
-                if original { 48.0 } else { 38.0 } * theme.density,
+                if original { 42.0 } else { 36.0 } * theme.density,
             )));
         }
         if let Some(unit) = &options.unit {
@@ -711,7 +711,7 @@ pub fn stat_tile_with(
                 .with_align_items(UiAlign::Baseline)
                 .with_gap(2.0 * theme.density)
                 .with_height(UiLength::Px(
-                    if original { 48.0 } else { 38.0 } * theme.density,
+                    if original { 42.0 } else { 36.0 } * theme.density,
                 )),
         );
     }
@@ -723,7 +723,7 @@ pub fn stat_tile_with(
                     if original { 11.0 } else { 10.0 } * theme.font_scale,
                 ))
                 .with_font_face(theme.typography.face(EvaFontRole::Mono).clone())
-                .with_height(UiLength::Px(14.0 * theme.density))
+                .with_height(UiLength::Px(12.0 * theme.density))
         }));
     }
     let name = [
