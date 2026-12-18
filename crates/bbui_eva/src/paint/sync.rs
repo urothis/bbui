@@ -66,6 +66,14 @@ fn strip_limit_splits(from: f32, to: f32, threshold: f32) -> ([f32; 4], usize) {
     (points, len)
 }
 
+fn lost_tag_opacity(time_seconds: f64, reduced_motion: bool) -> f32 {
+    if !reduced_motion && time_seconds.rem_euclid(1.0) >= 0.63 {
+        0.22
+    } else {
+        1.0
+    }
+}
+
 fn sync_line(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
@@ -87,6 +95,102 @@ fn sync_line(
     ));
 }
 
+#[derive(Clone, Copy)]
+#[repr(usize)]
+enum SyncTextRole {
+    Caption,
+    CaptionJp,
+    Unit,
+    Channel,
+    Number,
+    Value,
+    Tag,
+}
+
+#[derive(Component)]
+struct SyncTextStyles {
+    typography: crate::EvaTypography,
+    preset: EvaPreset,
+    font_scale: f32,
+    styles: [TextRenderStyle; 7],
+}
+
+impl SyncTextStyles {
+    fn new(theme: &crate::EvaTheme) -> Self {
+        const ROLES: [SyncTextRole; 7] = [
+            SyncTextRole::Caption,
+            SyncTextRole::CaptionJp,
+            SyncTextRole::Unit,
+            SyncTextRole::Channel,
+            SyncTextRole::Number,
+            SyncTextRole::Value,
+            SyncTextRole::Tag,
+        ];
+        Self {
+            typography: theme.typography.clone(),
+            preset: theme.preset,
+            font_scale: theme.font_scale,
+            styles: std::array::from_fn(|index| sync_text_style(theme, ROLES[index])),
+        }
+    }
+
+    fn matches(&self, theme: &crate::EvaTheme) -> bool {
+        self.preset == theme.preset
+            && self.font_scale == theme.font_scale
+            && self.typography == theme.typography
+    }
+
+    fn get(&self, role: SyncTextRole) -> TextRenderStyle {
+        self.styles[role as usize].clone()
+    }
+}
+
+fn sync_text_style(theme: &crate::EvaTheme, role: SyncTextRole) -> TextRenderStyle {
+    let fui = theme.preset != EvaPreset::Original;
+    let (face_role, size, spacing) = match (role, fui) {
+        (SyncTextRole::Caption, false) => (EvaFontRole::Action, 12.0, 1.2),
+        (SyncTextRole::Caption, true) => (EvaFontRole::Wide, 10.0, 1.4),
+        (SyncTextRole::CaptionJp, _) => (EvaFontRole::Mincho, 10.0, 0.4),
+        (SyncTextRole::Unit, false) => (EvaFontRole::Action, 10.0, 1.0),
+        (SyncTextRole::Unit, true) => (EvaFontRole::Wide, 9.0, 1.08),
+        (SyncTextRole::Channel, false) => (EvaFontRole::Action, 12.0, 0.72),
+        (SyncTextRole::Channel, true) => (EvaFontRole::Wide, 11.0, 0.88),
+        (SyncTextRole::Number, false) => (EvaFontRole::Mono, 11.0, 0.0),
+        (SyncTextRole::Number, true) => (EvaFontRole::Mono, 10.0, 0.0),
+        (SyncTextRole::Value, false) => (EvaFontRole::Mono, 15.0, 0.0),
+        (SyncTextRole::Value, true) => (EvaFontRole::Mono, 13.0, 0.0),
+        (SyncTextRole::Tag, false) => (EvaFontRole::Action, 12.0, 0.96),
+        (SyncTextRole::Tag, true) => (EvaFontRole::Wide, 10.0, 1.2),
+    };
+    let face = theme.typography.face(face_role);
+    let font_source = FontSource::list([
+        FontSource::Family(face.family.clone().into()),
+        FontSource::Family(
+            theme
+                .typography
+                .face(EvaFontRole::Mincho)
+                .family
+                .clone()
+                .into(),
+        ),
+        FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+    ]);
+    TextRenderStyle {
+        font: Some(TextFont {
+            font: font_source,
+            weight: FontWeight(face.weight),
+            ..TextFont::from_font_size(size * theme.font_scale)
+        }),
+        line_height: Some(LineHeight::RelativeToFont(1.0)),
+        letter_spacing: LetterSpacing::Px(spacing * theme.font_scale),
+        justify: Justify::Left,
+        line_break: LineBreak::NoWrap,
+        effect: None,
+        horizontal_scale: 1.0,
+        transform: None,
+    }
+}
+
 fn sync_text(
     output: &mut Vec<DrawItem>,
     clip: ClipRect,
@@ -94,14 +198,18 @@ fn sync_text(
     origin: [f32; 2],
     text: impl Into<String>,
     color: Rgba,
+    typeface: (&SyncTextStyles, SyncTextRole),
 ) {
     output.push(item(
         clip,
         z,
-        Primitive::Text {
+        Primitive::TextWrapped {
             origin,
             text: text.into(),
             color,
+            max_width: (clip.x + clip.width - origin[0]).max(1.0),
+            wrap: false,
+            style: Some(typeface.0.get(typeface.1)),
         },
     ));
 }
@@ -217,6 +325,14 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         .world
         .get_resource::<bbui_style::UiReducedMotion>()
         .is_some_and(|state| state.0);
+    let cached_styles = paint.world.get::<SyncTextStyles>(paint.entity);
+    let new_styles = cached_styles
+        .filter(|styles| styles.matches(&view.theme))
+        .is_none()
+        .then(|| SyncTextStyles::new(&view.theme));
+    let Some(styles) = new_styles.as_ref().or(cached_styles) else {
+        return;
+    };
     let output = &mut *paint.output;
     let palette = view.theme.palette;
     output.push(item(
@@ -246,6 +362,7 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             [rect.x + 10.0, rect.y + 7.0],
             caption.clone(),
             palette.muted,
+            (styles, SyncTextRole::Caption),
         );
     }
     if let Some(caption_jp) = &view.caption_jp {
@@ -260,6 +377,7 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             [rect.x + caption_end.max(145.0), rect.y + 7.0],
             caption_jp.clone(),
             palette.muted,
+            (styles, SyncTextRole::CaptionJp),
         );
     }
     let unit = view.unit_text();
@@ -272,6 +390,7 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             [rect.x + rect.width - estimated_width - 9.0, rect.y + 7.0],
             unit.clone(),
             palette.muted,
+            (styles, SyncTextRole::Unit),
         );
     }
     let heading_height = if view.caption.is_some() || view.caption_jp.is_some() || unit.is_some() {
@@ -293,9 +412,14 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         .max(1.0),
     };
     match view.kind {
-        SyncViewKind::PhasePlot => paint_phase_plot(output, clip, z, view, plot),
-        SyncViewKind::OffsetStrips => paint_offset_strips(output, clip, z, view, plot),
-        SyncViewKind::Scope => paint_scope(output, clip, z, view, plot, reduced_motion),
+        SyncViewKind::PhasePlot => paint_phase_plot(output, clip, z, view, plot, styles),
+        SyncViewKind::OffsetStrips => {
+            paint_offset_strips(output, clip, z, view, plot, reduced_motion, styles)
+        }
+        SyncViewKind::Scope => paint_scope(output, clip, z, view, plot, reduced_motion, styles),
+    }
+    if let Some(styles) = new_styles {
+        paint.world.entity_mut(paint.entity).insert(styles);
     }
 }
 
@@ -408,6 +532,7 @@ fn paint_scope(
     view: &EvaSyncView,
     plot: ClipRect,
     reduced_motion: bool,
+    styles: &SyncTextStyles,
 ) {
     let palette = view.theme.palette;
     let screen = ClipRect {
@@ -522,6 +647,7 @@ fn paint_scope(
                 [x - offset, screen.y + screen.height + 4.0],
                 label,
                 palette.muted,
+                (styles, SyncTextRole::Number),
             );
         }
     }
@@ -594,6 +720,7 @@ fn paint_phase_plot(
     z: i32,
     view: &EvaSyncView,
     plot: ClipRect,
+    styles: &SyncTextStyles,
 ) {
     let palette = view.theme.palette;
     let center = plot.x + plot.width * 0.5;
@@ -656,6 +783,7 @@ fn paint_phase_plot(
                 [plot.x - 68.0, start_y - 6.0],
                 channel.label.clone(),
                 color,
+                (styles, SyncTextRole::Channel),
             );
         }
         let source_lead = if view.show_labels { 84.0 } else { 16.0 };
@@ -737,6 +865,7 @@ fn paint_phase_plot(
                         format!("{value:+.0}")
                     },
                     palette.muted,
+                    (styles, SyncTextRole::Number),
                 );
             }
             value += step;
@@ -750,12 +879,15 @@ fn paint_offset_strips(
     z: i32,
     view: &EvaSyncView,
     plot: ClipRect,
+    reduced_motion: bool,
+    styles: &SyncTextStyles,
 ) {
     let palette = view.theme.palette;
     let (in_ink, out_ink, band_fill, band_edge) = strip_inks(view);
     let count = view.model.channels.len();
     let row_height = plot.height / count as f32;
     let compact = plot.width < 462.0;
+    let lost_opacity = lost_tag_opacity(view.model.scope_time_seconds, reduced_motion);
     let tag_width = if view.show_tags {
         if compact { 56.0 } else { 174.0 }
     } else {
@@ -829,6 +961,7 @@ fn paint_offset_strips(
                 [plot.x - 68.0, baseline - 7.0],
                 channel.label.clone(),
                 color,
+                (styles, SyncTextRole::Channel),
             );
         }
         let values = &channel.history_degrees;
@@ -947,6 +1080,7 @@ fn paint_offset_strips(
                 [plot.x + history_width + 6.0, baseline - 7.0],
                 format!("{:+.1}°", channel.offset_degrees),
                 color,
+                (styles, SyncTextRole::Value),
             );
         }
         if view.show_tags {
@@ -970,25 +1104,55 @@ fn paint_offset_strips(
             });
             let japanese = custom.map_or(Some(default_jp), |tag| tag.japanese.as_deref());
             let tag_x = plot.x + plot.width - tag_width;
+            let tag_rect = ClipRect {
+                x: tag_x,
+                y: row_top + 1.0,
+                width: tag_width - 1.0,
+                height: (row_height - 2.0).max(1.0),
+            };
+            let tag_opacity = if state == SyncState::Lost {
+                lost_opacity
+            } else {
+                1.0
+            };
             output.push(item(
                 clip,
-                z + 3,
-                Primitive::RoundedRect {
-                    rect: ClipRect {
-                        x: tag_x,
-                        y: row_top + 1.0,
-                        width: tag_width - 1.0,
-                        height: (row_height - 2.0).max(1.0),
-                    },
-                    radius: view.theme.corner_radius.min(2.0),
-                    color: tone.with_alpha(0.09),
+                z + 4,
+                if state == SyncState::Lost {
+                    Primitive::RoundedRect {
+                        rect: tag_rect,
+                        radius: view.theme.corner_radius.min(2.0),
+                        color: tone.with_alpha(tone.3 * tag_opacity),
+                    }
+                } else {
+                    Primitive::RoundedBorder {
+                        rect: tag_rect,
+                        radius: view.theme.corner_radius.min(2.0),
+                        width: if view.theme.preset == EvaPreset::Original {
+                            1.5
+                        } else {
+                            1.0
+                        },
+                        color: if state == SyncState::Drifting {
+                            tone
+                        } else {
+                            palette.border
+                        }
+                        .with_alpha(
+                            if state == SyncState::Drifting {
+                                tone.3
+                            } else {
+                                palette.border.3
+                            } * tag_opacity,
+                        ),
+                    }
                 },
             ));
             sync_text(
                 output,
                 clip,
                 z + 5,
-                [tag_x + 8.0, baseline - 7.0],
+                [tag_x + if compact { 7.0 } else { 10.0 }, baseline - 7.0],
                 if compact {
                     tag.to_owned()
                 } else if let Some(japanese) = japanese {
@@ -996,7 +1160,14 @@ fn paint_offset_strips(
                 } else {
                     tag.to_owned()
                 },
-                tone,
+                if state == SyncState::Lost {
+                    palette
+                        .background
+                        .with_alpha(palette.background.3 * tag_opacity)
+                } else {
+                    tone
+                },
+                (styles, SyncTextRole::Tag),
             );
         }
     }
@@ -1008,6 +1179,7 @@ fn paint_offset_strips(
             [plot.x, plot.y + plot.height + 3.0],
             format!("−{:.0}s", view.model.history_seconds),
             palette.muted,
+            (styles, SyncTextRole::Number),
         );
         sync_text(
             output,
@@ -1016,6 +1188,7 @@ fn paint_offset_strips(
             [plot.x + history_width - 22.0, plot.y + plot.height + 3.0],
             "NOW",
             palette.muted,
+            (styles, SyncTextRole::Number),
         );
     }
 }
@@ -1023,6 +1196,67 @@ fn paint_offset_strips(
 #[cfg(test)]
 mod sync_source_tests {
     use super::*;
+
+    #[test]
+    fn telemetry_labels_use_published_original_and_fui_type_sizes() {
+        let clip = ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 180.0,
+        };
+        let mut items = Vec::new();
+        for (preset, role, expected) in [
+            (EvaPreset::Original, SyncTextRole::Caption, 12.0),
+            (EvaPreset::Modern, SyncTextRole::Caption, 10.0),
+            (EvaPreset::Original, SyncTextRole::Value, 15.0),
+            (EvaPreset::Mono, SyncTextRole::Value, 13.0),
+        ] {
+            let theme = crate::EvaTheme::new(preset, ThemeKind::Dark);
+            sync_text(
+                &mut items,
+                clip,
+                1,
+                [8.0, 8.0],
+                "LINK 01",
+                theme.palette.text,
+                (&SyncTextStyles::new(&theme), role),
+            );
+            let Primitive::TextWrapped {
+                style: Some(style), ..
+            } = &items.last().unwrap().primitive
+            else {
+                panic!("telemetry label should carry its source font");
+            };
+            assert_eq!(
+                style.font.as_ref().unwrap().font_size,
+                bevy_text::FontSize::Px(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn telemetry_type_cache_invalidates_for_font_and_scale_overrides() {
+        let original = crate::EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        let cached = SyncTextStyles::new(&original);
+        assert!(cached.matches(&original));
+        assert!(!cached.matches(&original.clone().with_font_scale(1.2)));
+        assert!(
+            !cached.matches(
+                &original
+                    .clone()
+                    .with_japanese_font(bbui_text::UiFontFace::new("Host Japanese", 700))
+            )
+        );
+    }
+
+    #[test]
+    fn lost_strip_tag_uses_source_one_second_stepped_blink() {
+        assert_eq!(lost_tag_opacity(0.62, false), 1.0);
+        assert_eq!(lost_tag_opacity(0.63, false), 0.22);
+        assert_eq!(lost_tag_opacity(1.64, false), 0.22);
+        assert_eq!(lost_tag_opacity(0.9, true), 1.0);
+    }
     use crate::{
         EvaTheme, EvaTone,
         signals::{SyncChannel, SyncModel},
@@ -1045,7 +1279,15 @@ mod sync_source_tests {
                 EvaSyncView::new(SyncViewKind::Scope, theme.clone(), Arc::new(model.clone()))
                     .unwrap();
             let mut output = Vec::new();
-            paint_scope(&mut output, rect, 0, &view, rect, reduced_motion);
+            paint_scope(
+                &mut output,
+                rect,
+                0,
+                &view,
+                rect,
+                reduced_motion,
+                &SyncTextStyles::new(&view.theme),
+            );
             output
         };
         model.scope_time_seconds = 0.2;
@@ -1212,7 +1454,15 @@ mod sync_source_tests {
                 height: 100.0,
             };
             let mut output = Vec::new();
-            paint_offset_strips(&mut output, rect, 0, &view, rect);
+            paint_offset_strips(
+                &mut output,
+                rect,
+                0,
+                &view,
+                rect,
+                false,
+                &SyncTextStyles::new(&view.theme),
+            );
             output
                 .into_iter()
                 .filter_map(|item| match item.primitive {
@@ -1248,7 +1498,15 @@ mod sync_source_tests {
                 height: 100.0,
             };
             let mut output = Vec::new();
-            paint_offset_strips(&mut output, rect, 0, &view, rect);
+            paint_offset_strips(
+                &mut output,
+                rect,
+                0,
+                &view,
+                rect,
+                false,
+                &SyncTextStyles::new(&view.theme),
+            );
             output
                 .iter()
                 .filter(|item| matches!(item.primitive, Primitive::Bezier { .. }))
