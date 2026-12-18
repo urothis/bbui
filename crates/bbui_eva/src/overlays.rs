@@ -16,7 +16,7 @@ use bbui_widgets::{
 };
 
 use bbui::{
-    modal::{ModalAction, ModalDialog, ModalDialogAppearance},
+    modal::{ModalAction, ModalDialog, ModalDialogAppearance, ModalDialogMotion},
     toasts::{
         Toast, ToastAppearance, ToastCenter, ToastMotion, ToastOverlayAppearance, ToastSeverity,
         ToastSlots,
@@ -92,6 +92,12 @@ pub fn dialog_appearance(
     });
     let foreground = visuals.foreground.unwrap_or(theme.palette.text);
     let mut appearance = ModalDialogAppearance {
+        motion: Some(ModalDialogMotion {
+            enter: Duration::from_millis(140),
+            exit: Duration::from_millis(140),
+            travel: 8.0 * theme.density,
+            curve: MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut),
+        }),
         backdrop_style: colored_style(
             theme,
             foreground,
@@ -100,7 +106,7 @@ pub fn dialog_appearance(
         ),
         backdrop_paint: Some(surface_paint(theme, Rgba(0.016, 0.008, 0.012, 0.84))),
         card_style: colored_style(theme, foreground, background, border),
-        card_paint: Some(surface_paint(theme, background)),
+        card_paint: None,
         max_width: 480.0,
         padding: UiEdges::all(22.0 * theme.density),
         gap: 12.0 * theme.density,
@@ -372,6 +378,9 @@ pub fn alert_dialog(
     visuals: &EvaVisuals,
 ) -> ModalDialog {
     let mut appearance = dialog_appearance(theme, EvaTone::Danger, visuals);
+    // AlarmTape is a package-owned GPU paint. It cannot yet follow the
+    // generic widget opacity transition, so reveal the alert as one surface.
+    appearance.motion = None;
     let danger = visuals.accent.unwrap_or(theme.palette.danger);
     if let Some(last) = actions.last() {
         let mut destructive = colored_style(theme, theme.palette.background, danger, danger);

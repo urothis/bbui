@@ -159,7 +159,7 @@ fn capture_gallery() {
         });
     std::fs::create_dir_all(&output).expect("create gallery output");
     for (kind, name) in [(ThemeKind::Dark, "dark"), (ThemeKind::Light, "light")] {
-        let (mut app, target) = new_app(kind);
+        let (mut app, mut target) = new_app(kind);
         if std::env::var_os("BBUI_EVA_CAPTURE_OPEN_SELECT").is_some()
             && let Some(entity) = keyed(app.world(), "select-modern")
             && let Some(mut select) = app.world_mut().get_mut::<bbui_widgets::Dropdown>(entity)
@@ -169,7 +169,7 @@ fn capture_gallery() {
         // A gallery can opt into a deterministic GPU animation clock. Keep
         // the instant fixed during readback's extra app updates, then advance
         // it once for each output sample.
-        let capture_clock = std::env::var_os("BBUI_EVA_CAPTURE_CLOCK").map(|_| Instant::now());
+        let mut capture_clock = std::env::var_os("BBUI_EVA_CAPTURE_CLOCK").map(|_| Instant::now());
         if let Some(start) = capture_clock {
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(start));
         }
@@ -249,6 +249,12 @@ fn capture_gallery() {
                 ));
             }
         }
+        if CAPTURE_PREFIX == "modal-gallery" {
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(160),
+            ));
+            app.update();
+        }
         let bytes = read_frame(&mut app, &target, 0);
         save_png(&output.join(format!("{CAPTURE_PREFIX}-{name}.png")), &bytes);
         if kind == ThemeKind::Light {
@@ -257,6 +263,16 @@ fn capture_gallery() {
         let Some(frames_dir) = std::env::var_os(CAPTURE_FRAMES_ENV) else {
             continue;
         };
+        if CAPTURE_PREFIX == "modal-gallery" {
+            // The still shows the settled dialog; animate from a fresh mount.
+            (app, target) = new_app(kind);
+            let start = Instant::now();
+            capture_clock = Some(start);
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualInstant(start));
+            for _ in 0..10 {
+                app.update();
+            }
+        }
         let frames_dir = std::path::PathBuf::from(frames_dir);
         std::fs::create_dir_all(&frames_dir).expect("create animation frames");
         let total_frames = std::env::var("BBUI_EVA_CAPTURE_TOTAL_FRAMES")

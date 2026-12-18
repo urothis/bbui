@@ -1,14 +1,19 @@
 //! Window-scoped modal dialogs composed from ordinary BBUI widgets.
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyDomain, UiFocus, UiKey, UiKeyCode, UiModalScopes, UiRoutedEvent,
-    UiRoutedEvents, UiSystems, cleanup_removed_node,
+    UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiKey, UiKeyCode, UiModalScopes,
+    UiRoutedEvent, UiRoutedEvents, UiSystems, cleanup_removed_node,
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
+use bbui_motion::MotionCurve;
 use bbui_render::Primitive;
-use bbui_style::{Rgba, ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_style::{
+    Rgba, ThemeColorToken, UiAnimationSpec, UiAutoAnimations, UiInlineStyle, UiReducedMotion,
+    UiStyleProperty, UiStyleValue,
+};
 use bbui_text::UiFontFace;
 use bbui_widgets::{
     UiVisualEffects, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError,
@@ -45,6 +50,8 @@ pub struct ModalDialog {
 /// Optional window modal styling. The modal still owns focus and action routing.
 #[derive(Debug, Clone)]
 pub struct ModalDialogAppearance {
+    /// Optional entry and exit motion. The modal owns the lifecycle and focus.
+    pub motion: Option<ModalDialogMotion>,
     pub backdrop_style: UiInlineStyle,
     pub card_style: UiInlineStyle,
     pub content_style: UiInlineStyle,
@@ -86,6 +93,7 @@ impl Default for ModalDialogAppearance {
         let mut action_style = content_style.clone();
         action_style.set_color_token(UiStyleProperty::Background, ThemeColorToken::HoverSurface);
         Self {
+            motion: None,
             backdrop_style,
             card_style,
             title_style: content_style.clone(),
@@ -109,6 +117,14 @@ impl Default for ModalDialogAppearance {
             gap: 12.0,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModalDialogMotion {
+    pub enter: Duration,
+    pub exit: Duration,
+    pub travel: f32,
+    pub curve: MotionCurve,
 }
 
 #[derive(Component)]
@@ -179,6 +195,22 @@ impl ModalDialog {
             .contains_key(&window)
         {
             return Err(ModalError::AlreadyOpen);
+        }
+        let retired = {
+            let mut dialogs = world.resource_mut::<ModalDialogs>();
+            let mut retired = Vec::new();
+            dialogs.leaving.retain(|item| {
+                if item.window == window {
+                    retired.push(item.root);
+                    false
+                } else {
+                    true
+                }
+            });
+            retired
+        };
+        for root in retired {
+            remove_dialog_tree(world, root);
         }
         let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
@@ -281,6 +313,7 @@ impl ModalDialog {
         root_layout.align_items = UiAlign::Center;
         root_layout.justify_content = UiJustify::Center;
         root_layout.z_index = 10_000;
+        let requested_motion = appearance.motion;
         let mut backdrop_style = appearance.backdrop_style;
         if self.full_screen {
             backdrop_style.set(
@@ -325,6 +358,26 @@ impl ModalDialog {
             remove_dialog_tree(world, root);
             return Err(ModalError::MissingMountedControl);
         };
+        let motion = requested_motion.filter(|motion| {
+            world.contains_resource::<Time>()
+                && !world
+                    .get_resource::<UiReducedMotion>()
+                    .is_some_and(|reduced| reduced.0)
+                && !motion.enter.is_zero()
+        });
+        let opacity = motion.map(|motion| {
+            let mut opacity = Vec::new();
+            collect_modal_opacity(world, dialog_entity, &mut opacity);
+            set_modal_opacity(world, &opacity, 0.0, motion.enter, motion.curve);
+            set_dialog_travel(
+                world,
+                dialog_entity,
+                motion.travel,
+                motion.enter,
+                motion.curve,
+            );
+            opacity
+        });
         world
             .entity_mut(dialog_entity)
             .insert(ModalDialogMarker(self.title));
@@ -358,6 +411,9 @@ impl ModalDialog {
                 dismiss_on_escape: self.dismiss_on_escape,
                 full_screen: self.full_screen,
                 max_width,
+                motion,
+                opacity,
+                entry_pending: if motion.is_some() { 2 } else { 0 },
             },
         );
         Ok(())
@@ -394,6 +450,15 @@ struct ActiveModal {
     dismiss_on_escape: bool,
     full_screen: bool,
     max_width: f32,
+    motion: Option<ModalDialogMotion>,
+    opacity: Option<Vec<(Entity, f32)>>,
+    entry_pending: u8,
+}
+
+struct LeavingModal {
+    window: Entity,
+    root: Entity,
+    until: Duration,
 }
 
 /// Read this resource to suspend application input, such as a 3D viewport,
@@ -401,6 +466,128 @@ struct ActiveModal {
 #[derive(Resource, Default)]
 pub struct ModalDialogs {
     active: HashMap<Entity, ActiveModal>,
+    leaving: Vec<LeavingModal>,
+}
+
+fn collect_modal_opacity(world: &World, entity: Entity, out: &mut Vec<(Entity, f32)>) {
+    let base = world
+        .get::<UiInlineStyle>(entity)
+        .and_then(|style| style.0.get(&UiStyleProperty::Opacity))
+        .and_then(|value| match value {
+            UiStyleValue::Scalar(value) if value.is_finite() => Some(*value),
+            _ => None,
+        })
+        .unwrap_or(1.0);
+    out.push((entity, base));
+    if let Some(children) = world.get::<UiChildren>(entity) {
+        for child in &children.0 {
+            collect_modal_opacity(world, *child, out);
+        }
+    }
+}
+
+fn set_modal_opacity(
+    world: &mut World,
+    nodes: &[(Entity, f32)],
+    fraction: f32,
+    duration: Duration,
+    curve: MotionCurve,
+) {
+    for &(entity, base) in nodes {
+        if world.get_entity(entity).is_err() {
+            continue;
+        }
+        let mut style = world
+            .get::<UiInlineStyle>(entity)
+            .cloned()
+            .unwrap_or_default();
+        style.set(
+            UiStyleProperty::Opacity,
+            UiStyleValue::Scalar(base * fraction),
+        );
+        world.entity_mut(entity).insert(style);
+        let mut animations = world
+            .get::<UiAutoAnimations>(entity)
+            .cloned()
+            .unwrap_or_default();
+        animations.set(
+            UiStyleProperty::Opacity,
+            UiAnimationSpec::new(duration).curve(curve),
+        );
+        world.entity_mut(entity).insert(animations);
+    }
+}
+
+fn set_dialog_travel(
+    world: &mut World,
+    dialog: Entity,
+    travel: f32,
+    duration: Duration,
+    curve: MotionCurve,
+) {
+    if world.get_entity(dialog).is_err() {
+        return;
+    }
+    let mut style = world
+        .get::<UiInlineStyle>(dialog)
+        .cloned()
+        .unwrap_or_default();
+    style.set(UiStyleProperty::TranslateY, UiStyleValue::Scalar(travel));
+    world.entity_mut(dialog).insert(style);
+    let mut animations = world
+        .get::<UiAutoAnimations>(dialog)
+        .cloned()
+        .unwrap_or_default();
+    animations.set(
+        UiStyleProperty::TranslateY,
+        UiAnimationSpec::new(duration).curve(curve),
+    );
+    world.entity_mut(dialog).insert(animations);
+}
+
+fn advance_modal_motion(world: &mut World) {
+    let now = world
+        .get_resource::<Time>()
+        .map(Time::elapsed)
+        .unwrap_or_default();
+    let reduced = world
+        .get_resource::<UiReducedMotion>()
+        .is_some_and(|motion| motion.0);
+    let entering: Vec<_> = world
+        .resource::<ModalDialogs>()
+        .active
+        .iter()
+        .filter_map(|(&window, active)| (active.entry_pending > 0).then_some(window))
+        .collect();
+    for window in entering {
+        let transition = {
+            let mut dialogs = world.resource_mut::<ModalDialogs>();
+            let Some(active) = dialogs.active.get_mut(&window) else {
+                continue;
+            };
+            active.entry_pending -= 1;
+            (active.entry_pending == 0)
+                .then(|| Some((active.dialog, active.motion?, active.opacity.clone()?)))
+                .flatten()
+        };
+        if let Some((dialog, motion, opacity)) = transition {
+            set_modal_opacity(world, &opacity, 1.0, motion.enter, motion.curve);
+            set_dialog_travel(world, dialog, 0.0, motion.enter, motion.curve);
+        }
+    }
+    let leaving = &mut world.resource_mut::<ModalDialogs>().leaving;
+    let mut finished = Vec::new();
+    leaving.retain(|item| {
+        if reduced || now >= item.until {
+            finished.push(item.root);
+            false
+        } else {
+            true
+        }
+    });
+    for root in finished {
+        remove_dialog_tree(world, root);
+    }
 }
 
 impl ModalDialogs {
@@ -450,7 +637,41 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
     world
         .resource_mut::<UiDirty>()
         .mark_all(UiDirtyDomain::Accessibility);
-    remove_dialog_tree(world, active.root);
+    let motion = active.motion.filter(|motion| {
+        !motion.exit.is_zero()
+            && world.contains_resource::<Time>()
+            && !world
+                .get_resource::<UiReducedMotion>()
+                .is_some_and(|reduced| reduced.0)
+    });
+    if let Some(motion) = motion {
+        world.entity_mut(active.root).insert(UiEnabled(false));
+        set_modal_opacity(
+            world,
+            active.opacity.as_deref().unwrap_or(&[]),
+            0.0,
+            motion.exit,
+            motion.curve,
+        );
+        set_dialog_travel(
+            world,
+            active.dialog,
+            motion.travel,
+            motion.exit,
+            motion.curve,
+        );
+        let now = world.resource::<Time>().elapsed();
+        world
+            .resource_mut::<ModalDialogs>()
+            .leaving
+            .push(LeavingModal {
+                window,
+                root: active.root,
+                until: now + motion.exit,
+            });
+    } else {
+        remove_dialog_tree(world, active.root);
+    }
     let restored = active
         .previous_focus
         .filter(|entity| bbui_core::is_interactable_in_window(world, *entity, window));
@@ -543,6 +764,7 @@ impl Plugin for ModalPlugin {
             .init_resource::<UiModalScopes>()
             .add_message::<ModalEvent>()
             .add_systems(PreUpdate, sync_modal_width)
+            .add_systems(PreUpdate, advance_modal_motion)
             .add_systems(
                 Update,
                 process_modal_events
@@ -585,6 +807,140 @@ mod tests {
         ));
         app.update();
         (app, window, base)
+    }
+
+    #[test]
+    fn animated_modal_keeps_exit_tree_only_until_motion_finishes() {
+        let (mut app, window, base) = app();
+        let motion = ModalDialogMotion {
+            enter: Duration::from_millis(140),
+            exit: Duration::from_millis(140),
+            travel: 8.0,
+            curve: MotionCurve::EaseOut,
+        };
+        ModalDialog::new("Title", "Message", vec![ModalAction::new("ok", "OK")])
+            .with_appearance(ModalDialogAppearance {
+                motion: Some(motion),
+                ..Default::default()
+            })
+            .show(app.world_mut(), window)
+            .unwrap();
+        let (root, dialog) = {
+            let active = &app.world().resource::<ModalDialogs>().active[&window];
+            (active.root, active.dialog)
+        };
+        assert_eq!(
+            app.world()
+                .get::<UiInlineStyle>(dialog)
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Opacity),
+            Some(&UiStyleValue::Scalar(0.0))
+        );
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<UiInlineStyle>(dialog)
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Opacity),
+            Some(&UiStyleValue::Scalar(0.0))
+        );
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<UiInlineStyle>(dialog)
+                .unwrap()
+                .0
+                .get(&UiStyleProperty::Opacity),
+            Some(&UiStyleValue::Scalar(1.0))
+        );
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(141),
+        ));
+        app.update();
+        assert!(
+            app.world()
+                .get::<bbui_style::UiComputedStyle>(dialog)
+                .and_then(|style| style.scalar(UiStyleProperty::Opacity))
+                .is_some_and(|value| value > 0.9)
+        );
+        assert!(dismiss_dialog(app.world_mut(), window));
+        assert!(!app.world().resource::<ModalDialogs>().is_open(window));
+        assert!(app.world().get_entity(root).is_ok());
+        assert!(!bbui_core::is_interactable_in_window(
+            app.world(),
+            dialog,
+            window
+        ));
+        assert!(bbui_core::is_interactable_in_window(
+            app.world(),
+            base,
+            window
+        ));
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(141));
+        advance_modal_motion(app.world_mut());
+        assert!(app.world().get_entity(root).is_err());
+        assert!(app.world().resource::<ModalDialogs>().leaving.is_empty());
+    }
+
+    #[test]
+    fn reduced_motion_mounts_and_removes_modal_without_transition() {
+        let (mut app, window, _) = app();
+        app.insert_resource(UiReducedMotion(true));
+        ModalDialog::new("Title", "Message", vec![ModalAction::new("ok", "OK")])
+            .with_appearance(ModalDialogAppearance {
+                motion: Some(ModalDialogMotion {
+                    enter: Duration::from_millis(140),
+                    exit: Duration::from_millis(140),
+                    travel: 8.0,
+                    curve: MotionCurve::EaseOut,
+                }),
+                ..Default::default()
+            })
+            .show(app.world_mut(), window)
+            .unwrap();
+        let active = &app.world().resource::<ModalDialogs>().active[&window];
+        let root = active.root;
+        let dialog = active.dialog;
+        assert!(
+            app.world()
+                .get::<UiInlineStyle>(dialog)
+                .is_none_or(|style| !style.0.contains_key(&UiStyleProperty::Opacity))
+        );
+        assert!(dismiss_dialog(app.world_mut(), window));
+        assert!(app.world().get_entity(root).is_err());
+        assert!(app.world().resource::<ModalDialogs>().leaving.is_empty());
+    }
+
+    #[test]
+    fn new_modal_retires_previous_exit_tree_in_same_window() {
+        let (mut app, window, _) = app();
+        let appearance = ModalDialogAppearance {
+            motion: Some(ModalDialogMotion {
+                enter: Duration::from_millis(140),
+                exit: Duration::from_millis(140),
+                travel: 8.0,
+                curve: MotionCurve::EaseOut,
+            }),
+            ..Default::default()
+        };
+        ModalDialog::new("First", "", vec![ModalAction::new("ok", "OK")])
+            .with_appearance(appearance.clone())
+            .show(app.world_mut(), window)
+            .unwrap();
+        let old_root = app.world().resource::<ModalDialogs>().active[&window].root;
+        assert!(dismiss_dialog(app.world_mut(), window));
+        assert!(app.world().get_entity(old_root).is_ok());
+        ModalDialog::new("Second", "", vec![ModalAction::new("ok", "OK")])
+            .with_appearance(appearance)
+            .show(app.world_mut(), window)
+            .unwrap();
+        assert!(app.world().get_entity(old_root).is_err());
+        assert!(app.world().resource::<ModalDialogs>().leaving.is_empty());
+        assert!(app.world().resource::<ModalDialogs>().is_open(window));
     }
 
     #[test]
