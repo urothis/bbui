@@ -343,6 +343,23 @@ impl ScopeTraceMotion {
     }
 }
 
+/// Published `vnoise(j * 0.9 + t * 24, channel + 31)` and its slope.
+/// The slope keeps the retained cubic trace tangent continuous between samples.
+fn source_scope_noise(position: f64, channel_index: usize) -> (f64, f64) {
+    let base = position.floor();
+    let fraction = position - base;
+    let seed = (channel_index + 31) as f64 * 57.3;
+    let hash = |sample: f64| {
+        let value = ((sample + seed) * 127.1 + 311.7).sin() * 43_758.545_3;
+        value - value.floor()
+    };
+    let a = hash(base);
+    let b = hash(base + 1.0);
+    let smooth = fraction * fraction * (3.0 - 2.0 * fraction);
+    let slope = 6.0 * fraction * (1.0 - fraction);
+    ((a + (b - a) * smooth) * 2.0 - 1.0, (b - a) * slope * 2.0)
+}
+
 fn scope_sample(
     screen: ClipRect,
     x: f32,
@@ -362,9 +379,9 @@ fn scope_sample(
         (0.0, 0.0)
     };
     let (noise, noise_slope) = if motion.jitter > 0.0 {
-        crate::signals::scenario::smooth_value_noise(
+        source_scope_noise(
             x as f64 * 239.0 * 0.9 + motion.noise_time,
-            motion.channel_index as u64 + 31,
+            motion.channel_index,
         )
     } else {
         (0.0, 0.0)
@@ -1134,6 +1151,21 @@ mod sync_source_tests {
                 .abs()
                 < 0.001
         );
+    }
+
+    #[test]
+    fn scope_noise_matches_published_seeded_value_noise_samples() {
+        for (position, expected) in [
+            (0.0, 0.806_468_515_860_615_3),
+            (0.25, 0.559_235_478_650_862_2),
+            (1.5, -0.678_641_663_034_795_8),
+            (43.2, 0.319_265_598_980_242),
+            (-2.4, -0.252_710_715_853_725_84),
+        ] {
+            let (actual, slope) = source_scope_noise(position, 0);
+            assert!((actual - expected).abs() < 1e-9, "position {position}");
+            assert!(slope.is_finite());
+        }
     }
 
     #[test]
