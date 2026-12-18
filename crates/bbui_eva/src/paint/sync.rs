@@ -3,7 +3,7 @@ use crate::{
     EvaFontRole, EvaPreset,
     signals::{EvaSyncView, SyncState, SyncViewKind},
 };
-use bbui_render::TextRenderStyle;
+use bbui_render::{DeferredMaterial, TextRenderStyle};
 use bbui_style::ThemeKind;
 use bbui_text::UI_SYMBOL_FONT_FAMILY;
 use bevy_text::{FontSource, FontWeight, Justify, LetterSpacing, LineBreak, LineHeight, TextFont};
@@ -299,10 +299,8 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     }
 }
 
-/// The published Scope spans four reference cycles in its 480-unit screen.
-/// Return the painted Y and its derivative in normalized screen X so adjacent
-/// cubic segments meet with the same tangent without rebuilding a 240-point
-/// polyline for every host snapshot.
+/// Reference math for verifying the published Scope phase, height, and noise.
+/// Production traces evaluate the same 240 sample positions in a GPU material.
 #[derive(Clone, Copy)]
 struct ScopeTraceMotion {
     loss: f32,
@@ -345,6 +343,7 @@ impl ScopeTraceMotion {
 
 /// Published `vnoise(j * 0.9 + t * 24, channel + 31)` and its slope.
 /// The slope keeps the retained cubic trace tangent continuous between samples.
+#[cfg(test)]
 fn source_scope_noise(position: f64, channel_index: usize) -> (f64, f64) {
     let base = position.floor();
     let fraction = position - base;
@@ -360,6 +359,7 @@ fn source_scope_noise(position: f64, channel_index: usize) -> (f64, f64) {
     ((a + (b - a) * smooth) * 2.0 - 1.0, (b - a) * slope * 2.0)
 }
 
+#[cfg(test)]
 fn scope_sample(
     screen: ClipRect,
     x: f32,
@@ -449,33 +449,26 @@ fn paint_scope(
                  motion: ScopeTraceMotion,
                  color: Rgba,
                  gradient: Option<[Rgba; 2]>| {
-        let steps = if motion.jitter > 0.0 { 72 } else { 48 };
-        let mut previous = scope_sample(screen, 0.0, offset, frequency, amplitude, motion);
-        for step in 0..steps {
-            let x0 = step as f32 / steps as f32;
-            let x1 = (step + 1) as f32 / steps as f32;
-            let next = scope_sample(screen, x1, offset, frequency, amplitude, motion);
-            let dx = screen.width / steps as f32 / 3.0;
-            let dt = 1.0 / steps as f32 / 3.0;
-            let px0 = screen.x + screen.width * x0;
-            let px1 = screen.x + screen.width * x1;
-            let segment_gradient =
-                gradient.map(|[first, last]| [first.mix(last, x0), first.mix(last, x1)]);
-            sync_curve(
-                output,
-                clip,
-                z + 4,
-                [
-                    [px0, previous.0],
-                    [px0 + dx, previous.0 + previous.1 * dt],
-                    [px1 - dx, next.0 - next.1 * dt],
-                    [px1, next.0],
-                ],
-                color,
-                segment_gradient,
-            );
-            previous = next;
-        }
+        let [start_color, end_color] = gradient.unwrap_or([color, color]);
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::DeferredMaterial {
+                rect: screen,
+                payload: DeferredMaterial::new(crate::gpu::scope::ScopeTraceMaterial::new(
+                    offset.to_radians(),
+                    frequency,
+                    amplitude,
+                    motion.loss,
+                    motion.loss_phase,
+                    motion.noise_time as f32,
+                    motion.channel_index,
+                    motion.jitter,
+                    start_color,
+                    end_color,
+                )),
+            },
+        ));
     };
     if view.show_reference {
         trace(

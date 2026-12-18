@@ -17,6 +17,8 @@ use bevy::{
 };
 use bevy_ecs::prelude::{Changed, Commands, Query, RemovedComponents, ResMut, With};
 
+pub(crate) mod scope;
+
 #[derive(Asset, AsBindGroup, Clone, Debug, PartialEq, TypePath)]
 pub struct EvaGpuMaterial {
     #[uniform(0)]
@@ -111,6 +113,7 @@ pub(crate) fn register(app: &mut App) {
         bevy::asset::embedded_asset!(app, "hex_field.wesl");
         register_ui_paint_material::<EvaGpuMaterial>(app);
     }
+    scope::register(app);
 }
 
 /// Update the package-owned asset in place so animated uniforms do not rebuild UI nodes.
@@ -167,6 +170,7 @@ pub(crate) fn material_primitive(
 
 pub(crate) fn retire_fragment(world: &mut World, owner: Entity) {
     retire_unused(world, owner, &[]);
+    scope::retire_unused(world, owner, &[]);
 }
 
 fn retire_unused(world: &mut World, owner: Entity, active: &[usize]) {
@@ -201,8 +205,12 @@ fn retire_unused(world: &mut World, owner: Entity, active: &[usize]) {
 /// list mutation and a scan of unrelated pending fragments.
 pub(crate) fn resolve_fragment_items(world: &mut World, owner: Entity, items: &mut [DrawItem]) {
     let mut active = Vec::new();
+    let mut active_scope = Vec::new();
     for (slot, item) in items.iter_mut().enumerate() {
-        if let Some(material) = material_primitive(world, owner, slot, &item.primitive) {
+        if let Some(material) = scope::material_primitive(world, owner, slot, &item.primitive) {
+            item.primitive = material;
+            active_scope.push(slot);
+        } else if let Some(material) = material_primitive(world, owner, slot, &item.primitive) {
             item.primitive = material;
             active.push(slot);
         } else if let Primitive::CustomMaterial { material, .. } = &item.primitive
@@ -217,6 +225,7 @@ pub(crate) fn resolve_fragment_items(world: &mut World, owner: Entity, items: &m
         }
     }
     retire_unused(world, owner, &active);
+    scope::retire_unused(world, owner, &active_scope);
 }
 
 #[expect(
