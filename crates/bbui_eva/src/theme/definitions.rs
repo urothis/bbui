@@ -332,6 +332,13 @@ impl EvaTheme {
         self
     }
 
+    /// Use a host-registered full Japanese face for arbitrary Japanese labels.
+    /// The bundled Mincho face contains only glyphs used by source examples.
+    pub fn with_japanese_font(mut self, face: UiFontFace) -> Self {
+        self.typography.mincho = face;
+        self
+    }
+
     pub fn with_density(mut self, density: f32) -> Self {
         if density.is_finite() {
             self.density = density.clamp(0.65, 1.75);
@@ -879,5 +886,8 @@ mod tests {
             theme.typography.face(EvaFontRole::Action),
             &UiFontFace::new("Custom Action", 650)
         );
+        let japanese = theme.with_japanese_font(UiFontFace::new("Host Full Japanese", 700));
+        assert_eq!(japanese.typography.mincho.family, "Host Full Japanese");
+        assert_eq!(japanese.typography.action.family, "Custom Action");
     }
 }
