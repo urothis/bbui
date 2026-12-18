@@ -192,6 +192,7 @@ struct ChartHeaderWidths {
     japanese: f32,
     status: Vec<(f32, f32)>,
     tags: Vec<f32>,
+    ranges: Vec<f32>,
 }
 
 #[derive(Component)]
@@ -204,6 +205,7 @@ struct ChartHeaderMeasureCache {
     japanese: Option<String>,
     status: Vec<crate::charts::ChartStatusLine>,
     tags: Vec<String>,
+    ranges: Vec<crate::charts::ChartRangeOption>,
     widths: ChartHeaderWidths,
 }
 
@@ -220,6 +222,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
         && cached.japanese == chart.annotations.title_jp
         && cached.status == chart.status
         && cached.tags == chart.annotations.tags
+        && cached.ranges == chart.range_options
     {
         return cached.widths.clone();
     }
@@ -229,6 +232,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
     let japanese = chart.annotations.title_jp.clone();
     let status = chart.status.clone();
     let tags = chart.annotations.tags.clone();
+    let ranges = chart.range_options.clone();
     let (role, size, spacing) = chart_heading_spec(&theme, kind);
     let title_width = title
         .as_deref()
@@ -281,11 +285,16 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
     } else {
         Vec::new()
     };
+    let range_widths = ranges
+        .iter()
+        .map(|range| measure_chart_text(world, &theme, EvaFontRole::Mono, 11.0, 0.88, &range.label))
+        .collect();
     let widths = ChartHeaderWidths {
         title: title_width,
         japanese: japanese_width,
         status: status_widths,
         tags: tag_widths,
+        ranges: range_widths,
     };
     world.entity_mut(entity).insert(ChartHeaderMeasureCache {
         preset: theme.preset,
@@ -296,6 +305,7 @@ fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths
         japanese,
         status,
         tags,
+        ranges,
         widths: widths.clone(),
     });
     widths
@@ -619,9 +629,13 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             z + 2,
             Primitive::RoundedRect {
                 rect: bounds,
-                radius: chart.theme.corner_radius.min(3.0),
+                radius: 0.0,
                 color: if selected {
-                    palette.live.with_alpha(0.18)
+                    if chart.theme.preset == EvaPreset::Original {
+                        palette.live
+                    } else {
+                        palette.text
+                    }
                 } else {
                     palette.surface
                 },
@@ -632,27 +646,28 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             z + 3,
             Primitive::RoundedBorder {
                 rect: bounds,
-                radius: chart.theme.corner_radius.min(3.0),
+                radius: 0.0,
                 width: 1.0,
-                color: if selected {
-                    palette.live
-                } else {
-                    palette.border
-                },
+                color: palette.border,
             },
         ));
         let visible_chars = ((width - 8.0) / 8.0).floor().max(1.0) as usize;
         let text = option.label.chars().take(visible_chars).collect::<String>();
-        typeface.draw_box(
+        typeface.draw(
             output,
             clip,
             z + 4,
-            [x, y + 1.0],
-            width,
-            Justify::Center,
+            [
+                x + ((width - header_widths.ranges[index]) * 0.5).max(0.0),
+                y + 7.0,
+            ],
             text,
             if selected {
-                palette.live
+                if chart.theme.preset == EvaPreset::Original {
+                    palette.background
+                } else {
+                    palette.surface
+                }
             } else {
                 palette.muted
             },
@@ -1663,6 +1678,25 @@ mod source_curve_tests {
         let second = measured_chart_header(&mut world, entity);
         assert_eq!(second.tags[0], first.tags[0]);
         assert!(second.tags[1] > first.tags[1]);
+    }
+
+    #[test]
+    fn chart_range_label_measurement_updates_with_host_options() {
+        let mut chart = EvaChart::new(
+            ChartKind::Area,
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.range_options = vec![crate::charts::ChartRangeOption::new("24", 2)];
+        let mut world = World::new();
+        let entity = world.spawn(chart).id();
+        let first = measured_chart_header(&mut world, entity);
+        assert!(first.ranges[0] > 0.0);
+        world.get_mut::<EvaChart>(entity).unwrap().range_options[0].label = "240".into();
+        let second = measured_chart_header(&mut world, entity);
+        assert!(second.ranges[0] > first.ranges[0]);
     }
 
     #[test]

@@ -470,7 +470,7 @@ impl EvaChart {
             origin[0] + size[0] - all_width - 8.0 + index as f32 * (width + gap),
             origin[1] + 5.0,
             width,
-            17.0,
+            25.0,
         ]
     }
 
@@ -864,8 +864,9 @@ mod tests {
             ChartRangeOption::new("4", 4),
         ];
         assert_eq!(chart.validate(), Ok(()));
-        let [x, _, width, _] = chart.range_button_bounds([0.0, 0.0], [120.0, 220.0], 1);
+        let [x, y, width, height] = chart.range_button_bounds([0.0, 0.0], [120.0, 220.0], 1);
         assert!(x >= 0.0 && x + width <= 120.0);
+        assert_eq!((y, height), (5.0, 25.0));
         chart.set_hovered_sample(Some(1)).expect("valid hover");
         chart.set_range_points(Some(4)).expect("valid range");
         assert_eq!(chart.visible_start(), 4);
