@@ -1,6 +1,7 @@
 //! Package-owned pointer and keyboard routing for retained charts.
 
 use crate::charts::EvaChart;
+use crate::paint::ChartHeaderMeasureCache;
 use bbui_core::{
     UiAccessibleName, UiFocus, UiKeyCode, UiPointerButton, UiRoutedEvent, UiRoutedEvents,
 };
@@ -18,7 +19,11 @@ pub struct ChartRangeChanged {
 pub(crate) fn process_chart_input(
     routed: Res<UiRoutedEvents>,
     focus: Res<UiFocus>,
-    mut charts: Query<(&mut EvaChart, &UiLayoutResult)>,
+    mut charts: Query<(
+        &mut EvaChart,
+        &UiLayoutResult,
+        Option<&ChartHeaderMeasureCache>,
+    )>,
     mut changes: MessageWriter<ChartRangeChanged>,
     mut commands: Commands,
 ) {
@@ -29,20 +34,20 @@ pub(crate) fn process_chart_input(
                 else {
                     continue;
                 };
-                if let Ok((chart, layout)) = charts.get_mut(target) {
-                    update_hover(chart, layout, position);
+                if let Ok((chart, layout, header)) = charts.get_mut(target) {
+                    update_hover(chart, layout, header, position);
                 }
             }
             UiRoutedEvent::PointerMoved {
                 target, position, ..
             } => {
-                if let Ok((chart, layout)) = charts.get_mut(target) {
-                    update_hover(chart, layout, position);
+                if let Ok((chart, layout, header)) = charts.get_mut(target) {
+                    update_hover(chart, layout, header, position);
                 }
             }
             UiRoutedEvent::PointerLeave { target, .. }
             | UiRoutedEvent::PointerCancel { target, .. } => {
-                if let Ok((mut chart, _)) = charts.get_mut(target)
+                if let Ok((mut chart, _, _)) = charts.get_mut(target)
                     && chart.hovered_sample.is_some()
                 {
                     let _ = chart.set_hovered_sample(None);
@@ -54,7 +59,7 @@ pub(crate) fn process_chart_input(
                 position,
                 ..
             } => {
-                if let Ok((chart, layout)) = charts.get_mut(target) {
+                if let Ok((chart, layout, _)) = charts.get_mut(target) {
                     let choice =
                         chart
                             .range_options
@@ -83,7 +88,7 @@ pub(crate) fn process_chart_input(
                 pressed: true,
                 ..
             } => {
-                if let Ok((chart, _)) = charts.get_mut(target)
+                if let Ok((chart, _, _)) = charts.get_mut(target)
                     && !chart.range_options.is_empty()
                 {
                     let selected = chart.range_points.unwrap_or(chart.labels.len());
@@ -108,10 +113,19 @@ pub(crate) fn process_chart_input(
     }
 }
 
-fn update_hover(mut chart: Mut<EvaChart>, layout: &UiLayoutResult, position: [f32; 2]) {
-    let [x, y, width, height] = chart.plot_bounds(
+fn update_hover(
+    mut chart: Mut<EvaChart>,
+    layout: &UiLayoutResult,
+    header: Option<&ChartHeaderMeasureCache>,
+    position: [f32; 2],
+) {
+    let original_header = header
+        .map(|cached| cached.original_header(&chart, layout.rect.width))
+        .unwrap_or_else(|| chart.original_plate_header(layout.rect.width));
+    let [x, y, width, height] = chart.plot_bounds_with_original_header(
         [layout.rect.x, layout.rect.y],
         [layout.rect.width, layout.rect.height],
+        original_header,
     );
     let next = if position[0] >= x
         && position[0] <= x + width
@@ -198,6 +212,7 @@ mod tests {
         update_hover(
             world.get_mut::<EvaChart>(entity).unwrap(),
             &layout,
+            None,
             [43.0, 50.0],
         );
         assert_eq!(
@@ -208,6 +223,7 @@ mod tests {
         update_hover(
             world.get_mut::<EvaChart>(entity).unwrap(),
             &layout,
+            None,
             [45.0, 51.0],
         );
         assert!(
@@ -220,6 +236,7 @@ mod tests {
         update_hover(
             world.get_mut::<EvaChart>(entity).unwrap(),
             &layout,
+            None,
             [344.0, 51.0],
         );
         assert_eq!(

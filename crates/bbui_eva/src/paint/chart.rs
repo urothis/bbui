@@ -195,8 +195,34 @@ struct ChartHeaderWidths {
     ranges: Vec<f32>,
 }
 
+impl ChartHeaderWidths {
+    fn original_header(
+        &self,
+        chart: &EvaChart,
+        width: f32,
+    ) -> Option<crate::charts::OriginalChartHeader> {
+        let title_width = if chart.annotations.title.is_some() {
+            self.title
+                + if chart.annotations.title_jp.is_some() {
+                    self.japanese + 10.0
+                } else {
+                    0.0
+                }
+                + 24.0
+        } else {
+            0.0
+        };
+        let status_width = self
+            .status
+            .iter()
+            .map(|(label, value)| label + value + 27.0)
+            .fold(0.0_f32, f32::max);
+        chart.original_plate_header_with_widths(width, title_width, status_width)
+    }
+}
+
 #[derive(Component)]
-struct ChartHeaderMeasureCache {
+pub(crate) struct ChartHeaderMeasureCache {
     preset: EvaPreset,
     kind: ChartKind,
     typography: crate::EvaTypography,
@@ -209,20 +235,38 @@ struct ChartHeaderMeasureCache {
     widths: ChartHeaderWidths,
 }
 
+impl ChartHeaderMeasureCache {
+    fn matches(&self, chart: &EvaChart) -> bool {
+        self.preset == chart.theme.preset
+            && self.kind == chart.kind
+            && self.typography == chart.theme.typography
+            && self.font_scale == chart.theme.font_scale
+            && self.title == chart.annotations.title
+            && self.japanese == chart.annotations.title_jp
+            && self.status == chart.status
+            && self.tags == chart.annotations.tags
+            && self.ranges == chart.range_options
+    }
+
+    pub(crate) fn original_header(
+        &self,
+        chart: &EvaChart,
+        width: f32,
+    ) -> Option<crate::charts::OriginalChartHeader> {
+        if self.matches(chart) {
+            self.widths.original_header(chart, width)
+        } else {
+            chart.original_plate_header(width)
+        }
+    }
+}
+
 fn measured_chart_header(world: &mut World, entity: Entity) -> ChartHeaderWidths {
     let Some(chart) = world.get::<EvaChart>(entity) else {
         return ChartHeaderWidths::default();
     };
     if let Some(cached) = world.get::<ChartHeaderMeasureCache>(entity)
-        && cached.preset == chart.theme.preset
-        && cached.kind == chart.kind
-        && cached.typography == chart.theme.typography
-        && cached.font_scale == chart.theme.font_scale
-        && cached.title == chart.annotations.title
-        && cached.japanese == chart.annotations.title_jp
-        && cached.status == chart.status
-        && cached.tags == chart.annotations.tags
-        && cached.ranges == chart.range_options
+        && cached.matches(chart)
     {
         return cached.widths.clone();
     }
@@ -479,7 +523,7 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
         eva: &chart.theme,
         ui: &ui_theme,
     };
-    let original_plate = chart.original_plate_header(rect.width);
+    let original_plate = header_widths.original_header(chart, rect.width);
     output.push(item(
         clip,
         z,
@@ -799,7 +843,11 @@ pub(crate) fn paint_eva_chart(paint: &mut PaintEntityContext<'_>) {
             0.0,
         );
     }
-    let [x, y, width, height] = chart.plot_bounds([rect.x, rect.y], [rect.width, rect.height]);
+    let [x, y, width, height] = chart.plot_bounds_with_original_header(
+        [rect.x, rect.y],
+        [rect.width, rect.height],
+        original_plate,
+    );
     let plot = ClipRect {
         x,
         y,
@@ -1747,6 +1795,31 @@ mod source_curve_tests {
             Primitive::TextWrapped { text, style: Some(style), .. }
                 if text == "LINK MONITOR" && style.font.as_ref().is_some_and(|font| font.font_size == bevy_text::FontSize::Px(21.0))
         )));
+    }
+
+    #[test]
+    fn narrow_original_header_uses_the_same_measured_wrap_for_plot_and_pointer() {
+        let mut chart = EvaChart::new(
+            ChartKind::Line,
+            EvaTheme::new(EvaPreset::Original, ThemeKind::Dark),
+            vec!["A".into(), "B".into()],
+            vec![ChartSeries::new("LINK", vec![50.0, 75.0], EvaTone::Live)],
+        )
+        .unwrap();
+        chart.annotations.title = Some("LINK MONITOR".into());
+        chart.annotations.title_jp = Some("回線監視".into());
+        chart.status = vec![ChartStatusLine::new("UNIT", "KESTREL-04", EvaTone::Live)];
+        let mut world = World::new();
+        let entity = world.spawn(chart).id();
+        let measured = measured_chart_header(&mut world, entity);
+        let chart = world.get::<EvaChart>(entity).unwrap();
+        let header = world.get::<ChartHeaderMeasureCache>(entity).unwrap();
+        let wide = header.original_header(chart, 374.0).unwrap();
+        let narrow = header.original_header(chart, 260.0).unwrap();
+        assert!(narrow.height > wide.height);
+        assert!(measured.title > 0.0 && measured.status[0].1 > 0.0);
+        let plot = chart.plot_bounds_with_original_header([0.0, 0.0], [260.0, 300.0], Some(narrow));
+        assert_eq!(plot[1], narrow.height);
     }
 
     #[test]

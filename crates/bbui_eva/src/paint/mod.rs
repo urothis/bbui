@@ -33,6 +33,7 @@ mod disclosure;
 pub(crate) use disclosure::paint_eva_disclosure;
 
 mod chart;
+pub(crate) use chart::ChartHeaderMeasureCache;
 pub(crate) use chart::paint_eva_chart;
 
 mod connectors;

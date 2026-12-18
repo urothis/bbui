@@ -483,7 +483,16 @@ impl EvaChart {
     }
 
     pub fn plot_bounds(&self, origin: [f32; 2], size: [f32; 2]) -> [f32; 4] {
-        let header_height = self.original_plate_header(size[0]).map_or_else(
+        self.plot_bounds_with_original_header(origin, size, self.original_plate_header(size[0]))
+    }
+
+    pub(crate) fn plot_bounds_with_original_header(
+        &self,
+        origin: [f32; 2],
+        size: [f32; 2],
+        original_header: Option<OriginalChartHeader>,
+    ) -> [f32; 4] {
+        let header_height = original_header.map_or_else(
             || {
                 (if self.range_options.is_empty() {
                     16.0
@@ -534,6 +543,36 @@ impl EvaChart {
         if self.theme.preset != EvaPreset::Original || self.kind == ChartKind::Area {
             return None;
         }
+        let title_width = self.annotations.title.as_ref().map_or(0.0, |title| {
+            title.chars().count() as f32 * 9.0
+                + self
+                    .annotations
+                    .title_jp
+                    .as_ref()
+                    .map_or(0.0, |jp| jp.chars().count() as f32 * 13.0 + 10.0)
+                + 24.0
+        });
+        let status_width = self
+            .status
+            .iter()
+            .map(|status| {
+                status.label.chars().count() as f32 * 6.0
+                    + status.value.chars().count() as f32 * 8.0
+                    + 27.0
+            })
+            .fold(0.0_f32, f32::max);
+        self.original_plate_header_with_widths(width, title_width, status_width)
+    }
+
+    pub(crate) fn original_plate_header_with_widths(
+        &self,
+        width: f32,
+        title_width: f32,
+        status_width: f32,
+    ) -> Option<OriginalChartHeader> {
+        if self.theme.preset != EvaPreset::Original || self.kind == ChartKind::Area {
+            return None;
+        }
         let title_height = if self.annotations.title.is_some() {
             34.0
         } else {
@@ -554,24 +593,6 @@ impl EvaChart {
         } else {
             self.status.len() as f32 * 26.0 + (self.status.len() - 1) as f32 * 6.0
         };
-        let title_width = self.annotations.title.as_ref().map_or(0.0, |title| {
-            title.chars().count() as f32 * 9.0
-                + self
-                    .annotations
-                    .title_jp
-                    .as_ref()
-                    .map_or(0.0, |jp| jp.chars().count() as f32 * 13.0 + 10.0)
-                + 24.0
-        });
-        let status_width = self
-            .status
-            .iter()
-            .map(|status| {
-                status.label.chars().count() as f32 * 6.0
-                    + status.value.chars().count() as f32 * 8.0
-                    + 27.0
-            })
-            .fold(0.0_f32, f32::max);
         let right_height = ranges_height
             + if ranges_height > 0.0 && status_height > 0.0 {
                 6.0
