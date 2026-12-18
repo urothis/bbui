@@ -153,21 +153,13 @@ struct SyncHeaderWidths {
     caption: Option<String>,
     caption_jp: Option<String>,
     unit: Option<String>,
-    typography: crate::EvaTypography,
-    preset: EvaPreset,
-    font_scale: f32,
     caption_width: f32,
     unit_width: f32,
 }
 
 impl SyncHeaderWidths {
     fn matches(&self, view: &EvaSyncView, unit: &Option<String>) -> bool {
-        self.caption == view.caption
-            && self.caption_jp == view.caption_jp
-            && self.unit == *unit
-            && self.typography == view.theme.typography
-            && self.preset == view.theme.preset
-            && self.font_scale == view.theme.font_scale
+        self.caption == view.caption && self.caption_jp == view.caption_jp && self.unit == *unit
     }
 }
 
@@ -382,19 +374,17 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
         return;
     };
     let unit = view.unit_text();
-    let header_matches = paint
-        .world
-        .get::<SyncHeaderWidths>(paint.entity)
-        .is_some_and(|header| header.matches(view, &unit));
+    let header_matches = new_styles.is_none()
+        && paint
+            .world
+            .get::<SyncHeaderWidths>(paint.entity)
+            .is_some_and(|header| header.matches(view, &unit));
     let new_header = if header_matches {
         None
     } else {
         let styles = styles.clone();
         let caption = view.caption.clone();
         let caption_jp = view.caption_jp.clone();
-        let typography = view.theme.typography.clone();
-        let preset = view.theme.preset;
-        let font_scale = view.theme.font_scale;
         Some(SyncHeaderWidths {
             caption_width: measure_sync_header_width(
                 paint.world,
@@ -411,9 +401,6 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             caption,
             caption_jp,
             unit: unit.clone(),
-            typography,
-            preset,
-            font_scale,
         })
     };
     let Some(source_view) = paint.world.get::<EvaSyncView>(paint.entity) else {
@@ -1292,7 +1279,7 @@ mod sync_source_tests {
     use super::*;
 
     #[test]
-    fn header_width_cache_invalidates_for_text_and_typography() {
+    fn header_width_cache_invalidates_for_text_and_style_cache_for_typography() {
         let theme = crate::EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
         let channel = crate::signals::SyncChannel::new(
             "link-1",
@@ -1311,9 +1298,6 @@ mod sync_source_tests {
             caption: view.caption.clone(),
             caption_jp: view.caption_jp.clone(),
             unit: unit.clone(),
-            typography: view.theme.typography.clone(),
-            preset: view.theme.preset,
-            font_scale: view.theme.font_scale,
             caption_width: 70.0,
             unit_width: 30.0,
         };
@@ -1321,8 +1305,9 @@ mod sync_source_tests {
         view.caption = Some("CHANNEL B LONG".into());
         assert!(!cached.matches(&view, &unit));
         view.caption = cached.caption.clone();
+        let styles = SyncTextStyles::new(&view.theme);
         view.theme.font_scale = 1.2;
-        assert!(!cached.matches(&view, &unit));
+        assert!(!styles.matches(&view.theme));
     }
 
     #[test]
