@@ -32,11 +32,32 @@ fn source_slider_inline_track_uses_the_same_bounds_for_paint_and_drag() {
         .id();
     app.update();
     let theme = app.world().resource::<Theme>();
-    let (left, right) = slider_track_x(rect, theme, true);
-    assert_eq!((left, right), (120.0, 294.0));
+    let (left, right) = slider_track_x(rect, theme, SliderTrackLayout::SourceScalar);
+    assert_eq!((left, right), (104.0, 318.0));
     assert_eq!(
-        slider_track_x(UiRect::new(20.0, 30.0, 180.0, 36.0), theme, true),
+        slider_track_x(
+            UiRect::new(20.0, 30.0, 180.0, 36.0),
+            theme,
+            SliderTrackLayout::SourceScalar,
+        ),
         (30.0, 190.0)
+    );
+    let narrow = UiRect::new(20.0, 30.0, 255.0, 36.0);
+    assert_eq!(
+        slider_track_x(narrow, theme, SliderTrackLayout::SourceScalar),
+        (30.0, 265.0)
+    );
+    assert_eq!(
+        slider_track_x(narrow, theme, SliderTrackLayout::SourceRange),
+        (30.0, 265.0)
+    );
+    assert_eq!(
+        slider_track_x(
+            UiRect::new(20.0, 30.0, 292.0, 36.0),
+            theme,
+            SliderTrackLayout::SourceRange
+        ),
+        (104.0, 224.0)
     );
     let compact_rect = UiRect::new(20.0, 80.0, 180.0, 36.0);
     let compact = app
@@ -136,7 +157,7 @@ fn range_slider_drag_streams_changes_commits_once_and_undoes() {
             >= 5
     );
     let base_theme = app.world().resource::<Theme>().clone();
-    let (left, right) = slider_track_x(rect, &base_theme, false);
+    let (left, right) = slider_track_x(rect, &base_theme, SliderTrackLayout::Native);
     let x = |position: f32| left + (right - left) * position;
     app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![
         UiRoutedEvent::PointerDown {

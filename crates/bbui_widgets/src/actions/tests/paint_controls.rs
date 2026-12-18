@@ -824,7 +824,7 @@ pub(super) fn eva_slider_uses_source_track_and_rectangular_thumb() {
         let (left, right) = slider_track_x(
             UiRect::new(10.0, 20.0, 300.0, 55.0),
             app.world().resource::<Theme>(),
-            true,
+            SliderTrackLayout::SourceScalar,
         );
         assert!(items.iter().any(|item| matches!(
             &item.primitive,

@@ -244,8 +244,9 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         theme,
     } = paint;
     if let Some(fui) = source_fui {
-        let (left, right) = slider_track_x(rect, theme, true);
-        let compact = rect.width < 220.0;
+        let layout = SliderTrackLayout::SourceScalar;
+        let (left, right) = slider_track_x(rect, theme, layout);
+        let compact = layout.compact(rect.width);
         let center_y = if compact {
             rect.y + rect.height - 10.0
         } else {
@@ -359,7 +360,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
     } else {
         6.0
     };
-    let (left, right) = slider_track_x(rect, theme, false);
+    let (left, right) = slider_track_x(rect, theme, SliderTrackLayout::Native);
     let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius;
     let position = slider.normalized_value() as f32;
     let handle_x = left + (right - left) * position;
@@ -509,8 +510,9 @@ pub(in crate::actions) fn paint_range_slider(
         theme,
     } = paint;
     let enabled = enabled && range.enabled;
-    let (left, right) = slider_track_x(rect, theme, true);
-    let compact = rect.width < 220.0;
+    let layout = SliderTrackLayout::SourceRange;
+    let (left, right) = slider_track_x(rect, theme, layout);
+    let compact = layout.compact(rect.width);
     let center_y = if compact {
         rect.y + rect.height - 10.0
     } else {

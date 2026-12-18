@@ -74,13 +74,35 @@ pub(super) fn exact_scrub_value(
     }
 }
 
-pub(super) fn slider_track_x(rect: Rect, theme: &Theme, source_inline: bool) -> (f32, f32) {
-    let (left, right) = if source_inline && rect.width < 220.0 {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SliderTrackLayout {
+    Native,
+    SourceScalar,
+    SourceRange,
+}
+
+impl SliderTrackLayout {
+    pub(super) fn compact(self, width: f32) -> bool {
+        match self {
+            Self::Native => false,
+            // Source row: 72px label + 120px track + 40px value + two 12px gaps.
+            Self::SourceScalar => width < 256.0,
+            // Two-thumb extension reserves a wider value readout.
+            Self::SourceRange => width < 292.0,
+        }
+    }
+}
+
+pub(super) fn slider_track_x(rect: Rect, theme: &Theme, layout: SliderTrackLayout) -> (f32, f32) {
+    let (left, right) = if layout.compact(rect.width) {
         (rect.x + 10.0, rect.x + rect.width - 10.0)
-    } else if source_inline {
-        // Reserve space for the label, two gaps, and the wider two-thumb
-        // readout. Paint and pointer gestures use exactly these bounds.
-        (rect.x + 100.0, rect.x + rect.width - 76.0)
+    } else if layout != SliderTrackLayout::Native {
+        let value_width = if layout == SliderTrackLayout::SourceRange {
+            76.0
+        } else {
+            40.0
+        };
+        (rect.x + 84.0, rect.x + rect.width - value_width - 12.0)
     } else {
         let padding = theme.spacing.control.padding_x.max(0.0);
         let handle_radius = theme.spacing.editor.handle_radius;
@@ -136,8 +158,12 @@ pub(super) fn begin_range_slider_drag(
     };
     let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let theme = styled_theme(world, target, &base_theme);
-    let source_inline = world.get::<ControlFrameTreatment>(target).is_some();
-    let (track_left, track_right) = slider_track_x(rect, &theme, source_inline);
+    let layout = if world.get::<ControlFrameTreatment>(target).is_some() {
+        SliderTrackLayout::SourceRange
+    } else {
+        SliderTrackLayout::Native
+    };
+    let (track_left, track_right) = slider_track_x(rect, &theme, layout);
     let before = range.values();
     let bounds = range.bounds();
     let position = slider_value_at_x(position[0], track_left, track_right);
@@ -277,8 +303,12 @@ pub(super) fn begin_slider_drag(
     };
     let base_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let theme = styled_theme(world, target, &base_theme);
-    let source_inline = world.get::<ControlFrameTreatment>(target).is_some();
-    let (track_left, track_right) = slider_track_x(rect, &theme, source_inline);
+    let layout = if world.get::<ControlFrameTreatment>(target).is_some() {
+        SliderTrackLayout::SourceScalar
+    } else {
+        SliderTrackLayout::Native
+    };
+    let (track_left, track_right) = slider_track_x(rect, &theme, layout);
     let before = slider.typed_value();
     if let Some(mut slider) = world.get_mut::<Slider>(target) {
         let _ =
