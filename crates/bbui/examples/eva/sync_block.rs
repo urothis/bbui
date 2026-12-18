@@ -7,6 +7,8 @@ use bbui_eva::{
     EvaPreset, EvaTheme, EvaTone,
     signals::{EvaSyncBlock, SyncChannel, SyncModel},
 };
+#[cfg(test)]
+use bbui_eva::signals::EvaSyncView;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
@@ -21,8 +23,11 @@ const CAPTURE_PREFIX: &str = "sync-block-gallery";
 const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
 #[cfg(test)]
-#[derive(Resource)]
-struct GalleryRoot(Entity);
+#[derive(Resource, Clone, Copy)]
+struct GalleryRoot {
+    root: Entity,
+    signal_views: [Entity; 5],
+}
 
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
     let mut style = UiInlineStyle::default();
@@ -60,8 +65,7 @@ fn snapshot(phase: f32) -> Arc<SyncModel> {
 }
 
 #[expect(clippy::expect_used, reason = "fixed gallery blocks must validate")]
-fn gallery(kind: ThemeKind, phase: f32) -> WidgetNode {
-    let model = snapshot(phase);
+fn gallery(kind: ThemeKind, model: Arc<SyncModel>) -> WidgetNode {
     let original = EvaTheme::new(EvaPreset::Original, kind);
     let modern = EvaTheme::new(EvaPreset::Modern, kind);
     let mono = EvaTheme::new(EvaPreset::Mono, kind);
@@ -141,11 +145,23 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
             }),
         ))
         .id();
-    if let Ok(gallery_root) = WidgetTree::new(gallery(kind, 0.0)).spawn(world, Some(root)) {
+    if let Ok(gallery_root) = WidgetTree::new(gallery(kind, snapshot(0.0))).spawn(world, Some(root))
+    {
         #[cfg(not(test))]
         let _ = gallery_root;
         #[cfg(test)]
-        world.insert_resource(GalleryRoot(gallery_root));
+        {
+            let signal_views = world
+                .query_filtered::<Entity, With<EvaSyncView>>()
+                .iter(world)
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("five source signal views");
+            world.insert_resource(GalleryRoot {
+                root: gallery_root,
+                signal_views,
+            });
+        }
     }
 }
 
@@ -178,11 +194,20 @@ fn main() {
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
     let phase = frame as f32 / 120.0 * std::f32::consts::TAU;
-    if let Some(root) = world
-        .get_resource::<GalleryRoot>()
-        .map(|resource| resource.0)
-    {
-        let _ = WidgetTree::new(gallery(ThemeKind::Dark, phase)).reconcile(world, root);
+    let model = snapshot(phase);
+    if let Some(gallery_root) = world.get_resource::<GalleryRoot>().copied() {
+        if frame.is_multiple_of(8) {
+            // The source publishes text readings at about 8 Hz; only the three
+            // retained signal parts need the 60 Hz visual snapshot.
+            let _ = WidgetTree::new(gallery(ThemeKind::Dark, model))
+                .reconcile(world, gallery_root.root);
+        } else {
+            for entity in gallery_root.signal_views {
+                if let Some(mut view) = world.get_mut::<EvaSyncView>(entity) {
+                    view.model = Arc::clone(&model);
+                }
+            }
+        }
     }
 }
 
