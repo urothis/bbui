@@ -83,6 +83,8 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     radius: theme.corner_radius,
                     color: if !enabled || !button.enabled {
                         theme.disabled_surface
+                    } else if button.status == crate::WidgetStatus::Pressed {
+                        theme.surface_pressed
                     } else if button.status == crate::WidgetStatus::Hovered {
                         theme.surface_hover
                     } else {
@@ -189,6 +191,8 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         }
         let background = if !enabled || !button.enabled {
             theme.color(ThemeColorToken::ButtonDisabledSurface)
+        } else if button.status == crate::WidgetStatus::Pressed {
+            theme.color(ThemeColorToken::PressedSurface)
         } else if button.status == crate::WidgetStatus::Hovered {
             theme.color(ThemeColorToken::ButtonHoverSurface)
         } else {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::WidgetPlugin;
+use crate::WidgetStatus;
 use crate::{ListItem, PanelOrderStore, WidgetNode, WidgetTree};
 use bbui_core::{
     CorePlugin, UiChildren, UiFocusable, UiHitBox, UiInputEvent, UiInputQueue, UiKey, UiKeyCode,
@@ -7,6 +8,124 @@ use bbui_core::{
 };
 use bbui_style::{UiStyleDeclaration, UiStyleRule, UiStyleSelector};
 use bevy_app::App;
+
+#[test]
+fn button_pointer_status_tracks_press_leave_reentry_and_cancel() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let button = app.world_mut().spawn(Button::new("Open")).id();
+    let send = |app: &mut App, event| {
+        app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![event];
+        app.update();
+    };
+    send(
+        &mut app,
+        UiRoutedEvent::PointerEnter {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Hovered
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Pressed
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerLeave {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Idle
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerEnter {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Pressed
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerCancel {
+            window,
+            target: button,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Idle
+    );
+    assert!(
+        app.world()
+            .resource::<WidgetInteractionState>()
+            .pressed_buttons
+            .is_empty()
+    );
+    app.world_mut().entity_mut(button).insert(UiHitBox {
+        window: Some(window),
+        rect: UiRect::new(0.0, 0.0, 20.0, 20.0),
+        clip: None,
+        z_index: 0,
+    });
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    send(
+        &mut app,
+        UiRoutedEvent::PointerUp {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+            cancelled: false,
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Hovered
+    );
+    app.world_mut().get_mut::<Button>(button).unwrap().enabled = false;
+    send(
+        &mut app,
+        UiRoutedEvent::PointerDown {
+            window,
+            target: button,
+            button: UiPointerButton::Primary,
+            position: [4.0, 4.0],
+        },
+    );
+    assert_eq!(
+        app.world().get::<Button>(button).unwrap().status,
+        WidgetStatus::Disabled
+    );
+}
 
 #[test]
 fn removing_meter_value_text_invalidates_accessibility_only() {

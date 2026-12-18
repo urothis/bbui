@@ -1,4 +1,5 @@
 use super::*;
+use crate::WidgetStatus;
 
 fn workspace_chrome(world: &World, entity: Entity) -> bool {
     world.get::<UiRole>(entity).is_some_and(|role| {
@@ -10,6 +11,43 @@ fn workspace_chrome(world: &World, entity: Entity) -> bool {
                 | "workspace-splitter"
         )
     })
+}
+
+fn button_status(world: &mut World, entity: Entity, status: WidgetStatus) {
+    if let Some(mut button) = world.get_mut::<Button>(entity) {
+        let next = if button.enabled {
+            status
+        } else {
+            WidgetStatus::Disabled
+        };
+        if button.status != next {
+            button.status = next;
+        }
+    }
+}
+
+fn release_pressed_button(world: &mut World, window: Entity) {
+    if let Some(entity) = world
+        .resource_mut::<WidgetInteractionState>()
+        .pressed_buttons
+        .remove(&window)
+    {
+        button_status(world, entity, WidgetStatus::Idle);
+    }
+}
+
+fn hover_button_status(world: &mut World, window: Entity, target: Entity) {
+    let status = if world
+        .resource::<WidgetInteractionState>()
+        .pressed_buttons
+        .get(&window)
+        == Some(&target)
+    {
+        WidgetStatus::Pressed
+    } else {
+        WidgetStatus::Hovered
+    };
+    button_status(world, target, status);
 }
 
 pub fn process_routed_widget_events(world: &mut World) {
@@ -32,6 +70,7 @@ pub fn process_routed_widget_events(world: &mut World) {
         }
         match event {
             UiRoutedEvent::PointerEnter { window, target } => {
+                hover_button_status(world, window, target);
                 set_tooltip_hover(world, window, Some(target));
                 let position = world
                     .get_resource::<UiFocus>()
@@ -48,6 +87,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 dragging: false,
                 ..
             } => {
+                hover_button_status(world, window, target);
                 set_tooltip_hover(world, window, Some(target));
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
@@ -58,6 +98,19 @@ pub fn process_routed_widget_events(world: &mut World) {
                 button: UiPointerButton::Primary,
                 position,
             } => {
+                if world
+                    .get::<Button>(target)
+                    .is_some_and(|button| button.enabled)
+                {
+                    release_pressed_button(world, window);
+                    world
+                        .resource_mut::<WidgetInteractionState>()
+                        .pressed_buttons
+                        .insert(window, target);
+                    button_status(world, target, WidgetStatus::Pressed);
+                } else {
+                    button_status(world, target, WidgetStatus::Disabled);
+                }
                 request_popover_close_outside(world, window, target, &mut emitted);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
@@ -168,6 +221,14 @@ pub fn process_routed_widget_events(world: &mut World) {
                 cancelled,
                 ..
             } => {
+                release_pressed_button(world, window);
+                if !cancelled
+                    && world
+                        .get::<UiHitBox>(target)
+                        .is_some_and(|hitbox| hitbox.contains(position))
+                {
+                    button_status(world, target, WidgetStatus::Hovered);
+                }
                 if let Some(drag) = world
                     .resource_mut::<WidgetInteractionState>()
                     .color_ramp_drags
@@ -325,9 +386,11 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
             }
             UiRoutedEvent::PointerCancel { window, .. } => {
+                release_pressed_button(world, window);
                 cancel_gestures(world, window, &mut emitted)
             }
             UiRoutedEvent::PointerLeave { window, target } => {
+                button_status(world, target, WidgetStatus::Idle);
                 clear_tooltip_hover(world, window, target);
             }
             UiRoutedEvent::Click {

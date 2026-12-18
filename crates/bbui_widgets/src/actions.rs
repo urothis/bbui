@@ -275,6 +275,7 @@ struct PanelReorderGesture {
 #[derive(Resource, Debug, Default)]
 pub struct WidgetInteractionState {
     modifiers: HashMap<Entity, UiModifiers>,
+    pressed_buttons: HashMap<Entity, Entity>,
     checkbox_paints: HashMap<Entity, PaintTransaction>,
     numeric_scrubs: HashMap<Entity, NumericScrub>,
     slider_drags: HashMap<Entity, SliderDrag>,

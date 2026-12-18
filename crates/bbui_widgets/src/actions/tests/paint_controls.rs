@@ -162,7 +162,7 @@ fn eva_slider_value_uses_its_mono_face_and_measured_alignment() {
         &text,
         &Theme::new(ThemeKind::Dark),
     );
-    assert!((origin[0] + width - (rect.x + rect.width - 4.0)).abs() < 0.01);
+    assert!((origin[0] + width - (rect.x + rect.width)).abs() < 0.01);
 }
 
 #[test]
@@ -821,10 +821,15 @@ pub(super) fn eva_slider_uses_source_track_and_rectangular_thumb() {
         });
         app.update();
         let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+        let (left, right) = slider_track_x(
+            UiRect::new(10.0, 20.0, 300.0, 55.0),
+            app.world().resource::<Theme>(),
+            true,
+        );
         assert!(items.iter().any(|item| matches!(
             &item.primitive,
             Primitive::RoundedRect { rect, radius: 0.0, .. }
-                if rect.height == track_height && rect.width > 200.0
+                if rect.height == track_height && rect.x == left && rect.width == right - left
         )));
         assert!(items.iter().any(|item| matches!(
             &item.primitive,
