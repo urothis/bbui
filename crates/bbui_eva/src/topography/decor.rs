@@ -224,6 +224,33 @@ fn ground_circle(
     }
 }
 
+fn upright_ring(
+    positions: &mut Vec<[f32; 3]>,
+    colors: &mut Vec<[f32; 4]>,
+    indices: &mut Vec<u32>,
+    center: Vec3,
+    color: [f32; 4],
+) {
+    const STEPS: usize = 20;
+    let radius = 0.22;
+    let half_width = 0.024;
+    for step in 0..STEPS {
+        let a = step as f32 * std::f32::consts::TAU / STEPS as f32;
+        let b = (step + 1) as f32 * std::f32::consts::TAU / STEPS as f32;
+        let base = positions.len() as u32;
+        for (angle, r) in [
+            (a, radius - half_width),
+            (a, radius + half_width),
+            (b, radius - half_width),
+            (b, radius + half_width),
+        ] {
+            positions.push((center + Vec3::new(angle.cos() * r, angle.sin() * r, 0.0)).to_array());
+            colors.push(color);
+        }
+        indices.extend_from_slice(&[base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+    }
+}
+
 fn marker_drop_line(
     positions: &mut Vec<[f32; 3]>,
     colors: &mut Vec<[f32; 4]>,
@@ -276,12 +303,11 @@ pub fn marker_mesh(
         let y = ground_y + m.altitude.max(0.08);
         let c = rgba(m.color.unwrap_or_else(|| m.tone.color(style)));
         if m.shape == MarkerShape::Ring {
-            ground_circle(
+            upright_ring(
                 &mut positions,
                 &mut colors,
                 &mut indices,
                 Vec3::new(x, y, z),
-                0.22,
                 c,
             );
         } else {
@@ -646,6 +672,7 @@ mod tests {
         assert!(positions(&diamond)[0][1] > positions(&pin)[0][1]);
         assert!(positions(&octahedron)[1][0] < positions(&diamond)[1][0]);
         assert!(positions(&ring).len() > positions(&pin).len());
+        assert!(positions(&ring)[20][1] > positions(&ring)[0][1]);
         assert!(positions(&locked).len() > positions(&ring).len());
         assert!(positions(&raised).len() > positions(&locked).len());
     }
