@@ -37,6 +37,7 @@ pub mod icon_assets;
 pub mod indicators;
 pub mod menus;
 pub mod numeric;
+pub mod overlay_motion;
 pub mod panels;
 pub mod popover_panel;
 pub mod progress;
@@ -109,7 +110,7 @@ pub use panels::{
     Panel, PanelExpansionStore, PanelGroup, PanelHeaderAction, PanelHeaderLayout, PanelOrderStore,
     PanelState,
 };
-pub use popover_panel::{PopoverPanel, PopoverPanelOptions};
+pub use popover_panel::{PopoverPanel, PopoverPanelMotion, PopoverPanelOptions};
 pub use progress::{
     MeterValue, MeterValueText, Progress, ProgressCorners, ProgressFill, ProgressStyle,
     progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,

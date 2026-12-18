@@ -27,6 +27,7 @@ fn anchored_popover_content_extends_past_trigger_and_flips_in_viewport() {
         trigger_size: [100, 32],
         content_size: [200, 80],
         side_offset: 8,
+        ..Default::default()
     };
     let popover = WidgetNode::popover_panel(
         WidgetNode::button("Inspect"),
@@ -69,6 +70,106 @@ fn anchored_popover_content_extends_past_trigger_and_flips_in_viewport() {
         .unwrap()
         .rect;
     assert_eq!(panel_rect.y + panel_rect.height, trigger_rect.y - 8.0);
+}
+
+#[test]
+fn anchored_popover_animates_controlled_open_and_retains_exit_until_complete() {
+    use crate::{PopoverPanelMotion, WidgetPlugin};
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+    use bbui_motion::MotionCurve;
+    use bevy_app::App;
+    use bevy_time::Time;
+    use std::time::Duration;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin, WidgetPlugin));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 360.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let options = crate::PopoverPanelOptions {
+        open: false,
+        trigger_size: [100, 32],
+        content_size: [200, 80],
+        side_offset: 8,
+        motion: Some(PopoverPanelMotion {
+            duration: Duration::from_millis(130),
+            curve: MotionCurve::EaseOut,
+        }),
+    };
+    let node = |options| {
+        WidgetNode::popover_panel(
+            WidgetNode::button("Inspect"),
+            WidgetNode::boxed([WidgetNode::button("Inside")]),
+            options,
+        )
+    };
+    let owner = WidgetTree::new(node(options))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let content = app.world().get::<UiChildren>(owner).unwrap().0[1];
+    assert!(!app.world().get::<UiVisible>(content).unwrap().0);
+    WidgetTree::new(node(crate::PopoverPanelOptions {
+        open: true,
+        ..options
+    }))
+    .reconcile(app.world_mut(), owner)
+    .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
+    assert_eq!(
+        app.world()
+            .get::<UiInlineStyle>(content)
+            .unwrap()
+            .0
+            .get(&UiStyleProperty::Opacity),
+        Some(&UiStyleValue::Scalar(0.0))
+    );
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<UiInlineStyle>(content)
+            .unwrap()
+            .0
+            .get(&UiStyleProperty::Opacity),
+        Some(&UiStyleValue::Scalar(1.0))
+    );
+    WidgetTree::new(node(options))
+        .reconcile(app.world_mut(), owner)
+        .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
+    assert_eq!(
+        app.world().get::<UiEnabled>(content),
+        Some(&UiEnabled(false))
+    );
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(131));
+    app.update();
+    assert!(!app.world().get::<UiVisible>(content).unwrap().0);
+    assert_eq!(
+        app.world().get::<UiEnabled>(content),
+        Some(&UiEnabled(true))
+    );
+    WidgetTree::new(node(crate::PopoverPanelOptions {
+        open: true,
+        ..options
+    }))
+    .reconcile(app.world_mut(), owner)
+    .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
 }
 
 #[test]

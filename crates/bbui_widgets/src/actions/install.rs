@@ -20,6 +20,7 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetNodeGraphDeltas>()
         .init_resource::<WidgetMenuPopupStamps>()
         .init_resource::<crate::popover_panel::PopoverPlacementPending>()
+        .init_resource::<crate::popover_panel::PopoverMotionStates>()
         .init_resource::<WidgetMenuPopupGate>()
         .init_resource::<WidgetPanelSyncCache>()
         .init_resource::<WidgetPanelSyncInvalidations>()

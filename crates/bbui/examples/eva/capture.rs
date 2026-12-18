@@ -249,7 +249,10 @@ fn capture_gallery() {
                 ));
             }
         }
-        if CAPTURE_PREFIX == "modal-gallery" {
+        if CAPTURE_PREFIX == "modal-gallery"
+            || (CAPTURE_PREFIX == "overlay-gallery"
+                && std::env::var_os("BBUI_EVA_OPEN_CONTENT_POPOVER").is_some())
+        {
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 Duration::from_millis(160),
             ));

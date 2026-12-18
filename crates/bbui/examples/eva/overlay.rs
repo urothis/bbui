@@ -152,6 +152,7 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind, window: Entity) -> Wid
                     trigger_size: [160, 32],
                     content_size: [230, 112],
                     side_offset: 8,
+                    ..Default::default()
                 },
                 &plain,
             )

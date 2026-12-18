@@ -17,6 +17,7 @@ use bbui_style::{
 use bbui_text::UiFontFace;
 use bbui_widgets::{
     UiVisualEffects, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError,
+    overlay_motion::{collect_subtree_opacity, set_subtree_opacity},
 };
 use bevy::prelude::*;
 
@@ -367,8 +368,13 @@ impl ModalDialog {
         });
         let opacity = motion.map(|motion| {
             let mut opacity = Vec::new();
-            collect_modal_opacity(world, dialog_entity, &mut opacity);
-            set_modal_opacity(world, &opacity, 0.0, motion.enter, motion.curve);
+            collect_subtree_opacity(world, dialog_entity, &mut opacity);
+            set_subtree_opacity(
+                world,
+                &opacity,
+                0.0,
+                Some(UiAnimationSpec::new(motion.enter).curve(motion.curve)),
+            );
             set_dialog_travel(
                 world,
                 dialog_entity,
@@ -469,55 +475,6 @@ pub struct ModalDialogs {
     leaving: Vec<LeavingModal>,
 }
 
-fn collect_modal_opacity(world: &World, entity: Entity, out: &mut Vec<(Entity, f32)>) {
-    let base = world
-        .get::<UiInlineStyle>(entity)
-        .and_then(|style| style.0.get(&UiStyleProperty::Opacity))
-        .and_then(|value| match value {
-            UiStyleValue::Scalar(value) if value.is_finite() => Some(*value),
-            _ => None,
-        })
-        .unwrap_or(1.0);
-    out.push((entity, base));
-    if let Some(children) = world.get::<UiChildren>(entity) {
-        for child in &children.0 {
-            collect_modal_opacity(world, *child, out);
-        }
-    }
-}
-
-fn set_modal_opacity(
-    world: &mut World,
-    nodes: &[(Entity, f32)],
-    fraction: f32,
-    duration: Duration,
-    curve: MotionCurve,
-) {
-    for &(entity, base) in nodes {
-        if world.get_entity(entity).is_err() {
-            continue;
-        }
-        let mut style = world
-            .get::<UiInlineStyle>(entity)
-            .cloned()
-            .unwrap_or_default();
-        style.set(
-            UiStyleProperty::Opacity,
-            UiStyleValue::Scalar(base * fraction),
-        );
-        world.entity_mut(entity).insert(style);
-        let mut animations = world
-            .get::<UiAutoAnimations>(entity)
-            .cloned()
-            .unwrap_or_default();
-        animations.set(
-            UiStyleProperty::Opacity,
-            UiAnimationSpec::new(duration).curve(curve),
-        );
-        world.entity_mut(entity).insert(animations);
-    }
-}
-
 fn set_dialog_travel(
     world: &mut World,
     dialog: Entity,
@@ -571,7 +528,12 @@ fn advance_modal_motion(world: &mut World) {
                 .flatten()
         };
         if let Some((dialog, motion, opacity)) = transition {
-            set_modal_opacity(world, &opacity, 1.0, motion.enter, motion.curve);
+            set_subtree_opacity(
+                world,
+                &opacity,
+                1.0,
+                Some(UiAnimationSpec::new(motion.enter).curve(motion.curve)),
+            );
             set_dialog_travel(world, dialog, 0.0, motion.enter, motion.curve);
         }
     }
@@ -646,12 +608,11 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
     });
     if let Some(motion) = motion {
         world.entity_mut(active.root).insert(UiEnabled(false));
-        set_modal_opacity(
+        set_subtree_opacity(
             world,
             active.opacity.as_deref().unwrap_or(&[]),
             0.0,
-            motion.exit,
-            motion.curve,
+            Some(UiAnimationSpec::new(motion.exit).curve(motion.curve)),
         );
         set_dialog_travel(
             world,

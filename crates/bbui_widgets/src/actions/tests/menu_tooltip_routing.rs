@@ -512,6 +512,7 @@ fn content_popover_requests_open_close_from_trigger_outside_and_escape() {
         trigger_size: [100, 32],
         content_size: [200, 80],
         side_offset: 8,
+        ..Default::default()
     };
     let node = |options| {
         WidgetNode::popover_panel(

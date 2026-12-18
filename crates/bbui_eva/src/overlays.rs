@@ -11,8 +11,8 @@ use bbui_motion::MotionCurve;
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
-    PopoverPanelOptions, TooltipOptions, UiBorderEffect, UiEdgeGlow, UiTextEffects,
-    UiVisualEffects, WidgetNode, menus::MenuEntry,
+    PopoverPanelMotion, PopoverPanelOptions, TooltipOptions, UiBorderEffect, UiEdgeGlow,
+    UiTextEffects, UiVisualEffects, WidgetNode, menus::MenuEntry,
 };
 
 use bbui::{
@@ -717,7 +717,7 @@ pub fn popover_panel(
     title: impl Into<String>,
     japanese: Option<&str>,
     content: impl IntoIterator<Item = WidgetNode>,
-    options: PopoverPanelOptions,
+    mut options: PopoverPanelOptions,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
     let trigger_label = trigger_label.into();
@@ -793,6 +793,10 @@ pub fn popover_panel(
     if glow_strength > 0.0 {
         effects.edge_glow = Some(UiEdgeGlow::solid(border, 12.0, 0.0).with_strength(glow_strength));
     }
+    options.motion.get_or_insert(PopoverPanelMotion {
+        duration: Duration::from_millis(130),
+        curve: MotionCurve::cubic_bezier(0.23, 1.0, 0.32, 1.0).unwrap_or(MotionCurve::EaseOut),
+    });
     WidgetNode::popover_panel(
         crate::controls::button(
             theme,
