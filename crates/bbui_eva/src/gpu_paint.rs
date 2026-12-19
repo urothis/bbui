@@ -74,7 +74,6 @@ pub enum EvaGpuPaint {
         phase_radians: f32,
         amplitude: f32,
         strands: u8,
-        ring_every: u8,
         colors: [Rgba; 3],
         width: f32,
     },

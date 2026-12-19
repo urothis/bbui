@@ -39,8 +39,8 @@ def source_inventory() -> tuple[dict[str, str], int]:
     inventory = {row["name"]: row["url"] for row in rows}
     if len(inventory) != len(rows):
         raise ValueError("duplicate source manifest name")
-    if any(row.get("parity") not in {"open", "verified"} for row in rows):
-        raise ValueError("every source entry needs explicit open/verified parity")
+    if any(row.get("parity") not in {"open", "verified", "media-adapted"} for row in rows):
+        raise ValueError("every source entry needs explicit open/verified/media-adapted parity")
     return inventory, sum(row["parity"] == "verified" for row in rows)
 
 

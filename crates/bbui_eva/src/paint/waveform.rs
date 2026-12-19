@@ -105,7 +105,6 @@ struct WaveTubeSpec {
     colors: [Rgba; 3],
     width: f32,
     strands: u8,
-    ring_every: u8,
 }
 
 fn wave_tube(
@@ -125,7 +124,6 @@ fn wave_tube(
             phase_radians: spec.phase,
             amplitude: spec.amplitude,
             strands: spec.strands,
-            ring_every: spec.ring_every,
             colors: spec.colors,
             width: spec.width,
         }),
@@ -379,8 +377,7 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
             amplitude: wave.amplitude,
             colors: [colors.carrier; 3],
             width: 1.6,
-            strands: 5,
-            ring_every: 0,
+            strands: 8,
         },
     );
     if wave.reference {
@@ -400,8 +397,7 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                     colors.reference[1],
                 ],
                 width: 1.5,
-                strands: 10,
-                ring_every: 6,
+                strands: 20,
             },
         );
     } else {
@@ -417,8 +413,7 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 amplitude: wave.amplitude,
                 colors: colors.signal,
                 width: 1.5,
-                strands: 11,
-                ring_every: 5,
+                strands: 22,
             },
         );
         let offset = if wave.phase.abs() > wave.tolerance {
@@ -438,8 +433,7 @@ pub(crate) fn paint_eva_waveform(paint: &mut PaintEntityContext<'_>) {
                 amplitude: wave.amplitude,
                 colors: [offset; 3],
                 width: 1.3,
-                strands: 6,
-                ring_every: 0,
+                strands: 10,
             },
         );
     }

@@ -1,6 +1,6 @@
 # Solenoid Graph visual study
 
-The two supplied film screenshots guide this separate reference study. `EvaWaveform` retains the published ff.bio waveform behavior, including its oval ring marks. `EvaSolenoidGraph` reuses its sine-strand basis and extends the phase range to one full turn, creating two visible winding directions across a circular section.
+The two supplied film screenshots guide this separate reference study. `EvaWaveform` uses a projected circular winding around a sine-shaped centerline, guided by the supplied film screenshots. The published ff.bio oval ring marks were rejected as a visual reference. `EvaSolenoidGraph` is a separate full-turn study with a configurable local neck, creating two visible winding directions across a circular section.
 
 ## Geometry
 

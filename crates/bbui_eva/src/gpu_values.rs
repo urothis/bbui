@@ -130,7 +130,6 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
         phase_radians,
         amplitude,
         strands,
-        ring_every,
         colors,
         width,
     } = primitive
@@ -141,9 +140,8 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
                 .all(|value| value.is_finite())
             || !(0.25..=8.0).contains(cycles)
             || !(0.0..=0.5).contains(amplitude)
-            || *strands == 0
-            || *strands > 16
-            || *ring_every > 96
+            || *strands < 2
+            || *strands > 128
             || *width <= 0.0
             || colors.iter().any(|color| !color.is_finite())
         {
@@ -153,16 +151,11 @@ pub(super) fn gpu_values(primitive: &EvaGpuPaint) -> Option<EvaGpuValues> {
         return Some(EvaGpuValues {
             rect: *rect,
             parameters: Vec4::new(*cycles, *scroll_cycles, *amplitude, 11.0),
-            pointer: Vec4::new(
-                *phase_radians,
-                f32::from(*strands),
-                f32::from(*ring_every),
-                *width,
-            ),
+            pointer: Vec4::new(0.0, f32::from(*strands), 0.0, *width),
             background: color(colors[0]),
             grid: color(colors[1]),
             active: color(colors[2]),
-            active_end: Vec4::ZERO,
+            active_end: Vec4::new(0.0, 0.0, 0.0, *phase_radians),
             accent: Vec4::ZERO,
             ripple: Vec4::ZERO,
             active_mid: Vec4::ZERO,
@@ -646,17 +639,16 @@ mod tests {
             phase_radians: 0.35,
             amplitude: 0.36,
             strands: 11,
-            ring_every: 5,
             colors: [Rgba(0.8, 0.3, 0.1, 1.0); 3],
             width: 1.5,
         };
         let values = gpu_values(&primitive).expect("valid one-draw tube");
         assert_eq!(values.parameters.w, 11.0);
         assert_eq!(values.pointer.y, 11.0);
-        assert_eq!(values.pointer.z, 5.0);
+        assert_eq!(values.active_end.w, 0.35);
         let mut invalid = primitive.clone();
         if let EvaGpuPaint::WaveformTube { strands, .. } = &mut invalid {
-            *strands = 0;
+            *strands = 1;
         }
         assert!(gpu_values(&invalid).is_none());
     }
