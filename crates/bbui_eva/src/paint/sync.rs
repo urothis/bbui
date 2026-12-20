@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    EvaFontRole, EvaPreset,
+    EvaFontRole, EvaPalette, EvaPreset,
     signals::{EvaSyncView, SyncState, SyncViewKind},
 };
 use bbui_render::{DeferredMaterial, SharedTextRenderStyle, TextRenderStyle};
@@ -45,6 +45,39 @@ fn strip_inks(view: &EvaSyncView) -> (Rgba, Rgba, Rgba, Rgba) {
             palette.nominal.with_alpha(0.1),
             palette.nominal.with_alpha(0.55),
         ),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DiagnosticInks {
+    labels: Rgba,
+    trace: Rgba,
+    band: Rgba,
+    scan: Rgba,
+}
+
+fn diagnostic_inks(view: &EvaSyncView) -> DiagnosticInks {
+    let theme = &view.theme;
+    let palette = theme.palette;
+    // Keep the episode colors for the unmodified dark preset. Scoped palette
+    // overrides and every light preset follow the host's semantic colors.
+    if theme.preset == EvaPreset::Original
+        && theme.kind == ThemeKind::Dark
+        && palette == EvaPalette::preset(EvaPreset::Original, ThemeKind::Dark)
+    {
+        DiagnosticInks {
+            labels: Rgba(1.0, 0.38, 0.04, 1.0),
+            trace: Rgba(0.78, 0.98, 0.91, 1.0),
+            band: Rgba(0.38, 0.36, 0.12, 0.48),
+            scan: Rgba(0.98, 0.07, 0.06, 0.95),
+        }
+    } else {
+        DiagnosticInks {
+            labels: palette.caution,
+            trace: palette.nominal,
+            band: palette.raised.with_alpha(0.75),
+            scan: palette.danger,
+        }
     }
 }
 
@@ -638,8 +671,7 @@ fn paint_diagnostic(
         return;
     }
     let cell_width = plot.width / count as f32;
-    let orange = Rgba(1.0, 0.38, 0.04, 1.0);
-    let trace_color = Rgba(0.78, 0.98, 0.91, 1.0);
+    let inks = diagnostic_inks(view);
     for tick in 0..=20 {
         let y = plot.y + 28.0 + (plot.height - 35.0) * tick as f32 / 20.0;
         sync_line(
@@ -648,7 +680,7 @@ fn paint_diagnostic(
             z + 3,
             [plot.x + 2.0, y],
             [plot.x + if tick % 5 == 0 { 17.0 } else { 10.0 }, y],
-            orange,
+            inks.labels,
             1.0,
         );
     }
@@ -665,7 +697,7 @@ fn paint_diagnostic(
                     height: plot.height,
                 },
                 radius: 0.0,
-                color: Rgba(0.38, 0.36, 0.12, 0.48),
+                color: inks.band,
             },
         ));
         sync_text_bounded(
@@ -674,7 +706,7 @@ fn paint_diagnostic(
             z + 5,
             [left + 7.0, plot.y + 7.0],
             channel.label.clone(),
-            orange,
+            inks.labels,
             (styles, SyncTextRole::Channel, cell_width - 14.0),
         );
         let trace_rect = ClipRect {
@@ -705,8 +737,8 @@ fn paint_diagnostic(
                         view.model.scope_time_seconds as f32,
                         index,
                         jitter,
-                        channel.color.unwrap_or(trace_color),
-                        channel.color.unwrap_or(trace_color),
+                        channel.color.unwrap_or(inks.trace),
+                        channel.color.unwrap_or(inks.trace),
                     )
                     .vertical(),
                 ),
@@ -725,7 +757,7 @@ fn paint_diagnostic(
         z + 6,
         [plot.x, scan_y],
         [plot.x + plot.width, scan_y],
-        Rgba(0.98, 0.07, 0.06, 0.95),
+        inks.scan,
         2.0,
     );
 }
@@ -1512,6 +1544,40 @@ fn paint_offset_strips(
 #[cfg(test)]
 mod sync_source_tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_uses_light_and_scoped_inks_without_changing_dark_film_preset() {
+        let channel = crate::signals::SyncChannel::new(
+            "neural-1",
+            "AMYGDALA",
+            0.0,
+            vec![],
+            crate::EvaTone::Live,
+        );
+        let model = std::sync::Arc::new(
+            crate::signals::SyncModel::new(vec![channel], 30.0, 90.0, 1.0, 12.0).unwrap(),
+        );
+        let view =
+            |theme| EvaSyncView::new(SyncViewKind::Diagnostic, theme, model.clone()).unwrap();
+        let dark = diagnostic_inks(&view(crate::EvaTheme::new(
+            EvaPreset::Original,
+            ThemeKind::Dark,
+        )));
+        assert_eq!(dark.trace, Rgba(0.78, 0.98, 0.91, 1.0));
+
+        let light_theme = crate::EvaTheme::new(EvaPreset::Original, ThemeKind::Light);
+        let light = diagnostic_inks(&view(light_theme.clone()));
+        assert_eq!(light.trace, light_theme.palette.nominal);
+        assert_eq!(light.labels, light_theme.palette.caution);
+        assert_eq!(light.scan, light_theme.palette.danger);
+
+        let mut custom = crate::EvaTheme::new(EvaPreset::Original, ThemeKind::Dark);
+        custom.palette.nominal = source_rgb(40, 120, 210);
+        assert_eq!(
+            diagnostic_inks(&view(custom)).trace,
+            source_rgb(40, 120, 210)
+        );
+    }
 
     #[test]
     fn header_width_cache_invalidates_for_text_and_style_cache_for_typography() {

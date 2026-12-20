@@ -51,9 +51,11 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         false,
     );
     original.state = magi_state;
-    original.colors.route_ok = Rgba(0.96, 0.42, 0.04, 1.0);
-    original.colors.packet = Rgba(0.96, 0.42, 0.04, 1.0);
-    original.colors.approval = Rgba(0.94, 0.68, 0.08, 1.0);
+    if kind == ThemeKind::Dark {
+        original.colors.route_ok = Rgba(0.96, 0.42, 0.04, 1.0);
+        original.colors.packet = Rgba(0.96, 0.42, 0.04, 1.0);
+        original.colors.approval = Rgba(0.94, 0.68, 0.08, 1.0);
+    }
     let mut modern = EvaSystemMap::new(
         EvaTheme::new(EvaPreset::Modern, kind),
         berserk,

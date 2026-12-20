@@ -131,7 +131,10 @@ fn protein_wall(kind: ThemeKind) -> EvaHexField {
 
 #[cfg(test)]
 #[test]
-#[expect(clippy::expect_used, reason = "the gallery explicitly installs both palettes")]
+#[expect(
+    clippy::expect_used,
+    reason = "the gallery explicitly installs both palettes"
+)]
 fn protein_wall_uses_a_light_surface_in_the_light_gallery() {
     let dark = protein_wall(ThemeKind::Dark);
     let light = protein_wall(ThemeKind::Light);
