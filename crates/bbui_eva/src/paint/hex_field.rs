@@ -323,6 +323,110 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
             ),
         );
     }
+    if field.mode == HexFieldMode::Lattice {
+        let scale = (rect.width / 1214.0)
+            .min(rect.height / 465.0)
+            .clamp(0.45, 1.0);
+        let ink = field.theme.palette.caution;
+        let left = grid.x + 30.0 * scale;
+        let top = grid.y + 24.0 * scale;
+        if let Some(nameplate) = &field.nameplate {
+            let plate = ClipRect {
+                x: left,
+                y: top,
+                width: 230.0 * scale,
+                height: 65.0 * scale,
+            };
+            output.push(item(
+                clip,
+                z + 4,
+                Primitive::RoundedBorder {
+                    rect: plate,
+                    radius: 0.0,
+                    width: 2.0 * scale,
+                    color: ink,
+                },
+            ));
+            label(
+                output,
+                clip,
+                z + 5,
+                [plate.x + 11.0 * scale, plate.y + 14.0 * scale],
+                (nameplate, ink),
+                &field.theme,
+                (
+                    29.0 * scale,
+                    EvaFontRole::Mincho,
+                    plate.width - 22.0 * scale,
+                ),
+            );
+        }
+        let caption_x = left
+            + if field.nameplate.is_some() {
+                253.0 * scale
+            } else {
+                0.0
+            };
+        for (text, y, size) in [
+            (field.eyebrow.as_deref(), top, 22.0),
+            (field.title.as_deref(), top + 30.0 * scale, 30.0),
+            (field.subtitle.as_deref(), top + 68.0 * scale, 16.0),
+        ] {
+            if let Some(text) = text {
+                label(
+                    output,
+                    clip,
+                    z + 5,
+                    [caption_x, y],
+                    (text, ink),
+                    &field.theme,
+                    (
+                        size * scale,
+                        EvaFontRole::Action,
+                        (grid.x + grid.width - caption_x - 16.0).max(1.0),
+                    ),
+                );
+            }
+        }
+        if grid.width >= 640.0 {
+            for (text, x) in [
+                (field.alarm_line.as_deref(), grid.x + 30.0 * scale),
+                (field.alarm_word.as_deref(), grid.x + grid.width * 0.66),
+            ] {
+                if let Some(text) = text {
+                    let plate = ClipRect {
+                        x,
+                        y: grid.y + grid.height - 43.0 * scale,
+                        width: (grid.width * 0.30).min(grid.x + grid.width - x - 8.0),
+                        height: 32.0 * scale,
+                    };
+                    output.push(item(
+                        clip,
+                        z + 4,
+                        Primitive::RoundedBorder {
+                            rect: plate,
+                            radius: 0.0,
+                            width: 2.0 * scale,
+                            color: ink,
+                        },
+                    ));
+                    label(
+                        output,
+                        clip,
+                        z + 5,
+                        [plate.x + 8.0 * scale, plate.y + 6.0 * scale],
+                        (text, ink),
+                        &field.theme,
+                        (
+                            16.0 * scale,
+                            EvaFontRole::Action,
+                            plate.width - 16.0 * scale,
+                        ),
+                    );
+                }
+            }
+        }
+    }
     if !field.label {
         return;
     }

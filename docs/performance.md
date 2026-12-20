@@ -116,7 +116,7 @@ The other revised galleries were measured with the same 240-frame command after 
 
 | Gallery | Offscreen ms/frame | Equivalent frames/s |
 | --- | ---: | ---: |
-| Protein-wall Hex Field | 0.610 | 1638.4 |
+| Protein-wall Hex Field with scanner labels | 0.621 | 1609.9 |
 | Neural Signal | 3.037 | 329.3 |
 | MAGI/System Map | 1.559 | 641.4 |
 | Full-window ALERT | 0.542 | 1846.4 |

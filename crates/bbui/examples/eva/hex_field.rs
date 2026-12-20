@@ -84,7 +84,11 @@ fn variant(theme: EvaTheme, name: &str, second: bool) -> EvaHexField {
 }
 
 fn protein_wall(kind: ThemeKind) -> EvaHexField {
-    let theme = EvaTheme::new(EvaPreset::Original, kind);
+    let mut theme = EvaTheme::new(EvaPreset::Original, kind);
+    if kind == ThemeKind::Light {
+        // This film-shaped monitor stays dark inside a light app shell.
+        theme.palette.caution = Rgba(0.94, 0.53, 0.14, 1.0);
+    }
     let mut field = EvaHexField::new(theme);
     field.mode = HexFieldMode::Lattice;
     field.progress = 0.46;
@@ -92,9 +96,12 @@ fn protein_wall(kind: ThemeKind) -> EvaHexField {
     field.line_width = 1.4;
     field.interactive = false;
     field.bloom_strength = 0.9;
-    field.eyebrow = None;
-    field.title = None;
-    field.nameplate = None;
+    field.eyebrow = Some("SIGMA UNIT D-17".into());
+    field.title = Some("87TH PROTEIN WALL".into());
+    field.subtitle = Some("SCANNER: No.8766".into());
+    field.nameplate = Some("第87タンパク壁".into());
+    field.alarm_line = Some("TO PRIORITY BOX".into());
+    field.alarm_word = Some("TO CENTRAL DOGMA".into());
     field.label = false;
     field.frame = false;
     field.bands = HexFieldBands::None;
@@ -171,7 +178,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         WidgetNode::label("Episode 13 protein wall / sparse breach / one retained GPU surface")
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(30.0)),
-        WidgetNode::label("SIGMA UNIT D-17  /  87TH PROTEIN WALL")
+        WidgetNode::label("EPISODE 13  /  87TH PROTEIN WALL")
             .with_style(text_style(Rgba(1.0, 0.32, 0.1, 1.0), 19.0))
             .with_height(UiLength::Px(30.0)),
         protein_wall(kind)
