@@ -585,12 +585,15 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
             continue;
         }
         let status = painted_node_status(map, p.node);
-        let color = if p.core && status != MapStatus::Fail {
+        let color = if let Some(&fill) = map.state.node_fills.get(&p.node) {
+            fill
+        } else if p.core && status != MapStatus::Fail {
             map.colors.background
         } else {
             map.colors.status(status)
         };
         let gradient = match status {
+            _ if map.state.node_fills.contains_key(&p.node) => None,
             _ if p.core => None,
             MapStatus::Ok => map.colors.ok_gradient,
             MapStatus::Fail => map.colors.fail_gradient,
@@ -619,6 +622,31 @@ fn draw_nodes(ctx: &mut MapPaint<'_>, map: &EvaSystemMap, geometry: &MapGeometry
                     corners: p.cuts,
                 }),
             ));
+        }
+        if let Some(&progress) = map.state.intrusions.get(&p.node) {
+            // Episode 13's MAGI breach is local to one otherwise live panel.
+            // Fixed blocks grow with host progress; no per-frame geometry is
+            // generated unless that state changes.
+            for index in 0..14 {
+                if (index as f32 + 1.0) / 14.0 > progress {
+                    break;
+                }
+                let hash = breach_hash(&node.id, index + 51);
+                let width = bounds.width * (0.10 + (hash % 8) as f32 * 0.018);
+                let height = bounds.height * (0.08 + ((hash >> 5) % 5) as f32 * 0.018);
+                let x = bounds.x + bounds.width * (0.27 + ((hash >> 10) % 49) as f32 / 100.0);
+                let y = bounds.y + bounds.height * (0.13 + ((hash >> 17) % 62) as f32 / 100.0);
+                ctx.rect(
+                    4,
+                    ClipRect {
+                        x: x.min(bounds.x + bounds.width - width - 5.0),
+                        y: y.min(bounds.y + bounds.height - height - 5.0),
+                        width,
+                        height,
+                    },
+                    map.colors.fail,
+                );
+            }
         }
         let label = node.display_name();
         let name_color =

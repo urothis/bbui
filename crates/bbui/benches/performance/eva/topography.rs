@@ -1,6 +1,6 @@
 use bbui_eva::{
     EvaPlugin, EvaPreset, EvaTheme,
-    topography::{ElevationGrid, TopoScene, TopoStyle},
+    topography::{ElevationGrid, TopoScene, TopoStyle, contour_mesh},
 };
 use bbui_style::ThemeKind;
 use bevy::{asset::Assets, image::Image, mesh::Mesh, pbr::StandardMaterial, prelude::*};
@@ -32,6 +32,11 @@ pub fn bench(c: &mut Criterion) {
     .expect("benchmark grid");
     let mut style = TopoStyle::new(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
     style.resolution = 128;
+    let mut analysis = TopoStyle::analysis(EvaTheme::new(EvaPreset::Original, ThemeKind::Dark));
+    analysis.resolution = 128;
+    c.bench_function("eva/topography_analysis_contour_build_128", |b| {
+        b.iter(|| black_box(contour_mesh(&grid, &analysis).expect("valid contour analysis")))
+    });
     let scene = TopoScene::spawn(app.world_mut(), &grid, &style).expect("benchmark scene");
     let mut dense = false;
     c.bench_function("eva/topography_change_contour_step_128", |b| {

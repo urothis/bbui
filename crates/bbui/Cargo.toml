@@ -109,6 +109,14 @@ name = "eva_logic_flow_gallery"
 path = "examples/eva/logic_flow.rs"
 
 [[example]]
+name = "eva_intrusion_gallery"
+path = "examples/eva/intrusion.rs"
+
+[[example]]
+name = "eva_topography_analysis"
+path = "examples/eva/topography_analysis.rs"
+
+[[example]]
 name = "eva_modal_gallery"
 path = "examples/eva/modal.rs"
 

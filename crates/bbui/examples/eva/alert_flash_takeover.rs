@@ -3,7 +3,9 @@
 use bbui::prelude::*;
 use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
-    overlays::{AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, show_alert_flash},
+    overlays::{
+        AlertFlashAlign, AlertFlashHandle, AlertFlashOptions, AlertFlashVariant, show_alert_flash,
+    },
 };
 use bbui_style::ThemeKind;
 use bevy::prelude::*;
@@ -32,7 +34,8 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     let variant = match std::env::var("BBUI_EVA_VARIANT").as_deref() {
         Ok("danger") => AlertFlashVariant::Danger,
         Ok("alert") => AlertFlashVariant::Alert,
-        _ => AlertFlashVariant::Emergency,
+        Ok("emergency") => AlertFlashVariant::Emergency,
+        _ => AlertFlashVariant::Alert,
     };
     let elapsed = std::env::var("BBUI_EVA_PREVIEW_SECONDS")
         .ok()
@@ -41,6 +44,11 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .unwrap_or(if cfg!(test) { 0.35 } else { 0.0 });
     let theme = EvaTheme::new(preset, kind);
     let mut options = AlertFlashOptions::new(variant, [WIDTH, HEIGHT]);
+    if variant == AlertFlashVariant::Alert {
+        // The episode 13 takeover holds one enormous word between the tapes.
+        options.align = AlertFlashAlign::Center;
+        options.speed = Some(0.0);
+    }
     options.elapsed = Duration::from_secs_f64(elapsed);
     if let Err(error) = show_alert_flash(world, window, &theme, &options, &EvaVisuals::default()) {
         eprintln!("alert flash gallery setup: {error:?}");

@@ -527,7 +527,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let radius = select(
         parameters.x,
         input.size.x / clamp(round(input.size.x / 10.0), 26.0, 64.0) / 1.7320508,
-        mode >= 1.5,
+        mode >= 1.5 && mode < 2.4,
     );
     let row_step = radius * 1.5;
     let col_step = radius * 1.7320508;
@@ -592,7 +592,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         selected = select(0.0, 1.0, energy > 0.08);
         spread_heat = select(0.42, 0.72, energy > 0.28);
         spread_heat = select(spread_heat, 1.0, energy > 0.52);
-    } else {
+    } else if mode < 2.4 {
         let dist = length((normalized - vec2<f32>(0.62, 0.34)) * vec2<f32>(1.2, 0.9));
         let noise = source_fbm(normalized * vec2<f32>(5.0, 4.0));
         let edge = progress - dist * 1.35 + (noise - 0.5) * 0.9;
@@ -601,6 +601,19 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
             i32(cell_id.y) + 7) * 5.0)) % 7u == 0u;
         spread_heat = select(0.42, 0.72, edge > 0.08);
         spread_heat = select(spread_heat, 1.0, edge > 0.22 && !boil);
+    } else {
+        // The episode's 87th protein wall is an outline lattice. Only sparse
+        // whole cells ignite near the breach; the grid itself stays visible.
+        let drift = vec2<f32>(0.025 * sin(t * 0.35), 0.015 * cos(t * 0.27));
+        let focal = vec2<f32>(0.65, 0.52) + drift;
+        let delta = (normalized - focal) * vec2<f32>(1.16, 0.9);
+        let distance = length(delta);
+        let shape_noise = source_fbm(normalized * vec2<f32>(6.0, 5.0));
+        let cell_noise = source_hash2(i32(cell_id.x) + 41, i32(cell_id.y) + 79);
+        let reach = 0.06 + progress * 0.30;
+        let fringe = reach - distance + (shape_noise - 0.5) * 0.10;
+        selected = select(0.0, 1.0, fringe > 0.0 && cell_noise > 0.63);
+        spread_heat = select(0.55, 1.0, fringe > 0.09 && cell_noise > 0.80);
     }
     let pointer = pointer_state.xy;
     var glow = 0.0;
@@ -638,6 +651,12 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         rgb = min(vec3<f32>(1.0), rgb + active_color.rgb * halo * palette_options.y);
     }
     rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
+    if mode >= 2.4 {
+        let focal = vec2<f32>(0.65 + 0.025 * sin(t * 0.35), 0.52 + 0.015 * cos(t * 0.27));
+        let distance = length((normalized - focal) * vec2<f32>(1.16, 0.9));
+        let halo = exp(-distance * distance / 0.022) * progress * palette_options.y;
+        rgb = min(vec3<f32>(1.0), rgb + active_color.rgb * halo * 0.35);
+    }
     if ripple.z >= 0.0 && ripple.z <= 1.0 {
         let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;
         let ring_distance = abs(length(point - ripple.xy * input.size) - ring_radius);

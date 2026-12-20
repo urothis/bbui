@@ -5,8 +5,8 @@ use crate::connectors::{self, ConnectorWiringPaint, EvaConnectors};
 use crate::flow::{self, EvaLogicFlow, FlowBasePaint};
 use crate::system_map::{self, EvaSystemMap, MapBasePaint};
 use crate::{
-    HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, paint,
-    signals, solenoid, telemetry, waveform,
+    HexFieldClicked, cards::EvaShowCard, disclosures::EvaDisclosure, hex_field, input, intrusion,
+    paint, signals, solenoid, telemetry, waveform,
 };
 use bbui_core::{
     UiChildren, UiComponentSummaryCache, UiEnabled, UiFocus, UiNode, UiParent, UiSystems, UiVisible,
@@ -149,6 +149,7 @@ impl Plugin for EvaPlugin {
             .register_widget::<waveform::EvaWaveform>()
             .register_widget::<crate::topography::EvaTopoMap>()
             .register_widget::<signals::EvaSyncView>()
+            .register_widget::<intrusion::EvaPartitionDisplay>()
             .register_widget::<EvaShowCard>()
             .register_widget::<EvaDisclosure>()
             .register_widget::<EvaChart>()
@@ -301,6 +302,7 @@ struct EvaPaintDirty {
     waveform: Vec<Entity>,
     topography: Vec<Entity>,
     sync: Vec<Entity>,
+    intrusion: Vec<Entity>,
     cards: Vec<Entity>,
     disclosures: Vec<Entity>,
     charts: Vec<Entity>,
@@ -347,6 +349,7 @@ fn collect_eva_dirty(world: &mut World) {
                     world.register_component::<crate::topography::TopoMarkersVisible>(),
                     world.register_component::<crate::topography::TopoZonesVisible>(),
                     world.register_component::<signals::EvaSyncView>(),
+                    world.register_component::<intrusion::EvaPartitionDisplay>(),
                     world.register_component::<EvaShowCard>(),
                     world.register_component::<EvaDisclosure>(),
                     world.register_component::<EvaChart>(),
@@ -477,7 +480,10 @@ fn collect_eva_dirty_query(
         >,
         Query<(Entity, &crate::topography::EvaTopoMap)>,
     ),
-    sync_views: Query<Entity, PaintChanges<signals::EvaSyncView>>,
+    signal_views: (
+        Query<Entity, PaintChanges<signals::EvaSyncView>>,
+        Query<Entity, PaintChanges<intrusion::EvaPartitionDisplay>>,
+    ),
     cards: Query<Entity, PaintChanges<EvaShowCard>>,
     disclosures: Query<
         Entity,
@@ -517,7 +523,8 @@ fn collect_eva_dirty_query(
         solenoid: solenoids.iter().collect(),
         waveform: waveforms.iter().collect(),
         topography: topography_dirty.into_iter().collect(),
-        sync: sync_views.iter().collect(),
+        sync: signal_views.0.iter().collect(),
+        intrusion: signal_views.1.iter().collect(),
         cards: cards.iter().collect(),
         disclosures: disclosures.iter().collect(),
         charts: charts.iter().collect(),
@@ -541,6 +548,7 @@ fn eva_paint_dirty(pending: Res<EvaPaintDirty>) -> bool {
         || !pending.waveform.is_empty()
         || !pending.topography.is_empty()
         || !pending.sync.is_empty()
+        || !pending.intrusion.is_empty()
         || !pending.cards.is_empty()
         || !pending.disclosures.is_empty()
         || !pending.charts.is_empty()
@@ -601,6 +609,15 @@ fn paint_eva_widgets(world: &mut World) {
             world,
             paint::paint_eva_sync_view,
             &pending.sync,
+            &pending.hierarchy,
+            pending.full,
+        );
+    }
+    if pending.full || !pending.intrusion.is_empty() || !pending.hierarchy.is_empty() {
+        paint::paint_changed::<intrusion::EvaPartitionDisplay>(
+            world,
+            paint::paint_eva_partition_display,
+            &pending.intrusion,
             &pending.hierarchy,
             pending.full,
         );

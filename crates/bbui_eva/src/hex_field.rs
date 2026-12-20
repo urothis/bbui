@@ -88,6 +88,9 @@ pub enum HexFieldMode {
     Operation,
     Breach,
     Spread,
+    /// Episode 13 protein-wall display: fine unfilled lattice with isolated
+    /// active cells and a localized breach. `progress` grows the breach.
+    Lattice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -149,6 +152,7 @@ impl HexFieldMode {
             Self::Operation => 0.0,
             Self::Breach => 1.0,
             Self::Spread => 2.0,
+            Self::Lattice => 2.5,
         }
     }
 }
@@ -368,6 +372,9 @@ impl EvaHexField {
             );
         }
         let source = match (self.theme.preset, self.mode) {
+            (EvaPreset::Original, HexFieldMode::Lattice) => {
+                [(240, 35, 48, 0.94), (190, 26, 53, 0.74), (96, 14, 45, 0.44)]
+            }
             (EvaPreset::Original, HexFieldMode::Operation) => [
                 (244, 102, 42, 0.94),
                 (186, 58, 30, 0.72),
@@ -428,6 +435,7 @@ impl EvaHexField {
     pub(crate) fn bloom_alpha(&self) -> f32 {
         let source_peak = match (self.theme.preset, self.mode) {
             (_, HexFieldMode::Spread) => 0.0,
+            (_, HexFieldMode::Lattice) => 0.42,
             (EvaPreset::Original, HexFieldMode::Operation) => 0.22,
             (EvaPreset::Original, HexFieldMode::Breach) => 0.24,
             (EvaPreset::Modern, HexFieldMode::Operation) => 0.08,

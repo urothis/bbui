@@ -35,6 +35,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::eva::sync_block::bench(c);
     suite::eva::waveform::bench(c);
     suite::eva::hex_field::bench(c);
+    suite::eva::intrusion::bench(c);
     suite::eva::connectors::bench(c);
     suite::eva::logic_flow::bench(c);
     suite::eva::system_map::bench(c);

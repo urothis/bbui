@@ -23,6 +23,9 @@ fn item(clip: ClipRect, z: i32, primitive: Primitive) -> DrawItem {
 mod sync;
 pub(crate) use sync::paint_eva_sync_view;
 
+mod intrusion;
+pub(crate) use intrusion::paint_eva_partition_display;
+
 mod hex_field;
 pub(crate) use hex_field::paint_eva_hex_field;
 

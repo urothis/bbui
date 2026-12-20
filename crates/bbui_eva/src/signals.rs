@@ -748,6 +748,8 @@ pub enum SyncViewKind {
     PhasePlot,
     OffsetStrips,
     Scope,
+    /// Episode 13 five-channel vertical diagnostic with a shared scan line.
+    Diagnostic,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -792,6 +794,7 @@ impl EvaSyncView {
             SyncUnit::Default => Some(match self.kind {
                 SyncViewKind::PhasePlot => "OFFSET Δφ °".into(),
                 SyncViewKind::Scope => "REF PHASE °".into(),
+                SyncViewKind::Diagnostic => "NEURAL LINK / 01–05".into(),
                 SyncViewKind::OffsetStrips => format!(
                     "±{:.0}° · LAST {:.0}s",
                     self.model.range_degrees, self.model.history_seconds
@@ -808,7 +811,7 @@ impl EvaSyncView {
         model: Arc<SyncModel>,
     ) -> Result<Self, SyncError> {
         model.validate()?;
-        let scope = kind == SyncViewKind::Scope;
+        let scope = matches!(kind, SyncViewKind::Scope | SyncViewKind::Diagnostic);
         Ok(Self {
             kind,
             theme,
@@ -818,6 +821,7 @@ impl EvaSyncView {
                     SyncViewKind::PhasePlot => "PHASE CONVERGENCE",
                     SyncViewKind::OffsetStrips => "OFFSET HISTORY",
                     SyncViewKind::Scope => "REFERENCE SCOPE",
+                    SyncViewKind::Diagnostic => "PILOT NEURAL DIAGNOSTIC",
                 }
                 .into(),
             ),
@@ -826,6 +830,7 @@ impl EvaSyncView {
                     SyncViewKind::PhasePlot => "位相収束",
                     SyncViewKind::OffsetStrips => "位相偏差履歴",
                     SyncViewKind::Scope => "基準波形",
+                    SyncViewKind::Diagnostic => "神経波形",
                 }
                 .into(),
             ),
@@ -882,6 +887,7 @@ impl EvaSyncView {
             SyncViewKind::PhasePlot => "Phase convergence plot",
             SyncViewKind::OffsetStrips => "Offset history strips",
             SyncViewKind::Scope => "Reference scope",
+            SyncViewKind::Diagnostic => "Five-channel neural diagnostic",
         };
         let name = if let Some(worst) = self.model.worst_channel() {
             format!(

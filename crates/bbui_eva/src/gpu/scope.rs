@@ -38,6 +38,11 @@ fn color(color: Rgba) -> Vec4 {
 }
 
 impl ScopeTraceMaterial {
+    pub(crate) fn vertical(mut self) -> Self {
+        // Keep the same retained material and use a disjoint shader mode.
+        self.motion.z += 100.0;
+        self
+    }
     #[expect(
         clippy::too_many_arguments,
         reason = "source wave, motion, and color are independent uniforms"

@@ -125,6 +125,7 @@ def main() -> None:
     parser.add_argument("--hex-field", action="store_true", help="capture the hex field gallery")
     parser.add_argument("--connectors", action="store_true", help="capture the connectors gallery")
     parser.add_argument("--logic-flow", action="store_true", help="capture the logic flow gallery")
+    parser.add_argument("--intrusion", action="store_true", help="capture the film-guided partition intrusion gallery")
     parser.add_argument("--system-map", action="store_true", help="capture the system map gallery")
     parser.add_argument("--core-controls", action="store_true", help="capture the core controls gallery")
     parser.add_argument("--readouts", action="store_true", help="capture the source-shaped readout gallery")
@@ -140,7 +141,7 @@ def main() -> None:
     parser.add_argument("--release", action="store_true", help="capture with the optimized renderer build")
     args = parser.parse_args()
     profile_args = ["--release"] if args.release else []
-    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.topography, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
+    if sum((args.overlay, args.telemetry, args.gauges, args.charts, args.signals, args.sync_block, args.waveform, args.topography, args.solenoid, args.solenoid_closeup, args.hex_field, args.connectors, args.logic_flow, args.intrusion, args.system_map, args.core_controls, args.readouts, args.badges, args.catalog, args.modals, args.cards, args.disclosures, args.alert_flash, args.alert_flash_takeover, args.emergency_takeover)) > 1:
         parser.error("choose one gallery")
     if args.emergency_takeover:
         example, size, prefix = "eva_emergency_takeover_gallery", (1280, 900), "emergency-takeover-gallery"
@@ -168,10 +169,12 @@ def main() -> None:
         example, size, prefix = "eva_system_map_gallery", (1320, 1720), "system-map-gallery"
     elif args.logic_flow:
         example, size, prefix = "eva_logic_flow_gallery", (1320, 1320), "logic-flow-gallery"
+    elif args.intrusion:
+        example, size, prefix = "eva_intrusion_gallery", (1280, 760), "intrusion-gallery"
     elif args.connectors:
         example, size, prefix = "eva_connectors_gallery", (1320, 2080), "connectors-gallery"
     elif args.hex_field:
-        example, size, prefix = "eva_hex_field_gallery", (1280, 800), "hex-field-gallery"
+        example, size, prefix = "eva_hex_field_gallery", (1280, 960), "hex-field-gallery"
     elif args.topography:
         example, size, prefix = "eva_topography_gallery", (1320, 720), "topography-gallery"
     elif args.waveform:
@@ -183,7 +186,7 @@ def main() -> None:
     elif args.sync_block:
         example, size, prefix = "eva_sync_block_gallery", (1320, 1120), "sync-block-gallery"
     elif args.signals:
-        example, size, prefix = "eva_signal_gallery", (1280, 900), "signal-gallery"
+        example, size, prefix = "eva_signal_gallery", (1280, 1360), "signal-gallery"
     elif args.charts:
         example, size, prefix = "eva_chart_gallery", (1280, 1170), "chart-gallery"
     elif args.telemetry:
@@ -202,7 +205,7 @@ def main() -> None:
     with frame_context as temporary:
         frames_dir = Path(temporary)
         if not args.frames_dir:
-            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.topography or args.solenoid or args.solenoid_closeup or args.hex_field or args.connectors or args.logic_flow or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
+            batched = args.gauges or args.readouts or args.badges or args.catalog or args.modals or args.telemetry or args.charts or args.signals or args.sync_block or args.waveform or args.topography or args.solenoid or args.solenoid_closeup or args.hex_field or args.connectors or args.logic_flow or args.intrusion or args.system_map or args.cards or args.alert_flash or args.alert_flash_takeover or args.emergency_takeover
             batches = ([(start, min(start + 40, frame_count)) for start in range(0, frame_count, 40)] if batched else [(0, frame_count)])
             for start, end in batches:
                 subprocess.run(
@@ -334,7 +337,9 @@ def main() -> None:
         # Emergency deliberately holds a settled wall at the end of its
         # four-second clip, so require motion across the ignition and strike
         # without counting the static hold as a failed animation.
-        minimum_changes = 12 if args.disclosures else 130 if args.emergency_takeover else 110
+        # The film-style centered ALERT holds its geometry and changes only on
+        # the alarm beat. Sample it at 60 Hz without inventing marquee motion.
+        minimum_changes = 12 if args.disclosures else 20 if args.alert_flash_takeover else 130 if args.emergency_takeover else 110
         if changes < minimum_changes:
             raise RuntimeError(f"only {changes} of {frame_count - 1} frame transitions changed (minimum {minimum_changes})")
         if args.solenoid or args.solenoid_closeup:

@@ -1,4 +1,6 @@
-# Eva published-source parity audit
+# Eva published-library implementation audit
+
+This audit checks BBUI against the ff.bio component library. It does **not** establish fidelity to Evangelion's on-screen graphics. Use the [anime-frame reference set](media-references.md) for media comparisons, and leave media parity unverified where no identifiable film or episode frame has been checked.
 
 The 43 entries are checked against the published [registry base](https://www.ff.bio/r/eva-ui.json), component TSX/CSS where present, and source browser captures. A verified row means its documented options, state transitions, native interaction, typography roles, and visual treatment have been reviewed with tests, release measurements, and dark/light 60 fps gallery evidence. Browser SVG noise and whole-site post-processing are rendering references; GPU implementations preserve the component treatment without promising byte-identical browser pixels. The reference publishes dark presets; BBUI light palettes are explicit adaptations. Host-provided Japanese text outside the bundled source subset needs a registered full Japanese font.
 

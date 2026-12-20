@@ -123,7 +123,7 @@ pub(super) fn new_app_with_size(kind: ThemeKind, width: u32, height: u32) -> (Ap
             ..default()
         })
         .disable::<WinitPlugin>();
-    let plugins = if CAPTURE_PREFIX == "topography-gallery" {
+    let plugins = if CAPTURE_PREFIX.starts_with("topography-") {
         plugins
     } else {
         plugins.disable::<bevy::pbr::PbrPlugin>()

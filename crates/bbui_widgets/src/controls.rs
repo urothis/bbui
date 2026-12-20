@@ -24,7 +24,8 @@ pub enum ControlFrameTreatment {
     Underlined,
 }
 
-/// Scale a single-line label to occupy a fraction of its box, then center it.
+/// Center a single-line label, shrinking it only when it exceeds the
+/// available fraction of its box. Short words retain their natural width.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[component(summary_tick)]
 pub struct CenteredTextFit {

@@ -205,7 +205,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     *max_width = source_width;
                     style.horizontal_scale = (rect.width * fit.width_fraction.clamp(0.0, 1.0)
                         / source_width)
-                        .clamp(0.1, 20.0);
+                        .clamp(0.1, 1.0);
                     origin[0] = rect.x + (rect.width - source_width * style.horizontal_scale) * 0.5;
                 }
                 if wrapped_label {

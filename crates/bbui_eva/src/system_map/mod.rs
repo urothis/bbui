@@ -275,6 +275,11 @@ pub struct MapState {
     pub packet_step: Option<u8>,
     pub packet_phase: Option<f32>,
     pub flicker: HashMap<usize, (MapStatus, u8)>,
+    /// Partial, host-controlled intrusion inside a node without failing its
+    /// entire panel. Keys are topology node indices; values are 0..=1.
+    pub intrusions: HashMap<usize, f32>,
+    /// Optional semantic panel fill for a node, independent of link health.
+    pub node_fills: HashMap<usize, Rgba>,
 }
 impl MapState {
     pub fn new(topology: &MapTopology) -> Self {
@@ -286,6 +291,8 @@ impl MapState {
             packet_step: None,
             packet_phase: None,
             flicker: HashMap::new(),
+            intrusions: HashMap::new(),
+            node_fills: HashMap::new(),
         }
     }
     pub fn validate(&self, topology: &MapTopology) -> Result<(), SystemMapError> {
@@ -301,6 +308,15 @@ impl MapState {
                 .flicker
                 .iter()
                 .any(|(at, (_, step))| *at >= topology.nodes.len() || *step >= 6)
+            || self.intrusions.iter().any(|(at, progress)| {
+                *at >= topology.nodes.len()
+                    || !progress.is_finite()
+                    || !(0.0..=1.0).contains(progress)
+            })
+            || self
+                .node_fills
+                .iter()
+                .any(|(at, fill)| *at >= topology.nodes.len() || !fill.is_finite())
         {
             Err(SystemMapError::InvalidState)
         } else {
@@ -318,6 +334,46 @@ impl MapState {
         *status = next;
         self.flicker.insert(at, (before, 0));
         true
+    }
+    pub fn set_intrusion(
+        &mut self,
+        topology: &MapTopology,
+        id: &str,
+        progress: f32,
+    ) -> Result<bool, SystemMapError> {
+        let at = topology.index(id).ok_or(SystemMapError::MissingNode)?;
+        if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
+            return Err(SystemMapError::InvalidState);
+        }
+        if self.intrusions.get(&at) == Some(&progress) {
+            return Ok(false);
+        }
+        if progress == 0.0 {
+            self.intrusions.remove(&at);
+        } else {
+            self.intrusions.insert(at, progress);
+        }
+        Ok(true)
+    }
+    pub fn set_node_fill(
+        &mut self,
+        topology: &MapTopology,
+        id: &str,
+        fill: Option<Rgba>,
+    ) -> Result<bool, SystemMapError> {
+        let at = topology.index(id).ok_or(SystemMapError::MissingNode)?;
+        if fill.is_some_and(|color| !color.is_finite()) {
+            return Err(SystemMapError::InvalidColors);
+        }
+        if self.node_fills.get(&at).copied() == fill {
+            return Ok(false);
+        }
+        if let Some(fill) = fill {
+            self.node_fills.insert(at, fill);
+        } else {
+            self.node_fills.remove(&at);
+        }
+        Ok(true)
     }
     pub fn advance_flicker(&mut self) {
         self.flicker.retain(|_, (_, step)| {
@@ -964,6 +1020,8 @@ impl MapBasePaint {
             && a.state.link_statuses == other.state.link_statuses
             && a.state.selected == other.state.selected
             && a.state.flicker == other.state.flicker
+            && a.state.intrusions == other.state.intrusions
+            && a.state.node_fills == other.state.node_fills
     }
 }
 
@@ -1104,6 +1162,27 @@ impl WidgetDefinition for EvaSystemMap {
 mod tests {
     use super::*;
     use bevy_text::FontCx;
+
+    #[test]
+    fn magi_intrusion_is_bounded_and_independent_of_panel_status() {
+        let (topology, mut state) = system_map_magi().expect("valid MAGI fixture");
+        let balthasar = topology.index("balthasar").expect("Balthasar node");
+        let status = state.statuses[balthasar];
+        assert!(state.set_intrusion(&topology, "balthasar", 0.5).unwrap());
+        assert!(!state.set_intrusion(&topology, "balthasar", 0.5).unwrap());
+        assert_eq!(state.statuses[balthasar], status);
+        assert_eq!(
+            state.set_intrusion(&topology, "balthasar", f32::NAN),
+            Err(SystemMapError::InvalidState)
+        );
+        assert_eq!(
+            state.set_intrusion(&topology, "missing", 0.5),
+            Err(SystemMapError::MissingNode)
+        );
+        state.validate(&topology).expect("valid partial intrusion");
+        assert!(state.set_intrusion(&topology, "balthasar", 0.0).unwrap());
+        assert!(!state.intrusions.contains_key(&balthasar));
+    }
 
     #[test]
     fn paint_only_map_registers_source_faces() {

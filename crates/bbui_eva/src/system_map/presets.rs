@@ -1,5 +1,56 @@
 use super::*;
 
+/// Episode 13 MAGI decision screen. The host advances the local Balthasar
+/// breach through `MapState::set_intrusion` while the three-panel topology and
+/// its orange links remain fixed.
+pub fn system_map_magi() -> Result<(Arc<MapTopology>, MapState), SystemMapError> {
+    let mut casper = MapNode::new("casper", "CASPER");
+    casper.code = Some("3".into());
+    casper.kind = Some("chamber".into());
+    casper.verdict = Some(MapVerdict::Approve);
+    let mut balthasar = MapNode::new("balthasar", "BALTHASAR");
+    balthasar.code = Some("2".into());
+    balthasar.kind = Some("chamber".into());
+    balthasar.verdict = Some(MapVerdict::Pending);
+    let mut melchior = MapNode::new("melchior", "MELCHIOR");
+    melchior.code = Some("1".into());
+    melchior.kind = Some("chamber".into());
+    melchior.verdict = Some(MapVerdict::Approve);
+    let mut magi = MapNode::new("magi", "MAGI");
+    magi.kind = Some("core".into());
+    let mut links = Vec::new();
+    for id in ["casper", "balthasar", "melchior"] {
+        let mut link = MapLink::new(id, "magi");
+        link.weight = 3;
+        links.push(link);
+    }
+    let topology = Arc::new(MapTopology::new(
+        // The Triad layout places its first peripheral at right and third at
+        // left. The episode frame has Melchior right and Casper left.
+        vec![melchior, balthasar, casper, magi],
+        links,
+        vec![],
+        Some("magi"),
+        MapPlate {
+            code: Some("263".into()),
+            lines: vec![
+                "FILE : MAGI_SYS".into(),
+                "EXTENTION : 2004".into(),
+                "EX_MODE : OFF".into(),
+                "PRIORITY : AAA".into(),
+            ],
+            title: Some("決議".into()),
+            result: Some(("審議中".into(), MapStatus::Warn)),
+        },
+    )?);
+    let mut state = MapState::new(&topology);
+    state.set_node_fill(&topology, "casper", Some(Rgba(0.63, 0.78, 0.95, 1.0)))?;
+    state.set_node_fill(&topology, "balthasar", Some(Rgba(0.63, 0.78, 0.95, 1.0)))?;
+    state.set_node_fill(&topology, "melchior", Some(Rgba(0.82, 0.13, 0.10, 1.0)))?;
+    state.set_intrusion(&topology, "balthasar", 0.7)?;
+    Ok((topology, state))
+}
+
 pub fn system_map_triad(
     alert: MapAlert,
     failed: &[&str],

@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 900.0;
+const HEIGHT: f32 = 1360.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "signal-gallery";
 #[cfg(test)]
@@ -55,6 +55,37 @@ fn snapshot(phase: f32) -> Arc<SyncModel> {
     Arc::new(SyncModel::new(channels, 30.0, 90.0, 1.0, 12.0).expect("valid sync snapshot"))
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "fixed film reference fixture must validate"
+)]
+fn diagnostic_snapshot(seconds: f32) -> Arc<SyncModel> {
+    let names = ["AMYGDALA", "HIPPOCAMPUS", "PARIETAL", "MOTOR", "SENSORY"];
+    let mut channels = names
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let mut channel = SyncChannel::new(
+                format!("neural-{index}"),
+                name,
+                0.0,
+                Vec::new(),
+                EvaTone::Live,
+            );
+            channel.frequency_hz = Some([1.0, 0.65, 1.3, 0.35, 0.8][index]);
+            channel.amplitude = [0.15, 0.55, 0.24, 0.75, 0.26][index];
+            channel.noise_degrees = [5.0, 3.5, 4.0, 0.0, 6.0][index];
+            channel
+        })
+        .collect::<Vec<_>>();
+    // The fourth trace is deliberately smooth in the episode frame.
+    channels[3].offset_degrees = 18.0;
+    let mut model =
+        SyncModel::new(channels, 30.0, 90.0, 1.0, 12.0).expect("film reference fixture validates");
+    model.scope_time_seconds = f64::from(seconds);
+    Arc::new(model)
+}
+
 #[expect(clippy::expect_used, reason = "fixed gallery views must validate")]
 fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
     let theme = EvaTheme::new(preset, kind);
@@ -88,6 +119,10 @@ fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
     .with_gap(8.0)
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "fixed diagnostic model validates in the gallery"
+)]
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     let background = if kind == ThemeKind::Dark {
         Rgba(0.035, 0.04, 0.04, 1.0)
@@ -120,12 +155,22 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         ))
         .id();
     let gallery = WidgetNode::column([
-        WidgetNode::label("EVA  /  SIGNAL SYNC")
+        WidgetNode::label("EVA  /  NEURAL DIAGNOSTICS")
             .with_style(text_style(heading, 28.0))
             .with_height(UiLength::Px(46.0)),
-        WidgetNode::label("Shared readings / retained GPU curves / host-owned history")
+        WidgetNode::label("Episode 13 vertical traces / retained GPU curves / host-owned scan")
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(30.0)),
+        EvaSyncView::new(
+            SyncViewKind::Diagnostic,
+            EvaTheme::new(EvaPreset::Original, kind),
+            diagnostic_snapshot(0.0),
+        )
+        .expect("fixed diagnostic view validates")
+        .view()
+        .with_key("diagnostic-original")
+        .with_width(UiLength::Px(1214.0))
+        .with_height(UiLength::Px(410.0)),
         WidgetNode::row([
             column("original", EvaPreset::Original, kind),
             column("modern", EvaPreset::Modern, kind),
@@ -168,6 +213,11 @@ fn main() {
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
     let model = snapshot(frame as f32 / 120.0 * std::f32::consts::TAU);
+    if let Some(entity) = capture::keyed(world, "diagnostic-original")
+        && let Some(mut view) = world.get_mut::<EvaSyncView>(entity)
+    {
+        view.model = diagnostic_snapshot(frame as f32 / 60.0);
+    }
     for name in ["original", "modern", "mono"] {
         for key in [format!("phase-{name}"), format!("strips-{name}")] {
             if let Some(entity) = capture::keyed(world, &key)

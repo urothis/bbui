@@ -488,6 +488,25 @@ impl TopoStyle {
             resolution: 196,
         }
     }
+    /// Dense flat-contour presentation for an analysis monitor. The source
+    /// terrain and its 3D camera presets remain available independently.
+    pub fn analysis(theme: EvaTheme) -> Self {
+        let mut style = Self::new(theme);
+        style.contour_levels = 72;
+        if style.theme.preset == crate::EvaPreset::Original
+            && style.theme.kind == bbui_style::ThemeKind::Dark
+        {
+            style.colors.contour = rgb(0x169d4a);
+            style.colors.contour_major = rgb(0x43d875);
+        }
+        style.colors.bed_dark = style.colors.background;
+        style.colors.bed_mid = style.colors.background;
+        style.colors.bed_bright = style.colors.background;
+        style.cartography.veins = 0.0;
+        style.cartography.glow = 0.0;
+        style.cartography.grain = 0.0;
+        style
+    }
     fn validate(&self) -> Result<(), TopoError> {
         if !(2..=128).contains(&self.contour_levels)
             || !(MIN_RESOLUTION..=MAX_RESOLUTION).contains(&self.resolution)
@@ -787,6 +806,19 @@ pub fn terrain_mesh(grid: &ElevationGrid, style: &TopoStyle) -> Result<Mesh, Top
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analysis_preset_is_separate_from_three_dimensional_terrain() {
+        let theme = EvaTheme::new(crate::EvaPreset::Original, bbui_style::ThemeKind::Dark);
+        let terrain = TopoStyle::new(theme.clone());
+        let analysis = TopoStyle::analysis(theme);
+        assert_eq!(terrain.contour_levels, 22);
+        assert_eq!(analysis.contour_levels, 72);
+        assert_eq!(analysis.colors.bed_dark, analysis.colors.background);
+        assert_eq!(analysis.colors.bed_mid, analysis.colors.background);
+        assert_eq!(analysis.colors.bed_bright, analysis.colors.background);
+        assert_ne!(analysis.colors.contour, terrain.colors.contour);
+    }
     #[test]
     fn annotation_tones_match_source_and_preserve_theme_overrides() {
         let original = EvaTheme::new(crate::EvaPreset::Original, bbui_style::ThemeKind::Dark);

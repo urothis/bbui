@@ -610,6 +610,9 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
             styles,
         ),
         SyncViewKind::Scope => paint_scope(output, clip, z, view, plot, reduced_motion, styles),
+        SyncViewKind::Diagnostic => {
+            paint_diagnostic(output, clip, z, view, plot, reduced_motion, styles)
+        }
     }
     if let Some(styles) = new_styles {
         paint.world.entity_mut(paint.entity).insert(styles);
@@ -617,6 +620,114 @@ pub(crate) fn paint_eva_sync_view(paint: &mut PaintEntityContext<'_>) {
     if let Some(header) = new_header {
         paint.world.entity_mut(paint.entity).insert(header);
     }
+}
+
+/// Episode 13's five independent vertical neural traces. Each channel is one
+/// retained GPU material; only the shared scan and host snapshot change.
+fn paint_diagnostic(
+    output: &mut Vec<DrawItem>,
+    clip: ClipRect,
+    z: i32,
+    view: &EvaSyncView,
+    plot: ClipRect,
+    reduced_motion: bool,
+    styles: &SyncTextStyles,
+) {
+    let count = view.model.channels.len().min(5);
+    if count == 0 {
+        return;
+    }
+    let cell_width = plot.width / count as f32;
+    let orange = Rgba(1.0, 0.38, 0.04, 1.0);
+    let trace_color = Rgba(0.78, 0.98, 0.91, 1.0);
+    for tick in 0..=20 {
+        let y = plot.y + 28.0 + (plot.height - 35.0) * tick as f32 / 20.0;
+        sync_line(
+            output,
+            clip,
+            z + 3,
+            [plot.x + 2.0, y],
+            [plot.x + if tick % 5 == 0 { 17.0 } else { 10.0 }, y],
+            orange,
+            1.0,
+        );
+    }
+    for (index, channel) in view.model.channels.iter().take(count).enumerate() {
+        let left = plot.x + index as f32 * cell_width;
+        output.push(item(
+            clip,
+            z + 1,
+            Primitive::RoundedRect {
+                rect: ClipRect {
+                    x: left + cell_width * 0.72,
+                    y: plot.y,
+                    width: cell_width * 0.23,
+                    height: plot.height,
+                },
+                radius: 0.0,
+                color: Rgba(0.38, 0.36, 0.12, 0.48),
+            },
+        ));
+        sync_text_bounded(
+            output,
+            clip,
+            z + 5,
+            [left + 7.0, plot.y + 7.0],
+            channel.label.clone(),
+            orange,
+            (styles, SyncTextRole::Channel, cell_width - 14.0),
+        );
+        let trace_rect = ClipRect {
+            x: left + 8.0,
+            y: plot.y + 28.0,
+            width: cell_width - 16.0,
+            height: (plot.height - 35.0).max(1.0),
+        };
+        let frequency =
+            channel.frequency_hz.unwrap_or(view.model.reference_hz) / view.model.reference_hz;
+        let jitter = if reduced_motion {
+            0.0
+        } else {
+            channel.noise_degrees * 0.01
+        };
+        output.push(item(
+            clip,
+            z + 4,
+            Primitive::DeferredMaterial {
+                rect: trace_rect,
+                payload: DeferredMaterial::new(
+                    crate::gpu::scope::ScopeTraceMaterial::new(
+                        channel.offset_degrees.to_radians(),
+                        frequency,
+                        channel.amplitude,
+                        0.0,
+                        0.0,
+                        view.model.scope_time_seconds as f32,
+                        index,
+                        jitter,
+                        channel.color.unwrap_or(trace_color),
+                        channel.color.unwrap_or(trace_color),
+                    )
+                    .vertical(),
+                ),
+            },
+        ));
+    }
+    let scan_fraction = if reduced_motion {
+        0.29
+    } else {
+        (0.29 + view.model.scope_time_seconds as f32 * 0.35).fract()
+    };
+    let scan_y = plot.y + 28.0 + (plot.height - 35.0) * scan_fraction;
+    sync_line(
+        output,
+        clip,
+        z + 6,
+        [plot.x, scan_y],
+        [plot.x + plot.width, scan_y],
+        Rgba(0.98, 0.07, 0.06, 0.95),
+        2.0,
+    );
 }
 
 /// Reference math for verifying the published Scope phase, height, and noise.

@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 const WIDTH: f32 = 1280.0;
-const HEIGHT: f32 = 800.0;
+const HEIGHT: f32 = 960.0;
 #[cfg(test)]
 const CAPTURE_PREFIX: &str = "hex-field-gallery";
 #[cfg(test)]
@@ -83,40 +83,53 @@ fn variant(theme: EvaTheme, name: &str, second: bool) -> EvaHexField {
     field
 }
 
-fn column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
+fn protein_wall(kind: ThemeKind) -> EvaHexField {
+    let theme = EvaTheme::new(EvaPreset::Original, kind);
+    let mut field = EvaHexField::new(theme);
+    field.mode = HexFieldMode::Lattice;
+    field.progress = 0.46;
+    field.cell_radius = 10.0;
+    field.line_width = 1.4;
+    field.interactive = false;
+    field.bloom_strength = 0.9;
+    field.eyebrow = None;
+    field.title = None;
+    field.nameplate = None;
+    field.label = false;
+    field.frame = false;
+    field.bands = HexFieldBands::None;
+    field.colors.grid = Rgba(0.64, 0.70, 0.94, 1.0);
+    field.colors.accent = Rgba(0.92, 0.08, 0.17, 1.0);
+    field.colors.active = field.colors.accent;
+    field.background_palette = Some([
+        Rgba(0.025, 0.014, 0.07, 1.0),
+        Rgba(0.01, 0.012, 0.025, 1.0),
+        Rgba(0.025, 0.04, 0.035, 1.0),
+    ]);
+    field
+}
+
+fn compact_column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
     let theme = EvaTheme::new(preset, kind);
-    let first = variant(theme.clone(), name, false);
-    let second = variant(theme.clone(), name, true);
+    let field = variant(theme.clone(), name, name == "mono");
     WidgetNode::column([
         WidgetNode::label(name.to_uppercase())
             .with_style(text_style(theme.palette.live, 24.0))
             .with_height(UiLength::Px(38.0)),
-        WidgetNode::label(match name {
-            "original" => "OPERATION / HOVER",
-            "modern" => "SPREAD / CUSTOM PALETTE",
-            _ => "DENSE HEX GRID",
+        WidgetNode::label(if name == "modern" {
+            "SPREAD / CUSTOM PALETTE"
+        } else {
+            "BREACH / MONO"
         })
         .with_style(text_style(theme.palette.muted, 11.0))
         .with_height(UiLength::Px(22.0)),
-        first
+        field
             .view()
-            .with_key(format!("hex-first-{name}"))
-            .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(280.0)),
-        WidgetNode::label(match name {
-            "original" => "BREACH / ALARM",
-            "modern" => "BARE / NO BANDS OR FRAME",
-            _ => "TOP BAND / POINTER GLOW",
-        })
-        .with_style(text_style(theme.palette.muted, 11.0))
-        .with_height(UiLength::Px(22.0)),
-        second
-            .view()
-            .with_key(format!("hex-second-{name}"))
-            .with_width(UiLength::Px(374.0))
-            .with_height(UiLength::Px(235.0)),
+            .with_key(format!("hex-compact-{name}"))
+            .with_width(UiLength::Px(588.0))
+            .with_height(UiLength::Px(245.0)),
     ])
-    .with_width(UiLength::Px(390.0))
+    .with_width(UiLength::Px(590.0))
     .with_gap(8.0)
 }
 
@@ -155,16 +168,23 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         WidgetNode::label("EVA  /  HEX FIELD")
             .with_style(text_style(heading, 28.0))
             .with_height(UiLength::Px(44.0)),
-        WidgetNode::label("Operation / breach / spread · one retained GPU surface")
+        WidgetNode::label("Episode 13 protein wall / sparse breach / one retained GPU surface")
             .with_style(text_style(heading, 14.0))
             .with_height(UiLength::Px(30.0)),
+        WidgetNode::label("SIGMA UNIT D-17  /  87TH PROTEIN WALL")
+            .with_style(text_style(Rgba(1.0, 0.32, 0.1, 1.0), 19.0))
+            .with_height(UiLength::Px(30.0)),
+        protein_wall(kind)
+            .view()
+            .with_key("hex-protein-wall")
+            .with_width(UiLength::Px(1214.0))
+            .with_height(UiLength::Px(465.0)),
         WidgetNode::row([
-            column("original", EvaPreset::Original, kind),
-            column("modern", EvaPreset::Modern, kind),
-            column("mono", EvaPreset::Mono, kind),
+            compact_column("modern", EvaPreset::Modern, kind),
+            compact_column("mono", EvaPreset::Mono, kind),
         ])
         .with_gap(18.0)
-        .with_height(UiLength::Px(620.0)),
+        .with_height(UiLength::Px(335.0)),
     ])
     .with_gap(12.0);
     if let Err(error) = WidgetTree::new(gallery).spawn(world, Some(root)) {
@@ -201,36 +221,35 @@ fn main() {
 #[cfg(test)]
 fn animate(world: &mut World, frame: usize) {
     let progress = frame as f32 / 119.0;
-    for name in ["original", "modern", "mono"] {
-        for (second, key) in [
-            (false, format!("hex-first-{name}")),
-            (true, format!("hex-second-{name}")),
-        ] {
-            if let Some(entity) = capture::keyed(world, &key)
-                && let Some(mut field) = world.get_mut::<EvaHexField>(entity)
-            {
-                field.animation_seconds = frame as f32 / 60.0;
-                match field.mode {
-                    HexFieldMode::Operation => {
-                        field.progress =
-                            0.22 + 0.3 * (progress * std::f32::consts::TAU).sin().abs();
-                        if !second {
-                            field.pointer = Some([0.13 + progress * 0.74, 0.32]);
-                        }
-                    }
-                    HexFieldMode::Breach => {
-                        field.progress = progress;
-                        field.ripple = Some(HexRipple {
-                            origin: [0.5, 0.5],
-                            progress,
-                        });
-                    }
-                    HexFieldMode::Spread => {
-                        field.progress =
-                            spread_progress(progress * 2.0, 2.0, false, HexSpreadCurve::EaseOut)
-                                .unwrap_or(progress);
-                    }
+    if let Some(entity) = capture::keyed(world, "hex-protein-wall")
+        && let Some(mut field) = world.get_mut::<EvaHexField>(entity)
+    {
+        field.progress = 0.12 + progress * 0.62;
+        field.animation_seconds = frame as f32 / 60.0;
+    }
+    for name in ["modern", "mono"] {
+        let key = format!("hex-compact-{name}");
+        if let Some(entity) = capture::keyed(world, &key)
+            && let Some(mut field) = world.get_mut::<EvaHexField>(entity)
+        {
+            field.animation_seconds = frame as f32 / 60.0;
+            match field.mode {
+                HexFieldMode::Operation => {
+                    field.progress = 0.22 + 0.3 * (progress * std::f32::consts::TAU).sin().abs();
                 }
+                HexFieldMode::Breach => {
+                    field.progress = progress;
+                    field.ripple = Some(HexRipple {
+                        origin: [0.5, 0.5],
+                        progress,
+                    });
+                }
+                HexFieldMode::Spread => {
+                    field.progress =
+                        spread_progress(progress * 2.0, 2.0, false, HexSpreadCurve::EaseOut)
+                            .unwrap_or(progress);
+                }
+                HexFieldMode::Lattice => {}
             }
         }
     }

@@ -36,7 +36,7 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Area Chart | [charts](../visuals/eva/animations/chart-gallery.webp) |
 | Bar Chart | [charts](../visuals/eva/animations/chart-gallery.webp) |
 | Line Chart | [charts](../visuals/eva/animations/chart-gallery.webp) |
-| Hex Field | [hex-field](../visuals/eva/animations/hex-field-gallery.webp) |
+| Hex Field | [protein-wall lattice and variants](../visuals/eva/animations/hex-field-gallery.webp) |
 | Connectors | [connectors](../visuals/eva/animations/connectors-gallery.webp) |
 | Countdown | [telemetry](../visuals/eva/animations/telemetry-gallery.webp) |
 | Logic Flow | [logic-flow](../visuals/eva/animations/logic-flow-gallery.webp) |
@@ -48,10 +48,12 @@ Run `python3 scripts/eva/check_coverage.py` before publishing media. It checks t
 | Scope | [sync-block](../visuals/eva/animations/sync-block-gallery.webp) |
 | Offset Strips | [signals](../visuals/eva/animations/signal-gallery.webp) |
 | System Map | [system-map](../visuals/eva/animations/system-map-gallery.webp) |
-| Topographic Map | [topography](../visuals/eva/animations/topography-gallery.webp): slow source-speed orbit and BBUI scan sweep; [STACK](../visuals/eva/examples/topography-view-stack-dark.png) in all presets; [EXPAND](../visuals/eva/examples/topography-view-expanded-dark.png) |
+| Topographic Map | [3D terrain](../visuals/eva/animations/topography-gallery.webp): slow orbit and BBUI height-axis scan; [STACK](../visuals/eva/examples/topography-view-stack-dark.png) in all presets; [EXPAND](../visuals/eva/examples/topography-view-expanded-dark.png); [separate flat contour analysis](../visuals/eva/examples/topography-analysis-dark.png) |
 | Table | [catalog](../visuals/eva/animations/catalog-gallery.webp) |
 | Sync Block | [sync-block](../visuals/eva/animations/sync-block-gallery.webp); [narrow dark](../visuals/eva/examples/sync-block-narrow-dark.png) and [narrow light](../visuals/eva/examples/sync-block-narrow-light.png) show its two-column readouts; [long labels dark](../visuals/eva/examples/sync-host-labels-dark.png) and [long labels light](../visuals/eva/examples/sync-host-labels-light.png) check the shared measured gutter |
 
 Dark and light screenshots for each clip are indexed in [the visuals catalog](../visuals/README.md). Regenerate a clip with `python3 scripts/eva/capture_animations.py --release --<gallery>` using the gallery name shown in the animation link; omit the gallery flag for the overview.
 
 Outside the 43-entry inventory, the film-reference [Solenoid Graph study](solenoid.md) has separate [paired](../visuals/eva/animations/solenoid-gallery.webp) and [horizontal close-up](../visuals/eva/animations/solenoid-closeup.webp) 120-frame clips, each sampled at 60 fps. The capture script checks a few silhouette landmarks as well as frame count, duration, and motion.
+
+The film-guided [Partition Intrusion display](../visuals/eva/animations/intrusion-gallery.webp) is also outside the published 43-entry inventory. Its separate 120-frame clip and [dark](../visuals/eva/examples/intrusion-gallery-dark.png)/[light](../visuals/eva/examples/intrusion-gallery-light.png) stills are checked against the saved [episode frame](media-references.md). The [contour analysis view](../visuals/eva/examples/topography-analysis-dark.png) is a still presentation of the existing Topographic Map scene.

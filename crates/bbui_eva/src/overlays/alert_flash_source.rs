@@ -203,7 +203,9 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
             word: source_rgb(0xff7a22),
             rule: source_rgb(0xff7a22),
             field: source_rgb(0xd9261c),
-            field_alert: source_rgb(0xea451f),
+            // Episode 13's ALERT takeover is saturated red, not the library's
+            // orange-red reinterpretation.
+            field_alert: source_rgb(0xff0804),
             ink: source_rgb(0x0d0302),
         },
         (EvaPreset::Modern, ThemeKind::Dark) => FlashColors {
@@ -716,8 +718,10 @@ fn alert(
 ) -> WidgetNode {
     let frame = options.frame();
     let [width, height] = options.viewport;
-    let tape_height = height * 0.19;
-    let center_height = height * 0.52;
+    let film_centered =
+        options.align == AlertFlashAlign::Center && theme.preset == EvaPreset::Original;
+    let tape_height = height * if film_centered { 0.14 } else { 0.19 };
+    let center_height = height * if film_centered { 0.62 } else { 0.52 };
     let field = colors.field_alert;
     let ink = if theme.preset == EvaPreset::Original {
         colors.ink
@@ -754,7 +758,7 @@ fn alert(
             word,
             WordTrackSpec {
                 color: ink,
-                size: height * 0.28 * theme.font_scale,
+                size: height * if film_centered { 0.61 } else { 0.28 } * theme.font_scale,
                 gap: height * 0.0784,
                 width,
                 height: center_height,

@@ -6,7 +6,7 @@ use bbui_eva::{
     EvaPreset, EvaTheme,
     system_map::{
         EvaSystemMap, MapAlert, MapLayout, system_map_fleet, system_map_kubernetes,
-        system_map_triad,
+        system_map_magi, system_map_triad,
     },
 };
 use bbui_layout::Rect;
@@ -15,7 +15,7 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 #[cfg(test)]
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 1720.0;
 #[cfg(test)]
@@ -30,12 +30,12 @@ fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
 }
 fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     let (
-        Ok((triad, triad_state)),
+        Ok((magi, magi_state)),
         Ok((berserk, berserk_state)),
         Ok((k8s, k8s_state)),
         Ok((fleet, fleet_state)),
     ) = (
-        system_map_triad(MapAlert::Contact, &[]),
+        system_map_magi(),
         system_map_triad(MapAlert::Berserk, &[]),
         system_map_kubernetes(&["node-c"]),
         system_map_fleet(&["relay-east"], None),
@@ -46,11 +46,14 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
     };
     let mut original = EvaSystemMap::new(
         EvaTheme::new(EvaPreset::Original, kind),
-        triad,
+        magi,
         MapLayout::Triad,
         false,
     );
-    original.state = triad_state;
+    original.state = magi_state;
+    original.colors.route_ok = Rgba(0.96, 0.42, 0.04, 1.0);
+    original.colors.packet = Rgba(0.96, 0.42, 0.04, 1.0);
+    original.colors.approval = Rgba(0.94, 0.68, 0.08, 1.0);
     let mut modern = EvaSystemMap::new(
         EvaTheme::new(EvaPreset::Modern, kind),
         berserk,
@@ -115,12 +118,12 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         .with_height(UiLength::Px(28.0)),
         WidgetNode::row([
             WidgetNode::column([
-                WidgetNode::label("ORIGINAL   /   TRIAD CONTACT")
+                WidgetNode::label("ORIGINAL   /   MAGI DECISION / EPISODE 13")
                     .with_style(text_style(original.theme().palette.live, 16.0))
                     .with_height(UiLength::Px(28.0)),
                 original
                     .view()
-                    .with_key("map-triad")
+                    .with_key("map-magi")
                     .with_width(UiLength::Px(610.0))
                     .with_height(UiLength::Px(380.0)),
             ])
@@ -191,7 +194,7 @@ fn animate(world: &mut World, frame: usize) {
     static K8S: OnceLock<Option<MapCascade>> = OnceLock::new();
     static FLEET: OnceLock<Option<MapCascade>> = OnceLock::new();
     let progress = frame as f32 / 119.0;
-    for key in ["map-triad", "map-berserk", "map-k8s", "map-fleet"] {
+    for key in ["map-magi", "map-berserk", "map-k8s", "map-fleet"] {
         if let Some(entity) = capture::keyed(world, key)
             && let Some(mut map) = world.get_mut::<EvaSystemMap>(entity)
         {
@@ -215,6 +218,12 @@ fn animate(world: &mut World, frame: usize) {
                 }
             }
             map.state.packet_phase = Some(progress);
+            if key == "map-magi" {
+                let topology = Arc::clone(&map.topology);
+                let _ = map
+                    .state
+                    .set_intrusion(&topology, "balthasar", 0.45 + progress * 0.5);
+            }
         }
     }
 }

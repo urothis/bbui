@@ -7,6 +7,7 @@ pub mod core_controls;
 pub mod disclosures;
 pub mod gauges;
 pub mod hex_field;
+pub mod intrusion;
 pub mod logic_flow;
 pub mod overlays;
 pub mod readouts;
