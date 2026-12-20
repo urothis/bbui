@@ -84,12 +84,7 @@ fn variant(theme: EvaTheme, name: &str, second: bool) -> EvaHexField {
 }
 
 fn protein_wall(kind: ThemeKind) -> EvaHexField {
-    let mut theme = EvaTheme::new(EvaPreset::Original, kind);
-    if kind == ThemeKind::Light {
-        // This film-shaped monitor stays dark inside a light app shell.
-        theme.palette.caution = Rgba(0.94, 0.53, 0.14, 1.0);
-    }
-    let mut field = EvaHexField::new(theme);
+    let mut field = EvaHexField::new(EvaTheme::new(EvaPreset::Original, kind));
     field.mode = HexFieldMode::Lattice;
     field.progress = 0.46;
     field.cell_radius = 10.0;
@@ -105,15 +100,44 @@ fn protein_wall(kind: ThemeKind) -> EvaHexField {
     field.label = false;
     field.frame = false;
     field.bands = HexFieldBands::None;
-    field.colors.grid = Rgba(0.64, 0.70, 0.94, 1.0);
-    field.colors.accent = Rgba(0.92, 0.08, 0.17, 1.0);
-    field.colors.active = field.colors.accent;
-    field.background_palette = Some([
-        Rgba(0.025, 0.014, 0.07, 1.0),
-        Rgba(0.01, 0.012, 0.025, 1.0),
-        Rgba(0.025, 0.04, 0.035, 1.0),
-    ]);
+    if kind == ThemeKind::Dark {
+        field.colors.grid = Rgba(0.64, 0.70, 0.94, 1.0);
+        field.colors.accent = Rgba(0.92, 0.08, 0.17, 1.0);
+        field.colors.active = field.colors.accent;
+        field.background_palette = Some([
+            Rgba(0.025, 0.014, 0.07, 1.0),
+            Rgba(0.01, 0.012, 0.025, 1.0),
+            Rgba(0.025, 0.04, 0.035, 1.0),
+        ]);
+    } else {
+        // Keep the episode's structure while using an actual light surface.
+        field.colors.grid = Rgba(0.68, 0.72, 0.82, 1.0);
+        field.colors.accent = Rgba(0.66, 0.05, 0.12, 1.0);
+        field.colors.active = field.colors.accent;
+        field.fill_palette = Some([
+            Rgba(0.72, 0.06, 0.12, 0.96),
+            Rgba(0.66, 0.10, 0.16, 0.78),
+            Rgba(0.58, 0.17, 0.22, 0.58),
+        ]);
+        field.background_palette = Some([
+            Rgba(0.96, 0.95, 0.97, 1.0),
+            Rgba(0.97, 0.97, 0.98, 1.0),
+            Rgba(0.95, 0.97, 0.95, 1.0),
+        ]);
+        field.bloom_strength = 0.35;
+    }
     field
+}
+
+#[cfg(test)]
+#[test]
+#[expect(clippy::expect_used, reason = "the gallery explicitly installs both palettes")]
+fn protein_wall_uses_a_light_surface_in_the_light_gallery() {
+    let dark = protein_wall(ThemeKind::Dark);
+    let light = protein_wall(ThemeKind::Light);
+    assert!(dark.background_palette.expect("dark palette")[0].0 < 0.1);
+    assert!(light.background_palette.expect("light palette")[0].0 > 0.9);
+    assert!(light.colors.grid.0 < light.background_palette.expect("light palette")[0].0);
 }
 
 fn compact_column(name: &str, preset: EvaPreset, kind: ThemeKind) -> WidgetNode {
