@@ -111,3 +111,15 @@ All affected galleries are below the **8.33 ms/frame** 120 Hz offscreen budget. 
 The film-guided partition widget keeps its five bands and labels in one typed retained view. A 10-sample release Criterion run measured **18.36 µs** for an idle `app.update()` with 12 mounted displays and **27.88 µs** when one of the 12 receives a new host breach fraction. These are CPU update measurements, not GPU presentation times. The separate flat contour analysis preset builds its 128-resolution, 72-level contour mesh in **9.43 ms**; the mesh is built when the scene is mounted or its terrain/contour settings change, not each frame.
 
 On NVIDIA GB10 Vulkan, 240-frame release offscreen runs measured **0.693 ms/frame** for the animated partition gallery (50 display items, 29 UI nodes) and **1.195 ms/frame** for the settled contour analysis view (4 display items, 9 UI nodes). Both include app updates, render submission, queued GPU completion, and one final readback; neither includes window presentation or WebP encoding. The partition WebP has 120 samples over two seconds and 119 changing transitions. Run `cargo bench -p bbui --bench performance -- eva/intrusion` and `cargo bench -p bbui --bench performance -- eva/topography_analysis_contour_build_128` for CPU targets; use the `measure_gallery_frame_throughput` command above with `eva_intrusion_gallery` or `eva_topography_analysis` for offscreen runs.
+
+The other revised galleries were measured with the same 240-frame command after the final media capture:
+
+| Gallery | Offscreen ms/frame | Equivalent frames/s |
+| --- | ---: | ---: |
+| Protein-wall Hex Field | 0.610 | 1638.4 |
+| Neural Signal | 3.037 | 329.3 |
+| MAGI/System Map | 1.559 | 641.4 |
+| Full-window ALERT | 0.542 | 1846.4 |
+| Overlays and fitted Emergency Hex text | 0.739 | 1353.9 |
+
+All seven changed gallery paths are below the **8.33 ms/frame** offscreen budget. These are one-run throughput measurements, not paired regression confidence intervals.
