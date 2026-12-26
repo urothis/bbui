@@ -288,7 +288,7 @@ pub(super) fn update(world: &mut World) -> Result {
     let advanced = !state.paused && state.clock.advance(seconds, reduced);
     let changed = state.clock.frame(8) != previous;
     if dirty && world_is_integrated {
-        return super::deck::rebuild(world);
+        return super::deck::refresh_active(world, true);
     }
     if dirty {
         let tree = state.gallery()?;

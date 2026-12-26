@@ -130,6 +130,10 @@ The rail moves above the content below 960 pixels. Narrow layouts stack columns 
 
 ![Science station](../../docs/lcars/deck-wide-science.png)
 
+### Run in release mode
+
+Use `cargo run --release --locked -p bbui_lcars --example console -- --diagnostics` for the animated console. For a 120 Hz display the frame budget is 8.33 ms. The [release benchmark](../../docs/lcars/sharing.md#release-benchmark) tests rendering, navigation and palette changes offscreen. Actual presentation also depends on display refresh and compositor settings.
+
 ### Capture at 60 fps
 
 Run `python3 -B scripts/capture_lcars.py` from the workspace root with Pillow and a working GPU. Reserve about 2.4 GB of temporary space for raw frames. At 1120 × 720 the script renders the [four-second sweep](../../docs/lcars/diagnostics.webp) and [eight-second station sequence](../../docs/lcars/stations.webp) in steps of 1/60 second. It checks frame timing, rejects adjacent duplicates and verifies lossless decoding before replacing each WebP.

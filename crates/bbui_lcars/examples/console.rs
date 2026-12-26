@@ -305,7 +305,7 @@ fn science(world: &mut World) -> Result {
         dirty = true;
     }
     if dirty && world.contains_resource::<deck::Deck>() {
-        return deck::rebuild(world);
+        return deck::refresh_active(world, true);
     }
     if dirty {
         let root = world.resource::<PanelRoot>().0;

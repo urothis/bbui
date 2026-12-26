@@ -1,6 +1,6 @@
 //! A retained console. Page switches leave editors and virtualized views mounted.
 use super::*;
-use bbui_lcars::AlertMode;
+use bbui_lcars::{AlertMode, LcarsPreset};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Component)]
 pub(super) enum Page {
@@ -13,7 +13,7 @@ pub(super) enum Page {
     Geometry,
 }
 use Page::*;
-const STATIONS: [(Page, &str, &str); 7] = [
+pub(super) const STATIONS: [(Page, &str, &str); 7] = [
     (Science, "SCIENCE", "--science"),
     (Controls, "CONTROL", "--controls"),
     (Archive, "ARCHIVE", "--archive"),
@@ -46,11 +46,17 @@ pub(super) fn columns(a: WidgetNode, b: WidgetNode, compact: bool) -> WidgetNode
         WidgetNode::row([a, b])
     }
 }
-fn view(world: &World) -> Result<WidgetTree> {
+#[derive(Component, Clone, Debug, PartialEq)]
+struct Rail;
+
+#[derive(Component, Clone, Debug, PartialEq)]
+struct StationPanel(Page, LcarsPreset, AlertMode);
+
+fn navigation(world: &World) -> Result<(WidgetNode, String)> {
     let deck = world.resource::<Deck>();
     let diag = world.resource::<diagnostics::Diagnostics>();
     let t = diag.theme();
-    let [w, h] = deck.size;
+    let [w, _] = deck.size;
     let side = w >= 960;
     let compact = w < 796;
     let nav = STATIONS.map(|(page, name, id)| {
@@ -109,67 +115,90 @@ fn view(world: &World) -> Result<WidgetTree> {
             .with_height(Px(36.))
     };
     let rail = rail.with_key("stations").with_accessible_name("Stations");
-    let mut panels = Vec::new();
-    for (page, name, id) in STATIONS {
-        let tree = match page {
-            Science => world.resource::<Station>().layout(compact),
-            Controls => controls::view(t.clone(), compact)?,
-            Archive => archive::view(t.clone(), compact)?,
-            Operations => operations::view(
-                t.clone(),
-                compact,
-                world.resource::<operations::Operations>().pages,
-                diag.mode,
-            )?,
-            Telemetry => telemetry::view(t.clone())?,
-            Diagnostics => diag.view(compact)?,
-            Geometry => geometry::view(t.clone(), diag.mode == AlertMode::Normal)?,
-        };
-        let (min_width, min_height) = match page {
-            Archive if compact => (540., 1050.),
-            Diagnostics | Operations if compact => (560., 960.),
-            Controls if compact => (600., 800.),
-            _ if compact => (604., 600.),
-            _ => (780., 540.),
-        };
-        let width = (w as f32 - if side { 150. } else { 16. }).max(min_width);
-        let height = (h as f32
-            - if side {
-                16.
-            } else if w < 580 {
-                100.
-            } else {
-                60.
-            })
-        .max(min_height);
-        let mut panel = tree.root.with_width(Px(width)).with_height(Px(height));
-        if height < 600. && page != Science {
-            panel = panel
-                .with_padding(UiEdges {
-                    left: 16.,
-                    right: 16.,
-                    top: 4.,
-                    bottom: 4.,
-                })
-                .with_gap(5.);
-        }
-        panels.push(
-            WidgetNode::scroll([panel])
-                .with_key(format!("station-{id}"))
-                .with_component(UiVisible(deck.page == page))
-                .with_accessible_name(name)
-                .with_width(Fill(1.))
-                .with_height(Fill(1.)),
-        );
-    }
-    let body = WidgetNode::overlay(panels)
-        .with_width(Fill(1.))
-        .with_height(Fill(1.));
     let current = STATIONS
         .iter()
         .find(|s| s.0 == deck.page)
         .ok_or("unknown page")?
         .1;
+    Ok((
+        rail.with_component(Rail).with_theme_scope(t.scope()),
+        format!("{current} / {status}"),
+    ))
+}
+
+fn panel(world: &World, page: Page) -> Result<WidgetNode> {
+    let deck = world.resource::<Deck>();
+    let diag = world.resource::<diagnostics::Diagnostics>();
+    let t = diag.theme();
+    let [w, h] = deck.size;
+    let side = w >= 960;
+    let compact = w < 796;
+    let (_, name, id) = STATIONS
+        .iter()
+        .find(|s| s.0 == page)
+        .ok_or("unknown page")?;
+    let tree = match page {
+        Science => world.resource::<Station>().layout(compact),
+        Controls => controls::view(t.clone(), compact)?,
+        Archive => archive::view(t.clone(), compact)?,
+        Operations => operations::view(
+            t.clone(),
+            compact,
+            world.resource::<operations::Operations>().pages,
+            diag.mode,
+        )?,
+        Telemetry => telemetry::view(t.clone())?,
+        Diagnostics => diag.view(compact)?,
+        Geometry => geometry::view(t.clone(), diag.mode == AlertMode::Normal)?,
+    };
+    let (min_width, min_height) = match page {
+        Archive if compact => (540., 1050.),
+        Diagnostics | Operations if compact => (560., 960.),
+        Controls if compact => (600., 800.),
+        _ if compact => (604., 600.),
+        _ => (780., 540.),
+    };
+    let width = (w as f32 - if side { 150. } else { 16. }).max(min_width);
+    let height = (h as f32
+        - if side {
+            16.
+        } else if w < 580 {
+            100.
+        } else {
+            60.
+        })
+    .max(min_height);
+    let mut panel = tree.root.with_width(Px(width)).with_height(Px(height));
+    if height < 600. && page != Science {
+        panel = panel
+            .with_padding(UiEdges {
+                left: 16.,
+                right: 16.,
+                top: 4.,
+                bottom: 4.,
+            })
+            .with_gap(5.);
+    }
+    Ok(WidgetNode::scroll([panel])
+        .with_key(format!("station-{id}"))
+        .with_component(StationPanel(page, diag.preset, diag.mode))
+        .with_theme_scope(t.scope())
+        .with_accessible_name(*name)
+        .with_width(Fill(1.))
+        .with_height(Fill(1.)))
+}
+
+fn view(world: &World) -> Result<WidgetTree> {
+    let side = world.resource::<Deck>().size[0] >= 960;
+    let t = world.resource::<diagnostics::Diagnostics>().theme();
+    let (rail, name) = navigation(world)?;
+    let panels = STATIONS
+        .into_iter()
+        .map(|(page, _, _)| panel(world, page))
+        .collect::<Result<Vec<_>>>()?;
+    let body = WidgetNode::overlay(panels)
+        .with_width(Fill(1.))
+        .with_height(Fill(1.));
     let layout = if side {
         UiLayoutNode::row(8.)
     } else {
@@ -181,8 +210,7 @@ fn view(world: &World) -> Result<WidgetTree> {
             .with_padding(UiEdges::all(8.))
             .with_width(Fill(1.))
             .with_height(Fill(1.))
-            .with_accessible_name(format!("{current} / {status}"))
-            .with_theme_scope(t.scope())
+            .with_accessible_name(name)
             .with_rect_fill(t.palette.background, 0.),
     ))
 }
@@ -218,8 +246,49 @@ pub(super) fn install(world: &mut World) -> Result {
         .spawn(world, Some(root))
         .map_err(|e| format!("{e:?}"))?;
     world.insert_resource(PanelRoot(panel));
+    show_station(world, page);
     Ok(())
 }
+// Visibility belongs to the host so reconciling a resized declaration cannot
+// restore a stale active station. Only the two changed panels invalidate layout.
+fn show_station(world: &mut World, page: Page) {
+    for (panel, mut visible) in world
+        .query::<(&StationPanel, &mut UiVisible)>()
+        .iter_mut(world)
+    {
+        visible.set_if_neq(UiVisible(panel.0 == page));
+    }
+}
+
+// Scope colors to the rail and each station. Hidden screens catch up on entry.
+pub(super) fn refresh_active(world: &mut World, force: bool) -> Result {
+    let page = world.resource::<Deck>().page;
+    let (target, previous) = world
+        .query::<(Entity, &StationPanel)>()
+        .iter(world)
+        .find(|(_, p)| p.0 == page)
+        .ok_or("missing station")?;
+    let diag = world.resource::<diagnostics::Diagnostics>();
+    if force || (previous.1, previous.2) != (diag.preset, diag.mode) {
+        let theme = diag.theme();
+        world.resource_mut::<Station>().theme = theme;
+        WidgetTree::new(panel(world, page)?)
+            .reconcile(world, target)
+            .map_err(|e| format!("{e:?}"))?;
+    }
+    let (rail, name) = navigation(world)?;
+    let entity = world.query_filtered::<Entity, With<Rail>>().single(world)?;
+    WidgetTree::new(rail)
+        .reconcile(world, entity)
+        .map_err(|e| format!("{e:?}"))?;
+    let root = world.resource::<PanelRoot>().0;
+    world
+        .entity_mut(root)
+        .insert(bbui_core::UiAccessibleName(name));
+    show_station(world, page);
+    Ok(())
+}
+
 pub(super) fn rebuild(world: &mut World) -> Result {
     let theme = world.resource::<diagnostics::Diagnostics>().theme();
     world.resource_mut::<Station>().theme = theme;
@@ -274,9 +343,15 @@ pub(super) fn update(world: &mut World) -> Result {
     }
     if active != next || world.resource::<Deck>().size != dimensions {
         let mut deck = world.resource_mut::<Deck>();
+        let resized = deck.size != dimensions;
         deck.page = next;
         deck.size = dimensions;
-        rebuild(world)?;
+        if resized {
+            rebuild(world)?;
+            show_station(world, next);
+        } else {
+            refresh_active(world, false)?;
+        }
         if active != next && world.contains_resource::<UiFocus>() {
             let key = world
                 .query::<(Entity, &Page)>()
@@ -323,6 +398,59 @@ mod tests {
         assert_eq!(world.resource::<Deck>().page, page);
         Ok(())
     }
+    #[test]
+    fn navigation_and_rebuild_keep_one_visible_station_and_its_name() -> Result {
+        let mut world = setup()?;
+        for (next, name, _) in STATIONS {
+            page(&mut world, next)?;
+            for refresh in [false, true] {
+                if refresh {
+                    rebuild(&mut world)?;
+                }
+                let root = world.resource::<PanelRoot>().0;
+                assert_eq!(
+                    world.get::<bbui_core::UiAccessibleName>(root).unwrap().0,
+                    format!("{name} / NORMAL")
+                );
+                let shown: Vec<_> = world
+                    .query::<(&StationPanel, &UiVisible)>()
+                    .iter(&world)
+                    .filter(|(_, visible)| visible.0)
+                    .map(|(panel, _)| panel.0)
+                    .collect();
+                assert_eq!(shown, [next]);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stations_pick_up_pending_theme_before_they_become_visible() -> Result {
+        let mut world = setup()?;
+        page(&mut world, Diagnostics)?;
+        let mut diag = world.resource_mut::<diagnostics::Diagnostics>();
+        diag.preset = LcarsPreset::Voyager;
+        diag.mode = AlertMode::Red;
+        let expected = diag.theme();
+        refresh_active(&mut world, true)?;
+        for (next, _, _) in STATIONS {
+            page(&mut world, next)?;
+            for (id, panel, visible) in world
+                .query::<(Entity, &StationPanel, &UiVisible)>()
+                .iter(&world)
+            {
+                assert_eq!(visible.0, panel.0 == next);
+                if visible.0 {
+                    assert_eq!(
+                        bbui_style::theme_tokens_for_entity::<LcarsTheme>(&world, id),
+                        Some(&expected)
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn switching_stations_and_resizing_preserves_edits_and_selection() -> Result {
         let mut world = setup()?;

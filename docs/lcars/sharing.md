@@ -128,18 +128,22 @@ The shared `navigation` module owns page bounds and thumb geometry. The native s
 
 EVA, LCARS and BBUI's gradient text renderer use the same sRGB luminance and contrast calculations in `bbui_style`. The console uses native buttons and the shared focus outline. Station layout and presets stay in LCARS. While SCAN is visible, each tick updates three plots. Matrix and stage changes trigger their own updates. Hidden diagnostics pause.
 
-These unoptimized test builds ran on an NVIDIA GB10 with debug symbols disabled. Times are median / p95 in milliseconds.
+## Release benchmark
 
-| Simulated rate | Diagnostic host update | Offscreen Bevy app update |
-| --- | --- | --- |
-| 60 Hz | 0.222 / 0.229 | 16.554 / 20.870 |
-| 120 Hz | 0.221 / 0.225 | 16.454 / 16.884 |
+At 120 Hz each frame has 8.33 ms. The offscreen test at 1120 × 720 on an NVIDIA GB10 (Vulkan, driver 580.196.07) recorded **zero misses across 7,980 frames** in three release runs. The baseline used the same harness with the console from `b789588`. Each optimized percentile below is the highest of the three per-run values. Times are milliseconds through GPU completion.
 
-The app measurement excludes capture readback and samples two simulated seconds after ten warmup ticks. It does not measure presentation or GPU completion. The 120 Hz run exceeds the 8.33 ms frame budget and the 60 Hz p95 exceeds 16.67 ms. The WebPs use a fixed time step.
+| Workload | Baseline p95 | Optimized p95 | Optimized p99 | Worst frame | Misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SCAN animation | 3.036 | 3.152 | 3.586 | 4.276 | 0 / 7,200 |
+| Station switch every frame | 7.305 | 6.010 | 6.889 | 7.043 | 0 / 420 |
+| Preset or alert change every frame | 14.351 | 5.249 | 5.722 | 5.909 | 0 / 360 |
+
+The baseline missed all 120 theme-change deadlines. The console now reconciles the rail and changes only the departing and arriving panels' visibility on ordinary navigation. Each panel uses BBUI's existing theme scope and remembers its preset and alert. Hidden stations pick up pending changes on entry. This keeps the shared style engine and widget implementations unchanged. Resizing still rebuilds the layout.
+
+Run from the workspace root with a working GPU.
 
 ```sh
-export CARGO_PROFILE_TEST_DEBUG=0
-cargo test --locked -p bbui_lcars --example console measure_diagnostic_updates -- --ignored --nocapture
-BBUI_LCARS_BENCH=1 BBUI_LCARS_DECK=wide cargo test --locked -p bbui_lcars --example console capture_console -- --ignored --nocapture
-python3 -B scripts/check_lcars.py
+BBUI_LCARS_BENCH=1 BBUI_LCARS_DECK=wide cargo test --release --locked -p bbui_lcars --example console capture_console -- --ignored --nocapture
 ```
+
+The test warms every station for 20 ticks after activation, then advances the simulation by 1/120 second per frame without sleeping. Each run measures 2,400 animated frames, 140 switches through all seven stations and 120 changes cycling Voyager, DS9, Films, Normal and both alerts. Timings start after queuing input. The three cumulative samples end after the host update, Bevy app update and device wait. Benchmark mode skips screenshot readback and file writes. It measures rendering capacity with a warmed GPU. Window presentation, input latency, resize costs and cold startup remain outside this measurement. The published WebPs retain their independent 60 fps timing.

@@ -328,6 +328,11 @@ fn capture_deck(app: &mut App, target: &Handle<Image>, width: u32, height: u32, 
     deck::install(app.world_mut()).expect("deck");
     app.world_mut().insert_resource(UiReducedMotion(true));
     let motion = std::env::var_os("BBUI_LCARS_FRAMES").map(std::path::PathBuf::from);
+    if motion.is_none() && std::env::var_os("BBUI_LCARS_BENCH").is_some() {
+        app.world_mut().insert_resource(UiReducedMotion(false));
+        measure_render(app);
+        return;
+    }
     let dir = motion.clone().unwrap_or_else(|| {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars")
     });
@@ -403,10 +408,6 @@ fn capture_deck(app: &mut App, target: &Handle<Image>, width: u32, height: u32, 
                         .expect("write animation frame");
                 }
                 app.world_mut().insert_resource(UiReducedMotion(true));
-            }
-
-            if std::env::var_os("BBUI_LCARS_BENCH").is_some() {
-                measure_render(app);
             }
         }
     }
@@ -487,26 +488,90 @@ fn verify_keyboard(app: &mut App) {
 }
 #[allow(clippy::expect_used)]
 fn measure_render(app: &mut App) {
-    app.world_mut().insert_resource(UiReducedMotion(false));
-    for fps in [60, 120] {
-        let mut samples = Vec::new();
-        for frame in 0..(fps * 2 + 10) {
-            app.world_mut()
-                .resource_mut::<Time>()
-                .advance_by(Duration::from_secs_f64(1. / fps as f64));
-            let start = Instant::now();
-            deck::update(app.world_mut()).expect("tick");
-            app.update();
-            if frame >= 10 {
-                samples.push(start.elapsed().as_micros());
+    use bevy::render::{render_resource::PollType, renderer::RenderDevice};
+    // A device wait only covers the current frame when rendering is synchronous.
+    assert!(app.get_sub_app(bevy::render::RenderApp).is_some());
+    let device = app.world().resource::<RenderDevice>().clone();
+    let world = app.world_mut();
+    let mut pages = deck::STATIONS.map(|(page, _, _)| page);
+    // Finish each cycle on the animated station.
+    let scan = pages
+        .iter()
+        .position(|page| *page == deck::Page::Diagnostics)
+        .expect("scan");
+    pages.rotate_left(scan + 1);
+    let stations = pages.map(|page| {
+        world
+            .query::<(Entity, &deck::Page)>()
+            .iter(world)
+            .find(|(_, p)| **p == page)
+            .expect("station")
+            .0
+    });
+    let palette = ["VOYAGER", "DS9", "FILMS", "YELLOW", "RED", "NORMAL"].map(|label| {
+        world
+            .query::<(Entity, &bbui_widgets::Button)>()
+            .iter(world)
+            .find(|(_, button)| button.label == label)
+            .expect("preset or alert")
+            .0
+    });
+    let step = Duration::from_secs_f64(1. / 120.);
+    let mut tick = |activation: Option<Entity>| {
+        let world = app.world_mut();
+        world.resource_mut::<Time>().advance_by(step);
+        if let Some(target) = activation {
+            world
+                .resource_mut::<WidgetEventQueue>()
+                .0
+                .push(WidgetEvent::Activated { target });
+        }
+        let start = Instant::now();
+        deck::update(world).expect("console update");
+        let host = start.elapsed();
+        app.update();
+        let submitted = start.elapsed();
+        device
+            .poll(PollType::wait_indefinitely())
+            .expect("GPU completion");
+        let complete = start.elapsed();
+        if let Some(target) = activation {
+            let world = app.world();
+            if let Some(page) = world.get::<deck::Page>(target) {
+                assert_eq!(world.resource::<deck::Deck>().page, *page);
+            } else {
+                assert!(world.get::<bbui_widgets::Button>(target).is_some());
             }
         }
-        samples.sort_unstable();
-        println!(
-            "{fps} Hz app update: median {} us, p95 {} us",
-            samples[samples.len() / 2],
-            samples[samples.len() * 95 / 100]
-        );
+        [host, submitted, complete]
+    };
+    for station in stations {
+        tick(Some(station));
+        for _ in 0..20 {
+            tick(None);
+        }
     }
-    app.world_mut().insert_resource(UiReducedMotion(true));
+    for (name, frames, keys) in [
+        ("scan", 2400, None),
+        ("navigation", 140, Some(stations.as_slice())),
+        ("theme", 120, Some(palette.as_slice())),
+    ] {
+        let mut samples = Vec::with_capacity(frames);
+        for i in 0..frames {
+            samples.push(tick(keys.map(|keys| keys[i % keys.len()])));
+        }
+        for (index, phase) in ["host", "submitted", "complete"].iter().enumerate() {
+            samples.sort_unstable_by_key(|s| s[index]);
+            let us =
+                |percent: usize| samples[(frames * percent).div_ceil(100) - 1][index].as_micros();
+            let late = samples.iter().filter(|s| s[index] > step).count();
+            println!(
+                "{name} {phase} (us): median {}, p95 {}, p99 {}, max {}, over budget {late}/{frames}",
+                us(50),
+                us(95),
+                us(99),
+                us(100)
+            );
+        }
+    }
 }
