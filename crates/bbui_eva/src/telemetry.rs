@@ -349,6 +349,7 @@ pub fn meter(
             .with_gap(12.0 * theme.density),
             WidgetNode::overlay([
                 WidgetNode::progress(1.0)
+                    .with_role("presentation")
                     .with_progress_style(ProgressStyle {
                         fill: ProgressFill::Solid(theme.palette.raised.into()),
                         ..style.clone()
@@ -356,7 +357,8 @@ pub fn meter(
                     .with_key("meter-track")
                     .with_width(UiLength::Px(270.0 * theme.density))
                     .with_height(UiLength::Px(13.0 * theme.density)),
-                WidgetNode::progress(reading.normalized())
+                reading
+                    .track(&label, &value)
                     .with_progress_style(style)
                     .with_key("meter-fill")
                     .with_width(UiLength::Px(270.0 * theme.density))

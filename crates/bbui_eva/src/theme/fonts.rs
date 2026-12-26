@@ -2,7 +2,6 @@
 
 use bevy_ecs::world::World;
 
-pub(super) const BARLOW_MEDIUM: &str = "BBUI Eva Barlow Condensed Medium";
 pub(super) const BARLOW_BOLD: &str = "BBUI Eva Barlow Condensed Bold";
 pub(super) const MINCHO: &str = "BBUI Eva Shippori Mincho";
 pub(super) const NEWSREADER: &str = "BBUI Eva Newsreader";
@@ -14,19 +13,12 @@ pub(super) const COURIER_BOLD: &str = "BBUI Eva Courier Prime Bold";
 pub(super) const GEIST: &str = "BBUI Eva Geist";
 pub(super) const GEIST_MONO: &str = "BBUI Eva Geist Mono";
 
-const FONTS: [(&str, &[u8]); 11] = [
-    (
-        BARLOW_MEDIUM,
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts/eva/barlow-condensed-medium.ttf"
-        )),
-    ),
+const FONTS: [(&str, &[u8]); 10] = [
     (
         BARLOW_BOLD,
         include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/fonts/eva/barlow-condensed-bold.ttf"
+            "/../../assets/fonts/barlow/barlow-condensed-bold.ttf"
         )),
     ),
     (
@@ -95,6 +87,7 @@ const FONTS: [(&str, &[u8]); 11] = [
 ];
 
 pub(crate) fn install(world: &mut World) {
+    bbui_text::register_barlow_condensed_medium(world);
     for (family, bytes) in FONTS {
         bbui_text::register_embedded_ui_font(world, family, bytes);
     }

@@ -70,3 +70,96 @@ fn lcars_can_render_an_eva_chart_window_without_copying_samples() {
     ));
     assert!(chart.validate().is_err());
 }
+
+#[test]
+fn standalone_meters_publish_one_real_range_per_theme() {
+    use bbui::{
+        BbuiPlugin,
+        widgets::{WidgetNode, WidgetTree},
+    };
+    use bevy::{
+        a11y::AccessibilityNode,
+        asset::AssetPlugin,
+        clipboard::ClipboardPlugin,
+        input::InputPlugin,
+        prelude::{App, ImagePlugin, MinimalPlugins},
+        window::WindowPlugin,
+    };
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins(BbuiPlugin);
+    let reading = MeterReading {
+        value: 68.,
+        min: 10.,
+        max: 120.,
+        low: 20.,
+        high: 100.,
+        optimum_low: 40.,
+        optimum_high: 80.,
+    };
+    let tree = |r| {
+        WidgetTree::new(WidgetNode::column([
+            telemetry::meter(&EvaTheme::default(), "BUS", r, "MW", &EvaVisuals::default()),
+            LcarsTheme::default().meter("BUS", r, "MW"),
+        ]))
+    };
+    let root = tree(reading).spawn(app.world_mut(), None).unwrap();
+    app.update();
+    let meters = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query::<&AccessibilityNode>()
+            .iter(world)
+            .filter(|node| {
+                matches!(
+                    node.0.role(),
+                    accesskit::Role::Meter | accesskit::Role::ProgressIndicator
+                )
+            })
+            .map(|n| n.0.clone())
+            .collect::<Vec<_>>()
+    };
+    let nodes = meters(&mut app);
+    assert_eq!(nodes.len(), 2);
+    for node in nodes {
+        assert_eq!(node.role(), accesskit::Role::Meter);
+        assert_eq!(node.min_numeric_value(), Some(10.));
+        assert_eq!(node.max_numeric_value(), Some(120.));
+        assert_eq!(node.numeric_value(), Some(68.));
+        assert_eq!(node.value(), Some("68.0 MW"));
+    }
+    for invalid in [
+        MeterReading {
+            min: 120.,
+            ..reading
+        },
+        MeterReading {
+            high: f32::NAN,
+            ..reading
+        },
+        MeterReading {
+            optimum_low: 81.,
+            ..reading
+        },
+        MeterReading {
+            value: f32::INFINITY,
+            ..reading
+        },
+    ] {
+        assert_eq!(invalid.normalized(), 0.);
+        assert_eq!(invalid.formatted("MW"), "INVALID");
+        assert_eq!(EvaTone::from(invalid.severity()), EvaTone::Danger);
+        tree(invalid).reconcile(app.world_mut(), root).unwrap();
+        app.update();
+        assert!(meters(&mut app).is_empty());
+    }
+    tree(reading).reconcile(app.world_mut(), root).unwrap();
+    app.update();
+    assert_eq!(meters(&mut app).len(), 2);
+}

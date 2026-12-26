@@ -100,7 +100,7 @@ impl EvaTypography {
     pub fn preset(preset: EvaPreset) -> Self {
         match preset {
             EvaPreset::Original => Self {
-                body: UiFontFace::new(fonts::BARLOW_MEDIUM, 500),
+                body: bbui_text::barlow_condensed_medium(),
                 action: UiFontFace::new(fonts::BARLOW_BOLD, 700),
                 mincho: UiFontFace::new(fonts::MINCHO, 800),
                 display: UiFontFace::new(fonts::LEAGUE_GOTHIC, 400),

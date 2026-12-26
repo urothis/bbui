@@ -33,7 +33,6 @@ web-sys = { version = "=0.3.107", features = ["Navigator", "Window"] }
 
 [dev-dependencies]
 stats_alloc.workspace = true
-smallvec = "=1.16.5"
 
 [lints]
 workspace = true

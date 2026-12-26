@@ -1,5 +1,5 @@
 //! Host-fed readings and chart calculations independent of theme and renderer.
-use crate::AlertSeverity;
+use crate::{AlertSeverity, MeterValue, MeterValueText, WidgetNode};
 use bbui_style::Rgba;
 
 /// Meter thresholds follow the native HTML meter meaning: a value outside the
@@ -16,12 +16,45 @@ pub struct MeterReading {
 }
 
 impl MeterReading {
+    /// Bounds and thresholds must be finite, ordered and nested.
+    pub fn is_valid(self) -> bool {
+        [
+            self.value,
+            self.min,
+            self.low,
+            self.optimum_low,
+            self.optimum_high,
+            self.high,
+            self.max,
+        ]
+        .into_iter()
+        .all(f32::is_finite)
+            && self.min < self.max
+            && self.min <= self.low
+            && self.low <= self.optimum_low
+            && self.optimum_low <= self.optimum_high
+            && self.optimum_high <= self.high
+            && self.high <= self.max
+    }
+
+    /// Keep invalid values out of the accessibility tree. The enclosing
+    /// readout still supplies the error text.
+    pub fn track(self, label: &str, value_text: &str) -> WidgetNode {
+        let node = WidgetNode::progress(self.normalized());
+        if !self.is_valid() {
+            return node.with_role("presentation");
+        }
+        node.with_accessible_name(label)
+            .with_meter_value(MeterValue {
+                value: self.value.clamp(self.min, self.max),
+                min: self.min,
+                max: self.max,
+            })
+            .with_component(MeterValueText(value_text.to_owned()))
+    }
+
     pub fn normalized(self) -> f32 {
-        if !self.value.is_finite()
-            || !self.min.is_finite()
-            || !self.max.is_finite()
-            || self.max <= self.min
-        {
+        if !self.is_valid() {
             return 0.0;
         }
         ((f64::from(self.value) - f64::from(self.min))
@@ -30,7 +63,7 @@ impl MeterReading {
     }
 
     pub fn severity(self) -> AlertSeverity {
-        if !self.value.is_finite() || self.value < self.low || self.value > self.high {
+        if !self.is_valid() || self.value < self.low || self.value > self.high {
             AlertSeverity::Error
         } else if self.value < self.optimum_low || self.value > self.optimum_high {
             AlertSeverity::Warning
@@ -40,7 +73,7 @@ impl MeterReading {
     }
 
     pub fn formatted(self, unit: &str) -> String {
-        if self.value.is_finite() {
+        if self.is_valid() {
             format!("{:.1} {unit}", self.value)
         } else {
             "INVALID".into()

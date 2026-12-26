@@ -228,3 +228,28 @@ fn segmented_geometry_from_widths(rect: Rect, wrap: &UiWrapRowsIntrinsic) -> Cho
         natural_height,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn measured_cells_hit_inside_only_and_snap_across_rows() {
+        let wrap = UiWrapRowsIntrinsic {
+            widths: vec![60., 60., 60.],
+            row_height: 30.,
+            single_row_height: 30.,
+            horizontal_inset: 2.,
+            vertical_inset: 2.,
+        };
+        let geometry = segmented_geometry_from_widths(Rect::new(10., 20., 80., 100.), &wrap);
+        for (index, cell) in geometry.cells.iter().enumerate() {
+            assert_eq!(geometry.hit([cell.x + 2., cell.y + 2.]), Some(index));
+        }
+        assert_eq!(
+            geometry.hit([geometry.frame.x + geometry.frame.width + 2., 30.]),
+            None
+        );
+        assert_eq!(geometry.visual_cell(1.5), Some(geometry.cells[2]));
+    }
+}

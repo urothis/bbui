@@ -8,18 +8,17 @@ use bbui_widgets::{
 };
 
 impl LcarsTheme {
-    fn track(&self, fraction: f32, color: bbui_style::Rgba, segments: usize) -> WidgetNode {
-        WidgetNode::progress(fraction)
-            .with_progress_style(ProgressStyle {
-                fill: ProgressFill::Solid(color.into()),
-                track: Some(self.surface.into()),
-                corners: ProgressCorners::Radius(0.),
-                segments: Some(segments),
-                segment_track: true,
-                ..Default::default()
-            })
-            .with_height(Px(self.geometry.rule_thickness()))
-            .with_width(Fill(1.))
+    fn track(&self, node: WidgetNode, color: bbui_style::Rgba, segments: usize) -> WidgetNode {
+        node.with_progress_style(ProgressStyle {
+            fill: ProgressFill::Solid(color.into()),
+            track: Some(self.surface.into()),
+            corners: ProgressCorners::Radius(0.),
+            segments: Some(segments),
+            segment_track: true,
+            ..Default::default()
+        })
+        .with_height(Px(self.geometry.rule_thickness()))
+        .with_width(Fill(1.))
     }
 
     pub fn meter(&self, label: &str, reading: MeterReading, unit: &str) -> WidgetNode {
@@ -32,8 +31,7 @@ impl LcarsTheme {
         let name = format!("{label}: {value}, {}", reading.severity().label());
         WidgetNode::column([
             self.label_in(TextRole::Readout, format!("{label}    {value}"), color),
-            self.track(reading.normalized(), color, 16)
-                .with_accessible_name(name.clone()),
+            self.track(reading.track(label, &value), color, 16),
         ])
         .with_gap(self.geometry.gap())
         .with_accessible_name(name)
@@ -57,7 +55,7 @@ impl LcarsTheme {
             WidgetNode::row([
                 self.label_in(TextRole::Readout, &channel.label, ink)
                     .with_width(Px(self.geometry.rail_width())),
-                self.track(f32::from(level.active) / 12., ink, 12)
+                self.track(WidgetNode::progress(f32::from(level.active) / 12.), ink, 12)
                     .with_meter_value(MeterValue {
                         value: percent,
                         min: 0.,

@@ -15,10 +15,6 @@ pub struct LcarsPlugin;
 
 impl bevy_app::Plugin for LcarsPlugin {
     fn build(&self, app: &mut bevy_app::App) {
-        bbui_text::register_embedded_ui_font(
-            app.world_mut(),
-            theme::FACE,
-            include_bytes!("../../../assets/fonts/eva/barlow-condensed-medium.ttf"),
-        );
+        bbui_text::register_barlow_condensed_medium(app.world_mut());
     }
 }

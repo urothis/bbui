@@ -6,8 +6,6 @@ use bbui_style::{
 use bbui_text::UiFontFace;
 use bbui_widgets::WidgetNode;
 
-pub(crate) const FACE: &str = "BBUI Eva Barlow Condensed Medium";
-
 /// Structural colors. Use the surrounding background for the elbow cutouts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConsolePalette {
@@ -61,7 +59,7 @@ pub struct LcarsTypography {
 impl Default for LcarsTypography {
     fn default() -> Self {
         Self {
-            face: UiFontFace::new(FACE, 500),
+            face: bbui_text::barlow_condensed_medium(),
             title: 44.,
             report: 28.,
             status: 35.,

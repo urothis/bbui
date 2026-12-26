@@ -15,7 +15,8 @@ mod embedded_fonts;
 pub mod expression;
 pub mod font_assets;
 pub use embedded_fonts::{
-    UiEmbeddedFontCatalog, register_embedded_ui_font, register_ui_font_face_if_used,
+    UiEmbeddedFontCatalog, barlow_condensed_medium, register_barlow_condensed_medium,
+    register_embedded_ui_font, register_ui_font_face_if_used,
 };
 pub mod formatting;
 pub mod layout;

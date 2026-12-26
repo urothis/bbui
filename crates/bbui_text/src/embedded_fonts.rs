@@ -8,6 +8,25 @@ use bevy_text::{Font, FontCx};
 
 use crate::UiFontFace;
 
+// Retain the original family name for applications that persisted EVA faces.
+const BARLOW_MEDIUM: &str = "BBUI Eva Barlow Condensed Medium";
+
+/// Shared condensed face for themes that opt into the bundled Barlow subset.
+pub fn barlow_condensed_medium() -> UiFontFace {
+    UiFontFace::new(BARLOW_MEDIUM, 500)
+}
+
+/// Publish the shared face once per world. Bevy loads it on first use.
+pub fn register_barlow_condensed_medium(world: &mut World) {
+    world
+        .get_resource_or_init::<UiEmbeddedFontCatalog>()
+        .sources
+        .entry(BARLOW_MEDIUM)
+        .or_insert(include_bytes!(
+            "../../../assets/fonts/barlow/barlow-condensed-medium.ttf"
+        ));
+}
+
 #[derive(Resource, Default)]
 pub struct UiEmbeddedFontCatalog {
     sources: HashMap<&'static str, &'static [u8]>,
@@ -71,6 +90,35 @@ mod tests {
     use super::*;
     use crate::{TextPlugin, UI_DEFAULT_FONT_DATA};
     use bevy_app::App;
+
+    #[test]
+    fn shared_barlow_registration_is_lazy_and_idempotent() {
+        let mut world = World::new();
+        let face = barlow_condensed_medium();
+        register_barlow_condensed_medium(&mut world);
+        register_barlow_condensed_medium(&mut world);
+        assert_eq!(world.resource::<UiEmbeddedFontCatalog>().sources.len(), 1);
+        assert!(!world.contains_resource::<FontCx>());
+        register_ui_font_face_if_used(&mut world, &face);
+        let family = world
+            .resource_mut::<FontCx>()
+            .collection
+            .family_id(&face.family);
+        assert!(family.is_some());
+        register_barlow_condensed_medium(&mut world);
+        register_ui_font_face_if_used(&mut world, &face);
+        assert_eq!(
+            world
+                .resource_mut::<FontCx>()
+                .collection
+                .family_id(&face.family),
+            family
+        );
+        assert_eq!(
+            world.resource::<UiEmbeddedFontCatalog>().registered.len(),
+            1
+        );
+    }
 
     #[test]
     fn package_font_loads_only_when_its_face_is_inserted() {

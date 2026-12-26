@@ -1,8 +1,5 @@
 //! Reusable, stateful controls and editor data models for Bevy applications.
 
-#[cfg(test)]
-extern crate self as bbui_widgets;
-
 use bbui_text::expression::{self, Error};
 use bevy_app::Update;
 use bevy_app::{App, Plugin};
@@ -24,11 +21,6 @@ pub mod declarative;
 pub mod editor_chrome;
 pub mod editors;
 pub mod empty_state;
-#[cfg(test)]
-#[path = "../../bbui_eva/src/theme/core_test_fixture.rs"]
-pub mod eva;
-#[cfg(test)]
-pub use eva::gpu_paint;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;

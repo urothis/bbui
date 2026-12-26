@@ -4,7 +4,7 @@
 
 ## Reusable theme
 
-The [LCARS package](../../crates/bbui_lcars/README.md) owns the console geometry, color and type tokens. BBUI owns rectangle fills, scoped themes, selection state and input handling. EVA and LCARS register the same bundled Barlow face under the existing EVA family name so either package can load it independently. The [geometry gallery](geometry.png) exercises both default and compact dimensions.
+The [LCARS package](../../crates/bbui_lcars/README.md) owns the console geometry, color and type tokens. BBUI owns rectangle fills, scoped themes, selection state and input handling. Both plugins use [BBUI’s shared Barlow registration](../../crates/bbui_text/src/embedded_fonts.rs). The original EVA family name stays available for saved typography overrides. Either theme can load the face independently. The [geometry gallery](geometry.png) exercises both default and compact dimensions.
 
 ## Science console
 
@@ -62,11 +62,17 @@ The [Voyager log](frames/monitor-voy-flashback.jpg), [DS9 personnel file](frames
 
 Existing EVA status plates keep their original polite announcements. The shared adapter uses the BBUI alert severity policy for live updates.
 
+## Package boundaries
+
+The [EVA integration suite](../../crates/bbui_eva/tests/widget_integration.rs) checks keyboard input, control layout, typography and painting through public BBUI APIs. Core tests exercise native geometry and selection behavior without compiling EVA source.
+
 ## Shared telemetry
 
 [BBUI telemetry](../../crates/bbui_widgets/src/telemetry.rs) owns normalization, severity, active segment counts, threshold text, sample validation, visible windows, peak calculations and axis rounding. [LCARS](../../crates/bbui_lcars/src/telemetry.rs) composes progress tracks and stacked columns. The [gallery](telemetry.png) uses demonstration data.
 
 [EVA meters and level bars](../../crates/bbui_eva/src/telemetry.rs) accept shared readings and channels. The previous EVA meter type converts into a shared reading and retains its tone method. [EVA charts](../../crates/bbui_eva/src/charts.rs) specialize the shared series with EvaTone. The [cross-theme test](../../crates/bbui/tests/shared_telemetry.rs) passes an EVA plot's series and visible range directly into LCARS. Signed line samples remain specific to EVA. The LCARS chart accepts nonnegative stacked data.
+
+Standalone meters expose one accessible meter per reading, with its actual range and formatted units. Thresholds must satisfy `min ≤ low ≤ optimum_low ≤ optimum_high ≤ high ≤ max` with distinct endpoints. Nonfinite inputs or invalid ranges display INVALID and omit numeric accessibility metadata. Out-of-range finite readings retain their reported text while the track and accessible numeric value clamp to the bounds.
 
 ## Next candidates
 

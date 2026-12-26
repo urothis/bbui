@@ -18,7 +18,7 @@ from fontTools.ttLib import TTFont
 
 REVISION = "97b86ff6f36da243cc5de16185f9e82eebec2970"
 SOURCE = f"https://raw.githubusercontent.com/google/fonts/{REVISION}/ofl"
-DESTINATION = Path(__file__).resolve().parents[1] / "assets/fonts/eva"
+FONT_ROOT = Path(__file__).resolve().parents[2] / "assets/fonts"
 FONTS = {
     "barlow-condensed-medium": ("barlowcondensed", "BarlowCondensed-Medium.ttf"),
     "barlow-condensed-bold": ("barlowcondensed", "BarlowCondensed-Bold.ttf"),
@@ -59,8 +59,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mincho-only", action="store_true", help="update just the source Japanese face")
     args = parser.parse_args()
-    destination = DESTINATION
-    destination.mkdir(parents=True, exist_ok=True)
     chars = "".join(chr(codepoint) for codepoint in range(32, 383))
     chars += "—–•…°±×÷←→↑↓≤≥≠∞□■△▲▽▼◆◇○●＋－ー％｜：．，・"
     for name, (slug, filename) in FONTS.items():
@@ -77,6 +75,8 @@ def main() -> None:
             text=chars + (static_japanese_chars() if name == "shippori-mincho-extra-bold" else "")
         )
         subsetter.subset(font)
+        destination = FONT_ROOT / ("barlow" if slug == "barlowcondensed" else "eva")
+        destination.mkdir(parents=True, exist_ok=True)
         font.save(destination / f"{name}.ttf")
         license_path = destination / f"OFL-{slug}.txt"
         if not license_path.exists():
