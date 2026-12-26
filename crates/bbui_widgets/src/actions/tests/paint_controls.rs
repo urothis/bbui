@@ -1156,3 +1156,56 @@ pub(super) fn radio_group_and_icon_button_are_visible_and_route_pointer_keyboard
             .any(|event| matches!(event, WidgetEvent::Activated { target } if *target == icon))
     );
 }
+
+#[test]
+fn trailing_caption_repaints_and_only_shortens_display_text() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            Button::new("START"),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(0., 0., 180., 44.),
+                clip: None,
+                z: 1,
+                content_size: [180., 44.],
+                dpi_scale: 1.,
+            },
+        ))
+        .id();
+    let text = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { origin, text, .. } => Some((*origin, text.clone())),
+                _ => None,
+            })
+            .unwrap()
+    };
+    app.update();
+    let initial = text(&app);
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(crate::TrailingButtonCaption);
+    app.update();
+    let (origin, label) = text(&app);
+    assert_eq!(label, "START");
+    assert!(origin[0] > initial.0[0] && origin[1] > initial.0[1]);
+    app.world_mut()
+        .entity_mut(entity)
+        .remove::<crate::TrailingButtonCaption>();
+    app.update();
+    assert_eq!(text(&app), initial);
+    let long = "TRANSFER TO SECONDARY SENSOR ARRAY";
+    app.world_mut()
+        .entity_mut(entity)
+        .insert((Button::new(long), crate::TrailingButtonCaption));
+    app.update();
+    assert!(text(&app).1.ends_with('…'));
+    assert_eq!(app.world().get::<Button>(entity).unwrap().label, long);
+}

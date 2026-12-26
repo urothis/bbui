@@ -209,13 +209,19 @@ fn capture_console() {
         &pixels[start..start + 3]
     };
     // Capsule cutout, colored command banks, selected radio and scan mode.
-    assert_eq!(rgb(27, 201), &[0, 0, 0]);
-    assert!(rgb(100, 216)[2] > rgb(100, 216)[0]);
+    assert_eq!(rgb(79, 198), &[0, 0, 0]);
+    assert!(rgb(100, 216)[0] > rgb(100, 216)[2]);
     assert!(rgb(450, 216)[0] > rgb(450, 216)[2]);
     assert!(rgb(551, 202)[0] > 150 && rgb(551, 241)[0] < 100);
     assert!(rgb(465, 364)[0] > 150 && rgb(412, 364)[0] < 100);
     // Active gain and band spans have different left bounds.
     assert!(rgb(170, 414)[0] > 150 && rgb(170, 464)[0] < 100);
     assert!(rgb(400, 464)[0] > 150 && rgb(620, 464)[0] < 100);
+    // Dark caption ink belongs in the lower-right quadrant of the first key.
+    let has_ink = |left: usize, top: usize| {
+        (top..top + 10).any(|y| (left..left + 30).any(|x| rgb(x, y)[0] < 100))
+    };
+    assert!(has_ink(173, 210) && !has_ink(105, 210));
+    assert!(rgb(130, 288)[0] > 150 && rgb(130, 565)[2] > 150);
     save_png(&output.with_file_name("controls.png"), &pixels);
 }

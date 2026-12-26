@@ -735,6 +735,21 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 }
             }
         } else {
+            let (origin, text) = if world.get::<crate::TrailingButtonCaption>(entity).is_some() {
+                let inset = theme
+                    .spacing
+                    .control
+                    .padding_x
+                    .max(theme.corner_radius.min(rect.height * 0.5) * 0.8);
+                let available = (rect.width - 2. * inset).max(0.);
+                let text = fit_text_to_width(world, entity, &button.label, theme, available);
+                let width = measured_text_width(world, entity, &text, theme);
+                let x = rect.x + inset + (available - width).max(0.);
+                let y = rect.y + (rect.height - theme.font_size * theme.line_height - 2.).max(0.);
+                ([x, y], text)
+            } else {
+                (origin, button.label)
+            };
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),
@@ -742,10 +757,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     world,
                     entity,
                     clip,
-                    TextPlacement {
-                        origin,
-                        text: button.label.clone(),
-                    },
+                    TextPlacement { origin, text },
                     text_color,
                     theme,
                     false,

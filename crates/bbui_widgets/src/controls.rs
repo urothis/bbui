@@ -24,6 +24,12 @@ pub enum ControlFrameTreatment {
     Underlined,
 }
 
+/// Place a native button caption at the lower right, with room for rounded
+/// ends. Only the displayed text is shortened when space is limited.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct TrailingButtonCaption;
+
 /// Center a single-line label, shrinking it only when it exceeds the
 /// available fraction of its box. Short words retain their natural width.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]

@@ -44,6 +44,16 @@ Run `cargo test -p bbui_lcars --example console -- --include-ignored` to test re
 
 EVA and LCARS share BBUI buttons, choice navigation, radio option geometry and slider models. The choice builder derives the tab-list role from tab semantics. Segmented mode selectors keep selection semantics. Both radio adapters use the same row metrics for height and hit testing. The scalar and range sliders share BBUI’s framed track treatment and numeric input handling.
 
+### Command panel comparison
+
+| First pass | Updated gallery | TNG · The Game |
+| --- | --- | --- |
+| [![Six commands](controls-before.png)](controls-before.png) | [![Nine indexed commands](controls.png)](controls.png) | [![Calibration panel](frames/10-thegame-1-r.jpg)](frames/10-thegame-1-r.jpg) |
+
+The compact keys in *The Game* carry short, dark captions near their lower-right edges. The gallery now fits three indexed rows of three commands in the same area, with a 3 px gap between keys. Each key retains its 36 px height. The optional BBUI `TrailingButtonCaption` treatment shortens long captions visually and keeps the full button label for accessibility.
+
+The broken divider follows the [Voyager log](frames/monitor-voy-flashback.jpg). The capped footer draws on the [DS9 access terminal](frames/monitor-ds913-keypad-whispers.jpg). The engineering commands and index numbers are examples. The slider handles, radio indicators and tab underline are BBUI interaction cues. These frames do not establish how those controls would behave on screen.
+
 ## Shared selection
 
 ![Native LCARS tabs and EVA radio buttons sharing the log selection](shared-selection.png)

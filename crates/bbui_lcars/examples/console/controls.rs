@@ -1,5 +1,6 @@
 //! An interactive engineering panel. Native controls own their current values.
 use super::*;
+use bbui_lcars::Direction;
 use bbui_widgets::{Button, Label, OptionValues, RangeSlider, Slider};
 
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -43,21 +44,52 @@ pub(super) fn gallery() -> Result<WidgetTree> {
         ],
         Some("forward"),
     )?;
-    let bank = |labels: [&str; 3]| {
-        t.button_bank(
+    let bank = |index: &str, labels: [&str; 3], colors: [bbui_style::Rgba; 3]| {
+        let code = t
+            .label_in(TextRole::Numeric, index, t.readout)
+            .with_width(Px(49.));
+        let keys = t.button_bank(
             labels
                 .into_iter()
-                .zip([p.upper, p.lower, p.accent])
+                .zip(colors)
                 .map(|(name, ink)| t.pill_button(name, ink).with_key(name)),
-        )
+        );
+        WidgetNode::row([code, keys.with_width(Fill(1.))])
+            .with_align_items(bbui_layout::UiAlign::Center)
+            .with_gap(t.geometry.gap())
+            .with_height(Px(t.geometry.key_height()))
     };
     let commands = WidgetNode::column([
         t.label(TextRole::Readout, "01   /   COMMAND SEQUENCE"),
-        bank(["START", "HOLD", "RESET"]),
-        bank(["SAMPLE", "RECORD", "TRANSFER"]),
+        bank(
+            "47-02",
+            ["START", "HOLD", "RESET"],
+            [t.selected, p.lower, p.accent],
+        ),
+        bank(
+            "47-03",
+            ["SAMPLE", "RECORD", "TRANSFER"],
+            [p.lower, p.upper, p.lower],
+        ),
+        bank(
+            "47-04",
+            ["ISOLATE", "VERIFY", "RESTORE"],
+            [p.accent, p.lower, t.selected],
+        ),
     ])
-    .with_gap(12.)
+    .with_gap(t.geometry.gap())
     .with_width(Fill(1.));
+    let footer = WidgetNode::row([
+        t.endcap(Direction::Left, p.lower),
+        t.rail([(p.lower, Fill(1.)), (p.accent, Px(36.))])
+            .with_width(Fill(1.)),
+        t.label(TextRole::Numeric, "08-471    /    47-04")
+            .with_width(Px(96.)),
+        t.endcap(Direction::Right, p.accent),
+    ])
+    .with_align_items(bbui_layout::UiAlign::Center)
+    .with_gap(t.geometry.gap())
+    .with_height(Px(18.));
     let status = t
         .label_in(TextRole::Readout, "SYSTEM READY", t.highlight)
         .with_component(Feedback)
@@ -70,7 +102,12 @@ pub(super) fn gallery() -> Result<WidgetTree> {
             WidgetNode::row([commands, array.with_width(Px(244.))])
                 .with_height(Px(144.))
                 .with_gap(24.),
-            t.rail([(p.lower, Fill(1.)), (p.accent, Px(98.))]),
+            t.rail([
+                (p.lower, Fill(1.)),
+                (p.upper, Px(18.)),
+                (p.upper, Px(6.)),
+                (p.accent, Px(98.)),
+            ]),
             WidgetNode::row([
                 t.label(TextRole::Readout, "02   /   SCAN MODE")
                     .with_width(Px(240.)),
@@ -81,6 +118,7 @@ pub(super) fn gallery() -> Result<WidgetTree> {
             t.range_slider("BAND", RangeSlider::new([25., 75.], 0., 100., 1.)?),
             WidgetNode::column([]).with_height(Fill(1.)),
             status,
+            footer,
         ])
         .with_padding(UiEdges::all(26.))
         .with_gap(14.)

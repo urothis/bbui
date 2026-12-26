@@ -16,7 +16,15 @@ impl LcarsTheme {
         style.set(Prop::BorderColor, Value::Color(self.palette.upper));
         style.set(Prop::BorderWidth, Value::Scalar(0.));
         style.set(Prop::CornerRadius, Value::Scalar(radius));
-        style.set(Prop::FontSize, Value::Scalar(self.typography.key));
+        let size = if node
+            .component::<bbui_widgets::TrailingButtonCaption>()
+            .is_some()
+        {
+            self.typography.key * 0.83
+        } else {
+            self.typography.key
+        };
+        style.set(Prop::FontSize, Value::Scalar(size));
         node.with_style(style)
             .with_font_face(self.typography.face.clone())
             .with_height(Px(self.geometry.key_height()))
@@ -26,7 +34,7 @@ impl LcarsTheme {
     /// A momentary command. Attach keys and host components to the returned button.
     pub fn pill_button(&self, label: impl Into<String>, fill: Rgba) -> WidgetNode {
         self.control(
-            WidgetNode::button(label),
+            WidgetNode::button(label).with_component(bbui_widgets::TrailingButtonCaption),
             fill,
             self.palette.background,
             self.geometry.key_height() / 2.,

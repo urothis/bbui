@@ -31,11 +31,11 @@ Use the same theme value for the builders and the subtree scope. The scope suppl
 
 Run `cargo run -p bbui_lcars --example console -- --controls` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
 
-![LCARS controls](../../docs/lcars/controls.png)
+[![LCARS controls](../../docs/lcars/controls.png)](../../docs/lcars/sharing.md#command-panel-comparison)
 
 | LcarsTheme builder | Native behavior |
 | --- | --- |
-| `pill_button(label, fill)` | Momentary button with an activation event. Use a light fill for contrast with the background ink. |
+| `pill_button(label, fill)` | Momentary button with a lower-right caption and an activation event. Use a light fill for contrast with the background ink. |
 | `button_bank(buttons)` | A row of independently focusable buttons. Add stable keys to the buttons before composing a bank. |
 | `tabs(label, options, selected)` | Tab list with keyboard navigation. The host supplies the selected page's content. |
 | `segmented_control(label, options, selected)` | Single mode selection with a filled segment. |

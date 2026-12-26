@@ -70,7 +70,7 @@ pub use controls::{
     Dropdown, DropdownPopupMetrics, DropdownTreatment, IconButton, IconButtonAsset,
     IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, LabelPaintColor,
     PressVisualScale, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions,
-    WidgetStatus,
+    TrailingButtonCaption, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
