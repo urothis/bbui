@@ -458,12 +458,17 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
             .get::<UiRole>(entity)
             .is_some_and(|role| role.0 == "segmented-toggle")
         {
+            let radius = world
+                .get::<UiComputedStyle>(entity)
+                .and_then(|style| style.scalar(UiStyleProperty::CornerRadius))
+                .unwrap_or(2.0)
+                .clamp(0.0, rect.height.min(rect.width).max(0.0) * 0.5);
             camera_items.push(item(
                 clip,
                 z,
                 Primitive::RoundedRect {
                     rect: ClipRect::from(rect),
-                    radius: 2.0,
+                    radius,
                     color: if checkbox.is_checked() {
                         theme.accent
                     } else {
@@ -471,7 +476,7 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                     },
                 },
             ));
-            let text_width = checkbox.label.chars().count() as f32 * theme.font_size * 0.55;
+            let text_width = measured_text_width(world, entity, &checkbox.label, theme);
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),

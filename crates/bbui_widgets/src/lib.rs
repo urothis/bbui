@@ -32,17 +32,21 @@ pub use eva::gpu_paint;
 pub mod file_browser;
 pub mod file_previews;
 pub mod gestures;
+pub mod group_state;
 pub mod history;
 pub mod icon_assets;
 pub mod indicators;
 pub mod menus;
 pub mod numeric;
+pub mod option_values;
 pub mod overlay_motion;
 pub mod panels;
 pub mod popover_panel;
 pub mod progress;
+pub mod readouts;
 pub mod skeleton;
 pub mod sliders;
+pub mod telemetry;
 pub mod visual_effects;
 pub mod workspace;
 
@@ -96,6 +100,7 @@ pub use empty_state::{EmptyAlignment, EmptyState, EmptySurface};
 pub use file_browser::{
     Breadcrumb, FileBrowser, FileBrowserError, FileEntry, FileSort, FileView, PreviewKind,
 };
+pub use group_state::{CheckboxGroupError, CheckboxGroupState, ToggleGroupError, ToggleGroupState};
 pub use indicators::{
     Badge, BadgeContent, IndicatorGradient, IndicatorTone, KeyboardHint, Tag, TagAppearance,
     indicator_fill_phase_binding,
@@ -107,6 +112,7 @@ pub use menus::{
 pub use numeric::{
     NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, format_float,
 };
+pub use option_values::{OptionError, OptionValues};
 pub use panels::{
     Panel, PanelExpansionStore, PanelGroup, PanelHeaderAction, PanelHeaderLayout, PanelOrderStore,
     PanelState,
@@ -117,6 +123,7 @@ pub use progress::{
     progress_border_phase_binding, progress_border_strength_binding, progress_glow_phase_binding,
     progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
 };
+pub use readouts::{DataField, NumericGrid, StatusIndicator};
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use sliders::{RangeSlider, RangeThumb, Slider};
 pub use visual_effects::{

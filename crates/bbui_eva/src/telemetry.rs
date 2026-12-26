@@ -287,26 +287,29 @@ pub struct MeterReading {
     pub optimum_high: f32,
 }
 
+pub use bbui_widgets::telemetry::LevelChannel;
+use bbui_widgets::telemetry::{LevelBar, MeterReading as SharedMeter, normalized_level};
+
+impl From<MeterReading> for SharedMeter {
+    fn from(r: MeterReading) -> Self {
+        Self {
+            value: r.value,
+            min: r.min,
+            max: r.max,
+            low: r.low,
+            high: r.high,
+            optimum_low: r.optimum_low,
+            optimum_high: r.optimum_high,
+        }
+    }
+}
+
 impl MeterReading {
     pub fn normalized(self) -> f32 {
-        if !self.value.is_finite()
-            || !self.min.is_finite()
-            || !self.max.is_finite()
-            || self.max <= self.min
-        {
-            return 0.0;
-        }
-        ((self.value - self.min) / (self.max - self.min)).clamp(0.0, 1.0)
+        SharedMeter::from(self).normalized()
     }
-
     pub fn tone(self) -> EvaTone {
-        if !self.value.is_finite() || self.value < self.low || self.value > self.high {
-            EvaTone::Danger
-        } else if self.value < self.optimum_low || self.value > self.optimum_high {
-            EvaTone::Caution
-        } else {
-            EvaTone::Nominal
-        }
+        EvaTone::from(SharedMeter::from(self).severity())
     }
 }
 
@@ -315,12 +318,13 @@ impl MeterReading {
 pub fn meter(
     theme: &EvaTheme,
     label: impl Into<String>,
-    reading: MeterReading,
+    reading: impl Into<SharedMeter>,
     unit: &str,
     visuals: &EvaVisuals,
 ) -> WidgetNode {
     let label = label.into();
-    let tone = reading.tone();
+    let reading = reading.into();
+    let tone = EvaTone::from(reading.severity());
     let color = visuals.accent.unwrap_or(theme.palette.tone(tone));
     let track = theme.palette.surface.with_alpha(0.0);
     let style = ProgressStyle {
@@ -332,11 +336,7 @@ pub fn meter(
         fill_glow: None,
         ..Default::default()
     };
-    let value = if reading.value.is_finite() {
-        format!("{:.1} {unit}", reading.value)
-    } else {
-        "INVALID".into()
-    };
+    let value = reading.formatted(unit);
     plate(
         theme,
         tone,
@@ -369,14 +369,6 @@ pub fn meter(
     )
     .with_accessible_name(format!("{label}: {value}, {tone:?}"))
     .with_live_region(UiLiveRegion::polite().atomic())
-}
-
-/// One channel of a bounded, host-fed level display.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LevelChannel {
-    pub id: String,
-    pub label: String,
-    pub level: f32,
 }
 
 /// One source-style level column. Values use `max`, or the group maximum when
@@ -527,14 +519,7 @@ impl LevelBarResolution {
     }
 }
 
-fn level_meter_text(value: f32, max: f32, below_threshold: bool) -> String {
-    let percentage = ((value / max).clamp(0.0, 1.0) * 100.0).round();
-    if below_threshold {
-        format!("{percentage:.0}%, below threshold")
-    } else {
-        format!("{percentage:.0}%")
-    }
-}
+use bbui_widgets::telemetry::level_meter_text;
 
 fn resolve_level_bar(
     config: &LevelBarResolution,
@@ -543,10 +528,13 @@ fn resolve_level_bar(
     color: Option<Rgba>,
     max: f32,
 ) -> ResolvedLevelBar {
-    let fraction = (value / max).clamp(0.0, 1.0);
-    let below_threshold = config
-        .threshold
-        .is_some_and(|threshold| fraction < threshold / config.max);
+    let level = LevelBar::resolve(
+        value,
+        max,
+        config.threshold.map(|v| v / config.max),
+        config.segments,
+    );
+    let below_threshold = level.below_threshold;
     let resolved_tone = tone.unwrap_or(if below_threshold {
         EvaTone::Danger
     } else {
@@ -557,11 +545,7 @@ fn resolve_level_bar(
         || config.accent.is_some();
     let bad = resolved_tone == EvaTone::Danger && !custom_color;
     ResolvedLevelBar {
-        active: if value <= 0.0 {
-            0
-        } else {
-            (fraction * f32::from(config.segments)).round().max(1.0) as u16
-        },
+        active: level.active,
         color: color.or(config.accent).unwrap_or(
             if config.fui && tone.is_none() && !below_threshold {
                 config.palette.secondary
@@ -862,21 +846,13 @@ pub fn level_bars(
         .map(|(index, channel)| LevelBarColumn {
             id: format!("{index}:{}", channel.id),
             label: Some(channel.label.clone().into()),
-            value: if channel.level.is_finite() {
-                channel.level.clamp(0.0, 1.0) * 100.0
-            } else {
-                0.0
-            },
+            value: normalized_level(channel.level) * 100.,
             max: None,
             tone: None,
             color: None,
         })
         .collect::<Vec<_>>();
-    let normalized_threshold = if threshold.is_finite() {
-        threshold.clamp(0.0, 1.0) * 100.0
-    } else {
-        0.0
-    };
+    let normalized_threshold = normalized_level(threshold) * 100.;
     let options = LevelBarsOptions {
         segments: 12,
         threshold: Some(normalized_threshold),

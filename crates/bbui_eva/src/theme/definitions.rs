@@ -12,9 +12,9 @@ use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_text::UiFontFace;
 
 use bbui_widgets::{
-    ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient, SwitchMotion,
-    SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow, UiVisualEffects,
-    WidgetNode, WidgetSpec,
+    AlertSeverity, ProgressCorners, ProgressFill, ProgressStyle, SwitchGlow, SwitchGradient,
+    SwitchMotion, SwitchOutline, SwitchStateColors, SwitchVisuals, UiBorderEffect, UiEdgeGlow,
+    UiVisualEffects, WidgetNode, WidgetSpec,
 };
 use std::{sync::LazyLock, time::Duration};
 
@@ -278,6 +278,16 @@ pub enum EvaTone {
     Caution,
     Danger,
     Secondary,
+}
+impl From<AlertSeverity> for EvaTone {
+    fn from(severity: AlertSeverity) -> Self {
+        match severity {
+            AlertSeverity::Info => EvaTone::Live,
+            AlertSeverity::Success => EvaTone::Nominal,
+            AlertSeverity::Warning => EvaTone::Caution,
+            AlertSeverity::Error => EvaTone::Danger,
+        }
+    }
 }
 
 impl EvaPalette {

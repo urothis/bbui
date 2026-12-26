@@ -468,10 +468,19 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             let width = measured_text_width(world, entity, label, theme);
             let color = if !tabs.enabled {
                 theme.disabled
-            } else if index == tabs.selected
-                && (tabs.variant == ChoiceTabsVariant::Pill || !tabs.selected_colors.is_empty())
-            {
-                theme.background
+            } else if index == tabs.selected {
+                let fallback = if tabs.variant == ChoiceTabsVariant::Pill
+                    || !tabs.selected_colors.is_empty()
+                {
+                    theme.background
+                } else {
+                    theme.text
+                };
+                tabs.selected_foregrounds
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .unwrap_or(fallback)
             } else {
                 theme.text
             };

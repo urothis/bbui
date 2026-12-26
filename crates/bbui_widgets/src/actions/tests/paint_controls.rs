@@ -755,6 +755,33 @@ fn eva_segmented_fits_labels_inside_narrow_cells() {
 }
 
 #[test]
+fn standard_tabs_apply_foreground_only_to_selected_option() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let ink = Rgba(0.02, 0.02, 0.03, 1.0);
+    let tabs = ChoiceTabs::new(["LOG", "MAP"], 1).with_selected_foregrounds([Some(ink), Some(ink)]);
+    let owner = WidgetTree::new(WidgetNode::choice_tabs(tabs))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(0.0, 0.0, 300.0, 34.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 34.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    for (label, expected) in [("LOG", app.world().resource::<Theme>().text), ("MAP", ink)] {
+        assert!(items.iter().any(|item| matches!(&item.primitive,
+            Primitive::TextWrapped { text, color, .. } if text.as_str() == label && *color == expected
+        )));
+    }
+}
+
+#[test]
 fn countdown_tempo_lamp_bars_scale_with_density() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

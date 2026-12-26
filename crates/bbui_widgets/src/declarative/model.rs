@@ -1215,6 +1215,20 @@ impl WidgetNode {
         self.visual_effects = Some(effects);
         self
     }
+    /// Fill this node's layout bounds behind its children, without changing hit testing.
+    pub fn with_rect_fill(self, color: Rgba, radius: f32) -> Self {
+        self.with_paint(Primitive::RoundedRect {
+            rect: bbui_render::ClipRect {
+                x: 0.,
+                y: 0.,
+                width: 1.,
+                height: 1.,
+            },
+            radius: radius.max(0.),
+            color,
+        })
+    }
+
     /// Paint a native primitive behind this node's children.
     pub fn with_paint(self, paint: Primitive) -> Self {
         self.with_component(UiPaint(paint))

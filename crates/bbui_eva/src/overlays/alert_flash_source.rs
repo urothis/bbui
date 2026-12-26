@@ -298,16 +298,7 @@ fn flash_colors(theme: &EvaTheme, visuals: &EvaVisuals) -> FlashColors {
 
 fn block(color: Rgba, width: f32, height: f32) -> WidgetNode {
     WidgetNode::column([])
-        .with_paint(Primitive::RoundedRect {
-            rect: ClipRect {
-                x: 0.0,
-                y: 0.0,
-                width: 1.0,
-                height: 1.0,
-            },
-            radius: 0.0,
-            color,
-        })
+        .with_rect_fill(color, 0.0)
         .with_width(UiLength::Px(width))
         .with_height(UiLength::Px(height))
         .with_role("presentation")

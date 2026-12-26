@@ -173,23 +173,25 @@ pub mod prelude {
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
+    pub use bbui_widgets::telemetry::{ChartSeries, LevelChannel, MeterReading};
     pub use bbui_widgets::{
         Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, ChoiceTabs,
         ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp, Combobox, ControlFrameTreatment,
-        CurveEditor, DataTable, DockNode, Dropdown, FileBrowser, HsvColorEditor, HsvColorField,
-        IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
+        CurveEditor, DataField, DataTable, DockNode, Dropdown, FileBrowser, HsvColorEditor,
+        HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
         IndicatorGradient, IndicatorTone, KeyboardHint, Label, ListItem, ListModel, NodeCategory,
-        NodeGraph, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
-        PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid, PreviewGridItem, Progress,
-        ProgressCorners, ProgressFill, ProgressStyle, RadioGroup, RangeSlider, RangeThumb, Slider,
-        SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals,
-        TabGroup, TabGroupOptions, TableColumn, TableRow, Tag, TagAppearance, TextArea, TextField,
-        Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects,
-        WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent, WorkspaceLayout,
-        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
-        edge_glow_phase_binding, edge_glow_strength_binding, indicator_fill_phase_binding,
-        progress_border_phase_binding, progress_border_strength_binding,
-        progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
+        NodeGraph, NumberField, NumericExpressionVariables, NumericField, NumericGrid, OptionError,
+        OptionValues, PaneId, Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid,
+        PreviewGridItem, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
+        RangeSlider, RangeThumb, Slider, SplitAxis, StatusIndicator, SwitchGlow, SwitchGradient,
+        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn,
+        TableRow, Tag, TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect,
+        UiEdgeGlow, UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode, WidgetTree,
+        WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
+        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+        edge_glow_strength_binding, indicator_fill_phase_binding, progress_border_phase_binding,
+        progress_border_strength_binding, progress_glow_phase_binding,
+        progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }

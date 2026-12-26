@@ -5,7 +5,6 @@
 use super::{EvaPreset, EvaTheme, EvaTone};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength};
-use bbui_style::Rgba;
 use bbui_widgets::{WidgetDefinition, WidgetNode};
 use bevy_ecs::prelude::Component;
 use bevy_ecs::prelude::{Entity, World};
@@ -38,8 +37,8 @@ impl PartialEq for ChartValueFormatter {
     }
 }
 
-pub const MAX_CHART_POINTS: usize = 256;
-pub const MAX_CHART_SERIES: usize = 4;
+pub use bbui_widgets::telemetry::{MAX_CHART_POINTS, MAX_CHART_SERIES};
+
 pub const MAX_CHART_RANGES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,36 +150,8 @@ impl BarSpike {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct ChartSeries {
-    pub label: String,
-    pub values: Vec<f32>,
-    pub tone: EvaTone,
-    pub color: Option<Rgba>,
-    pub gradient: Option<[Rgba; 2]>,
-}
-
-impl ChartSeries {
-    pub fn new(label: impl Into<String>, values: Vec<f32>, tone: EvaTone) -> Self {
-        Self {
-            label: label.into(),
-            values,
-            tone,
-            color: None,
-            gradient: None,
-        }
-    }
-
-    pub fn with_color(mut self, color: Rgba) -> Self {
-        self.color = Some(color);
-        self
-    }
-
-    pub fn with_gradient(mut self, colors: [Rgba; 2]) -> Self {
-        self.gradient = Some(colors);
-        self
-    }
-}
+pub type ChartSeries = bbui_widgets::telemetry::ChartSeries<EvaTone>;
+use bbui_widgets::telemetry::{self, SampleError, nice_max};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartError {
@@ -334,17 +305,7 @@ impl EvaChart {
         let Some(series) = self.series.get(series_index) else {
             return Err(ChartError::LengthMismatch);
         };
-        if values.len() != self.labels.len() {
-            return Err(ChartError::LengthMismatch);
-        }
-        if values.iter().any(|value| !value.is_finite()) {
-            return Err(ChartError::NonFiniteValue);
-        }
-        if matches!(self.kind, ChartKind::Bar | ChartKind::Area)
-            && values.iter().any(|value| *value < 0.0)
-        {
-            return Err(ChartError::NegativeSeriesValue);
-        }
+        telemetry::validate_values(self.labels.len(), &values, self.kind == ChartKind::Line)?;
         if series.values != values {
             self.series[series_index].values = values;
         }
@@ -666,9 +627,7 @@ impl EvaChart {
     }
 
     pub fn visible_start(&self) -> usize {
-        self.labels
-            .len()
-            .saturating_sub(self.range_points.unwrap_or(self.labels.len()).max(2))
+        telemetry::visible_start(self.labels.len(), self.range_points)
     }
 
     pub fn y_max(&self, start: usize) -> f32 {
@@ -676,34 +635,17 @@ impl EvaChart {
             return 100.0;
         }
         if let Some(spike) = self.spike {
-            let total = (start..self.labels.len())
-                .map(|index| {
-                    self.series
-                        .iter()
-                        .map(|series| series.values[index])
-                        .sum::<f32>()
-                })
-                .fold(0.0_f32, f32::max);
+            let total = telemetry::observed_max(&self.series, start, true);
             return (total * spike.scale).max(1.0);
         }
         if let Some(max) = self.max.filter(|max| max.is_finite() && *max > 0.0) {
             return max;
         }
-        let observed = if matches!(self.kind, ChartKind::Bar | ChartKind::Area) && self.stacked {
-            (start..self.labels.len())
-                .map(|index| {
-                    self.series
-                        .iter()
-                        .map(|series| series.values[index])
-                        .sum::<f32>()
-                })
-                .fold(0.0_f32, f32::max)
-        } else {
-            self.series
-                .iter()
-                .flat_map(|series| series.values[start..].iter().copied())
-                .fold(0.0_f32, f32::max)
-        };
+        let observed = telemetry::observed_max(
+            &self.series,
+            start,
+            matches!(self.kind, ChartKind::Bar | ChartKind::Area) && self.stacked,
+        );
         let threshold = self
             .limit
             .unwrap_or(0.0)
@@ -717,50 +659,24 @@ impl EvaChart {
     }
 }
 
-fn nice_max(value: f32) -> f32 {
-    if value <= 0.0 {
-        return 1.0;
+impl From<SampleError> for ChartError {
+    fn from(err: SampleError) -> Self {
+        match err {
+            SampleError::Empty => Self::Empty,
+            SampleError::TooManyPoints => Self::TooManyPoints,
+            SampleError::TooManySeries => Self::TooManySeries,
+            SampleError::LengthMismatch => Self::LengthMismatch,
+            SampleError::NonFiniteValue => Self::NonFiniteValue,
+            SampleError::NegativeSeriesValue => Self::NegativeSeriesValue,
+        }
     }
-    let base = 10.0_f32.powf(value.log10().floor());
-    let factor = value / base;
-    let rounded = if factor <= 1.0 {
-        1.0
-    } else if factor <= 2.0 {
-        2.0
-    } else if factor <= 2.5 {
-        2.5
-    } else if factor <= 5.0 {
-        5.0
-    } else {
-        10.0
-    };
-    rounded * base
 }
-
 fn validate(kind: ChartKind, labels: &[String], series: &[ChartSeries]) -> Result<(), ChartError> {
-    if labels.len() < 2 || series.is_empty() {
-        return Err(ChartError::Empty);
-    }
-    if labels.len() > MAX_CHART_POINTS {
-        return Err(ChartError::TooManyPoints);
-    }
-    if series.len() > MAX_CHART_SERIES {
-        return Err(ChartError::TooManySeries);
-    }
-    for item in series {
-        if item.values.len() != labels.len() {
-            return Err(ChartError::LengthMismatch);
-        }
-        if item.values.iter().any(|value| !value.is_finite()) {
-            return Err(ChartError::NonFiniteValue);
-        }
-        if matches!(kind, ChartKind::Bar | ChartKind::Area)
-            && item.values.iter().any(|value| *value < 0.0)
-        {
-            return Err(ChartError::NegativeSeriesValue);
-        }
-    }
-    Ok(())
+    Ok(telemetry::validate_series(
+        labels.len(),
+        series,
+        kind == ChartKind::Line,
+    )?)
 }
 
 impl WidgetDefinition for EvaChart {

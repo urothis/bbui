@@ -10,8 +10,9 @@ use bbui_widgets::{
     RadioRowMetrics, RangeSlider, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
     WidgetSpec,
 };
-use bevy_ecs::component::Component;
-use std::collections::HashSet;
+pub use bbui_widgets::{CheckboxGroupError, ToggleGroupError};
+use bbui_widgets::{CheckboxGroupState, ToggleGroupState};
+pub use bbui_widgets::{OptionError as EvaOptionError, OptionValues as EvaOptionValues};
 
 fn rgb(hex: u32) -> bbui_style::Rgba {
     bbui_style::Rgba(
@@ -252,18 +253,7 @@ pub fn button(
 
 /// Validated, host-owned pressed values for a native button group.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToggleGroupModel {
-    options: Vec<(String, String)>,
-    pressed: Vec<String>,
-    multiple: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToggleGroupError {
-    DuplicateId,
-    UnknownId,
-    MultipleValuesInSingleMode,
-}
+pub struct ToggleGroupModel(ToggleGroupState<String>);
 
 impl ToggleGroupModel {
     pub fn new(
@@ -271,64 +261,27 @@ impl ToggleGroupModel {
         pressed: impl IntoIterator<Item = String>,
         multiple: bool,
     ) -> Result<Self, ToggleGroupError> {
-        let options: Vec<_> = options.into_iter().collect();
-        let mut ids = HashSet::with_capacity(options.len());
-        if options
-            .iter()
-            .any(|(id, _)| id.is_empty() || !ids.insert(id))
-        {
-            return Err(ToggleGroupError::DuplicateId);
-        }
-        let pressed: Vec<_> = pressed.into_iter().collect();
-        if !multiple && pressed.len() > 1 {
-            return Err(ToggleGroupError::MultipleValuesInSingleMode);
-        }
-        let mut selected = HashSet::with_capacity(pressed.len());
-        if pressed
-            .iter()
-            .any(|id| !ids.contains(id) || !selected.insert(id))
-        {
-            return Err(ToggleGroupError::UnknownId);
-        }
-        Ok(Self {
-            options,
-            pressed,
-            multiple,
-        })
+        ToggleGroupState::new(options, pressed, multiple).map(Self)
     }
 
     pub fn pressed(&self) -> &[String] {
-        &self.pressed
+        self.0.pressed()
     }
-
     pub fn multiple(&self) -> bool {
-        self.multiple
+        self.0.multiple()
     }
-
-    /// Apply the ID from a BBUI button event and return the new controlled values.
     pub fn press(&mut self, id: &str) -> Result<&[String], ToggleGroupError> {
-        if !self.options.iter().any(|(candidate, _)| candidate == id) {
-            return Err(ToggleGroupError::UnknownId);
-        }
-        if let Some(at) = self.pressed.iter().position(|candidate| candidate == id) {
-            self.pressed.remove(at);
-        } else {
-            if !self.multiple {
-                self.pressed.clear();
-            }
-            self.pressed.push(id.to_owned());
-        }
-        Ok(&self.pressed)
+        self.0.press(id)
     }
 
     pub fn view(&self, theme: &EvaTheme, visuals: &EvaVisuals) -> WidgetNode {
         toggle_group(
             theme,
-            self.options.iter().map(|(id, label)| {
+            self.0.options().iter().map(|(id, label)| {
                 (
                     id.clone(),
                     label.clone(),
-                    self.pressed.iter().any(|value| value == id),
+                    self.pressed().iter().any(|value| value == id),
                 )
             }),
             visuals,
@@ -515,90 +468,45 @@ pub fn checkbox_group_with_japanese_enabled(
 /// rebuilds the keyed view. A repeated event before reconciliation leaves the
 /// model unchanged, as in a controlled checkbox group.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckboxGroupModel {
-    options: Vec<(String, String, Option<String>)>,
-    checked: Vec<String>,
-    enabled: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckboxGroupError {
-    DuplicateId,
-    DuplicateCheckedId,
-    UnknownId,
-    Disabled,
-}
+pub struct CheckboxGroupModel(CheckboxGroupState<(String, Option<String>)>);
 
 impl CheckboxGroupModel {
     pub fn new(
         options: impl IntoIterator<Item = (String, String, Option<String>)>,
         checked: impl IntoIterator<Item = String>,
     ) -> Result<Self, CheckboxGroupError> {
-        let options: Vec<_> = options.into_iter().collect();
-        let mut ids = HashSet::with_capacity(options.len());
-        if options.iter().any(|(id, _, _)| !ids.insert(id)) {
-            return Err(CheckboxGroupError::DuplicateId);
-        }
-        let checked: Vec<_> = checked.into_iter().collect();
-        let mut selected = HashSet::with_capacity(checked.len());
-        for id in &checked {
-            if !ids.contains(id) {
-                return Err(CheckboxGroupError::UnknownId);
-            }
-            if !selected.insert(id) {
-                return Err(CheckboxGroupError::DuplicateCheckedId);
-            }
-        }
-        Ok(Self {
-            options,
-            checked,
-            enabled: true,
-        })
+        let rows = options
+            .into_iter()
+            .map(|(id, label, mark)| (id, (label, mark)));
+        CheckboxGroupState::new(rows, checked).map(Self)
     }
 
     pub fn checked(&self) -> &[String] {
-        &self.checked
+        self.0.checked()
     }
-
-    pub fn with_enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
+    pub fn with_enabled(self, enabled: bool) -> Self {
+        Self(self.0.with_enabled(enabled))
     }
-
-    /// Applies one row's native checkbox event to the controlled value array.
     pub fn set_checked(
         &mut self,
         id: &str,
         checked: bool,
     ) -> Result<&[String], CheckboxGroupError> {
-        if !self.enabled {
-            return Err(CheckboxGroupError::Disabled);
-        }
-        if !self.options.iter().any(|(candidate, _, _)| candidate == id) {
-            return Err(CheckboxGroupError::UnknownId);
-        }
-        if let Some(index) = self.checked.iter().position(|candidate| candidate == id) {
-            if !checked {
-                self.checked.remove(index);
-            }
-        } else if checked {
-            self.checked.push(id.to_owned());
-        }
-        Ok(&self.checked)
+        self.0.set_checked(id, checked)
     }
 
     pub fn view(&self, theme: &EvaTheme, visuals: &EvaVisuals) -> WidgetNode {
         checkbox_group_with_japanese_enabled(
             theme,
-            self.options.iter().map(|(id, label, mark)| {
+            self.0.options().iter().map(|(id, (label, mark))| {
                 (
                     id.clone(),
                     label.clone(),
                     mark.clone(),
-                    self.checked.iter().any(|value| value == id),
+                    self.checked().iter().any(|value| value == id),
                 )
             }),
-            self.enabled,
+            self.0.enabled(),
             visuals,
         )
     }
@@ -944,13 +852,12 @@ pub fn radio_group_by_value(
     selected_value: Option<&str>,
     visuals: &EvaVisuals,
 ) -> Result<WidgetNode, EvaOptionError> {
-    let mut values = Vec::new();
-    let mut labels = Vec::new();
-    for (value, label, mark) in options {
-        values.push(value);
-        labels.push((label, mark));
-    }
-    let (values, selected) = option_values(values, selected_value)?;
+    let (values, labels): (_, Vec<_>) = options
+        .into_iter()
+        .map(|(value, label, mark)| (value, (label, mark)))
+        .unzip();
+    let values = EvaOptionValues::new(values)?;
+    let selected = values.selected_index(selected_value)?;
     Ok(radio_group_with_japanese(theme, label, labels, selected, visuals).with_component(values))
 }
 
@@ -1101,59 +1008,6 @@ fn apply_segmented_visuals(theme: &EvaTheme, node: &mut WidgetNode, visuals: &Ev
     }
 }
 
-/// Stable source values attached to a native option control for host event mapping.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
-pub struct EvaOptionValues(Vec<String>);
-
-impl EvaOptionValues {
-    pub fn values(&self) -> &[String] {
-        &self.0
-    }
-
-    pub fn value_at(&self, index: Option<usize>) -> Option<&str> {
-        index.and_then(|index| self.0.get(index).map(String::as_str))
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EvaOptionError {
-    DuplicateValue(String),
-    UnknownSelection(String),
-}
-
-impl std::fmt::Display for EvaOptionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::DuplicateValue(value) => write!(f, "duplicate option value: {value}"),
-            Self::UnknownSelection(value) => write!(f, "unknown option value: {value}"),
-        }
-    }
-}
-
-impl std::error::Error for EvaOptionError {}
-
-fn option_values(
-    values: Vec<String>,
-    selected_value: Option<&str>,
-) -> Result<(EvaOptionValues, Option<usize>), EvaOptionError> {
-    let mut seen = HashSet::with_capacity(values.len());
-    for value in &values {
-        if !seen.insert(value.as_str()) {
-            return Err(EvaOptionError::DuplicateValue(value.clone()));
-        }
-    }
-    let selected = match selected_value {
-        Some(value) => Some(
-            values
-                .iter()
-                .position(|candidate| candidate == value)
-                .ok_or_else(|| EvaOptionError::UnknownSelection(value.to_owned()))?,
-        ),
-        None => None,
-    };
-    Ok((EvaOptionValues(values), selected))
-}
-
 /// Source-style Select with stable option values separate from display labels.
 /// The host maps native `WidgetValue::Option` indices through `EvaOptionValues`.
 pub fn select_by_value(
@@ -1163,13 +1017,9 @@ pub fn select_by_value(
     selected_value: Option<&str>,
     visuals: &EvaVisuals,
 ) -> Result<WidgetNode, EvaOptionError> {
-    let mut values = Vec::new();
-    let mut labels = Vec::new();
-    for (value, label) in options {
-        values.push(value);
-        labels.push(label);
-    }
-    let (values, selected) = option_values(values, selected_value)?;
+    let (values, labels): (_, Vec<_>) = options.into_iter().unzip();
+    let values = EvaOptionValues::new(values)?;
+    let selected = values.selected_index(selected_value)?;
     Ok(select(theme, label, labels, selected, visuals).with_component(values))
 }
 
@@ -1755,6 +1605,27 @@ mod tests {
                 .value_at(Some(1)),
             Some("falcon-07")
         );
+        // Reconcile the labels and ID component together even when the native
+        // options look identical. The shared type must see the EVA attachment.
+        let reordered = select_by_value(
+            &theme,
+            "ASSIGNMENT",
+            [
+                ("falcon-07".into(), "UNIT".into()),
+                ("kestrel-04".into(), "UNIT".into()),
+            ],
+            Some("falcon-07"),
+            &EvaVisuals::default(),
+        )
+        .unwrap();
+        bbui_widgets::WidgetTree::new(reordered)
+            .reconcile(&mut world, root)
+            .unwrap();
+        let selected = world.get::<Dropdown>(root).unwrap().selected;
+        assert_eq!(selected, Some(0));
+        let mapping = world.get::<bbui_widgets::OptionValues>(root).unwrap();
+        assert_eq!(mapping.value_at(selected), Some("falcon-07"));
+        assert_eq!(mapping.value_at(Some(1)), Some("kestrel-04"));
         assert_eq!(
             select_by_value(
                 &theme,

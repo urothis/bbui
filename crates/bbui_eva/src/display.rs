@@ -8,7 +8,8 @@ use bbui_layout::{UiAlign, UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
-    AlertSeverity, UiBorderEffect, UiEdgeGlow, UiTextEffects, UiVisualEffects, WidgetNode,
+    AlertSeverity, DataField, NumericGrid, StatusIndicator, UiBorderEffect, UiEdgeGlow,
+    UiTextEffects, UiVisualEffects, WidgetNode,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -249,12 +250,8 @@ pub fn alert_with_label(
     let title = title.into();
     let message = message.into();
     let fui = theme.preset != EvaPreset::Original;
-    let (tone, emergency) = match severity {
-        AlertSeverity::Info => (EvaTone::Live, false),
-        AlertSeverity::Success => (EvaTone::Nominal, false),
-        AlertSeverity::Warning => (EvaTone::Caution, false),
-        AlertSeverity::Error => (EvaTone::Danger, true),
-    };
+    let tone = EvaTone::from(severity);
+    let emergency = severity == AlertSeverity::Error;
     let accent = visuals.accent.unwrap_or(theme.palette.tone(tone));
     let background = visuals.background.unwrap_or(if fui {
         theme.palette.raised
@@ -559,6 +556,27 @@ pub fn stat_tile(
 ) -> WidgetNode {
     let label = label.into();
     let value = value.into();
+    data_field(
+        theme,
+        DataField {
+            label: &label,
+            value: &value,
+            unit,
+        },
+        caption,
+        tone,
+        visuals,
+    )
+}
+
+pub fn data_field(
+    theme: &EvaTheme,
+    field: DataField<'_>,
+    caption: Option<&str>,
+    tone: EvaTone,
+    visuals: &EvaVisuals,
+) -> WidgetNode {
+    let label = field.label;
     let mut children = Vec::with_capacity(3);
     let accent = visuals.accent.unwrap_or(theme.palette.tone(tone));
     let mut heading = UiInlineStyle::default();
@@ -567,7 +585,7 @@ pub fn stat_tile(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(11.0 * theme.font_scale),
     );
-    children.push(WidgetNode::label(label.clone()).with_style(heading));
+    children.push(WidgetNode::label(label).with_style(heading));
     let mut number = UiInlineStyle::default();
     number.set(
         UiStyleProperty::Foreground,
@@ -577,7 +595,7 @@ pub fn stat_tile(
         UiStyleProperty::FontSize,
         UiStyleValue::Scalar(24.0 * theme.font_scale),
     );
-    let readout = unit.map_or_else(|| value.clone(), |unit| format!("{value} {unit}"));
+    let readout = field.readout();
     children.push(WidgetNode::label(readout.clone()).with_style(number));
     if let Some(caption) = caption {
         let mut style = UiInlineStyle::default();
@@ -903,6 +921,34 @@ pub fn status_plate_with(
             .with_live_region(UiLiveRegion::polite());
     }
     node
+}
+
+pub fn numeric_grid<const R: usize, const F: usize>(
+    theme: &EvaTheme,
+    grid: &NumericGrid<'_, R, F>,
+) -> WidgetNode {
+    grid.view(8. * theme.density, "  ", |line| {
+        WidgetNode::label(line)
+            .with_style(readout_text(theme.palette.text, 12. * theme.font_scale))
+            .with_font_face(theme.typography.face(EvaFontRole::Mono).clone())
+    })
+}
+
+pub fn status_indicator(
+    theme: &EvaTheme,
+    status: StatusIndicator<'_>,
+    visuals: &EvaVisuals,
+) -> WidgetNode {
+    status.apply(status_plate_with(
+        theme,
+        &StatusPlateOptions {
+            tone: EvaTone::from(status.severity),
+            label: Some(status.label.to_owned().into()),
+            live: false,
+            ..Default::default()
+        },
+        visuals,
+    ))
 }
 
 pub use super::status_plate;

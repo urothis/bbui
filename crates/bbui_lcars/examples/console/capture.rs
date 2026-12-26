@@ -1,0 +1,198 @@
+use super::*;
+
+use bevy::{
+    app::PluginGroup,
+    camera::RenderTarget,
+    image::Image,
+    render::{
+        RenderPlugin,
+        gpu_readback::{Readback, ReadbackComplete},
+        render_resource::{TextureFormat, TextureUsages},
+        settings::{RenderCreation, WgpuSettings},
+    },
+    ui::IsDefaultUiCamera,
+    window::{ExitCondition, WindowPlugin, WindowResolution},
+    winit::WinitPlugin,
+};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Resource, Default)]
+struct Frame(Option<Vec<u8>>);
+
+#[allow(clippy::expect_used)]
+fn read_frame(app: &mut App, target: &Handle<Image>) -> Vec<u8> {
+    app.world_mut().resource_mut::<Frame>().0 = None;
+    let readback = app
+        .world_mut()
+        .spawn(Readback::texture(target.clone()))
+        .observe(
+            move |completed: bevy::ecs::observer::On<ReadbackComplete>,
+                  mut frames: ResMut<Frame>| {
+                frames.0 = Some(completed.data.clone());
+            },
+        )
+        .id();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline && app.world().resource::<Frame>().0.is_none() {
+        app.update();
+        thread::sleep(Duration::from_millis(5));
+    }
+    let bytes = app
+        .world()
+        .resource::<Frame>()
+        .0
+        .as_ref()
+        .cloned()
+        .expect("console GPU capture timed out");
+    app.world_mut().despawn(readback);
+    bytes
+}
+
+#[allow(clippy::expect_used)]
+fn unpack(padded: &[u8]) -> Vec<u8> {
+    let row_stride = (WIDTH as usize * 4).div_ceil(256) * 256;
+    let mut pixels = Vec::with_capacity(WIDTH as usize * HEIGHT as usize * 4);
+    for y in 0..HEIGHT as usize {
+        pixels.extend_from_slice(&padded[y * row_stride..y * row_stride + WIDTH as usize * 4]);
+    }
+    pixels
+}
+
+fn verify_console(pixels: &[u8]) {
+    // Probe the inside cutouts, outside corners, and separated bands in the 800×600 fixture.
+    let lit = |x: usize, y: usize| pixels[(y * WIDTH as usize + x) * 4 + 2] > 100;
+    for y in [112, 238] {
+        assert!(lit(90, y) && !lit(115, y), "inner elbow at {y}");
+    }
+    for y in [180, 189] {
+        assert!(!lit(10, y) && lit(88, y), "outer elbow at {y}");
+    }
+    assert!(lit(260, 177) && !lit(260, 184) && lit(260, 192));
+    let rgb = |x: usize, y: usize| {
+        let start = (y * WIDTH as usize + x) * 4;
+        &pixels[start..start + 3]
+    };
+    // The two index marks sit inside a black recess between thinner rules.
+    assert!(!lit(420, 185) && lit(438, 185) && lit(455, 185));
+    assert!(rgb(438, 185)[2] > rgb(438, 185)[0]);
+    assert!(rgb(455, 185)[0] > rgb(455, 185)[2]);
+    // Sample the cap and the field away from the key captions.
+    for (x, checked) in [(152, true), (314, false), (476, true)] {
+        assert!(!lit(x + 1, 484) && lit(x + 10, 501));
+        let fill = rgb(x + 10, 501);
+        assert_eq!(fill[0] > fill[2], checked);
+    }
+    // The report starts below the junction. Check for ink in each telemetry
+    // column and in the right-aligned title, status line and footer.
+    let has_ink = |x: usize, y: usize, w: usize, h: usize| {
+        (y..y + h).any(|row| (x..x + w).any(|col| lit(col, row)))
+    };
+    for col in 0..6 {
+        for row in 0..5 {
+            assert!(has_ink(151 + 106 * col, 84 + 17 * row, 60, 13));
+        }
+    }
+    assert!(!has_ink(160, 20, 280, 40));
+    assert!(has_ink(720, 20, 60, 40));
+    assert!(has_ink(670, 204, 90, 28));
+    assert!(has_ink(670, 550, 90, 40));
+    for y in [312, 407, 480, 561] {
+        assert!(lit(22, y), "missing rail button at {y}");
+    }
+}
+
+#[allow(clippy::expect_used)]
+fn save_png(path: &std::path::Path, pixels: &[u8]) {
+    image::save_buffer_with_format(
+        path,
+        pixels,
+        WIDTH,
+        HEIGHT,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .expect("save console capture");
+}
+
+#[test]
+#[ignore = "run explicitly to write docs/lcars/console.png"]
+#[allow(clippy::expect_used)]
+fn capture_console() {
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                    force_fallback_adapter: false,
+                    ..default()
+                })),
+                ..default()
+            })
+            .disable::<WinitPlugin>()
+            .disable::<bevy::pbr::PbrPlugin>(),
+    )
+    .add_plugins((BbuiPlugin, LcarsPlugin))
+    .init_resource::<Frame>();
+    app.finish();
+    app.cleanup();
+    let mut target = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
+    target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
+    app.world_mut().spawn((
+        Camera2d,
+        RenderTarget::Image(target.clone().into()),
+        IsDefaultUiCamera,
+        Window {
+            resolution: WindowResolution::new(WIDTH, HEIGHT),
+            ..default()
+        },
+        PrimaryWindow,
+    ));
+    install(app.world_mut()).expect("mount console");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    verify_console(&pixels);
+    let output =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars/console.png");
+    save_png(&output, &pixels);
+    let root = app.world().resource::<PanelRoot>().0;
+    geometry::gallery()
+        .expect("gallery")
+        .reconcile(app.world_mut(), root)
+        .expect("replace console");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    save_png(&output.with_file_name("geometry.png"), &pixels);
+    telemetry::gallery()
+        .expect("telemetry")
+        .reconcile(app.world_mut(), root)
+        .expect("replace gallery");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let rgb = |x: usize, y: usize| {
+        let offset = (y * WIDTH as usize + x) * 4;
+        &pixels[offset..offset + 3]
+    };
+    // Active and inactive cells, low-channel warning and the two layers
+    // of the first stacked column, all away from text and segment gaps.
+    assert!(rgb(420, 153)[2] > 150 && rgb(640, 153)[2] < 100);
+    assert!(rgb(150, 188)[2] > rgb(150, 188)[0]);
+    assert!(rgb(150, 252)[0] > rgb(150, 252)[2] && rgb(300, 252)[0] < 100);
+    assert!(rgb(35, 500)[2] > rgb(35, 500)[0]);
+    assert!(rgb(35, 470)[0] > rgb(35, 470)[2]);
+    save_png(&output.with_file_name("telemetry.png"), &pixels);
+}
