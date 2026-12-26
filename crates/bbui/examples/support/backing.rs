@@ -13,6 +13,8 @@ use x11rb::protocol::{
     xproto::{ChangeWindowAttributesAux, ClipOrdering, ConnectionExt},
 };
 
+const INITIAL: UVec2 = UVec2::new(1152, 1024);
+
 #[derive(Component)]
 struct Backing;
 
@@ -28,7 +30,7 @@ pub(super) fn install(app: &mut App) {
             focused: false,
             decorations: false,
             title: "BBUI backing".into(),
-            resolution: WindowResolution::new(1152, 1024),
+            resolution: WindowResolution::new(INITIAL.x, INITIAL.y),
             desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
             ..default()
         },
@@ -88,6 +90,8 @@ fn capacity(old: UVec2, size: UVec2) -> UVec2 {
 
 fn resize(
     mut commands: Commands,
+    clock: Res<Time<Real>>,
+    mut changed: Local<std::time::Duration>,
     primary: Query<&Window, (With<PrimaryWindow>, Without<Backing>)>,
     mut child: Single<(Entity, &mut Window), With<Backing>>,
     mut camera: Single<&mut Camera, With<Camera2d>>,
@@ -98,19 +102,32 @@ fn resize(
     };
     let size = window.resolution.physical_size().max(UVec2::ONE);
     let old = child.1.resolution.physical_size();
-    if size.cmpgt(old).any() {
-        let grow = capacity(old, size);
-        child.1.resolution.set_physical_resolution(grow.x, grow.y);
-    }
+
     if camera
         .viewport
         .as_ref()
         .is_none_or(|v| v.physical_size != size)
     {
+        *changed = clock.elapsed();
         camera.viewport = Some(Viewport {
             physical_size: size,
             ..default()
         });
+    }
+    // Keep headroom throughout a drag. Reclaim a large allocation only after
+    // the viewport has settled, never in response to a minimized zero size.
+    let mut next = capacity(old, size);
+    if next == old
+        && clock.elapsed().saturating_sub(*changed).as_secs() >= 1
+        && window.resolution.physical_size().min_element() > 0
+    {
+        let fit = capacity(INITIAL, size);
+        if old.x as u64 * old.y as u64 >= 2 * fit.x as u64 * fit.y as u64 {
+            next = fit;
+        }
+    }
+    if next != old {
+        child.1.resolution.set_physical_resolution(next.x, next.y);
     }
 }
 
@@ -128,5 +145,63 @@ mod tests {
             capacity(wide, UVec2::new(901, 1025)),
             UVec2::new(1280, 1152)
         );
+    }
+
+    #[test]
+    fn viewport_tracks_physical_pixels_and_reclaims_after_restore() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.init_resource::<Time<Real>>()
+            .add_systems(Update, resize);
+        let primary = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow))
+            .id();
+        let backing = app.world_mut().spawn((Window::default(), Backing)).id();
+        let camera = app.world_mut().spawn(Camera2d).id();
+        let resize_to = |app: &mut App, scale, w, h| {
+            let mut window = app.world_mut().get_mut::<Window>(primary).unwrap();
+            window.resolution.set_scale_factor(scale);
+            window.resolution.set_physical_resolution(w, h);
+            app.update();
+            let viewport = app
+                .world()
+                .get::<Camera>(camera)
+                .unwrap()
+                .viewport
+                .as_ref()
+                .unwrap();
+            assert_eq!(viewport.physical_size, UVec2::new(w.max(1), h.max(1)));
+            assert_eq!(viewport.physical_position, UVec2::ZERO);
+        };
+        let allocated = |app: &App| {
+            app.world()
+                .get::<Window>(backing)
+                .unwrap()
+                .resolution
+                .physical_size()
+        };
+        for scale in [1., 1.25, 1.5, 2.] {
+            resize_to(&mut app, scale, 773, 617);
+        }
+        resize_to(&mut app, 2., 3840, 2160);
+        let large = allocated(&app);
+        assert!(large.cmpge(UVec2::new(3840, 2160)).all());
+        resize_to(&mut app, 2., 0, 0);
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(Duration::from_secs(2));
+        app.update();
+        assert_eq!(allocated(&app), large);
+        resize_to(&mut app, 1., 853, 785);
+        assert_eq!(allocated(&app), large);
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(Duration::from_secs(1));
+        app.update();
+        assert_eq!(allocated(&app), INITIAL);
+        app.world_mut().despawn(primary);
+        app.update();
+        assert!(app.world().get_entity(backing).is_err());
     }
 }

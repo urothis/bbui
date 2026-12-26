@@ -137,13 +137,21 @@ impl Plugin for WindowBench {
             });
         }
         let external = std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("drag");
+        let seconds = if external && std::env::var("BBUI_DRAG_SECONDS").as_deref() == Ok("60") {
+            60
+        } else {
+            8
+        };
+        let origin = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
         let start = Instant::now();
         app.add_systems(
             Update,
             move |mut windows: Query<&mut Window, With<PrimaryWindow>>,
                   mut exit: MessageWriter<AppExit>| {
                 let elapsed = start.elapsed().as_secs_f64();
-                if elapsed >= 17. {
+                if elapsed >= 9. + seconds as f64 {
                     exit.write(AppExit::Success);
                     return;
                 }
@@ -204,6 +212,7 @@ impl Plugin for WindowBench {
             Render,
             (move |windows: Query<&ExtractedWindow>,
                    clock: Res<ExtractStart>,
+                   device: Res<bevy::render::renderer::RenderDevice>,
                    stages: Res<Stages>| {
                 let Ok(window) = windows.single() else { return };
                 // Bevy retains the acquired view and takes the texture on present.
@@ -215,7 +224,7 @@ impl Plugin for WindowBench {
                     "warmup"
                 } else if elapsed < 7. {
                     "steady"
-                } else if elapsed < 15. {
+                } else if elapsed < 7. + seconds as f64 {
                     "resize"
                 } else {
                     "settled"
@@ -225,7 +234,22 @@ impl Plugin for WindowBench {
                         println!("Window drag begins in 4 seconds");
                     }
                     if phase != "warmup" {
-                        report(phase, &mut samples);
+                        report(phase, &samples, seconds);
+                        if external
+                            && phase == "resize"
+                            && let Some(path) = std::env::var_os("BBUI_DRAG_TRACE")
+                            && let Err(error) = write_trace(path, origin, &samples)
+                        {
+                            error!("Writing resize trace failed: {error}");
+                        }
+                    }
+                    if external
+                        && let Some(stats) = device.wgpu_device().generate_allocator_report()
+                    {
+                        println!(
+                            "{next} start wgpu allocated {} reserved {} bytes",
+                            stats.total_allocated_bytes, stats.total_reserved_bytes
+                        );
                     }
                     samples.clear();
                     phase = next;
@@ -245,6 +269,28 @@ impl Plugin for WindowBench {
     }
 }
 
+// Defer file I/O until after the measured interval. The Python XTest driver
+// timestamps injection against the same host clock.
+fn write_trace(
+    path: std::ffi::OsString,
+    origin: Duration,
+    samples: &[Sample],
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::io::BufWriter::new(std::fs::File::create_new(path)?);
+    for s in samples {
+        writeln!(
+            file,
+            "{} {} {} {}",
+            (origin + s.at).as_nanos(),
+            s.size.0,
+            s.size.1,
+            u8::from(s.requested)
+        )?;
+    }
+    file.flush()
+}
+
 // Include both phase edges. A surface can be outdated for the rest of a drag,
 // so the last successful request may be seconds before the end of the phase.
 fn request_gaps(times: &[Duration], span: Duration) -> Vec<Duration> {
@@ -261,8 +307,12 @@ fn request_gaps(times: &[Duration], span: Duration) -> Vec<Duration> {
         .collect()
 }
 
-fn report(name: &str, samples: &mut [Sample]) {
-    let (offset, seconds) = if name == "steady" { (3, 4) } else { (7, 8) };
+fn report(name: &str, samples: &[Sample], seconds: u64) {
+    let (offset, seconds) = if name == "steady" {
+        (3, 4)
+    } else {
+        (7, seconds)
+    };
     let span = Duration::from_secs(seconds);
     let times: Vec<_> = samples
         .iter()

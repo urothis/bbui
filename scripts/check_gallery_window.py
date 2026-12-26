@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Exercise the release galleries on private X11. Requires python-xlib and Pillow."""
+import os
+from pathlib import Path
+import time
+
+from PIL import ImageGrab
+from Xlib import X, XK, display, protocol
+from Xlib.ext import xtest
+
+from benchmark_window_drag import private_display, running
+
+
+def check(env, example, scale, mode):
+    binary = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples" / example
+    env = dict(env, WINIT_X11_SCALE_FACTOR=str(scale), BBUI_RESIZE_MODE=mode)
+    for key in ("BBUI_RESIZE_STEP", "BBUI_WINDOW_BENCH"):
+        env.pop(key, None)
+    d = display.Display(env["DISPLAY"])
+    root = d.screen().root
+    atom = d.intern_atom
+    xtest.fake_input(d, X.MotionNotify, x=5, y=5)
+    d.sync()
+
+    def wait(predicate):
+        for _ in range(100):
+            d.sync()
+            if predicate():
+                return
+            time.sleep(.05)
+        raise RuntimeError(f"{example} {scale} {mode} timed out at {predicate}")
+
+    def clients():
+        prop = root.get_full_property(atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+        return list(prop.value) if prop else []
+
+    def send(kind, values):
+        event = protocol.event.ClientMessage(window=w, client_type=atom(kind),
+                                             data=(32, values + [0] * (5-len(values))))
+        root.send_event(event, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        d.sync()
+
+    def size(window):
+        geometry = window.get_geometry()
+        return geometry.width, geometry.height
+
+    def grab(region=None):
+        time.sleep(.45)
+        pos = root.translate_coords(w, 0, 0)
+        width, height = size(w)
+        frame = ImageGrab.grab(xdisplay=env["DISPLAY"]).crop(
+            (pos.x, pos.y, pos.x + width, pos.y + height))
+        if not frame.getbbox():
+            raise RuntimeError("blank client")
+        return (frame.crop(region) if region else frame).tobytes()
+
+    with running([binary], env=env) as process:
+        wait(clients)
+        w = d.create_resource_object("window", clients()[0])
+        wait(lambda: w.get_attributes().map_state == X.IsViewable)
+        time.sleep(.5)
+        children = w.query_tree().children
+        if bool(children) != (mode == "buffered"):
+            raise RuntimeError("unexpected backing window")
+        for width, height in [(773, 617), (1279, 1033), (853, 785), (1120, 720)]:
+            w.configure(width=width, height=height)
+            wait(lambda: size(w) == (width, height))
+            time.sleep(.2)
+        send("WM_CHANGE_STATE", [3])
+        wait(lambda: w.get_attributes().map_state != X.IsViewable)
+        w.map()
+        wait(lambda: w.get_attributes().map_state == X.IsViewable)
+        for states in [("MAXIMIZED_VERT", "MAXIMIZED_HORZ"), ("FULLSCREEN",)]:
+            flags = [atom("_NET_WM_STATE_" + name) for name in states]
+            send("_NET_WM_STATE", [1] + flags)
+            wait(lambda: size(w)[0] > 1800)
+            time.sleep(.4)
+            send("_NET_WM_STATE", [0] + flags)
+            wait(lambda: size(w) == (1120, 720))
+        time.sleep(1.4)
+        if children:
+            wait(lambda: size(children[0]) == (1152, 1024))
+        frames = [grab()]
+        if example == "console" and scale == 1:
+            pos = root.translate_coords(w, 0, 0)
+            def event(kind, detail=0, x=0, y=0):
+                xtest.fake_input(d, kind, detail, x=pos.x+x, y=pos.y+y)
+                d.sync()
+                time.sleep(.08)
+
+            def click(x, y, button=1):
+                event(X.MotionNotify, x=x, y=y)
+                event(X.ButtonPress, button)
+                event(X.ButtonRelease, button)
+
+            def changed(before, region, action):
+                after = grab(region)
+                if after == before:
+                    raise RuntimeError(f"no visible response to {action}")
+                frames.append(after)
+
+            click(65, 106)
+            changed(frames[0], None, "archive navigation")
+            table = (175, 230, 615, 600)
+            before = grab(table)
+            click(300, 320, 5)
+            changed(before, table, "scroll")
+            click(200, 163)
+            for char in "vega":
+                code = d.keysym_to_keycode(XK.string_to_keysym(char))
+                event(X.KeyPress, code)
+                event(X.KeyRelease, code)
+            before = grab((180, 150, 208, 180))
+            for code in (37, 38):  # Control+A on the Xvfb US keyboard
+                event(X.KeyPress, code)
+            for code in (38, 37):
+                event(X.KeyRelease, code)
+            changed(before, (180, 150, 208, 180), "text selection")
+            click(65, 144)
+            log = (640, 240, 1070, 380)
+            before = grab(log)
+            event(X.MotionNotify, x=730, y=402)
+            event(X.ButtonPress, 1)
+            event(X.MotionNotify, x=950, y=402)
+            event(X.ButtonRelease, 1)
+            changed(before, log, "scrollbar drag")
+            # The verifying-buffer animation runs independently on the left.
+            tooltip = (800, 570, 1120, 635)
+            before = grab(tooltip)
+            event(X.MotionNotify, x=975, y=650)
+            time.sleep(.75)
+            changed(before, tooltip, "tooltip hover")
+        send("_NET_CLOSE_WINDOW", [2, X.CurrentTime])
+        if process.wait(timeout=6):
+            raise RuntimeError("unclean window close")
+        wait(lambda: not clients())
+    d.close()
+    return frames
+
+
+if __name__ == "__main__":
+    with private_display() as env:
+        for example in ("console", "eva_waveform_gallery"):
+            for scale in (1, 1.25, 1.5, 2):
+                frames = check(env, example, scale, "buffered")
+                # EVA animates continuously. Compare the static console only.
+                if example == "console":
+                    direct = check(env, example, scale, "direct")
+                    for name, buffered, reference in zip(
+                        ("science", "archive", "scroll", "selection", "drag", "tooltip"),
+                        frames, direct
+                    ):
+                        if buffered != reference:
+                            raise RuntimeError(f"{name} pixel mismatch at {scale}")
+                print(example, scale, "passed", flush=True)
