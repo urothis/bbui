@@ -180,3 +180,38 @@ BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui --example eva_waveform_
 ```
 
 The benchmark counts intervals after Bevy takes the acquired surface texture for presentation. It reports observed physical pixel widths and size changes. A request can be queued, dropped or composited later. To check physical presentation, use a 120 Hz output and correlate these runs with compositor or display presentation timestamps. With synchronized presentation, use missed refreshes to distinguish dropped frames from small scheduling variations around 8.33 ms.
+
+## Native border drags
+
+Both galleries support an optional Linux resize increment. On X11, a cooperating window manager snaps the window to the requested grid **before** Bevy sees new dimensions. The galleries continue drawing at the actual window size. A 48-pixel step can change the initial size and makes resizing visibly coarser. Leave the variable unset for ordinary pixel-level dragging. Window managers can ignore the hint.
+
+```sh
+BBUI_RESIZE_STEP=48 cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
+BBUI_RESIZE_STEP=48 cargo run --locked --release -p bbui --example eva_waveform_gallery
+```
+
+The shared example code accepts 2–64 physical pixels and keeps the event loop active when a drag temporarily takes focus. It restores the prior unfocused update mode after 150 ms without a resize event. The hint applies during normal use and `BBUI_WINDOW_BENCH=drag`. The scripted in-app sweep above deliberately keeps its original size sequence.
+
+### Measuring the tradeoff
+
+The [native driver](../../scripts/benchmark_window_drag.py) runs Openbox in a private 1920 × 1440 Xvfb session and uses XTest to drag the lower right window border. Four two-second sweeps move 480 pixels left and 240 down, then back, sampling the pointer at 120 Hz. This runs independently of the Bevy update loop. A native resize can invalidate a surface while Bevy is still acquiring it. On the GB10, unconstrained drags repeatedly produced Vulkan outdated-surface retries and nearly the whole eight seconds passed without a presentation request.
+
+| Gallery | Step | Size changes | Skipped attempts | Requests/s | p95 gap (ms) | Max gap (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| LCARS | Free | 270 | 271 | 0.6 | 7978.03 | 7978.03 |
+| LCARS | 40 px | 144 | 0 | 137.0 | 27.51 | 32.88 |
+| LCARS | 48 px | 120 | 0 | 174.9 | 19.17 | 34.91 |
+| EVA | Free | 287 | 287 | 1.0 | 7978.50 | 7978.50 |
+| EVA | 40 px | 144 | 0 | 255.6 | 17.55 | 29.26 |
+| EVA | 48 px | 120 | 0 | 247.8 | 15.87 | 34.52 |
+
+Each row is one eight-second run. Size changes count Bevy's extracted size-change flags, a proxy for resize-driven surface reconfiguration. Driver retries can add swapchain recreations. Skipped attempts are render passes without a presentation request. Request rates divide by the whole phase and gaps include both phase edges, even if presentation stalls. The window can redraw several times at one size. **The 8.33 ms target still fails during a size change.** Xvfb does not measure physical scanout.
+
+From the repository root with Xvfb, Openbox, xprop, xwininfo, libX11, libXtst and a Vulkan GPU available, run the following. Use the default Openbox theme for the expected border geometry.
+
+```sh
+cargo build --release --locked -p bbui_lcars -p bbui --example console --example eva_waveform_gallery
+python3 -B scripts/benchmark_window_drag.py lcars
+BBUI_RESIZE_STEP=48 python3 -B scripts/benchmark_window_drag.py lcars
+BBUI_RESIZE_STEP=48 python3 -B scripts/benchmark_window_drag.py eva
+```

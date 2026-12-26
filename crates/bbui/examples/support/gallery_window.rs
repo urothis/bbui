@@ -14,7 +14,11 @@ pub fn primary(title: &str, resolution: bevy::window::WindowResolution) -> Windo
     let baseline = std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("baseline");
     Window {
         title: title.into(),
-        resolution,
+        resolution: if std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("drag") {
+            bevy::window::WindowResolution::new(1120, 720)
+        } else {
+            resolution
+        },
         desired_maximum_frame_latency: if cfg!(target_os = "linux") && !baseline {
             std::num::NonZeroU32::new(1)
         } else {
@@ -47,13 +51,67 @@ fn end<const I: usize>(mut stages: ResMut<Stages>) {
 struct Sample {
     resized: bool,
     stages: [Duration; 5],
-    interval: Duration,
+    requested: bool,
+    at: Duration,
     render: Duration,
     size: (u32, u32),
 }
 
+// Let the window manager group drag positions before the surface changes.
+// Never override the dimensions reported by the OS or scale an old framebuffer.
+#[cfg(target_os = "linux")]
+fn install_resize_step(app: &mut App, step: u32) {
+    app.add_systems(Update, animate_during_resize);
+    app.add_systems(
+        Startup,
+        move |_: bevy::ecs::system::NonSendMarker, primary: Query<Entity, With<PrimaryWindow>>| {
+            let Ok(id) = primary.single() else { return };
+            bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
+                if let Some(window) = windows.get_window(id) {
+                    let mut increment = window.inner_size();
+                    increment.width = step;
+                    increment.height = step;
+                    window.set_resize_increments(Some(increment));
+                }
+            });
+        },
+    );
+}
+
+// Some window managers take focus during a drag. Keep animating between
+// configure events, then restore Bevy's unfocused power policy.
+#[cfg(target_os = "linux")]
+fn animate_during_resize(
+    clock: Res<Time<Real>>,
+    mut events: MessageReader<bevy::window::WindowResized>,
+    mut settings: ResMut<bevy::winit::WinitSettings>,
+    mut saved: Local<Option<(Duration, bevy::winit::UpdateMode)>>,
+) {
+    if events.read().count() != 0 {
+        let now = clock.elapsed();
+        saved.get_or_insert((now, settings.unfocused_mode)).0 = now;
+        settings.unfocused_mode = bevy::winit::UpdateMode::Continuous;
+    } else if let Some((last, mode)) = *saved
+        && clock.elapsed().saturating_sub(last) >= Duration::from_millis(150)
+    {
+        settings.unfocused_mode = mode;
+        *saved = None;
+    }
+}
+
 impl Plugin for WindowBench {
     fn build(&self, app: &mut App) {
+        #[cfg(target_os = "linux")]
+        if matches!(
+            std::env::var("BBUI_WINDOW_BENCH").as_deref(),
+            Err(_) | Ok("drag")
+        ) && let Ok(raw) = std::env::var("BBUI_RESIZE_STEP")
+        {
+            match raw.parse::<u32>() {
+                Ok(step @ 2..=64) => install_resize_step(app, step),
+                _ => warn!("BBUI_RESIZE_STEP must be between 2 and 64 physical pixels"),
+            }
+        }
         if std::env::var_os("BBUI_WINDOW_BENCH").is_none() {
             return;
         }
@@ -67,6 +125,7 @@ impl Plugin for WindowBench {
                 },
             );
         }
+        let external = std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("drag");
         let start = Instant::now();
         app.add_systems(
             Update,
@@ -75,6 +134,9 @@ impl Plugin for WindowBench {
                 let elapsed = start.elapsed().as_secs_f64();
                 if elapsed >= 17. {
                     exit.write(AppExit::Success);
+                    return;
+                }
+                if external {
                     return;
                 }
                 if let Ok(mut window) = windows.single_mut() {
@@ -88,7 +150,6 @@ impl Plugin for WindowBench {
                 }
             },
         );
-        let mut previous = start;
         let mut samples = Vec::new();
         let mut phase = "warmup";
         let render = app.sub_app_mut(RenderApp);
@@ -128,9 +189,8 @@ impl Plugin for WindowBench {
                    stages: Res<Stages>| {
                 let Ok(window) = windows.single() else { return };
                 // Bevy retains the acquired view and takes the texture on present.
-                if window.swap_chain_texture_view.is_none() || window.swap_chain_texture.is_some() {
-                    return;
-                }
+                let requested =
+                    window.swap_chain_texture_view.is_some() && window.swap_chain_texture.is_none();
                 let now = Instant::now();
                 let elapsed = now.duration_since(start).as_secs_f64();
                 let next = if elapsed < 3. {
@@ -143,6 +203,9 @@ impl Plugin for WindowBench {
                     "settled"
                 };
                 if next != phase {
+                    if external && next == "steady" {
+                        println!("Window drag begins in 4 seconds");
+                    }
                     if phase != "warmup" {
                         report(phase, &mut samples);
                     }
@@ -152,11 +215,11 @@ impl Plugin for WindowBench {
                 samples.push(Sample {
                     stages: stages.elapsed,
                     resized: window.size_changed,
-                    interval: now.duration_since(previous),
+                    requested,
+                    at: now.duration_since(start),
                     render: now.duration_since(clock.0),
                     size: (window.physical_width, window.physical_height),
                 });
-                previous = now;
             })
             .after(end::<4>)
             .before(RenderSystems::Cleanup),
@@ -164,27 +227,55 @@ impl Plugin for WindowBench {
     }
 }
 
+// Include both phase edges. A surface can be outdated for the rest of a drag,
+// so the last successful request may be seconds before the end of the phase.
+fn request_gaps(times: &[Duration], span: Duration) -> Vec<Duration> {
+    let mut last = Duration::ZERO;
+    times
+        .iter()
+        .copied()
+        .chain([span])
+        .map(|t| {
+            let gap = t - last;
+            last = t;
+            gap
+        })
+        .collect()
+}
+
 fn report(name: &str, samples: &mut [Sample]) {
-    if samples.is_empty() {
-        return;
-    }
-    let n = samples.len();
-    let changes = samples
-        .windows(2)
-        .filter(|w| w[0].size != w[1].size)
-        .count();
+    let (offset, seconds) = if name == "steady" { (3, 4) } else { (7, 8) };
+    let span = Duration::from_secs(seconds);
+    let times: Vec<_> = samples
+        .iter()
+        .filter(|s| s.requested)
+        .map(|s| s.at - Duration::from_secs(offset))
+        .collect();
+    let n = times.len();
+    let changes = samples.iter().filter(|s| s.resized).count();
+    let skipped = samples.len() - n;
     let min = samples.iter().map(|s| s.size.0).min().unwrap_or_default();
     let max = samples.iter().map(|s| s.size.0).max().unwrap_or_default();
-    let fps = n as f64
-        / samples
-            .iter()
-            .map(|s| s.interval)
-            .sum::<Duration>()
-            .as_secs_f64();
-    let late = samples
-        .iter()
-        .filter(|s| s.interval.as_secs_f64() > 1. / 120.)
-        .count();
+    let fps = n as f64 / span.as_secs_f64();
+    let mut gaps = request_gaps(&times, span);
+    let longest = gaps.iter().max().copied().unwrap_or_default();
+    let late = gaps.iter().filter(|d| d.as_secs_f64() > 1. / 120.).count();
+    gaps.sort_unstable();
+    let us = |p: usize| gaps[(gaps.len() * p).div_ceil(100) - 1].as_micros();
+    println!(
+        "{name} requests: {n} in {seconds}s ({fps:.1}/s), {skipped} skipped, {changes} size changes, width {min}..{max}"
+    );
+    println!(
+        "{name} gaps including edges: median {} us, p95 {} us, p99 {} us, max {} us, over 8.33 ms {late}/{}",
+        us(50),
+        us(95),
+        us(99),
+        longest.as_micros(),
+        gaps.len()
+    );
+    if name == "resize" && changes == 0 {
+        println!("No size changes observed, resize run invalid");
+    }
     for (i, stage) in ["surface", "acquire", "targets", "depth", "render"]
         .into_iter()
         .enumerate()
@@ -206,15 +297,67 @@ fn report(name: &str, samples: &mut [Sample]) {
             us(95)
         );
     }
-    samples.sort_unstable_by_key(|s| s.render);
-    let render = samples[(n * 95).div_ceil(100) - 1].render.as_micros();
-    samples.sort_unstable_by_key(|s| s.interval);
-    let us = |p: usize| samples[(n * p).div_ceil(100) - 1].interval.as_micros();
-    println!(
-        "{name} present request intervals: {fps:.1} fps, median {} us, p95 {} us, p99 {} us, max {} us, over 8.33 ms {late}/{n}, {changes} size changes, width {min}..{max}, extraction to request p95 {render} us",
-        us(50),
-        us(95),
-        us(99),
-        us(100)
-    );
+    let mut renders: Vec<_> = samples
+        .iter()
+        .filter(|s| s.requested)
+        .map(|s| s.render)
+        .collect();
+    if !renders.is_empty() {
+        renders.sort_unstable();
+        let render = renders[(n * 95).div_ceil(100) - 1].as_micros();
+        println!("{name} extraction to request p95 {render} us");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn repeated_resizes_restore_the_original_unfocused_mode() {
+        use bevy::{
+            window::WindowResized,
+            winit::{UpdateMode, WinitSettings},
+        };
+        let mut app = App::new();
+        let original = WinitSettings::default().unfocused_mode;
+        app.init_resource::<Time<Real>>()
+            .init_resource::<WinitSettings>()
+            .add_message::<WindowResized>()
+            .add_systems(Update, animate_during_resize);
+        for width in [800., 840.] {
+            app.world_mut().write_message(WindowResized {
+                window: Entity::PLACEHOLDER,
+                width,
+                height: 600.,
+            });
+            app.update();
+            app.world_mut()
+                .resource_mut::<Time<Real>>()
+                .advance_by(Duration::from_millis(100));
+            app.update();
+            assert_eq!(
+                app.world().resource::<WinitSettings>().unfocused_mode,
+                UpdateMode::Continuous
+            );
+        }
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(Duration::from_millis(50));
+        app.update();
+        assert_eq!(
+            app.world().resource::<WinitSettings>().unfocused_mode,
+            original
+        );
+    }
+
+    #[test]
+    fn stalled_drags_include_the_entire_unpresented_tail() {
+        let ms = Duration::from_millis;
+        assert_eq!(request_gaps(&[], ms(8000)), [ms(8000)]);
+        assert_eq!(
+            request_gaps(&[ms(5), ms(12)], ms(8000)),
+            [ms(5), ms(7), ms(7988)]
+        );
+    }
 }

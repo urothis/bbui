@@ -11,16 +11,7 @@ import ctypes
 import time
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("x", type=int)
-    parser.add_argument("y", type=int)
-    parser.add_argument("--button", type=int, default=1)
-    parser.add_argument("--drag", nargs=2, type=int, metavar=("X", "Y"))
-    parser.add_argument("--move-only", action="store_true", help="Move the pointer without clicking")
-    parser.add_argument("--window", help="X11 window ID to raise and focus before input")
-    args = parser.parse_args()
-
+def open_display(name=None):
     x11 = ctypes.CDLL("libX11.so.6")
     xtst = ctypes.CDLL("libXtst.so.6")
     x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
@@ -50,9 +41,23 @@ def main() -> None:
     ]
     xtst.XTestFakeMotionEvent.restype = ctypes.c_int
     xtst.XTestFakeButtonEvent.restype = ctypes.c_int
-    display = x11.XOpenDisplay(None)
+    display = x11.XOpenDisplay(name)
     if not display:
         raise SystemExit("Cannot open DISPLAY")
+    return x11, xtst, display
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("x", type=int)
+    parser.add_argument("y", type=int)
+    parser.add_argument("--button", type=int, default=1)
+    parser.add_argument("--drag", nargs=2, type=int, metavar=("X", "Y"))
+    parser.add_argument("--move-only", action="store_true", help="Move the pointer without clicking")
+    parser.add_argument("--window", help="X11 window ID to raise and focus before input")
+    args = parser.parse_args()
+
+    x11, xtst, display = open_display()
     try:
         if args.window:
             window = int(args.window, 0)
