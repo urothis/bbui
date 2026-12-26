@@ -501,7 +501,9 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "bbui_core",
+ "bbui_eva",
  "bbui_layout",
+ "bbui_lcars",
  "bbui_macros",
  "bbui_media",
  "bbui_motion",
@@ -521,8 +523,44 @@ dependencies = [
 name = "bbui_core"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "bevy_app",
  "bevy_ecs",
+]
+
+[[package]]
+name = "bbui_eva"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "bbui",
+ "bbui_core",
+ "bbui_layout",
+ "bbui_motion",
+ "bbui_render",
+ "bbui_style",
+ "bbui_text",
+ "bbui_widgets",
+ "bevy",
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_text",
+ "smallvec",
+]
+
+[[package]]
+name = "bbui_ext_fixture"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_core",
+ "bbui_layout",
+ "bbui_render",
+ "bbui_style",
+ "bbui_text",
+ "bbui_widgets",
+ "bevy",
+ "criterion",
 ]
 
 [[package]]
@@ -533,6 +571,20 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "stats_alloc",
+]
+
+[[package]]
+name = "bbui_lcars"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_layout",
+ "bbui_style",
+ "bbui_text",
+ "bbui_widgets",
+ "bevy",
+ "bevy_app",
+ "image",
 ]
 
 [[package]]
@@ -656,6 +708,7 @@ dependencies = [
  "bevy_time",
  "latex-rust",
  "merman",
+ "parley",
  "pulldown-cmark",
  "serde",
  "serde_json",

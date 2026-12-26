@@ -37,6 +37,8 @@ criterion.workspace = true
 stats_alloc.workspace = true
 
 [dev-dependencies]
+bbui_lcars = { path = "../bbui_lcars" }
+bbui_eva = { path = "../bbui_eva" }
 serde_json = "=1.0.154"
 
 [[bench]]
@@ -46,6 +48,118 @@ harness = false
 [[example]]
 name = "terminal_demo"
 required-features = ["terminal"]
+
+[[example]]
+name = "eva_alert_flash_gallery"
+path = "examples/eva/alert_flash.rs"
+
+[[example]]
+name = "eva_alert_flash_takeover_gallery"
+path = "examples/eva/alert_flash_takeover.rs"
+
+[[example]]
+name = "eva_badges_gallery"
+path = "examples/eva/badges.rs"
+
+[[example]]
+name = "eva_cards_gallery"
+path = "examples/eva/cards.rs"
+
+[[example]]
+name = "eva_catalog_gallery"
+path = "examples/eva/catalog.rs"
+
+[[example]]
+name = "eva_chart_gallery"
+path = "examples/eva/chart.rs"
+
+[[example]]
+name = "eva_connectors_gallery"
+path = "examples/eva/connectors.rs"
+
+[[example]]
+name = "eva_core_controls_gallery"
+path = "examples/eva/core_controls.rs"
+
+[[example]]
+name = "eva_countdown_console_gallery"
+path = "examples/eva/countdown_console.rs"
+
+[[example]]
+name = "eva_disclosures_gallery"
+path = "examples/eva/disclosures.rs"
+
+[[example]]
+name = "eva_emergency_takeover_gallery"
+path = "examples/eva/emergency_takeover.rs"
+
+[[example]]
+name = "eva_gallery"
+path = "examples/eva/overview.rs"
+
+[[example]]
+name = "eva_gauges_gallery"
+path = "examples/eva/gauges.rs"
+
+[[example]]
+name = "eva_hex_field_gallery"
+path = "examples/eva/hex_field.rs"
+
+[[example]]
+name = "eva_logic_flow_gallery"
+path = "examples/eva/logic_flow.rs"
+
+[[example]]
+name = "eva_intrusion_gallery"
+path = "examples/eva/intrusion.rs"
+
+[[example]]
+name = "eva_topography_analysis"
+path = "examples/eva/topography_analysis.rs"
+
+[[example]]
+name = "eva_modal_gallery"
+path = "examples/eva/modal.rs"
+
+[[example]]
+name = "eva_overlay_gallery"
+path = "examples/eva/overlay.rs"
+
+[[example]]
+name = "eva_readouts_gallery"
+path = "examples/eva/readouts.rs"
+
+[[example]]
+name = "eva_signal_gallery"
+path = "examples/eva/signal.rs"
+
+[[example]]
+name = "eva_sync_block_gallery"
+path = "examples/eva/sync_block.rs"
+
+[[example]]
+name = "eva_system_map_gallery"
+path = "examples/eva/system_map.rs"
+
+[[example]]
+name = "eva_telemetry_gallery"
+path = "examples/eva/telemetry.rs"
+
+[[example]]
+name = "eva_topography_gallery"
+path = "examples/eva/topography.rs"
+
+[[example]]
+name = "eva_waveform_gallery"
+path = "examples/eva/waveform.rs"
+
+[[example]]
+name = "eva_solenoid_gallery"
+path = "examples/eva/solenoid.rs"
+
+[[example]]
+name = "eva_solenoid_closeup"
+path = "examples/eva/solenoid_closeup.rs"
 
 [lints]
 workspace = true

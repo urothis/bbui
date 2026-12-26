@@ -1,9 +1,9 @@
 //! Reusable controls with interaction state independent of a particular input backend.
 
-use bbui_layout::Rect;
+use bbui_layout::{Rect, UiWheelHandled};
 use bbui_render::{ClipRect, DrawItem, Primitive};
 use bbui_style::{Rgba, Theme, ThemeColorToken};
-use bevy_ecs::prelude::Component;
+use bevy_ecs::prelude::{Component, Entity, World};
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -15,6 +15,32 @@ pub enum WidgetStatus {
     Focused,
     Disabled,
 }
+
+/// Shared frame treatment for text editors and sliders.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub enum ControlFrameTreatment {
+    Framed,
+    Underlined,
+}
+
+/// Center a single-line label, shrinking it only when it exceeds the
+/// available fraction of its box. Short words retain their natural width.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct CenteredTextFit {
+    pub width_fraction: f32,
+}
+
+/// GPU visual scale while a native button is actively pressed.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct PressVisualScale(pub f32);
+
+/// Paint-only color for a label whose text geometry stays fixed while its color changes.
+/// Disabled labels still use the disabled theme treatment.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct LabelPaintColor(pub Rgba);
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
@@ -53,6 +79,28 @@ pub struct Checkbox {
     pub enabled: bool,
     pub read_only: bool,
     pub status: WidgetStatus,
+    pub treatment: CheckboxTreatment,
+}
+
+/// Reusable checkbox paint treatment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CheckboxTreatment {
+    #[default]
+    Standard,
+    FramedRow,
+}
+
+impl crate::WidgetDefinition for Checkbox {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(220.0),
+            bbui_layout::UiLength::Px(41.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world.entity_mut(entity).insert(self.clone());
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,7 +123,13 @@ impl Checkbox {
             enabled: true,
             read_only: false,
             status: WidgetStatus::Idle,
+            treatment: CheckboxTreatment::Standard,
         }
+    }
+
+    pub fn with_treatment(mut self, treatment: CheckboxTreatment) -> Self {
+        self.treatment = treatment;
+        self
     }
 
     pub fn is_checked(&self) -> bool {
@@ -221,7 +275,43 @@ impl Checkbox {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RadioOption {
     pub label: String,
+    /// Optional secondary text rendered at the end of a styled option row.
+    pub trailing_label: Option<String>,
     pub enabled: bool,
+}
+
+/// Shared header and row geometry for a radio group with painted option cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadioRowMetrics {
+    pub header: u16,
+    pub row: u16,
+    pub gap: u16,
+}
+
+impl RadioRowMetrics {
+    pub const fn new(header: u16, row: u16, gap: u16) -> Self {
+        Self { header, row, gap }
+    }
+
+    /// Unscaled allocation for the header and all rows, including interior gaps.
+    pub fn height(self, count: usize) -> f32 {
+        f32::from(self.header)
+            + count as f32 * f32::from(self.row)
+            + count.saturating_sub(1) as f32 * f32::from(self.gap)
+    }
+
+    pub fn rect(self, bounds: Rect, index: usize, count: usize) -> Rect {
+        let scale = (bounds.height / self.height(count.max(1)).max(1.0)).max(0.0);
+        Rect {
+            x: bounds.x,
+            y: bounds.y
+                + (f32::from(self.header)
+                    + index as f32 * (f32::from(self.row) + f32::from(self.gap)))
+                    * scale,
+            width: bounds.width,
+            height: f32::from(self.row) * scale,
+        }
+    }
 }
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -230,6 +320,7 @@ pub struct RadioGroup {
     pub options: Vec<RadioOption>,
     pub selected: Option<usize>,
     pub enabled: bool,
+    pub row_metrics: Option<RadioRowMetrics>,
 }
 
 impl RadioGroup {
@@ -241,6 +332,7 @@ impl RadioGroup {
             .into_iter()
             .map(|label| RadioOption {
                 label: label.into(),
+                trailing_label: None,
                 enabled: true,
             })
             .collect();
@@ -249,7 +341,13 @@ impl RadioGroup {
             options,
             selected,
             enabled: true,
+            row_metrics: None,
         }
+    }
+
+    pub fn with_row_metrics(mut self, metrics: RadioRowMetrics) -> Self {
+        self.row_metrics = Some(metrics);
+        self
     }
 
     pub fn select(&mut self, index: usize) -> bool {
@@ -286,6 +384,52 @@ impl RadioGroup {
     }
 }
 
+/// Optional geometry for a dropdown's popup list, shared by paint and hit testing.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct DropdownPopupMetrics {
+    pub row_height: f32,
+    pub row_gap: f32,
+    pub padding: f32,
+    pub min_width: f32,
+}
+
+impl DropdownPopupMetrics {
+    pub const fn new(row_height: f32, row_gap: f32, padding: f32, min_width: f32) -> Self {
+        Self {
+            row_height,
+            row_gap,
+            padding,
+            min_width,
+        }
+    }
+
+    pub fn bounded(self) -> Self {
+        Self {
+            row_height: if self.row_height.is_finite() {
+                self.row_height.max(1.0)
+            } else {
+                1.0
+            },
+            row_gap: if self.row_gap.is_finite() {
+                self.row_gap.max(0.0)
+            } else {
+                0.0
+            },
+            padding: if self.padding.is_finite() {
+                self.padding.max(0.0)
+            } else {
+                0.0
+            },
+            min_width: if self.min_width.is_finite() {
+                self.min_width.max(1.0)
+            } else {
+                1.0
+            },
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct Dropdown {
@@ -294,6 +438,32 @@ pub struct Dropdown {
     pub highlighted: Option<usize>,
     pub open: bool,
     pub enabled: bool,
+    pub treatment: DropdownTreatment,
+}
+
+/// Reusable paint treatment for dropdown triggers and their popup rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DropdownTreatment {
+    #[default]
+    Standard,
+    Framed {
+        subtle: bool,
+    },
+}
+
+impl crate::WidgetDefinition for Dropdown {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(230.0),
+            bbui_layout::UiLength::Px(36.0),
+        )
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        world
+            .entity_mut(entity)
+            .insert((self.clone(), UiWheelHandled));
+    }
 }
 
 impl Dropdown {
@@ -309,7 +479,13 @@ impl Dropdown {
             highlighted: selected,
             open: false,
             enabled: true,
+            treatment: DropdownTreatment::Standard,
         }
+    }
+
+    pub fn with_treatment(mut self, treatment: DropdownTreatment) -> Self {
+        self.treatment = treatment;
+        self
     }
 
     pub fn open(&mut self) {
@@ -455,7 +631,38 @@ pub use crate::progress::Progress;
 pub struct Tooltip {
     pub text: String,
     pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    /// Maximum outer width, including horizontal padding.
+    pub max_width_px: Option<u16>,
+    pub reveal_millis: u16,
+    /// Quantized reveal progress in thousandths; settles at 1000.
+    pub reveal_progress: u16,
     pub visible: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooltipOptions {
+    pub delay_millis: u32,
+    pub side_offset_px: Option<u16>,
+    pub padding_x_px: Option<u16>,
+    pub padding_y_px: Option<u16>,
+    pub max_width_px: Option<u16>,
+    pub reveal_millis: u16,
+}
+
+impl Default for TooltipOptions {
+    fn default() -> Self {
+        Self {
+            delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            max_width_px: None,
+            reveal_millis: 0,
+        }
+    }
 }
 
 impl Tooltip {
@@ -463,8 +670,24 @@ impl Tooltip {
         Self {
             text: text.into(),
             delay_millis: 400,
+            side_offset_px: None,
+            padding_x_px: None,
+            padding_y_px: None,
+            max_width_px: None,
+            reveal_millis: 0,
+            reveal_progress: 0,
             visible: false,
         }
+    }
+
+    pub fn with_options(mut self, options: TooltipOptions) -> Self {
+        self.delay_millis = options.delay_millis;
+        self.side_offset_px = options.side_offset_px;
+        self.padding_x_px = options.padding_x_px;
+        self.padding_y_px = options.padding_y_px;
+        self.max_width_px = options.max_width_px;
+        self.reveal_millis = options.reveal_millis;
+        self
     }
 }
 
@@ -488,6 +711,7 @@ pub struct TextField {
 pub struct InputGroup {
     pub leading_icon: Option<String>,
     pub clearable: bool,
+    pub clear_label: Option<String>,
     pub shortcut_hint: Option<String>,
 }
 
@@ -496,12 +720,18 @@ impl InputGroup {
         Self {
             leading_icon: Some("search".into()),
             clearable: true,
+            clear_label: None,
             shortcut_hint: None,
         }
     }
 
     pub fn with_shortcut(mut self, hint: impl Into<String>) -> Self {
         self.shortcut_hint = Some(hint.into());
+        self
+    }
+
+    pub fn with_clear_label(mut self, label: impl Into<String>) -> Self {
+        self.clear_label = Some(label.into());
         self
     }
 }

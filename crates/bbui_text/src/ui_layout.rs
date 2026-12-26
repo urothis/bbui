@@ -1,10 +1,12 @@
 //! Bevy component and systems that connect text metrics to BBUI layout and widgets.
 
 use bbui_core::{
-    UiDirty, UiDirtyBatch, UiDirtyDomain, UiFocus, UiParent, ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, UiFocus, UiParent,
+    ui_components_changed_since,
 };
 use bbui_layout::{
-    UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength, UiViewports,
+    UiAlign, UiBaseline, UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength,
+    UiViewports,
 };
 use bbui_style::{Theme, UiComputedStyle, UiStyleProperty};
 use bevy_asset::Assets;
@@ -19,7 +21,7 @@ use std::{collections::HashSet, ops::Range};
 
 use crate::{
     BevyTextLayoutConfig, TextBuffer, TextCaretPosition, TextLayout, TextRange, TextRect,
-    resolve_text_font,
+    UiFontAsset, UiFontFace, resolve_text_font,
 };
 
 #[derive(Resource, Default)]
@@ -34,6 +36,8 @@ pub(crate) struct TextWorkCache {
 #[derive(Resource, Default)]
 struct TextSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
+    font_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
 }
@@ -51,11 +55,22 @@ pub(crate) fn collect_text_changes(world: &mut World) {
                 world.register_component::<UiLayoutResult>(),
                 world.register_component::<UiComputedStyle>(),
                 world.register_component::<UiParent>(),
+                world.register_component::<UiFontAsset>(),
+                world.register_component::<UiFontFace>(),
             ];
+            gate.font_components = gate.components[6..].to_vec();
             gate.initialized = true;
         }
+        let gate = &mut *gate;
         let now = world.read_change_tick();
-        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+        let removed_font = gate
+            .font_components
+            .iter()
+            .any(|component| world.removed_with_id(*component).next().is_some());
+        let changed = removed_font
+            || gate
+                .summary
+                .changed_since(world, &gate.components, gate.last)
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now))
@@ -72,6 +87,23 @@ pub(crate) fn collect_text_changes(world: &mut World) {
         changed
     });
     if changed {
+        // Removing an inherited font can affect every descendant. Font removal is rare;
+        // a full text refresh avoids retaining stale glyph metrics after the owner is gone.
+        let removed_font = world
+            .resource::<TextSummaryGate>()
+            .font_components
+            .iter()
+            .any(|component| world.removed_with_id(*component).next().is_some());
+        if removed_font {
+            let mut dirty = world.resource_mut::<UiDirty>();
+            for domain in [
+                UiDirtyDomain::TextMeasure,
+                UiDirtyDomain::TextLayout,
+                UiDirtyDomain::TextSync,
+            ] {
+                dirty.mark_all(domain);
+            }
+        }
         if world.run_system_cached(collect_text_changes_query).is_err() {
             for domain in [
                 UiDirtyDomain::TextMeasure,
@@ -120,6 +152,9 @@ pub(crate) fn collect_text_changes_query(
             Changed<UiParent>,
         )>,
     >,
+    font_changes: Query<Entity, Or<(Changed<UiFontAsset>, Changed<UiFontFace>)>>,
+    children: Query<&UiChildren>,
+    baselines: Query<(), With<UiBaseline>>,
     theme: Res<Theme>,
     fonts: Res<Assets<Font>>,
     viewports: Option<Res<UiViewports>>,
@@ -173,7 +208,23 @@ pub(crate) fn collect_text_changes_query(
             dirty.mark(UiDirtyDomain::TextMeasure, entity);
             dirty.mark(UiDirtyDomain::TextLayout, entity);
             dirty.mark(UiDirtyDomain::TextSync, entity);
-        } else if result_changed {
+        }
+        if node
+            .as_ref()
+            .is_some_and(|node| node.last_changed().is_newer_than(last, now))
+        {
+            let had_baseline_children = children
+                .get(entity)
+                .is_ok_and(|children| children.0.iter().any(|child| baselines.contains(*child)));
+            if node
+                .as_ref()
+                .is_some_and(|node| node.align_items == UiAlign::Baseline)
+                || had_baseline_children
+            {
+                mark_text_subtree(entity, &children, &mut dirty);
+            }
+        }
+        if !measure_changed && result_changed {
             if layout
                 .as_ref()
                 .is_some_and(|layout| layout.wrap && layout.multiline)
@@ -186,10 +237,28 @@ pub(crate) fn collect_text_changes_query(
             dirty.mark(UiDirtyDomain::TextLayout, entity);
         }
     }
+    for entity in &font_changes {
+        mark_text_subtree(entity, &children, &mut dirty);
+    }
     cache.cursor = now;
     cache.prepared_measure = true;
     cache.prepared_layout = true;
     cache.prepared_sync = true;
+}
+
+fn mark_text_subtree(entity: Entity, children: &Query<&UiChildren>, dirty: &mut UiDirty) {
+    for domain in [
+        UiDirtyDomain::TextMeasure,
+        UiDirtyDomain::TextLayout,
+        UiDirtyDomain::TextSync,
+    ] {
+        dirty.mark(domain, entity);
+    }
+    if let Ok(children_of) = children.get(entity) {
+        for child in &children_of.0 {
+            mark_text_subtree(*child, children, dirty);
+        }
+    }
 }
 
 /// Take the text-control synchronization work collected by the scheduled text phase.
@@ -270,6 +339,8 @@ pub struct UiTextLayout {
     /// line height, matching BBUI renderer text.
     pub line_height: Option<LineHeight>,
     pub letter_spacing: LetterSpacing,
+    /// Paint-only X scale for display labels. Text layout keeps natural width.
+    pub horizontal_scale: f32,
     /// Optional explicit wrapping rule. Defaults to no wrapping for a single
     /// line field and word wrapping for a multiline area.
     pub line_break: Option<LineBreak>,
@@ -304,6 +375,7 @@ pub struct UiTextLayout {
     shape_key: Option<ShapeKey>,
     intrinsic_key: Option<ShapeKey>,
     intrinsic_bounds: Option<crate::TextBounds>,
+    intrinsic_baseline: Option<f32>,
     last_error: Option<String>,
 }
 
@@ -313,6 +385,7 @@ impl Default for UiTextLayout {
             font: None,
             line_height: None,
             letter_spacing: LetterSpacing::default(),
+            horizontal_scale: 1.0,
             line_break: None,
             justify: Justify::default(),
             scale_factor: None,
@@ -339,6 +412,7 @@ impl Default for UiTextLayout {
             shape_key: None,
             intrinsic_key: None,
             intrinsic_bounds: None,
+            intrinsic_baseline: None,
             last_error: None,
         }
     }

@@ -1,9 +1,15 @@
+use bbui_layout::{Rect, UiLayoutResult};
 use bbui_render::{
     BbuiRenderPlugin, ClipRect, DisplayList, DrawItem, ImageRegistry, Primitive, RenderSyncStats,
-    WidgetRenderFragment,
+    UiVisualScale, WidgetRenderFragment,
 };
 use bbui_style::Rgba;
-use bevy::{app::App, asset::Handle, image::Image, prelude::MinimalPlugins};
+use bevy::{
+    app::App,
+    asset::Handle,
+    image::Image,
+    prelude::{Entity, MinimalPlugins},
+};
 use criterion::{BatchSize, BenchmarkId, Criterion, Throughput};
 use std::hint::black_box;
 
@@ -48,7 +54,7 @@ fn items(count: usize, images: bool, changed: bool) -> Vec<DrawItem> {
         .collect()
 }
 
-fn app(images: bool) -> App {
+fn renderer_app(images: bool) -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, BbuiRenderPlugin));
     if images {
@@ -59,6 +65,10 @@ fn app(images: bool) -> App {
     app
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "fixed benchmark hierarchy and scopes must exist"
+)]
 pub fn bench(c: &mut Criterion) {
     let mut group = c.benchmark_group("render/cpu_sync");
     for (name, count, images) in [
@@ -70,7 +80,7 @@ pub fn bench(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("first", name), &count, |b, _| {
             b.iter_batched(
                 || {
-                    let mut app = app(images);
+                    let mut app = renderer_app(images);
                     app.world_mut()
                         .resource_mut::<DisplayList>()
                         .replace_widget_items(items(count, images, false));
@@ -84,7 +94,7 @@ pub fn bench(c: &mut Criterion) {
             );
         });
 
-        let mut idle = app(images);
+        let mut idle = renderer_app(images);
         idle.world_mut()
             .resource_mut::<DisplayList>()
             .replace_widget_items(items(count, images, false));
@@ -96,7 +106,7 @@ pub fn bench(c: &mut Criterion) {
             });
         });
 
-        let mut dirty = app(images);
+        let mut dirty = renderer_app(images);
         dirty
             .world_mut()
             .resource_mut::<DisplayList>()
@@ -128,7 +138,7 @@ pub fn bench(c: &mut Criterion) {
     let mut keyed = c.benchmark_group("render/keyed_fragment_sync");
     const FRAGMENTS: usize = 10_000;
     keyed.throughput(Throughput::Elements(FRAGMENTS as u64));
-    let mut app = app(false);
+    let mut app = renderer_app(false);
     let entities: Vec<_> = (0..FRAGMENTS)
         .map(|_| app.world_mut().spawn_empty().id())
         .collect();
@@ -170,4 +180,85 @@ pub fn bench(c: &mut Criterion) {
         });
     });
     keyed.finish();
+
+    let mut scaled = renderer_app(false);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1024.0,
+        height: 768.0,
+    };
+    let mut scales = Vec::with_capacity(48);
+    for index in 0..48 {
+        let rect = Rect::new(
+            (index % 8) as f32 * 120.0,
+            (index / 8) as f32 * 80.0,
+            100.0,
+            64.0,
+        );
+        let root = scaled
+            .world_mut()
+            .spawn((
+                bbui_core::UiNode,
+                UiVisualScale(1.0),
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect,
+                    clip: None,
+                    z: 0,
+                    content_size: [rect.width, rect.height],
+                    dpi_scale: 1.0,
+                },
+            ))
+            .id();
+        let child = scaled.world_mut().spawn(bbui_core::UiNode).id();
+        bbui_core::set_parent(scaled.world_mut(), child, root).expect("benchmark hierarchy");
+        scaled
+            .world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment(WidgetRenderFragment {
+                entity: child,
+                order: index as u64,
+                target_camera: None,
+                items: vec![DrawItem {
+                    clip,
+                    z: 0,
+                    primitive: Primitive::RoundedRect {
+                        rect: ClipRect {
+                            x: rect.x,
+                            y: rect.y,
+                            width: rect.width,
+                            height: rect.height,
+                        },
+                        radius: 0.0,
+                        color: Rgba(0.8, 0.4, 0.1, 1.0),
+                    },
+                }],
+            });
+        scales.push(root);
+    }
+    scaled.update();
+    c.bench_function("render/visual_scale_idle_48", |b| {
+        b.iter(|| scaled.update())
+    });
+    let mut phase = false;
+    c.bench_function("render/visual_scale_change_48", |b| {
+        b.iter(|| {
+            phase = !phase;
+            for &entity in &scales {
+                scaled
+                    .world_mut()
+                    .get_mut::<UiVisualScale>(entity)
+                    .expect("scope")
+                    .0 = if phase { 0.96 } else { 1.0 };
+            }
+            scaled.update();
+            black_box(
+                scaled
+                    .world()
+                    .resource::<RenderSyncStats>()
+                    .updated_render_entries,
+            );
+        })
+    });
 }

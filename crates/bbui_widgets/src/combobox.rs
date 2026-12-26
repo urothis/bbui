@@ -1,7 +1,9 @@
 //! A searchable selector built from BBUI's dropdown popup and text buffer.
 
-use crate::Dropdown;
-use bbui_text::TextBuffer;
+use crate::{Dropdown, TextField};
+use bbui_core::{UiFocusable, UiTabIndex};
+use bbui_layout::{UiLayoutNode, UiLength, UiWheelHandled};
+use bbui_text::{TextBuffer, UiExternalClipboard, UiTextLayout};
 use bevy_ecs::prelude::{Changed, Component, Or, With};
 use bevy_ecs::prelude::{Entity, World};
 
@@ -17,6 +19,30 @@ pub struct Combobox {
     /// Indices into `options` for the current query, in source order.
     pub filtered_indices: Vec<usize>,
     pending_multi_selection: Option<Vec<usize>>,
+}
+
+impl crate::WidgetDefinition for Combobox {
+    fn default_layout(&self) -> UiLayoutNode {
+        UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(36.0))
+    }
+
+    fn insert(&self, world: &mut World, entity: Entity) {
+        let mut field = TextField::new("");
+        field.placeholder = self.placeholder.clone();
+        let mut layout = UiTextLayout::text_field("");
+        layout.inset = [12.0, 7.0];
+        world.entity_mut(entity).insert((
+            self.clone(),
+            Dropdown::new(self.options.clone(), None),
+            field,
+            TextBuffer::new(""),
+            UiExternalClipboard,
+            layout,
+            UiWheelHandled,
+            UiFocusable,
+            UiTabIndex(0),
+        ));
+    }
 }
 
 impl Combobox {

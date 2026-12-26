@@ -30,6 +30,9 @@ pub(super) fn sync_display_list(mut sync: RendererSync) {
         }
     }
     if changes.is_empty() && !full_change && fragment_changes.is_empty() {
+        if sync.changed_visual_scales.iter().next().is_some() {
+            sync.commands.queue(sync_visual_groups);
+        }
         return;
     }
     let direct_entities: Vec<_> = changes
@@ -197,8 +200,9 @@ pub(super) fn spawn_incremental_item(
         &cache.layout_order_labels,
         &cache.widget_order_labels,
     );
-    let clip_group =
-        valid_clip(item.clip).then(|| ClipGroupKey::new(item.clip, desired.target_camera));
+    let clip_group = valid_clip(item.clip).then(|| {
+        ClipGroupKey::new(item.clip, desired.target_camera).with_visual_scope(desired.visual_scope)
+    });
     let clip_group_entity = if let Some(group_key) = clip_group {
         let entity = if let Some(group) = cache.clip_groups.get_mut(&group_key) {
             group.generation = cache.generation;
@@ -233,9 +237,14 @@ pub(super) fn spawn_incremental_item(
         })
     });
     let bezier_values = match (&item.primitive, clip_group_entity) {
-        (Primitive::Bezier { .. } | Primitive::BezierGradient { .. }, Some(_)) => {
-            bezier_material_values(item)
-        }
+        (
+            Primitive::Bezier { .. }
+            | Primitive::BezierGradient { .. }
+            | Primitive::SlantedBar { .. }
+            | Primitive::PolygonBar { .. }
+            | Primitive::BezierArea { .. },
+            Some(_),
+        ) => bezier_material_values(item),
         _ => None,
     };
     let bezier_material = bezier_values.and_then(|values| {
@@ -276,6 +285,12 @@ pub(super) fn spawn_incremental_item(
         CachedItem {
             item: item.clone(),
             nodes,
+            text_base_origin: match &item.primitive {
+                Primitive::TextWrapped { origin, .. } | Primitive::TextShared { origin, .. } => {
+                    Some(*origin)
+                }
+                _ => None,
+            },
             local_z,
             clip_group,
             target_camera: desired.target_camera,

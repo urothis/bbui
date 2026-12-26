@@ -14,6 +14,7 @@ bevy_render = "=0.20.1"
 bevy_tasks = "=0.20.1"
 bevy_time = "=0.20.1"
 bevy_text = { version = "=0.20.1", default-features = false }
+parley = "=0.11.1"
 bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_motion = { path = "../bbui_motion" }

@@ -2,6 +2,7 @@ use super::*;
 
 /// Installs the routed input bridge in the ordered widget phase.
 pub fn install_widget_systems(app: &mut App) {
+    init_segmented_measure_gate(app);
     app.init_resource::<WidgetActionQueue>()
         .init_resource::<WidgetEventQueue>()
         .init_resource::<ClipboardRequestQueue>()
@@ -18,6 +19,8 @@ pub fn install_widget_systems(app: &mut App) {
         .init_resource::<WidgetNodeGraphBodies>()
         .init_resource::<WidgetNodeGraphDeltas>()
         .init_resource::<WidgetMenuPopupStamps>()
+        .init_resource::<crate::popover_panel::PopoverPlacementPending>()
+        .init_resource::<crate::popover_panel::PopoverMotionStates>()
         .init_resource::<WidgetMenuPopupGate>()
         .init_resource::<WidgetPanelSyncCache>()
         .init_resource::<WidgetPanelSyncInvalidations>()
@@ -43,6 +46,10 @@ pub fn install_widget_systems(app: &mut App) {
         )
         .add_systems(
             Update,
+            sync_segmented_intrinsics.in_set(UiSystems::TextMeasure),
+        )
+        .add_systems(
+            Update,
             (
                 process_routed_widget_events,
                 advance_tooltips,
@@ -52,9 +59,13 @@ pub fn install_widget_systems(app: &mut App) {
                 crate::progress::advance_indeterminate_progress,
                 collect_panel_descendant_invalidations,
                 sync_panel_children,
-                sync_menu_popups,
+                (
+                    sync_menu_popups,
+                    crate::popover_panel::sync_anchored_popovers,
+                )
+                    .chain(),
                 sync_menu_animations,
-                sync_control_option_views,
+                (sync_control_option_views,).chain(),
                 sync_file_browser_items,
                 sync_collection_views,
                 sync_data_table_views,
@@ -113,6 +124,7 @@ pub fn install_widget_systems(app: &mut App) {
         Tag,
         Badge,
         KeyboardHint,
+        MeterValue,
         RadioGroup,
         ChoiceTabs,
         NumericField,
@@ -160,6 +172,7 @@ pub fn install_widget_systems(app: &mut App) {
         RadioOptionControl,
     );
     app.add_observer(mark_widget_parent_removed);
+    app.add_observer(remove_segmented_intrinsic);
     app.add_observer(mark_widget_children_removed);
     app.add_observer(mark_widget_layout_root_removed);
     app.add_observer(remove_widget_paint_layout_rank);

@@ -4,8 +4,54 @@ use std::collections::HashSet;
 
 use bevy_ecs::{
     change_detection::Tick, component::ComponentId, entity::Entity, resource::Resource,
-    world::World,
+    storage::TableId, world::World,
 };
+
+/// Caches the table columns relevant to a fixed set of component IDs.
+/// New archetype tables are indexed once when they appear; idle checks touch
+/// only columns that can contain the tracked components.
+#[derive(Debug, Default)]
+pub struct UiComponentSummaryCache {
+    table_count: usize,
+    columns: Vec<(TableId, ComponentId)>,
+}
+
+impl UiComponentSummaryCache {
+    pub fn changed_since(&mut self, world: &World, components: &[ComponentId], last: Tick) -> bool {
+        let tables = &world.storages().tables;
+        for index in self.table_count..tables.len() {
+            let id = TableId::from_usize(index);
+            if let Some(table) = tables.get(id) {
+                self.columns.extend(
+                    components
+                        .iter()
+                        .copied()
+                        .filter(|component| table.has_column(*component))
+                        .map(|component| (id, component)),
+                );
+            }
+        }
+        self.table_count = tables.len();
+        self.changed_since_readonly(world, last)
+    }
+
+    /// Read the existing index without mutation. A newly created table is
+    /// conservatively treated as changed until the next mutable refresh.
+    pub fn changed_since_readonly(&self, world: &World, last: Tick) -> bool {
+        let tables = &world.storages().tables;
+        if tables.len() != self.table_count {
+            return true;
+        }
+        let now = world.read_change_tick();
+        self.columns.iter().any(|(id, component)| {
+            tables.get(*id).is_some_and(|table| {
+                table
+                    .get_summary_tick(*component)
+                    .is_none_or(|summary| summary.get().is_newer_than(last, now))
+            })
+        })
+    }
+}
 
 /// Checks table summary ticks without visiting unchanged component instances.
 /// Returns true for a tracked column without a summary tick so callers remain correct.
@@ -154,6 +200,34 @@ impl UiDirty {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy_ecs::component::Component;
+
+    #[derive(Component)]
+    #[component(summary_tick)]
+    struct Tracked(u8);
+
+    #[derive(Component)]
+    struct Extra;
+
+    #[test]
+    fn cached_summary_detects_changes_in_new_tables() {
+        let mut world = World::new();
+        let component = world.register_component::<Tracked>();
+        let mut cache = UiComponentSummaryCache::default();
+        let before_spawn = world.read_change_tick();
+        world.increment_change_tick();
+        let first = world.spawn(Tracked(0)).id();
+        assert!(cache.changed_since(&world, &[component], before_spawn));
+        let idle = world.read_change_tick();
+        world.increment_change_tick();
+        assert!(!cache.changed_since(&world, &[component], idle));
+        world.get_mut::<Tracked>(first).unwrap().0 = 1;
+        assert!(cache.changed_since(&world, &[component], idle));
+        let before_new_table = world.read_change_tick();
+        world.increment_change_tick();
+        world.spawn((Tracked(2), Extra));
+        assert!(cache.changed_since(&world, &[component], before_new_table));
+    }
 
     #[test]
     fn consumers_do_not_steal_each_others_changes() {

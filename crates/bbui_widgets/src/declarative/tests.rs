@@ -1,8 +1,198 @@
 use super::*;
-use crate::IconButtonAssetStatus;
+use crate::{IconButtonAssetStatus, RangeSlider, RangeThumb};
 use bbui_core::UiLiveRegion;
 use bbui_core::{UiChildren, UiFocusable, UiParent};
 use bbui_style::{ThemeColorToken, UiAnimationSpec};
+
+#[test]
+fn anchored_popover_content_extends_past_trigger_and_flips_in_viewport() {
+    use crate::WidgetPlugin;
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+    use bevy_app::App;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 360.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let options = crate::PopoverPanelOptions {
+        open: true,
+        trigger_size: [100, 32],
+        content_size: [200, 80],
+        side_offset: 8,
+        ..Default::default()
+    };
+    let popover = WidgetNode::popover_panel(
+        WidgetNode::button("Inspect"),
+        WidgetNode::boxed([WidgetNode::button("Panel action")]),
+        options,
+    );
+    let owner = WidgetTree::new(popover)
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let children = app.world().get::<UiChildren>(owner).unwrap();
+    let owner_rect = app.world().get::<UiLayoutResult>(owner).unwrap().rect;
+    let panel_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[1])
+        .unwrap()
+        .rect;
+    assert_eq!(owner_rect.height, 32.0);
+    assert_eq!(panel_rect.y, owner_rect.y + 40.0);
+    assert_eq!(panel_rect.width, 200.0);
+    assert!(app.world().get::<UiVisible>(children.0[1]).unwrap().0);
+
+    let mut owner_layout = *app.world().get::<UiLayoutNode>(owner).unwrap();
+    owner_layout.translation = [0.0, 310.0];
+    app.world_mut().entity_mut(owner).insert(owner_layout);
+    for _ in 0..3 {
+        app.update();
+    }
+    let children = app.world().get::<UiChildren>(owner).unwrap();
+    let trigger_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[0])
+        .unwrap()
+        .rect;
+    let panel_rect = app
+        .world()
+        .get::<UiLayoutResult>(children.0[1])
+        .unwrap()
+        .rect;
+    assert_eq!(panel_rect.y + panel_rect.height, trigger_rect.y - 8.0);
+}
+
+#[test]
+fn anchored_popover_animates_controlled_open_and_retains_exit_until_complete() {
+    use crate::{PopoverPanelMotion, WidgetPlugin};
+    use bbui_core::{CorePlugin, UiNode};
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutNode, UiLayoutRoot};
+    use bbui_motion::MotionCurve;
+    use bevy_app::App;
+    use bevy_time::Time;
+    use std::time::Duration;
+
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin, WidgetPlugin));
+    app.insert_resource(Time::<()>::default());
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 500.0, 360.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let options = crate::PopoverPanelOptions {
+        open: false,
+        trigger_size: [100, 32],
+        content_size: [200, 80],
+        side_offset: 8,
+        motion: Some(PopoverPanelMotion {
+            duration: Duration::from_millis(130),
+            curve: MotionCurve::EaseOut,
+            scale: 0.95,
+        }),
+    };
+    let node = |options| {
+        WidgetNode::popover_panel(
+            WidgetNode::button("Inspect"),
+            WidgetNode::boxed([WidgetNode::button("Inside")]),
+            options,
+        )
+    };
+    let owner = WidgetTree::new(node(options))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let content = app.world().get::<UiChildren>(owner).unwrap().0[1];
+    assert!(!app.world().get::<UiVisible>(content).unwrap().0);
+    WidgetTree::new(node(crate::PopoverPanelOptions {
+        open: true,
+        ..options
+    }))
+    .reconcile(app.world_mut(), owner)
+    .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(content),
+        Some(&bbui_render::UiVisualScale(0.95))
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiInlineStyle>(content)
+            .unwrap()
+            .0
+            .get(&UiStyleProperty::Opacity),
+        Some(&UiStyleValue::Scalar(0.0))
+    );
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<UiInlineStyle>(content)
+            .unwrap()
+            .0
+            .get(&UiStyleProperty::Opacity),
+        Some(&UiStyleValue::Scalar(1.0))
+    );
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(131));
+    app.update();
+    app.update();
+    assert_eq!(
+        app.world().get::<bbui_render::UiVisualScale>(content),
+        Some(&bbui_render::UiVisualScale(1.0))
+    );
+    WidgetTree::new(node(options))
+        .reconcile(app.world_mut(), owner)
+        .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
+    bbui_motion::advance_motion_by(app.world_mut(), Duration::ZERO);
+    bbui_motion::advance_motion_by(app.world_mut(), Duration::from_millis(65));
+    let exit_scale = app
+        .world()
+        .get::<bbui_render::UiVisualScale>(content)
+        .unwrap()
+        .0;
+    assert!((0.95..1.0).contains(&exit_scale));
+    assert_eq!(
+        app.world().get::<UiEnabled>(content),
+        Some(&UiEnabled(false))
+    );
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(131));
+    app.update();
+    assert!(!app.world().get::<UiVisible>(content).unwrap().0);
+    assert_eq!(
+        app.world().get::<UiEnabled>(content),
+        Some(&UiEnabled(true))
+    );
+    WidgetTree::new(node(crate::PopoverPanelOptions {
+        open: true,
+        ..options
+    }))
+    .reconcile(app.world_mut(), owner)
+    .unwrap();
+    app.update();
+    assert!(app.world().get::<UiVisible>(content).unwrap().0);
+}
 
 #[test]
 fn disabled_button_state_survives_reconciliation() {
@@ -19,6 +209,49 @@ fn disabled_button_state_survives_reconciliation() {
         .reconcile(&mut world, root)
         .unwrap();
     assert_eq!(world.get::<UiEnabled>(root), Some(&UiEnabled(true)));
+}
+
+#[test]
+fn textarea_placeholder_reaches_editor_and_text_layout() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::text_area_with_placeholder(
+        "Notes",
+        "",
+        "Enter notes",
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    assert_eq!(
+        world.get::<TextArea>(root).unwrap().field.placeholder,
+        "Enter notes"
+    );
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().placeholder,
+        "Enter notes"
+    );
+}
+
+#[test]
+fn toggle_button_pressed_state_follows_reconciliation() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::button("Channel 01").with_toggle_pressed(true))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<ToggleButtonPressed>(root),
+        Some(&ToggleButtonPressed(true))
+    );
+    WidgetTree::new(WidgetNode::button("Channel 01").with_toggle_pressed(false))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<ToggleButtonPressed>(root),
+        Some(&ToggleButtonPressed(false))
+    );
+    WidgetTree::new(WidgetNode::button("Channel 01"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<ToggleButtonPressed>(root).is_none());
 }
 
 #[test]
@@ -46,6 +279,153 @@ fn auto_animations_follow_declarative_reconcile() {
         .reconcile(&mut world, root)
         .unwrap();
     assert!(world.get::<UiAutoAnimations>(root).is_none());
+}
+
+#[test]
+fn label_tracking_updates_and_clears_without_replacing_the_label() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("SYNC").with_letter_spacing(0.96))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(0.96)
+    );
+    WidgetTree::new(WidgetNode::label("SYNC").with_letter_spacing(0.55))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(0.55)
+    );
+    WidgetTree::new(WidgetNode::label("SYNC"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::default()
+    );
+}
+
+#[test]
+fn label_horizontal_scale_updates_and_resets_without_replacing_the_label() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("活動限界まで").with_label_horizontal_scale(0.75))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        0.75
+    );
+    WidgetTree::new(WidgetNode::label("活動限界まで").with_label_horizontal_scale(0.9))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        0.9
+    );
+    WidgetTree::new(WidgetNode::label("活動限界まで"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().horizontal_scale,
+        1.0
+    );
+}
+
+#[test]
+fn editor_text_inset_mounts_and_reconciles_without_changing_its_value() {
+    let mut world = World::new();
+    let original = WidgetNode::text_field("", "pilot")
+        .with_key("editor")
+        .with_text_inset(10.0, 8.0);
+    let root = WidgetTree::new(original).spawn(&mut world, None).unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [10.0, 8.0]);
+    assert_eq!(world.get::<TextField>(root).unwrap().text, "pilot");
+    WidgetTree::new(
+        WidgetNode::text_field("", "pilot")
+            .with_key("editor")
+            .with_text_inset(12.0, 6.0),
+    )
+    .reconcile(&mut world, root)
+    .unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [12.0, 6.0]);
+    WidgetTree::new(WidgetNode::text_field("", "pilot").with_key("editor"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiTextLayout>(root).unwrap().inset, [6.0, 3.0]);
+}
+
+#[test]
+fn button_tracking_mounts_and_reconciles_without_a_text_buffer() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::button("ARM").with_letter_spacing(1.04))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(1.04)
+    );
+    WidgetTree::new(WidgetNode::button("ARM").with_letter_spacing(1.2))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::Px(1.2)
+    );
+    WidgetTree::new(WidgetNode::button("ARM"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(
+        world.get::<UiTextLayout>(root).unwrap().letter_spacing,
+        LetterSpacing::default()
+    );
+}
+
+#[test]
+fn decorative_pointer_exclusion_follows_reconciliation() {
+    let mut world = World::new();
+    let root = WidgetTree::new(WidgetNode::label("機関").with_hit_test_excluded())
+        .spawn(&mut world, None)
+        .unwrap();
+    assert!(world.get::<UiHitTestExclude>(root).is_some());
+    WidgetTree::new(WidgetNode::label("機関"))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<UiHitTestExclude>(root).is_none());
+}
+
+#[test]
+fn painted_surface_follows_declarative_reconcile() {
+    let mut world = World::new();
+    let rect = bbui_render::ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1.0,
+        height: 1.0,
+    };
+    let first = Primitive::RoundedRect {
+        rect,
+        radius: 0.0,
+        color: Rgba(0.1, 0.1, 0.1, 1.0),
+    };
+    let second = Primitive::RoundedRect {
+        rect,
+        radius: 4.0,
+        color: Rgba(0.2, 0.2, 0.2, 1.0),
+    };
+    let root = WidgetTree::new(WidgetNode::boxed([]).with_paint(first.clone()))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert_eq!(world.get::<UiPaint>(root), Some(&UiPaint(first)));
+    WidgetTree::new(WidgetNode::boxed([]).with_paint(second.clone()))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert_eq!(world.get::<UiPaint>(root), Some(&UiPaint(second)));
+    WidgetTree::new(WidgetNode::boxed([]))
+        .reconcile(&mut world, root)
+        .unwrap();
+    assert!(world.get::<UiPaint>(root).is_none());
 }
 
 #[test]
@@ -541,6 +921,28 @@ fn slider_declaration_spawns_a_focusable_bounded_control() {
 }
 
 #[test]
+fn range_slider_reconciliation_keeps_the_selected_thumb() {
+    let mut world = World::new();
+    let first = RangeSlider::new([20.0, 80.0], 0.0, 100.0, 5.0)
+        .unwrap()
+        .with_label("Band");
+    let entity = WidgetTree::new(WidgetNode::widget(first).with_key("band"))
+        .spawn(&mut world, None)
+        .unwrap();
+    assert!(world.get::<UiFocusable>(entity).is_some());
+    world.get_mut::<RangeSlider>(entity).unwrap().active_thumb = RangeThumb::Upper;
+    let next = RangeSlider::new([25.0, 85.0], 0.0, 100.0, 5.0)
+        .unwrap()
+        .with_label("Band");
+    WidgetTree::new(WidgetNode::widget(next).with_key("band"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    let range = world.get::<RangeSlider>(entity).unwrap();
+    assert_eq!(range.values(), [25.0, 85.0]);
+    assert_eq!(range.active_thumb, RangeThumb::Upper);
+}
+
+#[test]
 fn slider_range_declarations_validate_atomically_and_support_integer_values() {
     let mut world = World::new();
     let entity = WidgetTree::new(WidgetNode::integer_slider_range(
@@ -673,6 +1075,39 @@ fn invalid_grid_declaration_is_rejected_before_spawning_any_entities() {
 }
 
 #[test]
+fn breakpoint_grid_mounts_typed_columns_and_rejects_zero_columns() {
+    let mut world = World::new();
+    let grid = WidgetTree::new(WidgetNode::breakpoint_grid(
+        720,
+        2,
+        4,
+        [WidgetNode::label("Cell")],
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    assert_eq!(
+        world.get::<UiLayoutNode>(grid).unwrap().mode,
+        UiLayoutMode::BreakpointGrid {
+            breakpoint: 720,
+            narrow_columns: 2,
+            wide_columns: 4,
+        }
+    );
+    let before = world.iter_entities().count();
+    assert!(matches!(
+        WidgetTree::new(WidgetNode::breakpoint_grid(
+            720,
+            0,
+            4,
+            [WidgetNode::label("Invalid")],
+        ))
+        .spawn(&mut world, None),
+        Err(WidgetTreeError::InvalidLayout { .. })
+    ));
+    assert_eq!(world.iter_entities().count(), before);
+}
+
+#[test]
 fn data_table_declaration_spawns_validated_focusable_model() {
     let mut world = World::new();
     let table = DataTable {
@@ -700,6 +1135,134 @@ fn data_table_declaration_spawns_validated_focusable_model() {
             .is_err()
     );
     assert_eq!(query.iter(&world).count(), count);
+}
+
+#[test]
+fn changing_table_cells_preserves_label_role_key_and_layout() {
+    let mut world = World::new();
+    let mut table = DataTable {
+        columns: vec![crate::TableColumn::new("Name", 160.0)],
+        rows: vec![crate::TableRow {
+            id: 17,
+            cells: vec!["Cube".into()],
+        }],
+        ..DataTable::default()
+    };
+    let view = |table: DataTable| WidgetNode::data_table("Objects", table).with_key("objects");
+    let entity = WidgetTree::new(view(table.clone()))
+        .spawn(&mut world, None)
+        .unwrap();
+    let label_tick = world
+        .entity(entity)
+        .get_change_ticks::<Label>()
+        .unwrap()
+        .changed;
+    let role_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiRole>()
+        .unwrap()
+        .changed;
+    let key_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiKey>()
+        .unwrap()
+        .changed;
+    let layout_tick = world
+        .entity(entity)
+        .get_change_ticks::<UiLayoutNode>()
+        .unwrap()
+        .changed;
+    let model_tick = world
+        .entity(entity)
+        .get_change_ticks::<DataTable>()
+        .unwrap()
+        .changed;
+
+    world.increment_change_tick();
+    table.rows[0].cells[0] = "Sphere".into();
+    WidgetTree::new(view(table.clone()))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(world.get::<DataTable>(entity), Some(&table));
+    assert_ne!(
+        world
+            .entity(entity)
+            .get_change_ticks::<DataTable>()
+            .unwrap()
+            .changed,
+        model_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<Label>()
+            .unwrap()
+            .changed,
+        label_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiRole>()
+            .unwrap()
+            .changed,
+        role_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiKey>()
+            .unwrap()
+            .changed,
+        key_tick
+    );
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiLayoutNode>()
+            .unwrap()
+            .changed,
+        layout_tick
+    );
+}
+
+#[test]
+fn declarative_font_asset_changes_only_when_its_path_changes() {
+    let mut world = World::new();
+    let view = |path: &str| WidgetNode::label("STATUS").with_font_asset(path);
+    let entity = WidgetTree::new(view("fonts/eva/geist.ttf"))
+        .spawn(&mut world, None)
+        .unwrap();
+    let initial = world
+        .entity(entity)
+        .get_change_ticks::<UiFontAsset>()
+        .unwrap()
+        .changed;
+    world.increment_change_tick();
+    WidgetTree::new(view("fonts/eva/geist.ttf"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(
+        world
+            .entity(entity)
+            .get_change_ticks::<UiFontAsset>()
+            .unwrap()
+            .changed,
+        initial
+    );
+    WidgetTree::new(view("fonts/eva/geist-mono.ttf"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert_eq!(
+        world
+            .get::<UiFontAsset>(entity)
+            .map(|font| font.path.as_str()),
+        Some("fonts/eva/geist-mono.ttf")
+    );
+    WidgetTree::new(WidgetNode::label("STATUS"))
+        .reconcile(&mut world, entity)
+        .unwrap();
+    assert!(world.get::<UiFontAsset>(entity).is_none());
 }
 
 #[test]

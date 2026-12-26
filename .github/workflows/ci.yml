@@ -10,6 +10,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  eva-source-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install 'Pillow>=11,<13'
+      - name: Check Eva source inventory, audit, and 60 Hz media
+        run: python3 scripts/eva/check_coverage.py --check-upstream
+
   terminal-wasm-check:
     runs-on: ubuntu-latest
     steps:
@@ -140,6 +151,12 @@ jobs:
         run: |
           cargo test -p bbui --example assistant_showcase --locked benchmark_assistant_frames -- --ignored --nocapture --test-threads=1
           cargo test -p bbui --example text_effects --locked benchmark_ -- --ignored --nocapture --test-threads=1
+      - name: Render Eva terrain scan shader
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test -p bbui --example eva_topography_gallery --locked terrain_scan_shader_renders_surface -- --ignored --nocapture --test-threads=1
+          cargo test -p bbui --example eva_topography_gallery --locked gallery_expand_shows_only_selected_map_and_restores_all_cards -- --ignored --nocapture --test-threads=1
       - name: Upload NodeGraph GPU review captures
         if: always()
         uses: actions/upload-artifact@v4

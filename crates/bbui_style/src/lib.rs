@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus, UiNode, UiParent,
-    UiRoutedEvent, UiRoutedEvents, UiSystems, refresh_ui_hover, ui_components_changed_since,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
+    UiNode, UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, refresh_ui_hover,
 };
 use bbui_layout::{
     UiAlign, UiEdges, UiJustify, UiLayoutMode, UiLayoutNode, UiLength, compute_layout,
@@ -25,6 +25,9 @@ use bevy_ui::{BoxShadow, Val};
 
 mod theme;
 pub use theme::*;
+
+mod scope;
+pub use scope::*;
 
 mod editor;
 pub use editor::EditorRole;
@@ -55,6 +58,7 @@ impl Plugin for StylePlugin {
             .init_resource::<UiReducedMotion>()
             .init_resource::<UiStyleSheet>()
             .init_resource::<UiStyleResolutionCache>()
+            .init_resource::<UiThemeScopeChangeCache>()
             .init_resource::<UiStyleCollectorCursor>()
             .init_resource::<UiStyleResourceCursor>()
             .init_resource::<UiStyleMotionOutputs>()
@@ -64,6 +68,7 @@ impl Plugin for StylePlugin {
                 Update,
                 (
                     begin_motion_frame,
+                    collect_theme_scope_changes,
                     collect_style_component_changes_gated,
                     collect_style_resource_changes,
                     resolve_ui_styles_dirty,
@@ -79,6 +84,7 @@ impl Plugin for StylePlugin {
             .add_systems(
                 Update,
                 (
+                    collect_theme_scope_changes,
                     collect_style_component_changes_gated,
                     collect_style_resource_changes,
                     resolve_ui_styles_dirty,
@@ -110,11 +116,74 @@ impl Plugin for StylePlugin {
             UiLayoutNode,
             UiComputedStyle,
         );
+        app.add_observer(mark_theme_scope_removed);
     }
 }
 
 fn mark_style_component_removed<T: Component>(on: On<Remove<T>>, mut dirty: ResMut<UiDirty>) {
     dirty.mark(UiDirtyDomain::Style, on.entity);
+}
+
+#[derive(Resource, Default)]
+struct UiThemeScopeChangeCache(HashMap<Entity, UiThemeScope>);
+
+fn mark_theme_scope_removed(
+    on: On<Remove<UiThemeScope>>,
+    children: Query<&UiChildren>,
+    mut cache: ResMut<UiThemeScopeChangeCache>,
+    mut dirty: ResMut<UiDirty>,
+) {
+    let semantic_changed = cache
+        .0
+        .remove(&on.entity)
+        .is_some_and(|old| old.semantic().is_some());
+    if semantic_changed {
+        dirty.mark(UiDirtyDomain::Style, on.entity);
+    }
+    mark_theme_scope_subtree(on.entity, &children, &mut dirty, semantic_changed);
+}
+
+fn collect_theme_scope_changes(
+    changed: Query<(Entity, &UiThemeScope), Changed<UiThemeScope>>,
+    children: Query<&UiChildren>,
+    mut cache: ResMut<UiThemeScopeChangeCache>,
+    mut dirty: ResMut<UiDirty>,
+) {
+    for (entity, scope) in &changed {
+        let old = cache.0.insert(entity, scope.clone());
+        if old.as_ref() == Some(scope) {
+            continue;
+        }
+        let semantic_changed = old.as_ref().and_then(UiThemeScope::semantic) != scope.semantic();
+        if semantic_changed {
+            dirty.mark(UiDirtyDomain::Style, entity);
+        }
+        mark_theme_scope_subtree(entity, &children, &mut dirty, semantic_changed);
+    }
+}
+
+fn mark_theme_scope_subtree(
+    root: Entity,
+    children: &Query<&UiChildren>,
+    dirty: &mut UiDirty,
+    semantic_changed: bool,
+) {
+    let mut pending = vec![root];
+    while let Some(entity) = pending.pop() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+        if semantic_changed {
+            for domain in [
+                UiDirtyDomain::TextMeasure,
+                UiDirtyDomain::TextLayout,
+                UiDirtyDomain::TextSync,
+            ] {
+                dirty.mark(domain, entity);
+            }
+        }
+        if let Ok(descendants) = children.get(entity) {
+            pending.extend(descendants.0.iter().copied());
+        }
+    }
 }
 
 #[derive(Resource, Debug, Default)]
@@ -154,6 +223,7 @@ impl UiStylePaintOnlyOutputs {
 #[derive(Resource, Default)]
 struct UiStyleSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
 }

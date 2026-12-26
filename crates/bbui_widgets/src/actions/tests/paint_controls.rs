@@ -1,6 +1,249 @@
 use super::*;
 
 #[test]
+fn label_paint_color_repaints_without_changing_text_style() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let initial = Rgba(0.9, 0.1, 0.1, 1.0);
+    let updated = Rgba(0.1, 0.9, 0.1, 1.0);
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            Label::new("READING"),
+            LabelPaintColor(initial),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(0.0, 0.0, 100.0, 20.0),
+                clip: None,
+                z: 1,
+                content_size: [100.0, 20.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let painted_color = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { color, .. } => Some(*color),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(painted_color(&app), initial);
+    let style = app.world().get::<UiComputedStyle>(entity).cloned();
+    app.world_mut()
+        .get_mut::<LabelPaintColor>(entity)
+        .unwrap()
+        .0 = updated;
+    app.update();
+    assert_eq!(painted_color(&app), updated);
+    assert_eq!(app.world().get::<UiComputedStyle>(entity).cloned(), style);
+}
+
+#[test]
+fn retained_fill_paints_and_updates_in_the_widget_fragment() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let initial = Rgba(0.1, 0.2, 0.3, 1.0);
+    let updated = Rgba(0.3, 0.2, 0.1, 1.0);
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiVisualEffects::default().with_fill(crate::UiFillEffect::solid(initial, 4.0)),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(5.0, 7.0, 100.0, 20.0),
+                clip: None,
+                z: 1,
+                content_size: [100.0, 20.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let fill = |app: &App| {
+        let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+        assert_eq!(items.len(), 1);
+        match &items[0].primitive {
+            Primitive::RoundedRect {
+                rect,
+                radius,
+                color,
+            } => (*rect, *radius, *color),
+            other => panic!("expected retained rounded fill, got {other:?}"),
+        }
+    };
+    app.update();
+    let (rect, radius, color) = fill(&app);
+    assert_eq!(
+        rect,
+        bbui_render::ClipRect {
+            x: 5.0,
+            y: 7.0,
+            width: 100.0,
+            height: 20.0
+        }
+    );
+    assert_eq!(radius, 4.0);
+    assert_eq!(color, initial);
+    app.world_mut()
+        .get_mut::<UiVisualEffects>(entity)
+        .unwrap()
+        .fill = Some(crate::UiFillEffect::solid(updated, 4.0));
+    app.update();
+    assert_eq!(fill(&app).2, updated);
+}
+
+#[test]
+fn standard_tabs_apply_foreground_only_to_selected_option() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let ink = Rgba(0.02, 0.02, 0.03, 1.0);
+    let tabs = ChoiceTabs::new(["LOG", "MAP"], 1).with_selected_foregrounds([Some(ink), Some(ink)]);
+    let owner = WidgetTree::new(WidgetNode::choice_tabs(tabs))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(0.0, 0.0, 300.0, 34.0),
+        clip: None,
+        z: 1,
+        content_size: [300.0, 34.0],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&owner].items;
+    for (label, expected) in [("LOG", app.world().resource::<Theme>().text), ("MAP", ink)] {
+        assert!(items.iter().any(|item| matches!(&item.primitive,
+            Primitive::TextWrapped { text, color, .. } if text.as_str() == label && *color == expected
+        )));
+    }
+}
+
+#[test]
+fn countdown_tempo_lamp_bars_scale_with_density() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let owner = WidgetTree::new(
+        WidgetNode::choice_tabs(
+            ChoiceTabs::new(["STOP", "SLOW", "NORMAL", "RACING", "DANGER"], 2)
+                .with_treatment(crate::ChoiceTabsTreatment::LampBars),
+        )
+        .with_role("eva-countdown-tempo"),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let rect = UiRect::new(10.0, 20.0, 380.0, 86.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let bars = app.world().resource::<DisplayList>().widget_fragments()[&owner]
+        .items
+        .iter()
+        .filter_map(|item| match item.primitive {
+            Primitive::RoundedRect { rect, .. } if (rect.height - 12.0).abs() < 0.01 => Some(rect),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(bars.len(), 5);
+    assert!(bars.iter().all(|bar| bar.width > 40.0));
+}
+
+#[test]
+pub(super) fn plain_label_text_is_not_duplicated_as_an_editor_prefix() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let label = app
+        .world_mut()
+        .spawn((
+            Label::new("SYNC RATIO"),
+            TextBuffer::new("SYNC RATIO"),
+            UiTextLayout::default(),
+        ))
+        .id();
+    let field = app
+        .world_mut()
+        .spawn((
+            Label::new("Name"),
+            TextField::new("Ada"),
+            TextBuffer::new("Ada"),
+            UiTextLayout::text_field("Name"),
+        ))
+        .id();
+    sync_text_controls(app.world_mut());
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(label)
+            .map(|layout| layout.prefix.as_str()),
+        Some("")
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTextLayout>(field)
+            .map(|layout| layout.prefix.as_str()),
+        Some("Name: ")
+    );
+}
+
+#[test]
+pub(super) fn styled_label_paints_at_the_font_size_used_for_layout() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut style = UiComputedStyle::default();
+    style.properties.insert(
+        UiStyleProperty::FontSize,
+        bbui_style::UiStyleValue::Scalar(32.0),
+    );
+    let mut text_layout = UiTextLayout::default();
+    text_layout.line_break = Some(LineBreak::AnyCharacter);
+    app.world_mut().spawn((
+        UiNode,
+        Label::new("READOUT"),
+        text_layout,
+        style,
+        UiLayoutResult {
+            window,
+            rect: UiRect::new(0.0, 0.0, 240.0, 48.0),
+            clip: None,
+            z: 0,
+            content_size: [240.0, 48.0],
+            dpi_scale: 1.0,
+        },
+    ));
+    app.update();
+    assert!(
+        app.world()
+            .resource::<DisplayList>()
+            .widget_items()
+            .iter()
+            .any(|item| {
+                matches!(
+                    &item.primitive,
+                    Primitive::TextWrapped { style: Some(style), .. }
+                        if style.font.as_ref().is_some_and(|font|
+                            matches!(font.font_size, FontSize::Px(32.0)))
+                            && style.line_break == LineBreak::AnyCharacter
+                )
+            })
+    );
+}
+
+#[test]
 pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);
@@ -42,6 +285,128 @@ pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
         square[1].primitive,
         Primitive::RoundedRect { radius: 2.0, .. }
     ));
+}
+
+#[test]
+pub(super) fn switch_row_paints_one_surface_label_and_right_aligned_track() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("switch-row-square".into()),
+            Checkbox::new("POWER", true),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 45.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 45.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 45.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, radius: 4.0, .. }
+            if rect.x == 194.0 && rect.width == 44.0 && rect.height == 22.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "POWER"
+    )));
+}
+
+#[test]
+pub(super) fn eva_checkbox_row_paints_full_surface_and_source_box() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            Checkbox::new("ENGINE", true).with_treatment(crate::CheckboxTreatment::FramedRow),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 41.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 41.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, .. }
+            if rect.x == 10.0 && rect.width == 240.0 && rect.height == 41.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedBorder { rect, width: 1.5, .. }
+            if rect.x == 22.0 && rect.width == 18.0 && rect.height == 18.0
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::RoundedRect { rect, radius: 0.0, .. }
+            if rect.x == 27.5 && rect.y == 37.0 && rect.width == 7.0 && rect.height == 7.0
+    )));
+    assert!(!items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "✓"
+    )));
+    assert!(items.iter().any(|item| matches!(
+        &item.primitive,
+        Primitive::Text { text, .. } | Primitive::TextWrapped { text, .. }
+            if text == "ENGINE"
+    )));
+}
+
+#[test]
+pub(super) fn eva_radio_rows_paint_at_virtual_option_bounds() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiRole("eva-radio-group".into()),
+            RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0))
+                .with_row_metrics(crate::RadioRowMetrics::new(20, 41, 8)),
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(10.0, 20.0, 240.0, 110.0),
+                clip: None,
+                z: 1,
+                content_size: [240.0, 110.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.update();
+    let items = &app.world().resource::<DisplayList>().widget_fragments()[&entity].items;
+    for y in [40.0, 89.0] {
+        assert!(items.iter().any(|item| matches!(
+            &item.primitive,
+            Primitive::RoundedRect { rect, .. }
+                if rect.x == 10.0 && rect.y == y && rect.width == 240.0 && rect.height == 41.0
+        )));
+    }
 }
 
 #[test]

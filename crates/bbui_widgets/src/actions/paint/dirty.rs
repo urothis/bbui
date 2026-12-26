@@ -107,6 +107,15 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     inherited_state: Query<'w, 's, Entity, Or<(Changed<UiEnabled>, Changed<UiVisible>)>>,
     font_changes: Query<'w, 's, Entity, Changed<UiFontAsset>>,
     font_removals: RemovedComponents<'w, 's, UiFontAsset>,
+    face_changes: Query<'w, 's, Entity, Changed<UiFontFace>>,
+    face_removals: RemovedComponents<'w, 's, UiFontFace>,
+    table_header_face_changes: Query<'w, 's, Entity, Changed<TableHeaderFace>>,
+    table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
+    frame_treatment_removals: RemovedComponents<'w, 's, ControlFrameTreatment>,
+    centered_fit_removals: RemovedComponents<'w, 's, CenteredTextFit>,
+    label_color_changes: Query<'w, 's, Entity, Changed<LabelPaintColor>>,
+    label_color_removals: RemovedComponents<'w, 's, LabelPaintColor>,
+    meter_value_text_removals: RemovedComponents<'w, 's, MeterValueText>,
     children: Query<'w, 's, &'static UiChildren>,
 }
 
@@ -135,6 +144,8 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<UiVisualEffects>,
             Changed<crate::commands::PaletteActionText>,
             Changed<UiRole>,
+            Changed<ControlFrameTreatment>,
+            Changed<CenteredTextFit>,
             Changed<UiTextLayout>,
             Changed<TextBuffer>,
         )>,
@@ -178,6 +189,8 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<Tag>,
             Changed<Badge>,
             Changed<KeyboardHint>,
+            Changed<MeterValue>,
+            Changed<RangeSlider>,
         )>,
     >,
     models_a: Query<
@@ -223,6 +236,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<NodeGraphEditorState>,
             Changed<FileBrowserViewState>,
             Changed<SwitchVisuals>,
+            Changed<WidgetPaintOwner>,
         )>,
     >,
     accessibility: Query<
@@ -233,6 +247,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
             Changed<UiReadOnly>,
             Changed<UiKey>,
             Changed<bbui_core::UiAccessibleName>,
+            Changed<MeterValueText>,
             Changed<bbui_core::UiTab>,
             Changed<bbui_core::UiTabList>,
             Changed<crate::canvas::CanvasObjectControl>,
@@ -315,6 +330,33 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.font_removals.read() {
         mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
     }
+    for entity in &invalidations.face_changes {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in invalidations.face_removals.read() {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in &invalidations.table_header_face_changes {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in invalidations.table_header_face_removals.read() {
+        mark_widget_paint_subtree(entity, &invalidations.children, &mut dirty);
+    }
+    for entity in invalidations.frame_treatment_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in invalidations.centered_fit_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in &invalidations.label_color_changes {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in invalidations.label_color_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
+    for entity in invalidations.meter_value_text_removals.read() {
+        dirty.mark(UiDirtyDomain::Accessibility, entity);
+    }
     for entity in &base {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -361,15 +403,21 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 UiComputedStyle,
                 UiVisualEffects,
                 SwitchVisuals,
+                WidgetPaintOwner,
                 crate::commands::PaletteActionText,
                 UiRole,
+                ControlFrameTreatment,
+                CenteredTextFit,
                 UiTextLayout,
                 TextBuffer,
                 UiFontAsset,
+                UiFontFace,
+                TableHeaderFace,
                 Button,
                 Checkbox,
                 IconButton,
                 Label,
+                LabelPaintColor,
                 Tag,
                 Badge,
                 KeyboardHint,
@@ -377,6 +425,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 ChoiceTabs,
                 NumericField,
                 Slider,
+                RangeSlider,
                 TextField,
                 TextArea,
                 Dropdown,
@@ -419,12 +468,22 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 UiReadOnly,
                 UiKey,
                 bbui_core::UiAccessibleName,
+                MeterValueText,
                 bbui_core::UiTab,
                 bbui_core::UiTabList,
                 crate::IconButtonAssetState,
                 crate::PanelGroup,
                 RadioOptionControl,
             );
+            gate.removal_components = vec![
+                world.register_component::<UiFontAsset>(),
+                world.register_component::<UiFontFace>(),
+                world.register_component::<TableHeaderFace>(),
+                world.register_component::<ControlFrameTreatment>(),
+                world.register_component::<CenteredTextFit>(),
+                world.register_component::<LabelPaintColor>(),
+                world.register_component::<MeterValueText>(),
+            ];
             gate.initialized = true;
             world
                 .resource_mut::<UiDirty>()
@@ -433,8 +492,15 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 .resource_mut::<UiDirty>()
                 .mark_all(UiDirtyDomain::Accessibility);
         }
+        let gate = &mut *gate;
         let now = world.read_change_tick();
-        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last)
+            || gate
+                .removal_components
+                .iter()
+                .any(|component| world.removed_with_id(*component).next().is_some())
             || world
                 .get_resource_change_ticks::<Theme>()
                 .is_some_and(|ticks| ticks.is_changed(gate.last, now))

@@ -15,14 +15,15 @@ type HitTestStructuralChanged<'w, 's> = Query<
         Changed<UiVisible>,
         Changed<UiParent>,
         Changed<UiChildren>,
+        Changed<UiHitTestExclude>,
     )>,
 >;
 
 use crate::{
-    UiChildren, UiClickRecord, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
-    UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard, UiRect, UiTabIndex, UiVisible,
-    has_visible_focus_geometry, has_window_assignment, is_interactable_in_window,
-    ui_components_changed_since,
+    UiChildren, UiClickRecord, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiEnabled, UiFocus,
+    UiFocusable, UiHitBox, UiHitTestExclude, UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard,
+    UiRect, UiTabIndex, UiVisible, has_visible_focus_geometry, has_window_assignment,
+    is_interactable_in_window,
 };
 
 const DOUBLE_CLICK_SECONDS: f64 = 0.35;
@@ -39,6 +40,7 @@ pub(crate) struct UiHoverValidation {
 #[derive(Resource, Default)]
 struct UiHitTestSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
     last: Tick,
     initialized: bool,
 }
@@ -56,10 +58,14 @@ pub(crate) fn collect_hit_test_changes(world: &mut World) {
                 world.register_component::<UiParent>(),
                 world.register_component::<UiChildren>(),
                 world.register_component::<UiHitBox>(),
+                world.register_component::<UiHitTestExclude>(),
             ];
             gate.initialized = true;
         }
-        let changed = ui_components_changed_since(world, &gate.components, gate.last);
+        let gate = &mut *gate;
+        let changed = gate
+            .summary
+            .changed_since(world, &gate.components, gate.last);
         gate.last = world.read_change_tick();
         changed
     });

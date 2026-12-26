@@ -1,4 +1,424 @@
 use super::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
+use bevy::ui_render::prelude::UiMaterial;
+
+#[test]
+fn visual_scale_moves_render_group_without_repainting_fragment() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    let parent = app
+        .world_mut()
+        .spawn((
+            bbui_core::UiNode,
+            UiVisualScale(0.95),
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: Rect::new(100.0, 50.0, 100.0, 60.0),
+                clip: None,
+                z: 0,
+                content_size: [100.0, 60.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let child = app.world_mut().spawn(bbui_core::UiNode).id();
+    bbui_core::set_parent(app.world_mut(), child, parent).unwrap();
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            child,
+            1,
+            None,
+            vec![DrawItem {
+                clip,
+                z: 1,
+                primitive: Primitive::RoundedRect {
+                    rect: ClipRect {
+                        x: 110.0,
+                        y: 60.0,
+                        width: 50.0,
+                        height: 30.0,
+                    },
+                    radius: 0.0,
+                    color: Rgba(1.0, 1.0, 1.0, 1.0),
+                },
+            }],
+        ));
+    app.update();
+    let group_key = ClipGroupKey::new(clip, None).with_visual_scope(Some(parent));
+    let group = app.world().resource::<RenderCache>().clip_groups[&group_key].entity;
+    let transform = app.world().get::<UiTransform>(group).unwrap();
+    assert_eq!(transform.scale.x, 0.95);
+    assert_eq!(transform.translation.x, Val::Px(0.0));
+    assert!(matches!(transform.translation.y, Val::Px(value) if (value + 1.0).abs() < 1e-4));
+    app.world_mut()
+        .entity_mut(parent)
+        .insert(UiVisualScale(1.0));
+    app.update();
+    assert_eq!(
+        app.world().resource::<RenderCache>().clip_groups[&group_key].entity,
+        group
+    );
+    assert_eq!(app.world().get::<UiTransform>(group).unwrap().scale.x, 1.0);
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+}
+
+#[test]
+fn visual_scope_change_reparents_shaped_text() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    let parent = app
+        .world_mut()
+        .spawn((
+            bbui_core::UiNode,
+            UiLayoutResult {
+                window: Entity::PLACEHOLDER,
+                rect: Rect::new(0.0, 0.0, 200.0, 100.0),
+                clip: None,
+                z: 0,
+                content_size: [200.0, 100.0],
+                dpi_scale: 1.0,
+            },
+            UiPaint(Primitive::RoundedRect {
+                rect: clip,
+                radius: 0.0,
+                color: Rgba(0.1, 0.1, 0.1, 1.0),
+            }),
+        ))
+        .id();
+    let child = app.world_mut().spawn(bbui_core::UiNode).id();
+    bbui_core::set_parent(app.world_mut(), child, parent).unwrap();
+    let text = DrawItem {
+        clip,
+        z: 1,
+        primitive: Primitive::TextWrapped {
+            origin: [10.0, 10.0],
+            text: "ACTIVE".into(),
+            color: Rgba(1.0, 1.0, 1.0, 1.0),
+            max_width: 100.0,
+            wrap: false,
+            style: None,
+        },
+    };
+    let fragment = widget_fragment(child, 1, None, vec![text]);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(fragment.clone());
+    app.update();
+    let key = RenderKey::WidgetFragment(child, 0);
+    let original = cached_single_node(app.world().resource::<RenderCache>(), key);
+    app.world_mut()
+        .entity_mut(parent)
+        .insert(UiVisualScale(0.97));
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(fragment);
+    app.update();
+    let cache = app.world().resource::<RenderCache>();
+    assert_ne!(cached_single_node(cache, key), original);
+    assert_eq!(
+        cache.items[&key].clip_group,
+        Some(ClipGroupKey::new(clip, None).with_visual_scope(Some(parent)))
+    );
+    assert_eq!(
+        cache.items[&RenderKey::LayoutEntity(parent)].clip_group,
+        Some(ClipGroupKey::new(clip, None).with_visual_scope(Some(parent))),
+    );
+    app.world_mut().entity_mut(parent).remove::<UiVisualScale>();
+    app.update();
+    let cache = app.world().resource::<RenderCache>();
+    assert_eq!(
+        cache.items[&key].clip_group,
+        Some(ClipGroupKey::new(clip, None))
+    );
+    assert_eq!(
+        cache.items[&RenderKey::LayoutEntity(parent)].clip_group,
+        Some(ClipGroupKey::new(clip, None))
+    );
+}
+
+#[test]
+fn shared_styled_text_keeps_its_shaped_node_when_moved() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let entity = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    let style = SharedTextRenderStyle::new(TextRenderStyle {
+        font: Some(TextFont::from_font_size(18.0)),
+        line_height: None,
+        letter_spacing: LetterSpacing::default(),
+        justify: Justify::Left,
+        line_break: LineBreak::NoWrap,
+        effect: None,
+        horizontal_scale: 1.0,
+        transform: None,
+    });
+    let make_text = |x| DrawItem {
+        clip,
+        z: 1,
+        primitive: Primitive::TextShared {
+            origin: [x, 20.0],
+            text: "SHARED".into(),
+            color: Rgba(1.0, 1.0, 1.0, 1.0),
+            max_width: 120.0,
+            wrap: false,
+            style: style.clone(),
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(entity, 1, None, vec![make_text(20.0)]));
+    app.update();
+    let key = RenderKey::WidgetFragment(entity, 0);
+    let text_node = cached_single_node(app.world().resource::<RenderCache>(), key);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(entity, 1, None, vec![make_text(35.0)]));
+    app.update();
+    assert_eq!(
+        cached_single_node(app.world().resource::<RenderCache>(), key),
+        text_node
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTransform>(text_node)
+            .unwrap()
+            .translation
+            .x,
+        Val::Px(15.0)
+    );
+    assert_eq!(
+        app.world().get::<TextFont>(text_node).unwrap().font_size,
+        bevy::text::FontSize::Px(18.0)
+    );
+    let changed_identity = SharedTextRenderStyle::new((*style).clone());
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![DrawItem {
+                clip,
+                z: 1,
+                primitive: Primitive::TextShared {
+                    origin: [40.0, 20.0],
+                    text: "SHARED".into(),
+                    color: Rgba(1.0, 1.0, 1.0, 1.0),
+                    max_width: 120.0,
+                    wrap: false,
+                    style: changed_identity,
+                },
+            }],
+        ));
+    app.update();
+    assert_ne!(
+        cached_single_node(app.world().resource::<RenderCache>(), key),
+        text_node,
+        "a new immutable style identity must invalidate the shaped node"
+    );
+}
+
+#[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
+struct TestMaterial {
+    #[uniform(0)]
+    value: Vec4,
+}
+
+impl UiMaterial for TestMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "test-material.wgsl".into()
+    }
+}
+
+#[test]
+fn moving_text_reuses_shaped_node_and_unchanged_fragment_items() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    let entity = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    let background = DrawItem {
+        clip,
+        z: 0,
+        primitive: Primitive::RoundedRect {
+            rect: clip,
+            radius: 0.0,
+            color: Rgba(0.1, 0.1, 0.1, 1.0),
+        },
+    };
+    let make_text = |x, label: &str| DrawItem {
+        clip,
+        z: 1,
+        primitive: Primitive::TextWrapped {
+            origin: [x, 20.0],
+            text: label.into(),
+            color: Rgba(1.0, 1.0, 1.0, 1.0),
+            max_width: 120.0,
+            wrap: false,
+            style: None,
+        },
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![background.clone(), make_text(20.0, "ZONE")],
+        ));
+    app.update();
+    let bg_key = RenderKey::WidgetFragment(entity, 0);
+    let text_key = RenderKey::WidgetFragment(entity, 1);
+    let background_node = cached_single_node(app.world().resource::<RenderCache>(), bg_key);
+    let text_node = cached_single_node(app.world().resource::<RenderCache>(), text_key);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![background, make_text(35.0, "ZONE")],
+        ));
+    app.update();
+    let cache = app.world().resource::<RenderCache>();
+    assert_eq!(cached_single_node(cache, bg_key), background_node);
+    assert_eq!(cached_single_node(cache, text_key), text_node);
+    assert_eq!(app.world().get::<Text>(text_node).unwrap().0, "ZONE");
+    assert_eq!(
+        app.world().get::<Node>(text_node).unwrap().left,
+        Val::Px(20.0)
+    );
+    assert_eq!(
+        app.world()
+            .get::<UiTransform>(text_node)
+            .unwrap()
+            .translation
+            .x,
+        Val::Px(15.0)
+    );
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .upsert_widget_fragment(widget_fragment(
+            entity,
+            1,
+            None,
+            vec![rect_item(0, 0.0), make_text(35.0, "CHANGED")],
+        ));
+    app.update();
+    assert_ne!(
+        cached_single_node(app.world().resource::<RenderCache>(), text_key),
+        text_node
+    );
+}
+
+#[test]
+fn direct_custom_material_keeps_bloom_outset_when_layout_places_it() {
+    let paint = UiPaint(Primitive::CustomMaterial {
+        rect: ClipRect {
+            x: -16.0,
+            y: -12.0,
+            width: 132.0,
+            height: 104.0,
+        },
+        material: CustomMaterial::new(Handle::<TestMaterial>::default()),
+    });
+    let layout = UiLayoutResult {
+        window: Entity::PLACEHOLDER,
+        rect: Rect::new(20.0, 30.0, 100.0, 80.0),
+        clip: None,
+        z: 1,
+        content_size: [100.0, 80.0],
+        dpi_scale: 1.0,
+    };
+    let item = paint.draw_item(&layout);
+    assert!(
+        matches!(item.primitive, Primitive::CustomMaterial { rect, .. }
+        if rect == (ClipRect { x: 4.0, y: 18.0, width: 132.0, height: 104.0 }))
+    );
+}
+
+#[test]
+fn external_material_asset_change_keeps_the_render_node() {
+    let mut app = App::new();
+    app.insert_resource(Assets::<TestMaterial>::default());
+    app.add_plugins(BbuiRenderPlugin);
+    let handle = app
+        .world_mut()
+        .resource_mut::<Assets<TestMaterial>>()
+        .add(TestMaterial { value: Vec4::ZERO });
+    let rect = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+    };
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![DrawItem {
+            clip: rect,
+            z: 0,
+            primitive: Primitive::CustomMaterial {
+                rect,
+                material: CustomMaterial::new(handle.clone()),
+            },
+        }]);
+    app.update();
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(Entity, &MaterialNode<TestMaterial>), With<RenderedItem>>();
+    let (entity, node) = query.single(app.world()).unwrap();
+    assert_eq!(node.0, handle);
+    app.update();
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+    app.world_mut()
+        .resource_mut::<Assets<TestMaterial>>()
+        .get_mut(&handle)
+        .unwrap()
+        .value = Vec4::ONE;
+    app.update();
+    let (retained, node) = query.single(app.world()).unwrap();
+    assert_eq!(retained, entity);
+    assert_eq!(node.0, handle);
+    assert_eq!(
+        app.world()
+            .resource::<RenderSyncStats>()
+            .updated_render_entries,
+        0
+    );
+}
 
 #[test]
 pub(super) fn z_order_updates_reuse_unchanged_item_entities() {

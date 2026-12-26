@@ -1,0 +1,223 @@
+{
+  "source": "https://www.ff.bio/ui/evangelion",
+  "snapshot_date": "2026-12-18",
+  "components": [
+    {
+      "name": "Button",
+      "url": "https://www.ff.bio/ui/evangelion/components/button",
+      "parity": "verified"
+    },
+    {
+      "name": "Checkbox",
+      "url": "https://www.ff.bio/ui/evangelion/components/checkbox",
+      "parity": "verified"
+    },
+    {
+      "name": "Input & Textarea",
+      "url": "https://www.ff.bio/ui/evangelion/components/input",
+      "parity": "verified"
+    },
+    {
+      "name": "Radio Group",
+      "url": "https://www.ff.bio/ui/evangelion/components/radio",
+      "parity": "verified"
+    },
+    {
+      "name": "Segmented Control",
+      "url": "https://www.ff.bio/ui/evangelion/components/segmented-control",
+      "parity": "verified"
+    },
+    {
+      "name": "Select",
+      "url": "https://www.ff.bio/ui/evangelion/components/select",
+      "parity": "verified"
+    },
+    {
+      "name": "Slider",
+      "url": "https://www.ff.bio/ui/evangelion/components/slider",
+      "parity": "verified"
+    },
+    {
+      "name": "Switch",
+      "url": "https://www.ff.bio/ui/evangelion/components/switch",
+      "parity": "verified"
+    },
+    {
+      "name": "Toggle Group",
+      "url": "https://www.ff.bio/ui/evangelion/components/toggle-group",
+      "parity": "verified"
+    },
+    {
+      "name": "Accordion",
+      "url": "https://www.ff.bio/ui/evangelion/components/accordion",
+      "parity": "verified"
+    },
+    {
+      "name": "Alert",
+      "url": "https://www.ff.bio/ui/evangelion/components/alert",
+      "parity": "verified"
+    },
+    {
+      "name": "Badge",
+      "url": "https://www.ff.bio/ui/evangelion/components/badge",
+      "parity": "verified"
+    },
+    {
+      "name": "Card",
+      "url": "https://www.ff.bio/ui/evangelion/components/card",
+      "parity": "verified"
+    },
+    {
+      "name": "Collapsible",
+      "url": "https://www.ff.bio/ui/evangelion/components/collapsible",
+      "parity": "verified"
+    },
+    {
+      "name": "Stat Tile",
+      "url": "https://www.ff.bio/ui/evangelion/components/stat-tile",
+      "parity": "verified"
+    },
+    {
+      "name": "Status Plate",
+      "url": "https://www.ff.bio/ui/evangelion/components/status-plate",
+      "parity": "verified"
+    },
+    {
+      "name": "Alert Dialog",
+      "url": "https://www.ff.bio/ui/evangelion/components/alert-dialog",
+      "parity": "verified"
+    },
+    {
+      "name": "Alert Flash",
+      "url": "https://www.ff.bio/ui/evangelion/components/alert-flash",
+      "parity": "verified"
+    },
+    {
+      "name": "Dialog",
+      "url": "https://www.ff.bio/ui/evangelion/components/dialog",
+      "parity": "verified"
+    },
+    {
+      "name": "Emergency Hex",
+      "url": "https://www.ff.bio/ui/evangelion/components/emergency-hex",
+      "parity": "verified"
+    },
+    {
+      "name": "Emergency",
+      "url": "https://www.ff.bio/ui/evangelion/components/emergency",
+      "parity": "verified"
+    },
+    {
+      "name": "Popover",
+      "url": "https://www.ff.bio/ui/evangelion/components/popover",
+      "parity": "verified"
+    },
+    {
+      "name": "Toast",
+      "url": "https://www.ff.bio/ui/evangelion/components/toast",
+      "parity": "verified"
+    },
+    {
+      "name": "Tooltip",
+      "url": "https://www.ff.bio/ui/evangelion/components/tooltip",
+      "parity": "verified"
+    },
+    {
+      "name": "Tabs",
+      "url": "https://www.ff.bio/ui/evangelion/components/tabs",
+      "parity": "verified"
+    },
+    {
+      "name": "Area Chart",
+      "url": "https://www.ff.bio/ui/evangelion/components/area-chart",
+      "parity": "verified"
+    },
+    {
+      "name": "Bar Chart",
+      "url": "https://www.ff.bio/ui/evangelion/components/bar-chart",
+      "parity": "verified"
+    },
+    {
+      "name": "Line Chart",
+      "url": "https://www.ff.bio/ui/evangelion/components/line-chart",
+      "parity": "verified"
+    },
+    {
+      "name": "Hex Field",
+      "url": "https://www.ff.bio/ui/evangelion/components/hex-field",
+      "parity": "verified"
+    },
+    {
+      "name": "Connectors",
+      "url": "https://www.ff.bio/ui/evangelion/components/connectors",
+      "parity": "verified"
+    },
+    {
+      "name": "Countdown",
+      "url": "https://www.ff.bio/ui/evangelion/components/countdown",
+      "parity": "verified"
+    },
+    {
+      "name": "Logic Flow",
+      "url": "https://www.ff.bio/ui/evangelion/components/flow",
+      "parity": "verified"
+    },
+    {
+      "name": "Waveform",
+      "url": "https://www.ff.bio/ui/evangelion/components/waveform",
+      "parity": "media-adapted"
+    },
+    {
+      "name": "Progress",
+      "url": "https://www.ff.bio/ui/evangelion/components/progress",
+      "parity": "verified"
+    },
+    {
+      "name": "Meter",
+      "url": "https://www.ff.bio/ui/evangelion/components/meter",
+      "parity": "verified"
+    },
+    {
+      "name": "Level Bars",
+      "url": "https://www.ff.bio/ui/evangelion/components/level-bars",
+      "parity": "verified"
+    },
+    {
+      "name": "Phase Plot",
+      "url": "https://www.ff.bio/ui/evangelion/components/phase-plot",
+      "parity": "verified"
+    },
+    {
+      "name": "Scope",
+      "url": "https://www.ff.bio/ui/evangelion/components/scope",
+      "parity": "verified"
+    },
+    {
+      "name": "Offset Strips",
+      "url": "https://www.ff.bio/ui/evangelion/components/offset-strips",
+      "parity": "verified"
+    },
+    {
+      "name": "System Map",
+      "url": "https://www.ff.bio/ui/evangelion/components/system-map",
+      "parity": "verified"
+    },
+    {
+      "name": "Table",
+      "url": "https://www.ff.bio/ui/evangelion/components/table",
+      "parity": "verified"
+    },
+    {
+      "name": "Topographic Map",
+      "url": "https://www.ff.bio/ui/evangelion/components/topo-map",
+      "parity": "verified"
+    }
+  ],
+  "blocks": [
+    {
+      "name": "Sync Block",
+      "url": "https://www.ff.bio/ui/evangelion/blocks/sync-block",
+      "parity": "verified"
+    }
+  ]
+}

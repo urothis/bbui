@@ -33,6 +33,8 @@ pub(in crate::actions) fn node_graph_text_primitive(
             justify,
             line_break: LineBreak::NoWrap,
             effect: None,
+            horizontal_scale: 1.0,
+            transform: None,
         }),
     }
 }

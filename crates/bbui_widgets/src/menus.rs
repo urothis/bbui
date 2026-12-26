@@ -162,6 +162,8 @@ pub struct MenuControl {
     pub pie: Option<PieMenu>,
     pub width: f32,
     pub row_height: f32,
+    /// Gap between the trigger and a floating popover panel, in logical pixels.
+    pub popup_gap: f32,
     /// Set while a press on a closed trigger opens the popup for drag-to-pick.
     pub opened_by_pointer: bool,
     /// Pointer-down position on the trigger, used to distinguish a click from a drag-open.
@@ -185,6 +187,11 @@ impl MenuControl {
             pie: None,
             width: 220.0,
             row_height: 24.0,
+            popup_gap: if display == MenuDisplay::Popover {
+                8.0
+            } else {
+                0.0
+            },
             opened_by_pointer: false,
             press_position: None,
             context_position: None,

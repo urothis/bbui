@@ -9,12 +9,13 @@ use accesskit::{
     Role, SortDirection, Toggled,
 };
 use bbui_core::{
-    UiAccessibleName, UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable,
-    UiHitBox, UiLivePoliteness, UiLiveRegion, UiModalScopes, UiNode, UiParent, UiTab, UiTabList,
-    UiVisible,
+    AccessibilityNodeProviders, AccessibleProxyAction, UiAccessibleName, UiAccessibleProxy,
+    UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHitBox,
+    UiLivePoliteness, UiLiveRegion, UiModalScopes, UiNode, UiParent, UiTab, UiTabList, UiVisible,
 };
 use bbui_layout::UiLayoutResult;
 use bbui_render::UiWorldSurface;
+use bbui_style::UiRole;
 use bbui_text::UiReadOnly;
 use bbui_widgets::actions::{WidgetAction, WidgetActionKind, WidgetActionQueue};
 use bbui_widgets::{
@@ -22,14 +23,16 @@ use bbui_widgets::{
     CollectionItemControl, CollectionItemKind, ColorRamp, Combobox, CurveEditor, DataTable,
     DataTableCellControl, DataTableHeaderControl, Dropdown, DropdownOptionControl, FileBrowser,
     FileBrowserItem, HsvColorEditor, HsvColorField, IconButton, IconButtonAssetState,
-    IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, NodeGraph,
-    NodeGraphLinkControl, NodeGraphNodeControl, NodeGraphSocketControl, NumericExpressionVariables,
-    NumericField, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup,
-    RadioOptionControl, Slider, SocketDirection, TextArea, TextField, Tooltip, TreeModel,
+    IconButtonAssetStatus, Label, ListModel, MenuControl, MenuItemControl, MeterValue,
+    MeterValueText, NodeGraph, NodeGraphLinkControl, NodeGraphNodeControl, NodeGraphSocketControl,
+    NumericExpressionVariables, NumericField, NumericValue, Panel, PanelGroup, PreviewGrid,
+    Progress, RadioGroup, RadioOptionControl, RangeSlider, Slider, SocketDirection, TextArea,
+    TextField, ToggleButtonPressed, Tooltip, TreeModel,
 };
 use bevy::a11y::{AccessibilityNode, ActionRequest};
 use bevy::camera::RenderTarget;
 use bevy::ecs::system::SystemParam;
+use bevy::ecs::{change_detection::Tick, component::ComponentId};
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowRef};
@@ -42,6 +45,60 @@ pub(crate) struct AccessibilitySyncCache {
     prepared: bool,
     selected_socket: Option<Entity>,
     world_targets: HashSet<Entity>,
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct AccessibilityProviderGate {
+    components: Vec<ComponentId>,
+    last: Option<Tick>,
+}
+
+pub(crate) fn collect_registered_provider_changes(world: &mut World) {
+    if !world.contains_resource::<AccessibilityNodeProviders>() {
+        return;
+    }
+    world.init_resource::<AccessibilityProviderGate>();
+    let components: Vec<_> = world
+        .resource::<AccessibilityNodeProviders>()
+        .component_ids()
+        .collect();
+    let (last, changed, registry_changed) = {
+        let gate = world.resource::<AccessibilityProviderGate>();
+        let same = gate.components == components;
+        let changed = !same
+            || gate.last.is_some_and(|last| {
+                bbui_core::ui_components_changed_since(world, &components, last)
+            });
+        (gate.last, changed, !same)
+    };
+    let now = world.read_change_tick();
+    let removed: Vec<_> = components
+        .iter()
+        .flat_map(|component| world.removed_with_id(*component))
+        .collect();
+    let mut entities = if changed {
+        if let Some(last) = last {
+            world.resource_scope(|world, providers: Mut<AccessibilityNodeProviders>| {
+                providers.changed_entities(world, last, now)
+            })
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+    entities.extend(removed);
+    let mut dirty = world.resource_mut::<UiDirty>();
+    if last.is_none() || registry_changed {
+        dirty.mark_all(UiDirtyDomain::Accessibility);
+    } else {
+        for entity in entities {
+            dirty.mark(UiDirtyDomain::Accessibility, entity);
+        }
+    }
+    let mut gate = world.resource_mut::<AccessibilityProviderGate>();
+    gate.components = components;
+    gate.last = Some(now);
 }
 
 pub(crate) fn collect_accessibility_resource_changes(
@@ -343,6 +400,12 @@ pub fn sync_accessibility(world: &mut World) {
             }
             continue;
         }
+        if decorative_in_hierarchy(world, entity) {
+            if world.get::<AccessibilityNode>(entity).is_some() {
+                world.entity_mut(entity).remove::<AccessibilityNode>();
+            }
+            continue;
+        }
         let Some(mut node) = node_for(world, entity) else {
             if world.get::<AccessibilityNode>(entity).is_some() {
                 world.entity_mut(entity).remove::<AccessibilityNode>();
@@ -407,6 +470,24 @@ pub fn sync_accessibility(world: &mut World) {
     }
 }
 
+fn decorative_in_hierarchy(world: &World, entity: Entity) -> bool {
+    let mut current = Some(entity);
+    let mut depth = 0;
+    while let Some(at) = current {
+        if world.get::<UiRole>(at).is_some_and(|role| {
+            role.0 == "decorative" || (at == entity && role.0 == "presentation")
+        }) {
+            return true;
+        }
+        current = world.get::<UiParent>(at).map(|parent| parent.0);
+        depth += 1;
+        if depth > 1024 {
+            return true;
+        }
+    }
+    false
+}
+
 mod nodes;
 use nodes::*;
 
@@ -427,11 +508,13 @@ pub struct AccessControlQueries<'w, 's> {
     radios: Query<'w, 's, &'static RadioGroup>,
     choice_tabs: Query<'w, 's, &'static ChoiceTabs>,
     radio_options: Query<'w, 's, &'static RadioOptionControl>,
+    proxies: Query<'w, 's, &'static UiAccessibleProxy>,
     dropdown_options: Query<'w, 's, &'static DropdownOptionControl>,
     ramps: Query<'w, 's, &'static ColorRamp>,
     colors: Query<'w, 's, &'static HsvColorEditor>,
     numbers: Query<'w, 's, &'static NumericField>,
     sliders: Query<'w, 's, &'static Slider>,
+    ranges: Query<'w, 's, &'static RangeSlider>,
     numeric_variables: Query<'w, 's, &'static NumericExpressionVariables>,
     curves: Query<'w, 's, &'static CurveEditor>,
     collection_items: Query<'w, 's, &'static CollectionItemControl>,
@@ -476,6 +559,10 @@ fn numeric_set_action(value: f64, current: NumericValue) -> Option<WidgetActionK
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Bevy injects independent accessibility and widget action parameters"
+)]
 pub fn route_accessibility_actions(
     mut requests: MessageReader<ActionRequest>,
     nodes: Query<UiNodeState<'_>, With<UiNode>>,
@@ -484,6 +571,7 @@ pub fn route_accessibility_actions(
     link_selection: Option<ResMut<AccessibilityLinkSelection>>,
     mut focus: ResMut<UiFocus>,
     mut actions: ResMut<WidgetActionQueue>,
+    mut proxy_actions: Option<MessageWriter<AccessibleProxyAction>>,
 ) {
     let mut link_selection = link_selection;
     for request in requests.read() {
@@ -541,6 +629,7 @@ pub fn route_accessibility_actions(
                     .get(target)
                     .map(|option| option.owner)
             })
+            .or_else(|_| controls.proxies.get(target).map(|proxy| proxy.owner))
             .unwrap_or(target);
         match request.action {
             Action::Focus => {
@@ -548,6 +637,18 @@ pub fn route_accessibility_actions(
                     focus.state_mut(layout.window).focused = Some(focus_target);
                     focus.focused = Some(focus_target);
                 }
+                if let Ok(proxy) = controls.proxies.get(target)
+                    && proxy.enabled
+                    && let Some(writer) = proxy_actions.as_mut()
+                {
+                    writer.write(AccessibleProxyAction {
+                        target,
+                        owner: proxy.owner,
+                        action: Action::Focus,
+                    });
+                }
+                // The map owns the keyboard focus; individual semantic nodes
+                // still expose their bounds and direct Click action.
             }
             Action::Blur => {
                 if focus.focused == Some(focus_target) {
@@ -573,6 +674,16 @@ pub fn route_accessibility_actions(
                             option.owner,
                             WidgetActionKind::ChooseOption(option.index),
                         ));
+                    }
+                } else if let Ok(proxy) = controls.proxies.get(target) {
+                    if proxy.enabled
+                        && let Some(writer) = proxy_actions.as_mut()
+                    {
+                        writer.write(AccessibleProxyAction {
+                            target,
+                            owner: proxy.owner,
+                            action: request.action,
+                        });
                     }
                 } else if let Ok(header) = controls.table_headers.get(target) {
                     if header.sortable {
@@ -773,6 +884,15 @@ pub fn route_accessibility_actions(
                         target,
                         WidgetActionKind::HsvColorSetHex(value.to_string()),
                     ));
+                } else if let Some(ActionData::Value(value)) = &request.data
+                    && controls.ranges.get(target).is_ok()
+                {
+                    if let Ok(value) = value.parse::<f64>() {
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::SetNumber(value),
+                        ));
+                    }
                 } else if let Some(ActionData::Value(value)) = &request.data {
                     let field = controls.numbers.get(target).ok().or_else(|| {
                         controls
@@ -796,7 +916,12 @@ pub fn route_accessibility_actions(
                         ));
                     }
                 } else if let Some(ActionData::NumericValue(value)) = &request.data {
-                    if let Ok(header) = controls.table_headers.get(target) {
+                    if controls.ranges.get(target).is_ok() {
+                        actions.push(WidgetAction::new(
+                            target,
+                            WidgetActionKind::SetNumber(*value),
+                        ));
+                    } else if let Ok(header) = controls.table_headers.get(target) {
                         actions.push(WidgetAction::new(
                             target,
                             WidgetActionKind::DataTableResizeColumn {

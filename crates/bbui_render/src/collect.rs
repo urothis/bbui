@@ -17,11 +17,13 @@ pub(super) fn collect_render_changes(
     changed_paints: Query<Entity, Or<(Changed<UiLayoutResult>, Changed<UiPaint>)>>,
     changed_parents: Query<Entity, Changed<UiParent>>,
     changed_cameras: Query<Entity, Changed<Camera>>,
+    added_visual_scales: Query<Entity, Added<UiVisualScale>>,
     hierarchy_query: Query<(Entity, Option<&UiParent>)>,
     mut removed_paints: RemovedComponents<UiPaint>,
     mut removed_layouts: RemovedComponents<UiLayoutResult>,
     mut removed_parents: RemovedComponents<UiParent>,
     mut removed_cameras: RemovedComponents<Camera>,
+    mut removed_visual_scales: RemovedComponents<UiVisualScale>,
     mut dirty: ResMut<UiDirty>,
 ) {
     let changed_parent_entities: Vec<_> = changed_parents.iter().collect();
@@ -51,6 +53,14 @@ pub(super) fn collect_render_changes(
             cache.layout_order.contains_key(entity) || cache.fragment_keys.contains_key(entity)
         })
         .collect();
+    for entity in added_visual_scales
+        .iter()
+        .chain(removed_visual_scales.read())
+    {
+        scoped_entities.extend(cached_subtree(&cache, entity).into_iter().filter(|entity| {
+            cache.layout_order.contains_key(entity) || cache.fragment_keys.contains_key(entity)
+        }));
+    }
     for camera in changed_camera_entities
         .iter()
         .chain(removed_camera_entities.iter())

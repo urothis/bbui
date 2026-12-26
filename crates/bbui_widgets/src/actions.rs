@@ -4,36 +4,41 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
+use crate::visual_effects::switch_role_shape;
 use crate::{
-    Badge, BadgeContent, Button, Canvas, Checkbox, CheckboxValue, ChoiceTabs, ChoiceTabsCorners,
-    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, CurveEditor, DataTable, Dropdown,
-    DropdownOptionControl, DropdownPopupState, FileBrowser, FileSort, FileView, HsvColorEditor,
-    HsvColorEditorState, HsvColorField, IconButton, IconButtonAsset, IndicatorGradient,
-    IndicatorTone, InputGroup, Interpolation, KeyboardHint, Label, LinkEndpoint, ListModel,
-    MenuControl, MenuDisplay, MenuItemControl, NodeCategory, NodeGraph, NodeGraphError,
-    NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket, NumericExpressionVariables, NumericField,
-    NumericFieldKind, NumericValue, Panel, PanelGroup, PreviewGrid, Progress, RadioGroup, Slider,
-    SocketDirection, SocketId, SocketPlacement, SocketType, SwitchVisuals, Tag, TagAppearance,
-    TextArea, TextField, Tooltip, TreeModel, UiEffectColor, UiVisualEffects, WidgetTree,
+    Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment,
+    CheckboxValue, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment,
+    ChoiceTabsVariant, ColorChannel, ColorRamp, Combobox, ControlFrameTreatment, CurveEditor,
+    DataTable, Dropdown, DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState,
+    DropdownTreatment, FileBrowser, FileSort, FileView, HsvColorEditor, HsvColorEditorState,
+    HsvColorField, IconButton, IconButtonAsset, IndicatorGradient, IndicatorTone, InputGroup,
+    Interpolation, KeyboardHint, Label, LabelPaintColor, LinkEndpoint, ListModel, MenuControl,
+    MenuDisplay, MenuItemControl, MeterValue, MeterValueText, NodeCategory, NodeGraph,
+    NodeGraphError, NodeGraphTypeRegistry, NodeId, NodeModel, NodeSocket,
+    NumericExpressionVariables, NumericField, NumericFieldKind, NumericValue, Panel, PanelGroup,
+    PanelHeaderLayout, PopoverPanel, PreviewGrid, Progress, RadioGroup, RangeSlider, RangeThumb,
+    Slider, SocketDirection, SocketId, SocketPlacement, SocketType, SwitchMotion,
+    SwitchRoleRegistry, SwitchVisuals, Tag, TagAppearance, TextArea, TextField, Tooltip, TreeModel,
+    UiEffectColor, UiVisualEffects, WidgetPaintOwner, WidgetTree,
     declarative::{
         CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
         DataTableCellControl, DataTableHeaderControl, FileBrowserItem, FileBrowserViewState,
         NodeGraphEditorState, NodeGraphGesture, NodeGraphLinkControl, NodeGraphNodeControl,
-        NodeGraphSocketControl, RadioOptionControl,
+        NodeGraphSocketControl, RadioOptionControl, TableHeaderFace,
     },
     gestures::{NumericGesture, NumericModifiers, NumericTarget},
     menus::{PopupSide, PopupState},
 };
 use bbui_core::{
-    TextSelection, UiChildren, UiDirty, UiDirtyBatch, UiDirtyDomain, UiEnabled, UiFocus,
-    UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode, UiParent,
-    UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible,
+    TextSelection, UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain,
+    UiEnabled, UiFocus, UiFocusable, UiHitBox, UiKey, UiKeyCode, UiLiveRegion, UiModifiers, UiNode,
+    UiParent, UiPointerButton, UiRect, UiRoutedEvent, UiRoutedEvents, UiSystems, UiTab, UiVisible,
     detach_from_parent, is_interactable, is_interactable_in_window, set_parent,
     ui_components_changed_since,
 };
 use bbui_layout::{
     Rect, UiContentReveal, UiFixedLayoutRoot, UiLayoutMode, UiLayoutNode, UiLayoutResult,
-    UiLayoutRoot, UiWheelHandled,
+    UiLayoutRoot, UiWheelHandled, UiWrapRowsIntrinsic,
 };
 use bbui_render::{
     ClipRect, DisplayList, DrawItem, Primitive, TextEffectRender, TextRenderStyle,
@@ -45,8 +50,8 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    TextBuffer, TextLayout, UiFontAsset, UiReadOnly, UiSubmitOnEnter, UiTextBuffer, UiTextLayout,
-    resolve_text_font, ui_default_text_font,
+    BevyTextLayoutConfig, TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly,
+    UiSubmitOnEnter, UiTextBuffer, UiTextLayout, resolve_text_font, ui_default_text_font,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -58,10 +63,67 @@ use bevy_ecs::observer::On;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::{QueryFilter, QueryState};
 use bevy_ecs::system::SystemParam;
-use bevy_text::{Font, FontCx, FontSize, LayoutCx, LineBreak, LineHeight, TextFont, TextPipeline};
+use bevy_text::{
+    Font, FontCx, FontSize, LayoutCx, LetterSpacing, LineBreak, LineHeight, TextFont, TextPipeline,
+};
 
 mod records;
 pub use records::*;
+
+/// The resolved geometry and ordering shared by a registered widget painter.
+/// A plugin reads this after `collect_widget_paint`, then publishes a keyed
+/// `WidgetRenderFragment` without traversing the hierarchy itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WidgetPaintContext {
+    pub rect: Rect,
+    pub clip: ClipRect,
+    pub z: i32,
+    pub order: u64,
+    pub target_camera: Option<Entity>,
+}
+
+pub fn widget_paint_context(world: &World, entity: Entity) -> Option<WidgetPaintContext> {
+    let layout = world.get::<UiLayoutResult>(entity)?;
+    let order = world.get_resource::<WidgetPaintCache>()?.order(entity)?;
+    let target_camera = world
+        .get::<bevy_camera::Camera>(layout.window)
+        .map(|_| layout.window);
+    WidgetPaintContext::from_layout(layout, order, target_camera)
+}
+
+/// Resolve the inherited theme and entity style for a package-owned painter.
+/// Call this only when rebuilding a dirty fragment.
+pub fn widget_paint_theme(world: &World, entity: Entity) -> Theme {
+    styled_theme(world, entity, bbui_style::theme_for_entity(world, entity))
+}
+
+impl WidgetPaintContext {
+    pub fn from_layout(
+        layout: &UiLayoutResult,
+        order: u64,
+        target_camera: Option<Entity>,
+    ) -> Option<Self> {
+        let clip = layout
+            .clip
+            .map_or(Some(layout.rect), |clip| clip.intersection(layout.rect))?;
+        Some(Self {
+            rect: layout.rect,
+            clip: ClipRect::from(clip),
+            z: layout.z,
+            order,
+            target_camera,
+        })
+    }
+
+    pub fn fragment(self, entity: Entity, items: Vec<DrawItem>) -> WidgetRenderFragment {
+        WidgetRenderFragment {
+            entity,
+            order: self.order,
+            target_camera: self.target_camera,
+            items,
+        }
+    }
+}
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 struct TextEditDraft {
@@ -121,6 +183,16 @@ struct SliderDrag {
     before: NumericValue,
     min: Option<NumericValue>,
     max: Option<NumericValue>,
+    track_left: f32,
+    track_right: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RangeSliderDrag {
+    target: Entity,
+    before: [f64; 2],
+    bounds: [f64; 2],
+    thumb: RangeThumb,
     track_left: f32,
     track_right: f32,
 }
@@ -203,9 +275,11 @@ struct PanelReorderGesture {
 #[derive(Resource, Debug, Default)]
 pub struct WidgetInteractionState {
     modifiers: HashMap<Entity, UiModifiers>,
+    pressed_buttons: HashMap<Entity, Entity>,
     checkbox_paints: HashMap<Entity, PaintTransaction>,
     numeric_scrubs: HashMap<Entity, NumericScrub>,
     slider_drags: HashMap<Entity, SliderDrag>,
+    range_slider_drags: HashMap<Entity, RangeSliderDrag>,
     color_ramp_drags: HashMap<Entity, ColorRampDrag>,
     hsv_color_drags: HashMap<Entity, HsvColorDrag>,
     curve_editor_drags: HashMap<Entity, CurveEditorDrag>,
@@ -225,6 +299,7 @@ impl WidgetInteractionState {
             targets.insert(scrub.entity);
         }
         targets.extend(self.slider_drags.values().map(|drag| drag.target));
+        targets.extend(self.range_slider_drags.values().map(|drag| drag.target));
         targets.extend(self.color_ramp_drags.values().map(|drag| drag.target));
         targets.extend(self.hsv_color_drags.values().map(|drag| drag.target));
         targets.extend(self.curve_editor_drags.values().map(|drag| drag.target));
@@ -331,7 +406,7 @@ impl Drop for PaintFragmentGuard<'_> {
 }
 
 #[derive(Resource, Debug, Default)]
-struct WidgetPaintCache {
+pub struct WidgetPaintCache {
     prepared: bool,
     focus_active_window: Option<Entity>,
     focus_targets: Vec<FocusTargetSnapshot>,
@@ -340,6 +415,8 @@ struct WidgetPaintCache {
     node_graph_output_measurements:
         HashMap<Entity, HashMap<NodeId, NodeGraphOutputLabelMeasurements>>,
     text_measurements: HashMap<Entity, (String, f32)>,
+    shared_text_measurements: HashMap<String, f32>,
+    shared_text_measurement_order: VecDeque<String>,
     fragments: HashSet<Entity>,
     checkbox_static_stamps: HashMap<Entity, CheckboxPaintStaticStamp>,
     paint_ranks: HashMap<Entity, u64>,
@@ -356,6 +433,12 @@ struct WidgetPaintCache {
     published_fragments: usize,
 }
 
+impl WidgetPaintCache {
+    pub fn order(&self, entity: Entity) -> Option<u64> {
+        self.paint_ranks.get(&entity).copied()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct CheckboxPaintStaticStamp {
     checkbox: Tick,
@@ -369,6 +452,8 @@ struct CheckboxPaintStaticStamp {
 #[derive(Resource, Debug, Default)]
 struct WidgetPaintSummaryGate {
     components: Vec<ComponentId>,
+    summary: UiComponentSummaryCache,
+    removal_components: Vec<ComponentId>,
     last: Tick,
     initialized: bool,
 }
@@ -405,6 +490,10 @@ struct WidgetControlOptionItems {
 #[derive(Debug, Clone, PartialEq)]
 struct ChoiceTabOptionStamp {
     model_changed: Option<u32>,
+    font_face_changed: Option<u32>,
+    text_layout_changed: Option<u32>,
+    computed_style_changed: Option<u32>,
+    theme_changed: Option<u32>,
     options_len: usize,
     selected: usize,
     enabled: bool,
@@ -793,6 +882,9 @@ use file_click::*;
 mod options;
 use options::*;
 
+mod choice_tab_geometry;
+use choice_tab_geometry::*;
+
 mod file_browser;
 use file_browser::*;
 pub(crate) use file_browser::{redo_file_browser_filter_draft, undo_file_browser_filter_draft};
@@ -830,7 +922,8 @@ mod panel_sync;
 pub use panel_sync::sync_panel_children;
 use panel_sync::*;
 pub use panels::{
-    menu_progress_binding, panel_progress_binding, sync_menu_animations, sync_panel_animations,
+    menu_progress_binding, panel_header_contains, panel_progress_binding, sync_menu_animations,
+    sync_panel_animations,
 };
 
 mod menu_sync;
@@ -861,7 +954,9 @@ use text_sync::*;
 
 mod paint;
 pub use paint::collect_widget_paint;
+pub use paint::text::{measured_text_width_with_font, styled_text_primitive};
 use paint::*;
+pub use paint::{FittedText, paint_fitted_text, paint_fitted_text_with_measured_width};
 
 #[cfg(test)]
 #[path = "actions/tests.rs"]

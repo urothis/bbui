@@ -20,6 +20,7 @@ pub(super) fn uses_theme_font_size(primitive: &Primitive) -> bool {
             .as_ref()
             .and_then(|style| style.font.as_ref())
             .is_none(),
+        Primitive::TextShared { style, .. } => style.font.is_none(),
         _ => false,
     }
 }
@@ -30,6 +31,7 @@ pub(super) fn uses_theme_line_height(primitive: &Primitive) -> bool {
         Primitive::TextWrapped { style, .. } => {
             style.as_ref().and_then(|style| style.line_height).is_none()
         }
+        Primitive::TextShared { style, .. } => style.line_height.is_none(),
         _ => false,
     }
 }
@@ -60,6 +62,14 @@ pub(super) fn spawn_primitive(
     output: &mut RenderedNodes,
 ) {
     match &item.primitive {
+        Primitive::CustomMaterial { rect, material } if valid_clip(*rect) => {
+            output.push(material.spawn(
+                parent,
+                positioned_node(*rect, item.clip),
+                item.z,
+                context.local_z,
+            ));
+        }
         Primitive::RoundedRect {
             rect,
             radius,
@@ -224,18 +234,33 @@ pub(super) fn spawn_primitive(
                 true,
             ));
         }
-        Primitive::TextWrapped {
-            origin,
-            text,
-            color,
-            max_width,
-            wrap,
-            style,
-        } if origin.iter().all(|value| value.is_finite())
-            && max_width.is_finite()
-            && *max_width > 0.0
-            && !text.is_empty() =>
-        {
+        Primitive::TextWrapped { .. } | Primitive::TextShared { .. } => {
+            let (origin, text, color, max_width, wrap, style) = match &item.primitive {
+                Primitive::TextWrapped {
+                    origin,
+                    text,
+                    color,
+                    max_width,
+                    wrap,
+                    style,
+                } => (origin, text, color, max_width, wrap, style.as_ref()),
+                Primitive::TextShared {
+                    origin,
+                    text,
+                    color,
+                    max_width,
+                    wrap,
+                    style,
+                } => (origin, text, color, max_width, wrap, Some(style.as_ref())),
+                _ => return,
+            };
+            if !origin.iter().all(|value| value.is_finite())
+                || !max_width.is_finite()
+                || *max_width <= 0.0
+                || text.is_empty()
+            {
+                return;
+            }
             let bundle = (
                 Node {
                     position_type: PositionType::Absolute,
@@ -301,6 +326,25 @@ pub(super) fn spawn_primitive(
                 } else {
                     spawn_item_node(parent, bundle, item.z, context.local_z, true)
                 };
+            if let Some(transform) = style.as_ref().and_then(|style| style.transform) {
+                parent.commands().entity(entity).insert(transform);
+            } else if let Some(scale) = style
+                .as_ref()
+                .map(|style| style.horizontal_scale)
+                .filter(|scale| scale.is_finite() && *scale > 0.0 && *scale != 1.0)
+            {
+                // Bevy scales UI nodes around their center. Text horizontal
+                // scaling follows the text origin so callers can position and
+                // center scaled glyphs using their measured advance.
+                let transform = UiTransform {
+                    translation: bevy::ui::Val2::new(
+                        Val::Px(-0.5 * (1.0 - scale) * *max_width),
+                        Val::Px(0.0),
+                    ),
+                    ..UiTransform::from_scale(Vec2::new(scale, 1.0))
+                };
+                parent.commands().entity(entity).insert(transform);
+            }
             output.push(entity);
         }
         Primitive::Image { rect, asset_id } if valid_clip(*rect) => {
@@ -382,7 +426,11 @@ pub(super) fn spawn_primitive(
                 ));
             }
         }
-        Primitive::Bezier { .. } | Primitive::BezierGradient { .. } => {
+        Primitive::Bezier { .. }
+        | Primitive::BezierGradient { .. }
+        | Primitive::SlantedBar { .. }
+        | Primitive::PolygonBar { .. }
+        | Primitive::BezierArea { .. } => {
             if let (Some(values), Some(material)) =
                 (bezier_material_values(item), context.bezier_material)
             {

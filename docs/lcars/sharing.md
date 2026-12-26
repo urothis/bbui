@@ -1,0 +1,101 @@
+# Sharing behavior between EVA and LCARS
+
+[Reference board](README.md) · [Series and film comparisons](across-series.md) · [EVA source at the reviewed revision](https://github.com/urothis/bbui/tree/d1a587300f82a30b2cc7f2eaff22fd3220efcb85/crates/bbui_eva/src)
+
+## Reusable theme
+
+The [LCARS package](../../crates/bbui_lcars/README.md) owns the console geometry, color and type tokens. BBUI owns rectangle fills, scoped themes, selection state and input handling. Both plugins use [BBUI’s shared Barlow registration](../../crates/bbui_text/src/embedded_fonts.rs). The original EVA family name stays available for saved typography overrides. Either theme can load the face independently. The [geometry gallery](geometry.png) exercises both default and compact dimensions.
+
+## Science console
+
+[![Previous console, TNG Brothers reference and revised console](comparison.png)](comparison.png)
+
+[Original prototype](console-before.png) · [First refinement](console-pass1.png) · [TNG reference](frames/12-brothers-1-r.jpg) · [Current GPU capture](console.png)
+
+Both BBUI captures on the board use an 800 × 600 viewport. The [Brothers command panel](https://www.ex-astris-scientia.org/observations/brothers.htm) sets the proportions for the 98 px rail, dense readouts, split divider and right-aligned text. The rounded keys are a separate reference from [The Game](https://www.ex-astris-scientia.org/observations/thegame.htm).
+
+| Feature | First refinement | Current console |
+| --- | --- | --- |
+| Type | League Gothic | Barlow Condensed Medium at 67% horizontal scale for headings and reports. Numerals use 68% and channel keys use natural width. |
+| Telemetry | Six headings with three rows of readings | Six banks of five numeric rows. Each row has three zero-padded fields, giving 90 readings. |
+| Divider | Continuous rules with a short color break | A recessed pair of periwinkle and amber marks. The rules narrow around the opening and return to full thickness on the right. |
+| Channel selection | Small check marks | Rounded keys with ink captions and an explicit ON or OFF state. Amber indicates checked and periwinkle indicates unchecked. |
+
+[![TNG compact keys from The Game](frames/10-thegame-1-r.jpg)](frames/10-thegame-1-r.jpg)
+
+The still shows key shapes and color groups. Mapping those colors to checked states and adding state labels are BBUI interaction choices. Native checkboxes retain stable accessible names when the captions change.
+
+| Voyager · Flashback | DS9 · The Collaborator |
+| --- | --- |
+| [![Voyager log](frames/monitor-voy-flashback.jpg)](frames/monitor-voy-flashback.jpg) | [![DS9 table](frames/monitor-ds913-status-thecollaborator.jpg)](frames/monitor-ds913-status-thecollaborator.jpg) |
+| The [Voyager monitor](https://www.ex-astris-scientia.org/inconsistencies/monitors_voy.htm) supports the dense header and separated report blocks. The oblique angle limits direct measurements. | The [DS9 monitor](https://www.ex-astris-scientia.org/inconsistencies/monitors_ds9.htm) shows aligned columns across the divider. Its yellow-green palette belongs to a separate treatment. |
+
+Run `cargo run -p bbui_lcars --example console`. Choose a rail key to switch the report. Press it again for standby. The three sensor checkboxes update the channel count independently and retain their state across pages.
+
+The [console geometry](../../crates/bbui_lcars/src/lib.rs) provides a plate, paired elbows, split bands and slots for telemetry and status. The [example](../../crates/bbui_lcars/examples/console.rs) uses the existing [OFL Barlow Condensed subset](../../assets/fonts/eva/README.md) as an approximation. It has no runtime dependency on EVA. The readings are sample data. The controls retain descriptive labels and native checkbox interaction. The colors are visual estimates from a remastered capture. Narrow displays and exact production lettering remain unverified.
+
+[ToggleGroupState and CheckboxGroupState](../../crates/bbui_widgets/src/group_state.rs) own the keys, ordered selection and arbitrary row data. The [EVA adapters](../../crates/bbui_eva/src/controls.rs) keep their view methods and public error names. The [LCARS example](../../crates/bbui_lcars/examples/console.rs) supplies its own labels and uses native button activation and checkbox value events. Press toggles membership while repeating an absolute checkbox value is idempotent.
+
+Run `cargo test -p bbui_lcars --example console -- --include-ignored` to test reconciliation and regenerate this preview on a GPU. The capture checks the elbows, recessed marks, rail buttons, 30 telemetry groups, key shapes and colors, title, status line and footer. The comparison board records this revision and the preserved previous capture.
+
+## Native controls
+
+[LCARS control gallery](controls.png) · [Control builders](../../crates/bbui_lcars/src/controls.rs) · [Interactive example](../../crates/bbui_lcars/examples/console/controls.rs)
+
+EVA and LCARS share BBUI buttons, choice navigation, radio option geometry and slider models. The choice builder derives the tab-list role from tab semantics. Segmented mode selectors keep selection semantics. Both radio adapters use the same row metrics for height and hit testing. The scalar and range sliders share BBUI’s framed track treatment and numeric input handling.
+
+## Shared selection
+
+![Native LCARS tabs and EVA radio buttons sharing the log selection](shared-selection.png)
+
+Run `cargo run -p bbui --example shared_selection`. Choose NAVIGATION in the LCARS-style tabs and watch POSITION become selected in EVA. Choose ROSTER in EVA and the tabs switch to PERSONNEL. These controls use different labels and orders for the same three pages.
+
+The [Voyager log](frames/monitor-voy-flashback.jpg), [DS9 personnel file](frames/monitor-ds947-display-thedarknessandthelight.jpg) and [TNG command panel](frames/12-brothers-1-r.jpg) suggested the sample pages. The [example](../../crates/bbui/examples/shared_selection.rs) tests interaction and deliberately uses native controls. The LCARS selector uses scoped theme tokens.
+
+[OptionValues](../../crates/bbui_widgets/src/option_values.rs) stores unique IDs in display order. Use `OptionValues::from_pairs` to preserve label order or `bind_optional` to resolve an optional selection and attach the IDs to the control. Use `index_of` for a required choice or `selected_index` for an optional one. Resolve `WidgetValue::Option` through the emitting control's `value_at` before reordering the options. A cleared or out-of-range index returns `None`. Duplicate IDs and unknown host selections return errors.
+
+[EVA's radio and select adapters](../../crates/bbui_eva/src/controls.rs) re-export the same component and error as `EvaOptionValues` and `EvaOptionError`. Existing ECS queries and imports keep working. The shared implementation has no dependency on either theme. The demonstration links EVA to exercise both controls together.
+
+## Shared readouts
+
+[BBUI readouts](../../crates/bbui_widgets/src/readouts.rs) provide borrowed data for [EVA](../../crates/bbui_eva/src/display.rs) and [LCARS](../../crates/bbui_lcars/src/readouts.rs). The [cross-theme tests](../../crates/bbui/tests/shared_readouts.rs) exercise the same inputs with both renderers.
+
+| Model | Shared behavior | EVA | LCARS |
+| --- | --- | --- | --- |
+| DataField | Label, value and optional unit | Stat tile with optional caption | Single report line |
+| NumericGrid | Bank order, row layout and zero padding | Mono face and density-scaled gaps | Condensed numerals and wider field separators |
+| StatusIndicator | Accessible name and optional severity-based live announcements | Status plate with EVA tones | Colored status text |
+
+Existing EVA status plates keep their original polite announcements. The shared adapter uses the BBUI alert severity policy for live updates.
+
+## Package boundaries
+
+The [EVA integration suite](../../crates/bbui_eva/tests/widget_integration.rs) checks keyboard input, control layout, typography and painting through public BBUI APIs. Core tests exercise native geometry and selection behavior without compiling EVA source.
+
+## Shared telemetry
+
+[BBUI telemetry](../../crates/bbui_widgets/src/telemetry.rs) owns normalization, severity, active segment counts, threshold text, sample validation, visible windows, peak calculations and axis rounding. [LCARS](../../crates/bbui_lcars/src/telemetry.rs) composes progress tracks and stacked columns. The [gallery](telemetry.png) uses demonstration data.
+
+[EVA meters and level bars](../../crates/bbui_eva/src/telemetry.rs) accept shared readings and channels. The previous EVA meter type converts into a shared reading and retains its tone method. [EVA charts](../../crates/bbui_eva/src/charts.rs) specialize the shared series with EvaTone. The [cross-theme test](../../crates/bbui/tests/shared_telemetry.rs) passes an EVA plot's series and visible range directly into LCARS. Signed line samples remain specific to EVA. The LCARS chart accepts nonnegative stacked data.
+
+Standalone meters expose one accessible meter per reading, with its actual range and formatted units. Thresholds must satisfy `min ≤ low ≤ optimum_low ≤ optimum_high ≤ high ≤ max` with distinct endpoints. Nonfinite inputs or invalid ranges display INVALID and omit numeric accessibility metadata. Out-of-range finite readings retain their reported text while the track and accessible numeric value clamp to the bounds.
+
+## Next candidates
+
+| Source under crates/bbui_eva/src | Shareable part | Boundary and test |
+| --- | --- | --- |
+| telemetry.rs, LevelBarsPaint | Batch noninteractive cells behind one retained paint component | Compare a dense numeric matrix with individual labels before sharing a painter. Preserve meaningful accessible data. Never flatten actionable keys into decorative paint. |
+
+The two group models have different validation contracts. Toggle groups reject empty option IDs and report duplicate pressed IDs as UnknownId. Checkbox groups accept one empty option ID and report duplicate checked IDs as DuplicateCheckedId. Shared state tests cover these outcomes.
+
+## Boundaries for the 14 explicit EVA definitions
+
+| Definitions | Decision for the first console |
+| --- | --- |
+| EvaShowCard, EvaDisclosure | Use existing layout and disclosure primitives. Keep EVA content and motion in the package. |
+| EvaChart, LevelBarsPaint | Evaluate the data and batching candidates above. |
+| EvaConnectors, EvaLogicFlow, EvaSystemMap | Keep topology and link interaction local. A decorative LCARS elbow has no selectable link or endpoint. |
+| SevenSegmentReadout, EvaHexField, EvaPartitionDisplay | Keep display-specific geometry local. The new references show text, tables and rails without a matching need for these painters. |
+| EvaSyncView, EvaSolenoidGraph, EvaWaveform, EvaTopoMap | Keep specialized signal and terrain renderers local until another screen requires the same data and interaction. |
+
+The existing button, radio and choice-tab builders already delegate to native widgets in controls.rs. Reuse their event routing, accessibility and focus behavior. Draw the LCARS frame behind the controls. Only promote frame geometry to a shared primitive if another theme needs the same geometry.

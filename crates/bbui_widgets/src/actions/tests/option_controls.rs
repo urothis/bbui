@@ -244,6 +244,57 @@ pub(super) fn radio_group_materializes_stable_option_controls_for_pointer_and_ac
 }
 
 #[test]
+pub(super) fn eva_radio_options_hit_the_painted_source_rows() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut group = RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0));
+    group.options[1].trailing_label = Some("外部".into());
+    group.row_metrics = Some(crate::RadioRowMetrics::new(20, 41, 8));
+    let owner = WidgetTree::new(WidgetNode::radio_group("POWER", group))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    let rect = Rect::new(10.0, 20.0, 240.0, 110.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 2,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let mut query = app.world_mut().query::<(Entity, &RadioOptionControl)>();
+    let rows: Vec<_> = query
+        .iter(app.world())
+        .filter(|(_, option)| option.owner == owner)
+        .map(|(entity, option)| (entity, option.clone()))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.label, "EXTERNAL 外部");
+    for (index, (entity, _)) in rows.iter().enumerate() {
+        let hit = app.world().get::<UiHitBox>(*entity).unwrap();
+        let expected = crate::RadioRowMetrics::new(20, 41, 8).rect(rect, index, 2);
+        assert_eq!(
+            hit.rect,
+            UiRect::new(expected.x, expected.y, expected.width, expected.height)
+        );
+    }
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: rows[1].0,
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [24.0, 100.0],
+    }];
+    app.update();
+    assert_eq!(
+        app.world().get::<RadioGroup>(owner).unwrap().selected,
+        Some(1)
+    );
+}
+
+#[test]
 pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
     let mut world = World::new();
     world.init_resource::<Theme>();
@@ -467,4 +518,52 @@ pub(super) fn choice_tab_motion_does_not_rebuild_accessible_options() {
             .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
             .is_none()
     );
+}
+
+#[test]
+fn dropdown_popup_metrics_control_bounds_without_a_theme_role() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 320.0),
+        1.0,
+    ));
+    let owner = WidgetTree::new(
+        WidgetNode::dropdown("UNIT", ["A", "B"], Some(0))
+            .with_component(crate::DropdownPopupMetrics::new(30.0, 2.0, 4.0, 230.0)),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: Rect::new(20.0, 30.0, 220.0, 36.0),
+        clip: None,
+        z: 2,
+        content_size: [220.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.world_mut().get_mut::<Dropdown>(owner).unwrap().open();
+    app.update();
+    let bounds = app
+        .world()
+        .get::<DropdownPopupState>(owner)
+        .unwrap()
+        .popup
+        .bounds;
+    assert_eq!(bounds.width, 230.0);
+    assert_eq!(bounds.height, 70.0);
+    let rows: Vec<_> = app
+        .world()
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<DropdownOptionControl>()
+                .filter(|option| option.owner == owner)
+                .map(|option| (option.index, entry.get::<UiHitBox>().unwrap().rect))
+        })
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.height, 30.0);
 }

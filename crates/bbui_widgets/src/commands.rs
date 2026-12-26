@@ -911,7 +911,7 @@ mod tests {
         let action = by_key(&view, &CommandPalette::action_key("export")).unwrap();
         assert!(matches!(action.spec, crate::WidgetSpec::Button { .. }));
         assert!(action.children.is_empty());
-        let presentation = action.palette_action_text.as_ref().unwrap();
+        let presentation = action.component::<PaletteActionText>().unwrap();
         assert_eq!(presentation.category, "File");
         assert_eq!(
             presentation.description,

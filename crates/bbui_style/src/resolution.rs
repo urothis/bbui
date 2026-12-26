@@ -5,6 +5,7 @@ use super::*;
 pub fn resolve_ui_styles(world: &mut World) {
     world.init_resource::<UiDirty>();
     world.init_resource::<UiStyleResolutionCache>();
+    world.init_resource::<UiThemeScopeChangeCache>();
     world.init_resource::<UiStyleCollectorCursor>();
     world.init_resource::<UiStyleResourceCursor>();
     world.init_resource::<Theme>();
@@ -23,7 +24,7 @@ pub fn resolve_ui_styles(world: &mut World) {
 }
 
 pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBatch>) {
-    let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
+    let global_theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
     let sheet = world
         .get_resource::<UiStyleSheet>()
         .cloned()
@@ -54,6 +55,8 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
     });
 
     for entity in nodes {
+        let scoped_theme = theme_override_for_entity(world, entity).cloned();
+        let theme = scoped_theme.as_ref().unwrap_or(&global_theme);
         let base_layout = capture_base_layout_node(world, entity);
         let role = world.get::<UiRole>(entity);
         let classes = world.get::<UiClasses>(entity);
@@ -84,13 +87,20 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         let inline = world
             .get::<UiInlineStyle>(entity)
             .unwrap_or(&default_inline);
-        let parent_style = world.get::<UiParent>(entity).and_then(|parent| {
-            world
-                .get::<UiTargetStyle>(parent.0)
-                .map(|style| &style.0)
-                .or_else(|| world.get::<UiComputedStyle>(parent.0))
-        });
-        let mut target = resolve_style(&theme, &sheet, role, classes, state, parent_style, inline);
+        let parent_style = if world
+            .get::<UiThemeScope>(entity)
+            .is_some_and(|scope| scope.semantic().is_some())
+        {
+            None
+        } else {
+            world.get::<UiParent>(entity).and_then(|parent| {
+                world
+                    .get::<UiTargetStyle>(parent.0)
+                    .map(|style| &style.0)
+                    .or_else(|| world.get::<UiComputedStyle>(parent.0))
+            })
+        };
+        let mut target = resolve_style(theme, &sheet, role, classes, state, parent_style, inline);
         add_base_layout_values(&mut target, base_layout);
         if world
             .get::<UiTargetStyle>(entity)
@@ -125,7 +135,7 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         );
         let changed = current != resolved;
         if changed {
-            apply_box_shadow_style(world, entity, &resolved, &theme);
+            apply_box_shadow_style(world, entity, &resolved, theme);
             world.entity_mut(entity).insert(resolved.clone());
         }
         apply_layout_style(world, entity, &resolved);

@@ -39,6 +39,24 @@ fn set_numeric_range(node: &mut Node, field: &NumericField) {
 
 pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
     let label = world.get::<Label>(entity).map(|label| label.text.clone());
+    if let Some(node) = world
+        .get_resource::<AccessibilityNodeProviders>()
+        .and_then(|providers| providers.build(world, entity))
+    {
+        return Some(node);
+    }
+    if world
+        .get::<bbui_style::UiRole>(entity)
+        .is_some_and(|role| role.0 == "img")
+    {
+        return Some(Node::new(Role::Image));
+    }
+    if world
+        .get::<bbui_style::UiRole>(entity)
+        .is_some_and(|role| role.0 == "tabpanel")
+    {
+        return Some(Node::new(Role::TabPanel));
+    }
     if let Some(dialog) = world.get::<ModalDialogMarker>(entity) {
         let mut node = Node::new(Role::Dialog);
         node.set_label(dialog.0.clone());
@@ -67,6 +85,19 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         return Some(node);
     }
     if let Some(option) = world.get::<RadioOptionControl>(entity) {
+        if let Some(tab) = world.get::<UiTab>(entity) {
+            let mut node = Node::new(Role::Tab);
+            node.set_label(option.label.clone());
+            node.set_selected(tab.selected);
+            node.set_position_in_set(option.index.saturating_add(1));
+            if !option.enabled {
+                node.set_disabled();
+            } else {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+            return Some(node);
+        }
         let mut node = Node::new(Role::RadioButton);
         node.set_label(option.label.clone());
         node.set_toggled(if option.selected {
@@ -460,6 +491,36 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         }
         return Some(node);
     }
+    if let Some(range) = world.get::<RangeSlider>(entity) {
+        let mut node = Node::new(Role::Slider);
+        let handle = match range.active_thumb {
+            bbui_widgets::RangeThumb::Lower => "lower",
+            bbui_widgets::RangeThumb::Upper => "upper",
+        };
+        node.set_label(format!(
+            "{} {handle} handle",
+            label.unwrap_or_else(|| "Range".to_owned())
+        ));
+        node.set_description("Press Space to switch handles");
+        node.set_value(format!("{} to {}", range.values()[0], range.values()[1]));
+        node.set_numeric_value(range.active_value());
+        node.set_numeric_value_step(range.step());
+        let [min, max] = range.active_bounds();
+        node.set_min_numeric_value(min);
+        node.set_max_numeric_value(max);
+        if !range.enabled {
+            node.set_disabled();
+        }
+        if range.read_only {
+            node.set_read_only();
+        }
+        if range.enabled && !range.read_only {
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+            node.add_action(Action::SetValue);
+        }
+        return Some(node);
+    }
     if let Some(slider) = world.get::<Slider>(entity) {
         let mut node = Node::new(Role::Slider);
         node.set_label(label.unwrap_or_else(|| "Slider".to_owned()));
@@ -641,6 +702,13 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
         if let Some(tab) = tab {
             node.set_selected(tab.selected);
         }
+        if let Some(pressed) = world.get::<ToggleButtonPressed>(entity) {
+            node.set_toggled(if pressed.0 {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
+        }
         if let Some(dock) = world.get::<WorkspaceDockSemantic>(entity) {
             node.set_description(dock.0.clone());
         }
@@ -703,6 +771,17 @@ pub(super) fn node_for(world: &World, entity: Entity) -> Option<Node> {
                 node.add_action(Action::Increment);
                 node.add_action(Action::Decrement);
             }
+        }
+        return Some(node);
+    }
+    if let Some(meter) = world.get::<MeterValue>(entity) {
+        let mut node = Node::new(Role::Meter);
+        node.set_label(label.unwrap_or_else(|| "Meter".to_owned()));
+        node.set_numeric_value(f64::from(meter.value));
+        node.set_min_numeric_value(f64::from(meter.min));
+        node.set_max_numeric_value(f64::from(meter.max));
+        if let Some(text) = world.get::<MeterValueText>(entity) {
+            node.set_value(text.0.clone());
         }
         return Some(node);
     }

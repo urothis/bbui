@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 mod accessibility;
+pub use bbui_core::{AccessibleProxyAction, register_accessibility_node_provider};
 pub mod chrome;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
@@ -42,7 +43,9 @@ impl Plugin for BbuiPlugin {
         app.init_resource::<accessibility::BbuiFocusMirror>();
         app.init_resource::<accessibility::AccessibilityLinkSelection>();
         app.init_resource::<accessibility::AccessibilitySyncCache>();
+        app.init_resource::<accessibility::AccessibilityProviderGate>();
         app.add_message::<bevy::a11y::ActionRequest>();
+        app.add_message::<AccessibleProxyAction>();
         app.add_systems(
             Update,
             accessibility::route_accessibility_actions
@@ -54,6 +57,13 @@ impl Plugin for BbuiPlugin {
             accessibility::sync_accessible_focus
                 .in_set(bbui_core::UiSystems::Widgets)
                 .after(bbui_widgets::actions::sync_text_controls)
+                .before(accessibility::sync_accessibility),
+        );
+        app.add_systems(
+            Update,
+            accessibility::collect_registered_provider_changes
+                .in_set(bbui_core::UiSystems::Widgets)
+                .after(bbui_widgets::actions::collect_widget_paint)
                 .before(accessibility::sync_accessibility),
         );
         app.add_systems(
@@ -154,29 +164,32 @@ pub mod prelude {
         ThemePropertyRowSpacing, ThemeSpacing, ThemeTableSpacing, ThemeTooltipSpacing,
         UiAnimationSpec, UiAutoAnimations, UiBoxShadow, UiClasses, UiComputedStyle, UiInlineStyle,
         UiReducedMotion, UiRole, UiShadow, UiShadowColor, UiStyleProperty, UiStyleSheet,
-        UiStyleState, UiStyleValue, set_ui_style_state, style_motion_binding,
+        UiStyleState, UiStyleValue, UiThemeScope, set_ui_style_state, style_motion_binding,
+        theme_for_entity, theme_tokens_for_entity,
     };
     pub use bbui_text::{
         TextBuffer, UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus,
-        UiTextLayout, resolve_text_font, ui_default_text_font,
+        UiFontFace, UiTextLayout, resolve_text_font, ui_default_text_font,
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
+    pub use bbui_widgets::telemetry::{ChartSeries, LevelChannel, MeterReading};
     pub use bbui_widgets::{
-        Badge, BadgeContent, Button, Canvas, Checkbox, ChoiceTabs, ChoiceTabsCorners,
-        ChoiceTabsVariant, ColorRamp, Combobox, CurveEditor, DataTable, DockNode, Dropdown,
-        FileBrowser, HsvColorEditor, HsvColorField, IconButton, IconButtonAsset,
-        IconButtonAssetState, IconButtonAssetStatus, IndicatorGradient, IndicatorTone,
-        KeyboardHint, Label, ListItem, ListModel, NodeCategory, NodeGraph, NumberField,
-        NumericExpressionVariables, NumericField, PaneId, Panel, PanelExpansionStore, PanelGroup,
-        PanelOrderStore, PreviewGrid, PreviewGridItem, Progress, ProgressCorners, ProgressFill,
-        ProgressStyle, RadioGroup, Slider, SplitAxis, SwitchGlow, SwitchGradient, SwitchOutline,
-        SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn, TableRow, Tag,
-        TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect, UiEdgeGlow,
-        UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent,
-        WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
-        border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
-        indicator_fill_phase_binding, progress_border_phase_binding,
+        Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, ChoiceTabs,
+        ChoiceTabsCorners, ChoiceTabsVariant, ColorRamp, Combobox, ControlFrameTreatment,
+        CurveEditor, DataField, DataTable, DockNode, Dropdown, FileBrowser, HsvColorEditor,
+        HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
+        IndicatorGradient, IndicatorTone, KeyboardHint, Label, ListItem, ListModel, NodeCategory,
+        NodeGraph, NumberField, NumericExpressionVariables, NumericField, NumericGrid, OptionError,
+        OptionValues, PaneId, Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid,
+        PreviewGridItem, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
+        RangeSlider, RangeThumb, Slider, SplitAxis, StatusIndicator, SwitchGlow, SwitchGradient,
+        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn,
+        TableRow, Tag, TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect,
+        UiEdgeGlow, UiEffectColor, UiVisualEffects, WidgetContainer, WidgetNode, WidgetTree,
+        WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
+        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+        edge_glow_strength_binding, indicator_fill_phase_binding, progress_border_phase_binding,
         progress_border_strength_binding, progress_glow_phase_binding,
         progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
         switch_gradient_phase_binding,

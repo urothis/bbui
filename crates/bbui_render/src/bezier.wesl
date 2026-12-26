@@ -48,9 +48,72 @@ fn srgb_to_linear(rgb: vec3<f32>) -> vec3<f32> {
     );
 }
 
+fn polygon_bar_edge(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let edge = b - a;
+    return -(edge.x * (point.y - a.y) - edge.y * (point.x - a.x))
+        / max(length(edge), 0.000001);
+}
+
+fn polygon_bar_distance(point: vec2<f32>, start: vec2<f32>, end: vec2<f32>,
+    half_width: f32, slant_start: f32, slant_end: f32) -> f32 {
+    let along = normalize(end - start);
+    let normal = vec2<f32>(-along.y, along.x) * half_width;
+    let p0 = start + normal + along * slant_start;
+    let p1 = end + normal - along * slant_end;
+    let p2 = end - normal;
+    let p3 = start - normal;
+    return min(min(polygon_bar_edge(point, p0, p1), polygon_bar_edge(point, p1, p2)),
+        min(polygon_bar_edge(point, p2, p3), polygon_bar_edge(point, p3, p0)));
+}
+
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let point = input.uv * input.size;
+    if style.y > 0.5 {
+        let left = points_01.x;
+        let right = points_23.z;
+        if point.x < left || point.x > right {
+            return vec4<f32>(0.0);
+        }
+        // Area control points have evenly spaced x coordinates, so x(t) is linear.
+        let t = clamp((point.x - left) / (right - left), 0.0, 1.0);
+        let top = bezier_point(t).y;
+        let bottom = style.z;
+        let aa = clamp(fwidth(point.y - top), 0.65, 1.25);
+        let top_coverage = smoothstep(top - aa, top + aa, point.y);
+        let bottom_coverage = 1.0 - smoothstep(bottom - aa, bottom + aa, point.y);
+        let fraction = clamp((point.y - top) / max(bottom - top, 0.0001), 0.0, 1.0);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * top_coverage * bottom_coverage);
+    }
+    if style.w > 2.5 {
+        let start = points_01.xy;
+        let end = points_23.zw;
+        let inside = polygon_bar_distance(point, start, end, style.x * 0.5,
+            points_01.z, points_23.x);
+        let aa = max(fwidth(inside), 0.25);
+        let fraction = clamp(dot(point - start, end - start) / max(dot(end - start, end - start), 0.000001), 0.0, 1.0);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * smoothstep(-aa, aa, inside));
+    }
+    if style.w > 0.5 {
+        let start = points_01.xy;
+        let end = points_23.zw;
+        let span = end.x - start.x;
+        if span <= 0.0001 || point.x < start.x || point.x > end.x {
+            return vec4<f32>(0.0);
+        }
+        let fraction = clamp((point.x - start.x) / span, 0.0, 1.0);
+        let center = mix(start.y, end.y, fraction);
+        let distance = abs(point.y - center);
+        let antialias = clamp(fwidth(distance), 0.65, 1.25);
+        let coverage = 1.0 - smoothstep(style.x * 0.5 - antialias, style.x * 0.5 + antialias, distance);
+        let rgb = mix(srgb_to_linear(color.rgb), srgb_to_linear(end_color.rgb), fraction);
+        let alpha = mix(color.a, end_color.a, fraction);
+        return vec4<f32>(rgb, alpha * coverage);
+    }
     var previous = bezier_point(0.0);
     var distance = 1.0e20;
     var curve_fraction = 0.0;
