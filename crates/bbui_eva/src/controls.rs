@@ -5,10 +5,9 @@ use bbui_layout::{UiAlign, UiEdges, UiFlexDirection, UiJustify, UiLayoutNode, Ui
 use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
 use bbui_widgets::{
     Checkbox, CheckboxTreatment, ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners,
-    ChoiceTabsTreatment, ChoiceTabsVariant, ControlFrameTreatment, DataTable, Dropdown,
-    DropdownPopupMetrics, DropdownTreatment, InputGroup, Label, PressVisualScale, RadioGroup,
-    RadioRowMetrics, RangeSlider, UiBorderEffect, UiEdgeGlow, UiVisualEffects, WidgetNode,
-    WidgetSpec,
+    ChoiceTabsTreatment, ChoiceTabsVariant, ControlFrameTreatment, DataTable, DropdownPopupMetrics,
+    InputGroup, PressVisualScale, RadioGroup, RadioRowMetrics, RangeSlider, UiBorderEffect,
+    UiEdgeGlow, UiVisualEffects, WidgetNode, WidgetSpec,
 };
 pub use bbui_widgets::{CheckboxGroupError, ToggleGroupError};
 use bbui_widgets::{CheckboxGroupState, ToggleGroupState};
@@ -1030,11 +1029,7 @@ pub fn select(
     let fui = theme.preset != EvaPreset::Original;
     let mut node = styled(
         theme,
-        WidgetNode::widget(
-            Dropdown::new(options, selected)
-                .with_treatment(DropdownTreatment::Framed { subtle: fui }),
-        )
-        .with_component(Label::new(label)),
+        WidgetNode::framed_dropdown(label, options, selected, fui),
         EvaTone::Live,
         visuals,
         false,
@@ -1407,6 +1402,7 @@ pub fn table(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bbui_widgets::Dropdown;
 
     #[test]
     fn source_tabs_replace_controlled_panel_without_replacing_its_semantic_node() {

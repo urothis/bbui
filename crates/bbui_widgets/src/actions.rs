@@ -67,6 +67,8 @@ use bevy_text::{
     Font, FontCx, FontSize, LayoutCx, LetterSpacing, LineBreak, LineHeight, TextFont, TextPipeline,
 };
 
+mod keypad;
+pub use keypad::KeypadKey;
 mod records;
 pub use records::*;
 

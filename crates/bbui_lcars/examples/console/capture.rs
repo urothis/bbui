@@ -196,6 +196,25 @@ fn capture_console() {
     assert!(rgb(35, 470)[0] > rgb(35, 470)[2]);
     save_png(&output.with_file_name("telemetry.png"), &pixels);
 
+    archive::gallery()
+        .expect("archive")
+        .reconcile(app.world_mut(), root)
+        .expect("mount archive");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let rgb = |x: usize, y: usize| {
+        let start = (y * WIDTH as usize + x) * 4;
+        &pixels[start..start + 3]
+    };
+    assert!(rgb(540, 200)[2] > 150 && rgb(715, 315)[0] > 200);
+    // Both viewports still show text in their last visible row.
+    for (left, top) in [(38, 515), (524, 530)] {
+        assert!((top..top + 16).any(|y| (left..left + 40).any(|x| rgb(x, y)[2] > 150)));
+    }
+    save_png(&output.with_file_name("archive.png"), &pixels);
+
     controls::gallery()
         .expect("control gallery")
         .reconcile(app.world_mut(), root)

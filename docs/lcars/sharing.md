@@ -109,3 +109,9 @@ The two group models have different validation contracts. Toggle groups reject e
 | EvaSyncView, EvaSolenoidGraph, EvaWaveform, EvaTopoMap | Keep specialized signal and terrain renderers local until another screen requires the same data and interaction. |
 
 The existing button, radio and choice-tab builders already delegate to native widgets in controls.rs. Reuse their event routing, accessibility and focus behavior. Draw the LCARS frame behind the controls. Only promote frame geometry to a shared primitive if another theme needs the same geometry.
+
+## Archive controls
+
+The [sensor archive](archive.png) uses native BBUI text and numeric editing, table sorting, list virtualization and button activation. EVA and LCARS use the same framed dropdown constructor and bind option IDs through `OptionValues`. Each theme chooses its own popup metrics and trigger treatment.
+
+`bbui_widgets::KeypadKey` supplies the key layout and numeric editing actions. LCARS supplies the captions, colors and button shapes. The host chooses a destination field and decides what to do with a committed number. The [example](../../crates/bbui_lcars/examples/console/archive.rs) treats it as a record ID so selection survives changes in row order.

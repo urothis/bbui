@@ -1,4 +1,6 @@
 //! cargo run -p bbui_lcars --example console
+#[path = "console/archive.rs"]
+mod archive;
 #[path = "console/controls.rs"]
 mod controls;
 #[path = "console/geometry.rs"]
@@ -246,10 +248,17 @@ fn install(world: &mut World) -> Result {
             UiLayoutRoot::new(window, Rect::new(0., 0., WIDTH as f32, HEIGHT as f32), 1.),
         ))
         .id();
-    if let Some(mode) = std::env::args()
-        .find(|arg| matches!(arg.as_str(), "--geometry" | "--telemetry" | "--controls"))
-    {
+    if let Some(mode) = std::env::args().find(|arg| {
+        matches!(
+            arg.as_str(),
+            "--geometry" | "--telemetry" | "--controls" | "--archive"
+        )
+    }) {
         let gallery = match mode.as_str() {
+            "--archive" => {
+                world.init_resource::<archive::Filters>();
+                archive::gallery()
+            }
             "--controls" => controls::gallery(),
             "--geometry" => geometry::gallery(),
             _ => telemetry::gallery(),
@@ -272,6 +281,9 @@ fn install(world: &mut World) -> Result {
 fn update_station(world: &mut World) -> Result {
     if world.resource::<WidgetEventQueue>().is_empty() {
         return Ok(());
+    }
+    if world.contains_resource::<archive::Filters>() {
+        return archive::update(world);
     }
     if !world.contains_resource::<Station>() {
         return controls::feedback(world);

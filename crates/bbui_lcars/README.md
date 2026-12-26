@@ -29,7 +29,8 @@ Use the same theme value for the builders and the subtree scope. The scope suppl
 
 ## Controls
 
-Run `cargo run -p bbui_lcars --example console -- --controls` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
+Run `cargo run -p bbui_lcars --example console -- --controls
+cargo run -p bbui_lcars --example console -- --archive` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
 
 [![LCARS controls](../../docs/lcars/controls.png)](../../docs/lcars/sharing.md#command-panel-comparison)
 
@@ -81,11 +82,22 @@ Use the BBUI prelude types with either theme. The [gallery](examples/console/tel
 
 Use `ChartSeries::new(label, values, ())` for LCARS alone. The chart also accepts EVA series directly. LCARS uses palette order and honors solid color overrides. EVA controls its own gradients, alarm effects and axis headroom. Rebuild and reconcile the LCARS subtree when readings change.
 
+## Sensor archive
+
+![Sensor archive with filters, records, numeric keypad and event log](../../docs/lcars/archive.png)
+
+The [interactive archive](examples/console/archive.rs) includes 48 sample records and a separate scrolling event log. Try filtering by `VEGA`, choosing `PROBE`, then entering `14` on the keypad. Enter selects record 0014 in the current sort order. Clearing or changing a filter clears the selection.
+
+- `text_input(label, value)` uses the label as both the placeholder and accessible name. `dropdown(label, options, selected)` takes stable ID and caption pairs.
+- `numeric_input(label, field)` accepts a configured `NumericField`. Each button in `keypad()` carries a `KeypadKey`. On activation, call `key.apply(world, field_entity)` with the intended numeric editor. DEL removes a digit and ENTER commits through the editor.
+- `table(label, data)` and `scrolling_list(label, items)` take a `DataTable` and a `ListModel<String>` respectively. Override their height to fit the available viewport.
+
 ## Run from the workspace root
 
 ```sh
 cargo run -p bbui_lcars --example console
 cargo run -p bbui_lcars --example console -- --controls
+cargo run -p bbui_lcars --example console -- --archive
 cargo run -p bbui_lcars --example console -- --geometry
 cargo run -p bbui_lcars --example console -- --telemetry
 cargo run -p bbui --example shared_selection

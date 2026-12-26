@@ -8,7 +8,13 @@ use bbui_widgets::{
 };
 
 impl LcarsTheme {
-    fn control(&self, node: WidgetNode, fill: Rgba, ink: Rgba, radius: f32) -> WidgetNode {
+    pub(crate) fn control(
+        &self,
+        node: WidgetNode,
+        fill: Rgba,
+        ink: Rgba,
+        radius: f32,
+    ) -> WidgetNode {
         let mut style = UiInlineStyle::default();
         style.set(Prop::Background, Value::Color(fill));
         style.set(Prop::Foreground, Value::Color(ink));

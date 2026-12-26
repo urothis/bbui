@@ -771,17 +771,18 @@ impl WidgetNode {
             kind: NumericFieldKind::Float,
         })
     }
-    pub fn exact_i64(label: impl Into<String>, value: i64) -> Self {
+    /// Retain the configured field's numeric type, limits, precision and units.
+    pub fn numeric_field(label: impl Into<String>, field: NumericField) -> Self {
         Self::new(WidgetSpec::ExactNumber {
             label: label.into(),
-            field: NumericField::integer(value),
+            field,
         })
     }
+    pub fn exact_i64(label: impl Into<String>, value: i64) -> Self {
+        Self::numeric_field(label, NumericField::integer(value))
+    }
     pub fn exact_u64(label: impl Into<String>, value: u64) -> Self {
-        Self::new(WidgetSpec::ExactNumber {
-            label: label.into(),
-            field: NumericField::unsigned(value),
-        })
+        Self::numeric_field(label, NumericField::unsigned(value))
     }
     pub fn slider(label: impl Into<String>, slider: Slider) -> Self {
         Self::new(WidgetSpec::Slider {
@@ -931,6 +932,19 @@ impl WidgetNode {
             value: value.into(),
             placeholder: placeholder.into(),
         })
+    }
+    /// Native dropdown with a framed trigger and a separately measured popup.
+    pub fn framed_dropdown(
+        label: impl Into<String>,
+        options: impl IntoIterator<Item = impl Into<String>>,
+        selected: Option<usize>,
+        subtle: bool,
+    ) -> Self {
+        Self::widget(
+            crate::Dropdown::new(options, selected)
+                .with_treatment(crate::DropdownTreatment::Framed { subtle }),
+        )
+        .with_component(crate::Label::new(label))
     }
     pub fn dropdown(
         label: impl Into<String>,

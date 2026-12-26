@@ -4,6 +4,7 @@
 //! Rebuild and reconcile the subtree when changing its layout or paint tokens.
 mod controls;
 mod geometry;
+mod information;
 mod readouts;
 mod telemetry;
 mod theme;

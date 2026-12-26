@@ -44,7 +44,7 @@ pub mod workspace;
 
 pub use actions::{
     ClipboardRequest, ClipboardRequestQueue, CursorCaptureRequest, CursorCaptureRequestQueue,
-    WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
+    KeypadKey, WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
     WidgetInteractionState, WidgetPaintCache, WidgetPaintContext, WidgetValue,
     widget_paint_context,
 };
