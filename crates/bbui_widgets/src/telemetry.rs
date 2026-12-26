@@ -250,6 +250,42 @@ pub fn nice_max(value: f32) -> f32 {
     rounded * base
 }
 
+/// Normalized line segments painted as a single retained fragment.
+#[derive(bevy_ecs::prelude::Component, Debug, Clone, Default, PartialEq)]
+#[component(summary_tick)]
+pub struct LinePlot(Vec<Stroke>);
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Stroke {
+    pub from: [f32; 2],
+    pub to: [f32; 2],
+    pub width: f32,
+    pub color: Rgba,
+}
+impl LinePlot {
+    pub fn line(&mut self, from: [f32; 2], to: [f32; 2], width: f32, color: Rgba) {
+        if width.is_finite()
+            && width > 0.
+            && from.into_iter().chain(to).all(|p| (0.0..=1.0).contains(&p))
+        {
+            self.0.push(Stroke {
+                from,
+                to,
+                width,
+                color,
+            });
+        }
+    }
+    pub(crate) fn strokes(&self) -> &[Stroke] {
+        &self.0
+    }
+}
+
+/// Advance a periodic display without tying it to the renderer's frame rate.
+pub fn advance_cycles(phase: f32, step: f32) -> Option<f32> {
+    let next = phase + step;
+    next.is_finite().then(|| next.rem_euclid(1.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

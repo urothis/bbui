@@ -115,3 +115,11 @@ The existing button, radio and choice-tab builders already delegate to native wi
 The [sensor archive](archive.png) uses native BBUI text and numeric editing, table sorting, list virtualization and button activation. EVA and LCARS use the same framed dropdown constructor and bind option IDs through `OptionValues`. Each theme chooses its own popup metrics and trigger treatment.
 
 `bbui_widgets::KeypadKey` supplies the key layout and numeric editing actions. LCARS supplies the captions, colors and button shapes. The host chooses a destination field and decides what to do with a committed number. The [example](../../crates/bbui_lcars/examples/console/archive.rs) treats it as a record ID so selection survives changes in row order.
+
+## Operations and diagnostics
+
+[Operations](operations.png) and [confirmation](confirmation.png) use BBUI's alert, progress, menu, panel, tree and modal implementations. Both themes use the same modal focus trap, dismissal and action routing. LCARS now depends directly on `bbui` for the window modal API. It remains independent of EVA.
+
+The shared `navigation` module owns page bounds and thumb geometry. The native slider uses those bounds for both painting and pointer input. The application decides which rows or pages to expose. Context menu commands and pagination buttons can drive the same model.
+
+[Diagnostics](diagnostics.png) and [red alert](red-alert.png) use a normalized `telemetry::LinePlot` for the scanner, schematic bus, signed trace and frequency bins. Each plot is a single retained fragment. Interactive regions remain native buttons. EVA keeps its specialized waveform painter and shares phase advancement with the LCARS diagnostic clock. Both themes use BBUI sample validation and numeric grid formatting. The example owns the simulated contacts, samples and sequence stages.

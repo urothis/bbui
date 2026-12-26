@@ -29,6 +29,7 @@ pub mod history;
 pub mod icon_assets;
 pub mod indicators;
 pub mod menus;
+pub mod navigation;
 pub mod numeric;
 pub mod option_values;
 pub mod overlay_motion;

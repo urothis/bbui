@@ -179,6 +179,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Dropdown>(entity).is_none()
             && world.get::<Panel>(entity).is_none()
             && world.get::<Progress>(entity).is_none()
+            && world.get::<crate::telemetry::LinePlot>(entity).is_none()
             && world.get::<MenuControl>(entity).is_none()
             && world.get::<MenuItemControl>(entity).is_none()
             && world.get::<DropdownOptionControl>(entity).is_none()

@@ -5,11 +5,16 @@
 mod controls;
 mod geometry;
 mod information;
+mod instruments;
+mod operations;
+mod presets;
 mod readouts;
 mod telemetry;
 mod theme;
 
 pub use geometry::{Corner, Direction, LcarsGeometry, RAIL_WIDTH};
+pub use instruments::{Contact, DiagnosticClock};
+pub use presets::{AlertMode, LcarsPreset};
 pub use theme::{ConsolePalette, LcarsTheme, LcarsTypography, TextRole};
 
 /// Registers the bundled face lazily. Does not install systems or replace the global theme.

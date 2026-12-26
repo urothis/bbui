@@ -344,7 +344,8 @@ impl EvaWaveform {
         if !step.is_finite() {
             return Err(WaveformError::InvalidMotion);
         }
-        let next = (self.scroll_cycles + step).rem_euclid(1.0);
+        let next = bbui_widgets::telemetry::advance_cycles(self.scroll_cycles, step)
+            .ok_or(WaveformError::InvalidMotion)?;
         if next == self.scroll_cycles {
             return Ok(false);
         }

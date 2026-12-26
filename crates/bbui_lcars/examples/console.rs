@@ -3,8 +3,12 @@
 mod archive;
 #[path = "console/controls.rs"]
 mod controls;
+#[path = "console/diagnostics.rs"]
+mod diagnostics;
 #[path = "console/geometry.rs"]
 mod geometry;
+#[path = "console/operations.rs"]
+mod operations;
 #[path = "console/telemetry.rs"]
 mod telemetry;
 use bbui::prelude::*;
@@ -251,10 +255,23 @@ fn install(world: &mut World) -> Result {
     if let Some(mode) = std::env::args().find(|arg| {
         matches!(
             arg.as_str(),
-            "--geometry" | "--telemetry" | "--controls" | "--archive"
+            "--geometry"
+                | "--telemetry"
+                | "--controls"
+                | "--archive"
+                | "--operations"
+                | "--diagnostics"
         )
     }) {
         let gallery = match mode.as_str() {
+            "--operations" => {
+                world.init_resource::<operations::Operations>();
+                operations::gallery()
+            }
+            "--diagnostics" => {
+                world.init_resource::<diagnostics::Diagnostics>();
+                world.resource::<diagnostics::Diagnostics>().gallery()
+            }
             "--archive" => {
                 world.init_resource::<archive::Filters>();
                 archive::gallery()
@@ -263,9 +280,10 @@ fn install(world: &mut World) -> Result {
             "--geometry" => geometry::gallery(),
             _ => telemetry::gallery(),
         }?;
-        gallery
+        let panel = gallery
             .spawn(world, Some(root))
             .map_err(|e| format!("{e:?}"))?;
+        world.insert_resource(PanelRoot(panel));
         return Ok(());
     }
     let station = Station::new()?;
@@ -279,6 +297,12 @@ fn install(world: &mut World) -> Result {
 }
 
 fn update_station(world: &mut World) -> Result {
+    if world.contains_resource::<diagnostics::Diagnostics>() {
+        return diagnostics::update(world);
+    }
+    if world.contains_resource::<operations::Operations>() {
+        return operations::update(world);
+    }
     if world.resource::<WidgetEventQueue>().is_empty() {
         return Ok(());
     }
@@ -344,7 +368,7 @@ fn main() {
                 install,
             ),
         )
-        .add_systems(Last, update_station)
+        .add_systems(Last, (operations::modal, update_station).chain())
         .run();
 }
 

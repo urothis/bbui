@@ -29,8 +29,7 @@ Use the same theme value for the builders and the subtree scope. The scope suppl
 
 ## Controls
 
-Run `cargo run -p bbui_lcars --example console -- --controls
-cargo run -p bbui_lcars --example console -- --archive` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
+Run `cargo run -p bbui_lcars --example console -- --controls` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
 
 [![LCARS controls](../../docs/lcars/controls.png)](../../docs/lcars/sharing.md#command-panel-comparison)
 
@@ -92,12 +91,45 @@ The [interactive archive](examples/console/archive.rs) includes 48 sample record
 - `numeric_input(label, field)` accepts a configured `NumericField`. Each button in `keypad()` carries a `KeypadKey`. On activation, call `key.apply(world, field_entity)` with the intended numeric editor. DEL removes a digit and ENTER commits through the editor.
 - `table(label, data)` and `scrolling_list(label, items)` take a `DataTable` and a `ListModel<String>` respectively. Override their height to fit the available viewport.
 
+## Operations
+
+![Operations with a system tree and diagnostic log](../../docs/lcars/operations.png)
+
+In the [operations example](examples/console/operations.rs), expand a subsystem, collapse REPLICATION or drag the log scrollbar. Right-click LOG for the first and last pages. Hover over RESET VIEW to see its tooltip, then activate it to open the [confirmation prompt](../../docs/lcars/confirmation.png).
+
+- `alert_banner(&alert)` retains BBUI severity announcements and optional actions. `progress(label, fraction)` accepts a normalized fraction. `loading(label)` uses BBUI's indeterminate animation.
+- `dialog(title, message, actions)` and `confirmation(title, message, confirm_caption)` return a BBUI modal. Call `.show(world, window)` and handle `ModalEvent`. Confirmation starts on Cancel and uses the IDs `cancel` and `confirm`. Escape dismisses it.
+- `tooltip(text, child)`, `context_menu(label, entries)`, `disclosure(title, expanded, children)` and `tree(label, model)` use native BBUI controls. Give each disclosure a stable key.
+- `scrollbar(label, total, visible, offset)` is a horizontal slider with a proportional thumb. Offsets are zero-based and the viewport must contain at least one item. Apply live, committed and cancelled numeric events to the same window of data. The example uses whole pages as units.
+- `pagination(pages)` attaches a `PageStep` to each button. Apply `pages.moved(step)` on activation and render the slice given by `pages.range()`. The first and last actions disable at the respective boundaries.
+
+## Diagnostics
+
+![Scanner, system bus, waveform, spectrum and animated diagnostic matrix](../../docs/lcars/diagnostics.png)
+
+The [diagnostics example](examples/console/diagnostics.rs) uses simulated data. Choose a palette, switch to [red alert](../../docs/lcars/red-alert.png), select a branch of the sensor array or pause the display. The three palettes interpret the [reference frames](../../docs/lcars/across-series.md). Lighting and exposure vary across shots.
+
+```rust
+use bbui_lcars::{AlertMode, LcarsPreset, LcarsTheme};
+
+let station = LcarsTheme::preset(LcarsPreset::Voyager);
+let active = station.with_alert(AlertMode::Yellow);
+```
+
+Keep the station theme and derive each condition from it. Apply the resulting scope when reconciling. The other presets are `Ds9Federation` and `TngFilms`.
+
+- `waveform(name, samples)` accepts signed amplitudes. `spectrum(name, bins)` expects precomputed nonnegative magnitudes ordered by frequency. Both accept 2–256 finite values and scale to the peak.
+- `scanner(name, contacts, clock, diameter)` plots bearings clockwise from north, with range from zero to one. Set `selected` to bracket a target. Use `schematic(source, branches)` with keyed controls for the interactive regions. The bus and sweep are passive.
+- Advance a `DiagnosticClock` with elapsed seconds and the reduced-motion flag. A full cycle lasts four seconds. `diagnostic_matrix(clock, frames)` steps through numeric grid snapshots. Use `clock.frame(count)` to synchronize diagnostic labels. Skip advancement while paused.
+
 ## Run from the workspace root
 
 ```sh
 cargo run -p bbui_lcars --example console
 cargo run -p bbui_lcars --example console -- --controls
 cargo run -p bbui_lcars --example console -- --archive
+cargo run -p bbui_lcars --example console -- --operations
+cargo run -p bbui_lcars --example console -- --diagnostics
 cargo run -p bbui_lcars --example console -- --geometry
 cargo run -p bbui_lcars --example console -- --telemetry
 cargo run -p bbui --example shared_selection

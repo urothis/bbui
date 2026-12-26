@@ -215,6 +215,79 @@ fn capture_console() {
     }
     save_png(&output.with_file_name("archive.png"), &pixels);
 
+    // Keep the native loading track stationary for a repeatable capture.
+    app.world_mut().insert_resource(UiReducedMotion(true));
+    operations::gallery()
+        .expect("operations")
+        .reconcile(app.world_mut(), root)
+        .expect("mount");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let red = |x: usize, y: usize| pixels[(y * WIDTH as usize + x) * 4];
+    assert!(red(480, 395) > 180 && red(560, 395) < 100);
+    assert!(red(50, 499) > 180 && red(320, 499) < 100);
+    save_png(&output.with_file_name("operations.png"), &pixels);
+    let activate = |world: &mut World, caption: &str| {
+        let target = world
+            .query::<(Entity, &bbui_widgets::Button)>()
+            .iter(world)
+            .find(|(_, b)| b.label == caption)
+            .expect("button")
+            .0;
+        world
+            .resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target });
+    };
+    app.world_mut().init_resource::<operations::Operations>();
+    activate(app.world_mut(), "RESET VIEW");
+    operations::update(app.world_mut()).expect("confirmation");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    // Both modal actions sit above the dimmed station.
+    let action = |x: usize| pixels[(340 * WIDTH as usize + x) * 4];
+    assert!(action(260) > 200 && action(440) > 200);
+    save_png(&output.with_file_name("confirmation.png"), &pixels);
+    let world = app.world_mut();
+    let window = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+        .expect("window");
+    assert!(bbui::modal::dismiss_dialog(world, window));
+    world.remove_resource::<operations::Operations>();
+    let diagnostics = diagnostics::Diagnostics::default();
+    diagnostics
+        .gallery()
+        .expect("instruments")
+        .reconcile(world, root)
+        .expect("mount");
+    world.insert_resource(diagnostics);
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let blue = |x: usize, y: usize| pixels[(y * WIDTH as usize + x) * 4 + 2];
+    assert!(blue(40, 75) > 150 && (410..430).any(|x| blue(x, 330) > 150));
+    assert!((124..150).any(|y| blue(333, y) > 160));
+    assert!((130..139).any(|x| blue(x, 192) > 150));
+    save_png(&output.with_file_name("diagnostics.png"), &pixels);
+    activate(app.world_mut(), "RED");
+    diagnostics::update(app.world_mut()).expect("alert");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let offset = (75 * WIDTH as usize + 40) * 4;
+    assert!(pixels[offset] > 180 && pixels[offset + 2] < 100);
+    save_png(&output.with_file_name("red-alert.png"), &pixels);
+    app.world_mut()
+        .remove_resource::<diagnostics::Diagnostics>();
+    app.world_mut().insert_resource(UiReducedMotion(false));
+
     controls::gallery()
         .expect("control gallery")
         .reconcile(app.world_mut(), root)

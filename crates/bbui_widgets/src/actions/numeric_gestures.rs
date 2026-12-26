@@ -308,7 +308,12 @@ pub(super) fn begin_slider_drag(
     } else {
         SliderTrackLayout::Native
     };
-    let (track_left, track_right) = slider_track_x(rect, &theme, layout);
+    let (track_left, track_right) = world
+        .get::<crate::navigation::ScrollThumb>(target)
+        .map_or_else(
+            || slider_track_x(rect, &theme, layout),
+            |thumb| thumb.track(rect.x, rect.width),
+        );
     let before = slider.typed_value();
     if let Some(mut slider) = world.get_mut::<Slider>(target) {
         let _ =

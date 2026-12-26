@@ -8,7 +8,12 @@ use bbui_widgets::{
 };
 
 impl LcarsTheme {
-    fn track(&self, node: WidgetNode, color: bbui_style::Rgba, segments: usize) -> WidgetNode {
+    pub(crate) fn track(
+        &self,
+        node: WidgetNode,
+        color: bbui_style::Rgba,
+        segments: usize,
+    ) -> WidgetNode {
         node.with_progress_style(ProgressStyle {
             fill: ProgressFill::Solid(color.into()),
             track: Some(self.surface.into()),

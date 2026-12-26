@@ -243,6 +243,39 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         value_text,
         theme,
     } = paint;
+    if let Some(thumb) = world.get::<crate::navigation::ScrollThumb>(entity) {
+        let (left, right) = thumb.track(rect.x, rect.width);
+        let width = (left - rect.x) * 2.;
+        let x = rect.x + (right - left) * slider.normalized_value() as f32;
+        let track = ClipRect::from(rect);
+        let radius = rect.height * 0.5;
+        output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: track,
+                radius,
+                color: theme.surface,
+            },
+        ));
+        let color = if !enabled {
+            theme.surface.mix(theme.text, 0.4)
+        } else if focused || dragging {
+            theme.text
+        } else {
+            theme.accent
+        };
+        output.push(item(
+            clip,
+            z.saturating_add(1),
+            Primitive::RoundedRect {
+                rect: ClipRect { x, width, ..track },
+                radius,
+                color,
+            },
+        ));
+        return;
+    }
     if let Some(fui) = source_fui {
         let layout = SliderTrackLayout::SourceScalar;
         let (left, right) = slider_track_x(rect, theme, layout);

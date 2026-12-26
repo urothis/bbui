@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bbui = { path = "../bbui" }
 bbui_widgets = { path = "../bbui_widgets" }
 bbui_layout = { path = "../bbui_layout" }
 bevy_app = "=0.20.1"
@@ -12,7 +13,6 @@ bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
 
 [dev-dependencies]
-bbui = { path = "../bbui" }
 bevy.workspace = true
 image.workspace = true
 

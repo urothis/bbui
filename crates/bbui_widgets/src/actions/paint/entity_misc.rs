@@ -1,6 +1,23 @@
 use super::*;
 
 pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
+    if let Some(plot) = paint.world.get::<crate::telemetry::LinePlot>(paint.entity) {
+        let r = paint.rect;
+        let map = |p: [f32; 2]| [r.x + r.width * p[0], r.y + r.height * p[1]];
+        for stroke in plot.strokes() {
+            paint.output.push(item(
+                paint.clip,
+                paint.z,
+                Primitive::Line {
+                    from: map(stroke.from),
+                    to: map(stroke.to),
+                    width: stroke.width,
+                    color: stroke.color,
+                },
+            ));
+        }
+        return true;
+    }
     if let Some(image) = paint
         .world
         .get::<crate::declarative::WidgetImage>(paint.entity)

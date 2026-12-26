@@ -17,13 +17,17 @@ impl LcarsTheme {
         grid.view(8., "   ", |text| self.label(TextRole::Numeric, text))
     }
 
-    pub fn status_indicator(&self, status: StatusIndicator<'_>) -> WidgetNode {
-        let color = match status.severity {
+    pub(crate) fn severity_color(&self, severity: AlertSeverity) -> Rgba {
+        match severity {
             AlertSeverity::Info => self.readout,
             AlertSeverity::Success => self.highlight,
             AlertSeverity::Warning => self.selected,
             AlertSeverity::Error => self.error,
-        };
+        }
+    }
+
+    pub fn status_indicator(&self, status: StatusIndicator<'_>) -> WidgetNode {
+        let color = self.severity_color(status.severity);
         status.apply(self.label_in(TextRole::Status, status.label, color))
     }
 
