@@ -152,7 +152,7 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 On Linux X11 the LCARS console and EVA waveform gallery share [backing windows](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips the visible input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
 
-The shared gallery code configures three child surfaces at startup. At 100% scaling they start at 1120 × 832, 896 × 960 and 1536 × 1024. The camera uses the smallest compact surface that covers the client. If neither fits, it uses the expandable one. Bevy skips acquisition on an inactive target after its initial presentation. All are released before the primary window closes. This trades startup work and additional swapchain memory for fewer blocking reconfigurations during a drag. At four bytes per pixel, one color image per surface takes 12.84 MiB in total, compared with 4.5 MiB for one image on the old 1152 × 1024 surface. The actual image count and driver memory overhead vary.
+The shared gallery code configures three child surfaces at startup. At 100% scaling they start at 1120 × 832, 896 × 960 and 1536 × 1088. The camera uses the smallest compact surface that covers the client. If neither fits, it uses the expandable one. Bevy skips acquisition on an inactive target after its initial presentation. All are released before the primary window closes. This trades startup work and additional swapchain memory for fewer blocking reconfigurations during a drag. At four bytes per pixel, one color image per surface takes 13.21 MiB in total, compared with 4.5 MiB for one image on the old 1152 × 1024 surface. The actual image count and driver memory overhead vary.
 
 If the client outgrows the largest surface, only the exhausted axes expand. Each grows to the larger of the requested size or its old extent plus one eighth (allowance capped at 256 pixels), rounded up to a multiple of 64. After a second at a stable nonzero size, the expandable allocation shrinks if it covers at least 1.5 times the rounded area needed, subject to its initial minimum. Only allocations are rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
 
@@ -160,24 +160,24 @@ LCARS now evaluates console breakpoints before layout and hit testing. Previousl
 
 ### Resize latency and allocation limits
 
-Release runs on the NVIDIA GB10 with Vulkan, Xvfb and Openbox. The eight-second `--grow` path goes from 1120 × 720 to 1360 × 960 and back twice. The `--oversize` path crosses 1024 pixels in height to exercise a real allocation. The driver counts a presentation request once per frame and records whether any surface changed size.
+On the LCARS diagnostics station, the previous eight-second oversized drag recorded 152 of 1604 presentation request gaps over 8.33 ms. Main-thread timing isolated recurring spikes in the style pass after input. A profiled baseline saw up to 8.80 ms in that pass, while layout peaked at 0.31 ms. The timing probes bracket scheduled work and can include unrelated systems.
 
-| Gallery | Path | Surface changes | Request gap p99 | Longest gap | Gaps over 8.33 ms | Matched motions | Motion to request p50 / p95 |
+Hovering a container used to enqueue its descendants for style resolution, including retained stations. With an empty stylesheet, built-in hover, capture and focus only affect background and border colors. The shared style engine now resolves those targets locally. Custom rules and concurrent component edits still propagate through the subtree. Sorting the affected nodes now computes each hierarchy key once. With these changes and the original 1024-pixel surface height, an eight-second LCARS run saw 4 of 2229 late gaps, a 47 µs maximum post-input style pass and a 32.74 ms worst gap during the run with one surface resize.
+
+The shared expandable surface now reserves another 64 pixels in height (0.375 MiB per four-byte color image at 100% scale). The `--oversize` path still drags from 1120 × 720 toward 1480 × 1080 and back, sampling at 120 Hz. The new `--allocate` path goes to 1480 × 1200 on a taller 1920 × 1800 virtual display, beyond the prepared height. The driver counts a request once per frame and records whether any surface changed size.
+
+| Gallery | Path | Surface changes | Request gap p99 | Longest gap | Gaps over 8.33 ms | Max post-input style | Matched motion p95 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| LCARS | 60 seconds | 0 | 6.78 ms | 20.31 ms | 107/21676 | 6872 | 7.90 / 11.91 ms |
-| EVA | 60 seconds | 0 | 4.95 ms | 11.37 ms | 9/25494 | 6899 | 6.65 / 10.18 ms |
-| LCARS | Grow | 0 | 5.95 ms | 15.97 ms | 10/2517 | 920 | 8.12 / 11.93 ms |
-| EVA | Grow | 0 | 6.91 ms | 10.39 ms | 5/2255 | 921 | 9.46 / 12.90 ms |
-| LCARS | Oversize | 1 | 16.31 ms | 23.53 ms | 152/1604 | 792 | 11.25 / 21.16 ms |
-| EVA | Oversize | 1 | 6.53 ms | 23.65 ms | 4/2043 | 904 | 10.25 / 11.90 ms |
+| LCARS | Oversize, 8 s | 0 | 6.01 ms | 9.46 ms | 3/2342 | 49 µs | 11.52 ms |
+| EVA | Oversize, 8 s | 0 | 7.39 ms | 10.86 ms | 12/2041 | 28 µs | 13.72 ms |
+| LCARS | Oversize, 60 s | 0 | 6.58 ms | 11.10 ms | 10/16155 | 167 µs | 12.50 ms |
+| EVA | Oversize, 60 s | 0 | 7.08 ms | 13.30 ms | 37/14054 | 39 µs | 14.53 ms |
+| LCARS | Allocation, 8 s | 1 | 6.76 ms | 29.65 ms | 2/1878 | 148 µs | 14.05 ms |
+| EVA | Allocation, 8 s | 1 | 7.95 ms | 26.00 ms | 14/1767 | 32 µs | 15.70 ms |
 
-The earlier growth test triggered two reconfigurations in each gallery. The new oversize runs still spent 17.74 ms (LCARS) and 18.43 ms (EVA) inside the configuration bracket. This includes scheduling overhead. An earlier one-third growth allowance produced a 1536 × 1408 surface during this drag. With the smaller allowance the same drag uses 1536 × 1152. LCARS still recorded 152 late gaps and p95 input latency of 21.16 ms on this path, so the allocation alone cannot explain the sustained slowdown.
+These release runs use NVIDIA GB10 Vulkan, Openbox and Xvfb. Each row is one run. The two allocation runs spent 20.79 ms (LCARS) and 19.26 ms (EVA) in the surface configuration bracket. That cost remains when a new size exceeds the reserve. The 60-second path injects 7200 movement steps. The shorter paths inject 960 each. Matched motion latency estimates the time between XTest injection and the first request at matching dimensions, excluding ambiguous matches within 100 ms. Presentation requests do not measure physical scanout. See the historical results below for method limitations.
 
-On the 60-second drag, the earlier p95 motion latencies were 12.37 ms and 13.89 ms, respectively. LCARS had a higher fraction of request gaps over budget this time (0.49% versus 0.37%). EVA improved from 0.34% to 0.04%. The wgpu allocator reported roughly 23.5–23.6 MiB live for LCARS and 30.5 MiB for EVA at the start and end of the drag. These figures exclude driver-managed swapchain memory.
-
-A trial with a single 1440 × 960 surface gave p95 motion latency of 13.88 ms for LCARS and 15.09 ms for EVA on the sustained drag. Using separate compact surfaces reduces the area rendered and presented when resizing to narrower windows. The tradeoff is extra startup work and resident swapchain memory.
-
-These are individual runs. Host scheduling varies. The 60-second path injects 7200 movement steps. Each shorter path injects 960. The matching method and its limitations are described below. None of these tests measures physical scanout.
+The [earlier three-surface measurements](https://github.com/urothis/bbui/blob/8bf2e7e49e10188dffbd819b98207bc16e6b0a76/docs/lcars/sharing.md#resize-latency-and-allocation-limits) include the smaller drag and growth paths.
 
 ### Earlier single-surface measurements
 
@@ -214,6 +214,8 @@ for gallery in lcars eva; do
     python3 -B scripts/benchmark_window_drag.py "$gallery" --seconds 60
     python3 -B scripts/benchmark_window_drag.py "$gallery" --grow
     python3 -B scripts/benchmark_window_drag.py "$gallery" --oversize
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --oversize --seconds 60
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --allocate
 done
 python3 -B scripts/check_gallery_window.py
 ```

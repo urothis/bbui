@@ -156,9 +156,17 @@ pub(super) fn collect_style_resource_changes(
             }
         }
     }
+    // Built-in hover, press and focus feedback changes background and border
+    // only. Custom rules may change inherited values, so keep full propagation
+    // whenever a stylesheet is in use.
+    let cache = &mut *cache;
     for entity in cache.focus_targets.keys().chain(targets.keys()) {
         if cache.focus_targets.get(entity) != targets.get(entity) {
-            dirty.mark(UiDirtyDomain::Style, *entity);
+            if sheet.rules.is_empty() {
+                cache.local_focus_changes.push(*entity);
+            } else {
+                dirty.mark(UiDirtyDomain::Style, *entity);
+            }
         }
     }
     cache.focus_targets = targets;
@@ -167,7 +175,12 @@ pub(super) fn collect_style_resource_changes(
 
 pub(super) fn resolve_ui_styles_dirty(world: &mut World) {
     let batch = world.resource_mut::<UiDirty>().take(UiDirtyDomain::Style);
-    if batch.is_empty() {
+    if batch.is_empty()
+        && world
+            .resource::<UiStyleResolutionCache>()
+            .local_focus_changes
+            .is_empty()
+    {
         world
             .resource_mut::<UiStyleResolutionCache>()
             .skipped_passes += 1;

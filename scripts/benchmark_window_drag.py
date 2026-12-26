@@ -98,9 +98,17 @@ def main():
     direction = parser.add_mutually_exclusive_group()
     direction.add_argument("--grow", action="store_true", help="expand to 1360 × 960")
     direction.add_argument("--oversize", action="store_true",
-                           help="cross the initial surface height boundary of 1024 pixels")
+                           help="repeat the 1480 × 1080 resize path")
+    direction.add_argument("--allocate", action="store_true",
+                           help="exceed the prepared surface with a 1480 × 1200 drag")
     args = parser.parse_args()
-    delta = (3, 3) if args.oversize else (2, 2) if args.grow else (-4, 2)
+    delta = (-4, 2)
+    if args.grow:
+        delta = (2, 2)
+    elif args.oversize:
+        delta = (3, 3)
+    elif args.allocate:
+        delta = (3, 4)
     examples = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples"
     if args.gallery == "lcars":
         command = [examples / "console", "--diagnostics"]
@@ -108,7 +116,7 @@ def main():
     else:
         command = [examples / "eva_waveform_gallery"]
         title = "BBUI Eva Waveform Gallery"
-    with TemporaryDirectory() as tmp, private_display() as env:
+    with TemporaryDirectory() as tmp, private_display(1800 if args.allocate else 1440) as env:
         trace = Path(tmp) / "frames"
         env.update(BBUI_DRAG_TRACE=str(trace), BBUI_DRAG_SECONDS=str(args.seconds),
                    BBUI_WINDOW_BENCH="drag")
@@ -123,16 +131,17 @@ def main():
                     valid = bool(re.search(r"\b[1-9]\d* size changes", line))
             if app.wait() or not valid or not motions:
                 raise RuntimeError("No valid resize measurement")
-            if args.oversize and not any(
-                    int(line.split()[2]) > 1024 for line in trace.read_text().splitlines()):
-                raise RuntimeError("Oversize drag did not cross the height boundary")
+            if args.oversize or args.allocate:
+                threshold = 1088 if args.allocate else 1024
+                if not any(int(line.split()[2]) > threshold for line in trace.read_text().splitlines()):
+                    raise RuntimeError("Drag did not cross the expected height boundary")
             analyze(trace, motions)
 
 
 @contextmanager
-def private_display():
+def private_display(height=1440):
     server = ["Xvfb", "-displayfd", "1", "-nolisten", "tcp", "-noreset",
-              "-screen", "0", "1920x1440x24", "-fakescreenfps", "120"]
+              "-screen", "0", f"1920x{height}x24", "-fakescreenfps", "120"]
     with running(server, stdout=subprocess.PIPE, text=True) as xvfb:
         number = xvfb.stdout.readline().strip()
         if not number.isdecimal():

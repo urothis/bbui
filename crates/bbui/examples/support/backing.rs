@@ -15,7 +15,8 @@ use x11rb::protocol::{
 
 // The compact targets cover landscape and narrow layouts with fewer pixels
 // to draw and present. Only the largest target can grow.
-const INITIAL: UVec2 = UVec2::new(1536, 1024);
+// Include 1080p client height in the initial allocation (64-pixel alignment).
+const INITIAL: UVec2 = UVec2::new(1536, 1088);
 const COMPACT: UVec2 = UVec2::new(1120, 832);
 const TALL: UVec2 = UVec2::new(896, 960);
 
@@ -222,14 +223,14 @@ mod tests {
     fn only_grow_the_exhausted_axis() {
         let mut surface = INITIAL;
         for i in 0..=120 {
-            surface = capacity(surface, UVec2::new(1120 + 2 * i, 720 + 2 * i));
+            surface = capacity(surface, UVec2::new(1120 + 3 * i, 720 + 3 * i));
             assert_eq!(surface, INITIAL);
         }
         let wide = capacity(INITIAL, UVec2::new(1537, 720));
-        assert_eq!(wide, UVec2::new(1728, 1024));
+        assert_eq!(wide, UVec2::new(1728, 1088));
         assert_eq!(
-            capacity(wide, UVec2::new(900, 1025)),
-            UVec2::new(1728, 1152)
+            capacity(wide, UVec2::new(900, 1089)),
+            UVec2::new(1728, 1280)
         );
         assert_eq!(
             capacity(wide, UVec2::new(3840, 2160)),

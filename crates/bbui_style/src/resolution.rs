@@ -29,6 +29,11 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         .get_resource::<UiStyleSheet>()
         .cloned()
         .unwrap_or_default();
+    let local = std::mem::take(
+        &mut world
+            .resource_mut::<UiStyleResolutionCache>()
+            .local_focus_changes,
+    );
     let mut nodes: Vec<Entity> = if let Some(batch) = dirty.filter(|batch| !batch.all) {
         let mut seen = std::collections::HashSet::new();
         let mut pending: Vec<_> = batch.entities.into_iter().collect();
@@ -40,6 +45,9 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
                 pending.extend(children.0.iter().copied());
             }
         }
+        // Expand ordinary edits first. A simultaneous focus change must never
+        // prevent an edited parent from invalidating its descendants.
+        seen.extend(local);
         seen.into_iter()
             .filter(|entity| world.get::<UiNode>(*entity).is_some())
             .collect()
@@ -47,7 +55,7 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         let mut query = world.query_filtered::<Entity, With<UiNode>>();
         query.iter(world).collect()
     };
-    nodes.sort_by_key(|entity| {
+    nodes.sort_by_cached_key(|entity| {
         (
             hierarchy_depth(world, *entity),
             hierarchy_order(world, *entity),
@@ -146,5 +154,7 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
     let settled_tick = world.read_change_tick();
     if let Some(mut cursor) = world.get_resource_mut::<UiStyleCollectorCursor>() {
         cursor.0 = settled_tick;
+        // Direct edits after this pass must be newer than its own outputs.
+        world.increment_change_tick();
     }
 }

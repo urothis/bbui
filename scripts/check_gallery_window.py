@@ -64,7 +64,7 @@ def check(env, example, scale, mode):
         if len(children) != (3 if mode == "buffered" else 0):
             raise RuntimeError("unexpected backing window")
         switched = []
-        for width, height in [(773, 617), (1279, 1033), (853, 785), (1120, 720)]:
+        for width, height in [(773, 617), (1279, 1091), (853, 785), (1120, 720)]:
             w.configure(width=width, height=height)
             wait(lambda: size(w) == (width, height))
             time.sleep(.2)
@@ -89,7 +89,7 @@ def check(env, example, scale, mode):
             wait(lambda: size(w) == (1120, 720))
         time.sleep(1.4)
         if children:
-            wait(lambda: any(size(c) == (1536, 1024) for c in children))
+            wait(lambda: any(size(c) == (1536, 1088) for c in children))
         frames = [grab()]
         if example == "console" and scale == 1:
             pos = root.translate_coords(w, 0, 0)

@@ -189,6 +189,7 @@ fn mark_theme_scope_subtree(
 #[derive(Resource, Debug, Default)]
 struct UiStyleResolutionCache {
     focus_targets: HashMap<Entity, u8>,
+    local_focus_changes: Vec<Entity>,
     resolved_passes: u64,
     skipped_passes: u64,
 }

@@ -34,7 +34,38 @@ pub fn primary(title: &str, resolution: bevy::window::WindowResolution) -> Windo
 pub struct WindowBench;
 
 #[derive(Resource)]
-struct ExtractStart(Instant, UVec2);
+struct ExtractStart(Instant, UVec2, [Duration; 8]);
+
+#[derive(Resource)]
+struct UpdateClock([Instant; 8]);
+
+fn mark<const I: usize>(mut clock: ResMut<UpdateClock>) {
+    clock.0[I] = Instant::now();
+}
+
+// Bracket the UI sets in the main world. The final interval includes
+// waiting for pipelined rendering before extraction.
+fn profile_updates(app: &mut App, start: Instant) {
+    use bbui_core::UiSystems as Ui;
+    app.insert_resource(UpdateClock([start; 8]))
+        .add_systems(First, mark::<0>)
+        .add_systems(
+            Update,
+            (
+                mark::<1>.after(Ui::TextMeasure).before(Ui::Layout),
+                mark::<2>.after(Ui::Layout).before(Ui::Input),
+                mark::<3>.after(Ui::Input).before(Ui::LayoutAfterInput),
+                mark::<4>
+                    .after(Ui::LayoutAfterInput)
+                    .before(Ui::StyleAfterInput),
+                mark::<5>
+                    .after(Ui::StyleAfterInput)
+                    .before(Ui::LayoutAfterStyle),
+                mark::<6>.after(Ui::LayoutAfterStyle).before(Ui::Text),
+            ),
+        )
+        .add_systems(Last, mark::<7>);
+}
 
 // Wall time between scheduled probes. Unrelated work can run inside a bracket.
 #[derive(Resource)]
@@ -52,6 +83,7 @@ fn end<const I: usize>(mut stages: ResMut<Stages>) {
 }
 
 struct Sample {
+    update: [Duration; 8],
     resized: bool,
     stages: [Duration; 5],
     requested: bool,
@@ -170,9 +202,10 @@ impl Plugin for WindowBench {
             },
         );
         let mut samples = Vec::new();
+        profile_updates(app, start);
         let mut phase = "warmup";
         let render = app.sub_app_mut(RenderApp);
-        render.insert_resource(ExtractStart(start, UVec2::ZERO));
+        render.insert_resource(ExtractStart(start, UVec2::ZERO, [Duration::ZERO; 8]));
         render.insert_resource(Stages {
             starts: [start; 5],
             elapsed: [Duration::ZERO; 5],
@@ -201,11 +234,20 @@ impl Plugin for WindowBench {
         render.add_systems(
             ExtractSchedule,
             |mut clock: ResMut<ExtractStart>,
+             update: bevy::render::Extract<Res<UpdateClock>>,
              primary: bevy::render::Extract<Query<&Window, With<PrimaryWindow>>>| {
                 if let Ok(window) = primary.single() {
                     clock.1 = window.resolution.physical_size();
                 }
                 clock.0 = Instant::now();
+                let marks = &update.as_ref().0;
+                clock.2 = std::array::from_fn(|i| {
+                    marks
+                        .get(i + 1)
+                        .copied()
+                        .unwrap_or(clock.0)
+                        .duration_since(marks[i])
+                });
             },
         );
         render.add_systems(
@@ -257,6 +299,7 @@ impl Plugin for WindowBench {
                 }
                 samples.push(Sample {
                     stages: stages.elapsed,
+                    update: clock.2,
                     resized: windows.iter().any(|w| w.size_changed),
                     requested,
                     at: now.duration_since(start),
@@ -369,6 +412,30 @@ fn report(name: &str, samples: &[Sample], seconds: u64) {
             us(50),
             us(95)
         );
+    }
+    for (i, stage) in [
+        "pre",
+        "layout",
+        "input",
+        "scroll",
+        "post-input style",
+        "hover layout",
+        "text through post-update",
+        "last/wait",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut values: Vec<_> = samples.iter().map(|s| s.update[i]).collect();
+        if !values.is_empty() {
+            values.sort_unstable();
+            println!(
+                "{name} {stage} median {} p95 {} max {} us",
+                values[values.len() / 2].as_micros(),
+                values[values.len() * 95 / 100].as_micros(),
+                values[values.len() - 1].as_micros()
+            );
+        }
     }
     let mut renders: Vec<_> = samples
         .iter()
