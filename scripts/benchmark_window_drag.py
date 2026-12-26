@@ -23,7 +23,7 @@ def running(command, **kwargs):
                 process.terminate()
 
 
-def drag(env, title, seconds, grow):
+def drag(env, title, seconds, delta):
     motions = []
     start = time.monotonic() + 4
     info = subprocess.check_output(["xwininfo", "-name", title], env=env, text=True)
@@ -36,7 +36,7 @@ def drag(env, title, seconds, grow):
     x11, xtst, display = open_display(env["DISPLAY"].encode())
 
     def move(offset):
-        dx, dy = (2 * offset if grow else -4 * offset), 2 * offset
+        dx, dy = offset * delta[0], offset * delta[1]
         motions.append((time.time_ns(), width + dx, height + dy))
         if not xtst.XTestFakeMotionEvent(display, -1, x + dx, y + dy, 0):
             raise RuntimeError("XTest motion failed")
@@ -95,8 +95,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gallery", choices=["lcars", "eva"])
     parser.add_argument("--seconds", type=int, choices=(8, 60), default=8)
-    parser.add_argument("--grow", action="store_true", help="expand beyond initial capacity")
+    direction = parser.add_mutually_exclusive_group()
+    direction.add_argument("--grow", action="store_true", help="expand to 1360 × 960")
+    direction.add_argument("--oversize", action="store_true",
+                           help="cross the initial surface height boundary of 1024 pixels")
     args = parser.parse_args()
+    delta = (3, 3) if args.oversize else (2, 2) if args.grow else (-4, 2)
     examples = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples"
     if args.gallery == "lcars":
         command = [examples / "console", "--diagnostics"]
@@ -114,11 +118,14 @@ def main():
             for line in app.stdout:
                 print(line, end="", flush=True)
                 if line.startswith("Window drag begins"):
-                    motions = drag(env, title, args.seconds, args.grow)
+                    motions = drag(env, title, args.seconds, delta)
                 if line.startswith("resize requests:"):
                     valid = bool(re.search(r"\b[1-9]\d* size changes", line))
             if app.wait() or not valid or not motions:
                 raise RuntimeError("No valid resize measurement")
+            if args.oversize and not any(
+                    int(line.split()[2]) > 1024 for line in trace.read_text().splitlines()):
+                raise RuntimeError("Oversize drag did not cross the height boundary")
             analyze(trace, motions)
 
 

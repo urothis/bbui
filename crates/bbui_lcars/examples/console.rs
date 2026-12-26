@@ -340,6 +340,7 @@ fn main() {
                 deck::install,
             ),
         )
+        .add_systems(PreUpdate, deck::resize)
         .add_systems(Last, (operations::modal, deck::update).chain())
         .add_plugins(gallery_window::WindowBench)
         .run();

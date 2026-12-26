@@ -214,10 +214,11 @@ impl Plugin for WindowBench {
                    clock: Res<ExtractStart>,
                    device: Res<bevy::render::renderer::RenderDevice>,
                    stages: Res<Stages>| {
-                let Ok(window) = windows.single() else { return };
-                // Bevy retains the acquired view and takes the texture on present.
-                let requested =
-                    window.swap_chain_texture_view.is_some() && window.swap_chain_texture.is_none();
+                // An inactive backing has no acquired texture. Count one
+                // request per frame and reconfiguration on any surface.
+                let requested = windows
+                    .iter()
+                    .any(|w| w.swap_chain_texture_view.is_some() && w.swap_chain_texture.is_none());
                 let now = Instant::now();
                 let elapsed = now.duration_since(start).as_secs_f64();
                 let next = if elapsed < 3. {
@@ -256,7 +257,7 @@ impl Plugin for WindowBench {
                 }
                 samples.push(Sample {
                     stages: stages.elapsed,
-                    resized: window.size_changed,
+                    resized: windows.iter().any(|w| w.size_changed),
                     requested,
                     at: now.duration_since(start),
                     render: now.duration_since(clock.0),

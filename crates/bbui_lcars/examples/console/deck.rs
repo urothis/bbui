@@ -310,15 +310,36 @@ pub(super) fn rebuild(world: &mut World) -> Result {
         .map_err(|e| format!("{e:?}"))?;
     Ok(())
 }
+// Resolve breakpoints before layout and hit testing, so this frame uses the
+// same geometry as the camera viewport. Leave routed input in Last.
+pub(super) fn resize(world: &mut World) -> Result {
+    let deck = world.resource::<Deck>();
+    let dimensions = size(world, deck.window);
+    if deck.size != dimensions {
+        let active = deck.page;
+        let mut deck = world.resource_mut::<Deck>();
+        // Only crossing a rail layout boundary changes the outer tree.
+        let rail_layout = |width: u32| (width >= 960, width < 580);
+        let previous = panel_layout(deck.size);
+        let rebuild_shell = rail_layout(deck.size[0]) != rail_layout(dimensions[0]);
+        deck.size = dimensions;
+        if rebuild_shell {
+            rebuild(world)?;
+            show_station(world, active);
+        } else if previous != panel_layout(dimensions) {
+            refresh_active(world, false)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn update(world: &mut World) -> Result {
     let deck = world.resource::<Deck>();
     let active = deck.page;
     let window = deck.window;
-    let dimensions = size(world, window);
     if world.resource::<WidgetEventQueue>().is_empty()
         && active != Diagnostics
         && active != Operations
-        && deck.size == dimensions
     {
         return Ok(());
     }
@@ -353,21 +374,10 @@ pub(super) fn update(world: &mut World) -> Result {
         Controls => controls::feedback(world)?,
         _ => world.resource_mut::<WidgetEventQueue>().0.clear(),
     }
-    if active != next || world.resource::<Deck>().size != dimensions {
-        let mut deck = world.resource_mut::<Deck>();
-        // Only crossing a rail layout boundary changes the outer tree.
-        let rail_layout = |width: u32| (width >= 960, width < 580);
-        let previous = panel_layout(deck.size);
-        let rebuild_shell = rail_layout(deck.size[0]) != rail_layout(dimensions[0]);
-        deck.page = next;
-        deck.size = dimensions;
-        if rebuild_shell {
-            rebuild(world)?;
-            show_station(world, next);
-        } else if active != next || previous != panel_layout(dimensions) {
-            refresh_active(world, false)?;
-        }
-        if active != next && world.contains_resource::<UiFocus>() {
+    if active != next {
+        world.resource_mut::<Deck>().page = next;
+        refresh_active(world, false)?;
+        if world.contains_resource::<UiFocus>() {
             let key = world
                 .query::<(Entity, &Page)>()
                 .iter(world)
@@ -483,7 +493,7 @@ mod tests {
             .unwrap()
             .resolution
             .set(1024., 580.);
-        update(&mut world)?;
+        resize(&mut world)?;
         assert_eq!(
             panel_size(&mut world, Science),
             Some(panel_layout([1024, 580]))
@@ -501,7 +511,7 @@ mod tests {
                 .unwrap()
                 .resolution
                 .set(width as f32, 720.);
-            update(&mut world)?;
+            resize(&mut world)?;
             assert_eq!(
                 panel_size(&mut world, Archive),
                 Some(panel_layout([width, 720]))
@@ -538,6 +548,7 @@ mod tests {
             .unwrap()
             .resolution
             .set(640., 960.);
+        resize(&mut world)?;
         world.resource_mut::<diagnostics::Diagnostics>().mode = AlertMode::Red;
         update(&mut world)?;
         assert!(!bbui_core::is_interactable(&world, editor));

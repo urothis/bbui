@@ -132,7 +132,7 @@ The rail moves above the content below 960 pixels. Narrow layouts stack columns 
 
 ### Run in release mode
 
-Use `cargo run --release --locked -p bbui_lcars --example console -- --diagnostics` for the animated console. For a 120 Hz display the frame budget is 8.33 ms. The [release benchmark](../../docs/lcars/sharing.md#release-benchmark) tests rendering, navigation and palette changes offscreen. The [live window benchmark](../../docs/lcars/sharing.md#live-window-resizing) covers continuous resizing and presentation requests. The Linux X11 galleries default to [pixel-level resizing](../../docs/lcars/sharing.md#free-resizing-on-x11) with a reusable presentation surface. Set `BBUI_RESIZE_MODE=direct` to compare direct rendering. Physical presentation also depends on display refresh and compositor settings.
+Use `cargo run --release --locked -p bbui_lcars --example console -- --diagnostics` for the animated console. For a 120 Hz display the frame budget is 8.33 ms. The [release benchmark](../../docs/lcars/sharing.md#release-benchmark) tests rendering, navigation and palette changes offscreen. The [live window benchmark](../../docs/lcars/sharing.md#live-window-resizing) covers continuous resizing and presentation requests. The Linux X11 galleries default to [pixel-level resizing](../../docs/lcars/sharing.md#free-resizing-on-x11) with reusable presentation surfaces. Set `BBUI_RESIZE_MODE=direct` to compare direct rendering. Physical presentation also depends on display refresh and compositor settings.
 
 ### Capture at 60 fps
 

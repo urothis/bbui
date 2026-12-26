@@ -1,4 +1,4 @@
-//! Keep the X11 presentation surface stable while the outer window resizes.
+//! Keep X11 presentation surfaces stable while the outer window resizes.
 //! X clips the child at the parent's edges. A top-left viewport draws one
 //! framebuffer pixel per client pixel, with no scaling or resize increments.
 use bevy::{
@@ -13,43 +13,61 @@ use x11rb::protocol::{
     xproto::{ChangeWindowAttributesAux, ClipOrdering, ConnectionExt},
 };
 
-const INITIAL: UVec2 = UVec2::new(1152, 1024);
+// The compact targets cover landscape and narrow layouts with fewer pixels
+// to draw and present. Only the largest target can grow.
+const INITIAL: UVec2 = UVec2::new(1536, 1024);
+const COMPACT: UVec2 = UVec2::new(1120, 832);
+const TALL: UVec2 = UVec2::new(896, 960);
 
 #[derive(Component)]
-struct Backing;
+struct Compact;
+
+#[derive(Component)]
+struct Expandable;
+
+type AnySurface = Or<(With<Expandable>, With<Compact>)>;
+type ClientWindow = (With<PrimaryWindow>, Without<Expandable>, Without<Compact>);
+type CompactWindow = (With<Compact>, Without<Expandable>);
 
 pub(super) fn install(app: &mut App) {
     if !app.is_plugin_added::<PipelinedRenderingPlugin>() {
         app.add_plugins(PipelinedRenderingPlugin);
     }
-    // The child stays unmapped until X11 has accepted both parenting and
-    // input passthrough. It must never become a separate desktop window.
-    app.world_mut().spawn((
-        Window {
-            visible: false,
-            focused: false,
-            decorations: false,
-            title: "BBUI backing".into(),
-            resolution: WindowResolution::new(INITIAL.x, INITIAL.y),
-            desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
-            ..default()
-        },
-        Backing,
-    ));
+    // Configure the swapchains at startup. Bevy skips acquisition for the
+    // inactive surfaces after their initial presentation. Keep them hidden
+    // until X11 accepts reparenting and input passthrough.
+    for size in [COMPACT, TALL] {
+        app.world_mut().spawn((surface(size), Compact));
+    }
+    app.world_mut().spawn((surface(INITIAL), Expandable));
     app.add_systems(PostStartup, attach)
         .add_systems(PreUpdate, (resize, close_child).chain());
 }
 
+fn surface(size: UVec2) -> Window {
+    Window {
+        visible: false,
+        focused: false,
+        decorations: false,
+        title: "BBUI backing".into(),
+        resolution: WindowResolution::new(size.x, size.y),
+        desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
+        ..default()
+    }
+}
+
 // Bevy marks the primary for removal in Last and destroys it next frame.
-// Release the child first so X11 cannot destroy its drawable mid-present.
+// Release the children first so X11 cannot destroy a drawable mid-present.
 fn close_child(
     mut commands: Commands,
     mut requests: MessageReader<bevy::window::WindowCloseRequested>,
     primary: Single<Entity, With<PrimaryWindow>>,
-    child: Single<Entity, With<Backing>>,
+    children: Query<Entity, AnySurface>,
 ) {
     if requests.read().any(|event| event.window == *primary) {
-        commands.entity(*child).despawn();
+        for id in &children {
+            commands.entity(id).despawn();
+        }
     }
 }
 
@@ -76,12 +94,18 @@ fn reparent(parent: &RawHandleWrapper, child: &RawHandleWrapper) -> Result {
 fn attach(
     mut commands: Commands,
     primary: Single<(Entity, &RawHandleWrapper), With<PrimaryWindow>>,
-    child: Single<(Entity, &RawHandleWrapper, &mut Window), With<Backing>>,
+    child: Single<(Entity, &RawHandleWrapper, &mut Window), With<Expandable>>,
+    small: Query<(Entity, &RawHandleWrapper), With<Compact>>,
     target: Single<(Entity, &mut RenderTarget), With<Camera2d>>,
 ) {
     let (parent, ph) = *primary;
     let (back, bh, mut window) = child.into_inner();
-    if let Err(error) = reparent(ph, bh) {
+    if let Err(error) =
+        reparent(ph, bh).and_then(|_| small.iter().try_for_each(|(_, h)| reparent(ph, h)))
+    {
+        for (id, _) in &small {
+            commands.entity(id).despawn();
+        }
         warn!("Using direct window rendering: {error}");
         commands.entity(back).despawn();
         return;
@@ -97,24 +121,50 @@ fn attach(
     *target = RenderTarget::Window(WindowRef::Entity(back));
 }
 
+// Reserve space for the rest of a drag on the exhausted axis only.
+// A large jump (e.g. maximize) already provides its own headroom.
+fn grow_axis(old: u32, needed: u32) -> u32 {
+    if needed <= old {
+        return old;
+    }
+    needed.max(old + (old / 8).min(256)).next_multiple_of(64)
+}
+
 fn capacity(old: UVec2, size: UVec2) -> UVec2 {
-    old.max(size.map(|axis| axis.div_ceil(128) * 128))
+    UVec2::new(grow_axis(old.x, size.x), grow_axis(old.y, size.y))
 }
 
 fn resize(
     mut commands: Commands,
     clock: Res<Time<Real>>,
     mut changed: Local<std::time::Duration>,
-    primary: Query<&Window, (With<PrimaryWindow>, Without<Backing>)>,
-    mut child: Single<(Entity, &mut Window), With<Backing>>,
-    mut camera: Single<&mut Camera, With<Camera2d>>,
+    primary: Query<&Window, ClientWindow>,
+    mut small: Query<(Entity, &mut Window), CompactWindow>,
+    mut child: Single<(Entity, &mut Window), With<Expandable>>,
+    view: Single<(&mut Camera, &mut RenderTarget), With<Camera2d>>,
 ) {
     let Ok(window) = primary.single() else {
         commands.entity(child.0).despawn();
+        for (id, _) in &small {
+            commands.entity(id).despawn();
+        }
         return;
     };
     let size = window.resolution.physical_size().max(UVec2::ONE);
     let old = child.1.resolution.physical_size();
+    let (mut camera, mut target) = view.into_inner();
+    let active = small
+        .iter()
+        .filter(|(_, w)| w.resolution.physical_size().cmpge(size).all())
+        .min_by_key(|(_, w)| w.resolution.physical_size().element_product())
+        .map_or(child.0, |(id, _)| id);
+    if !matches!(&*target, RenderTarget::Window(WindowRef::Entity(id)) if *id == active) {
+        for (id, mut w) in &mut small {
+            w.visible = id == active;
+        }
+        child.1.visible = active == child.0;
+        *target = RenderTarget::Window(WindowRef::Entity(active));
+    }
 
     if camera
         .viewport
@@ -134,8 +184,8 @@ fn resize(
         && clock.elapsed().saturating_sub(*changed).as_secs() >= 1
         && window.resolution.physical_size().min_element() > 0
     {
-        let fit = capacity(INITIAL, size);
-        if old.x as u64 * old.y as u64 >= 2 * fit.x as u64 * fit.y as u64 {
+        let fit = INITIAL.max(size.map(|axis| axis.next_multiple_of(64)));
+        if 2 * old.x as u64 * old.y as u64 >= 3 * fit.x as u64 * fit.y as u64 {
             next = fit;
         }
     }
@@ -156,11 +206,13 @@ mod tests {
             .add_systems(PreUpdate, close_child)
             .add_systems(Last, close_when_requested);
         let parent = app.world_mut().spawn(PrimaryWindow).id();
-        let child = app.world_mut().spawn(Backing).id();
+        let child = app.world_mut().spawn(Expandable).id();
+        let compact = app.world_mut().spawn(Compact).id();
         app.world_mut()
             .write_message(WindowCloseRequested { window: parent });
         app.update();
         assert!(app.world().get_entity(child).is_err());
+        assert!(app.world().get_entity(compact).is_err());
         assert!(app.world().get_entity(parent).is_ok());
         app.update();
         assert!(app.world().get_entity(parent).is_err());
@@ -168,13 +220,20 @@ mod tests {
 
     #[test]
     fn only_grow_the_exhausted_axis() {
-        let initial = UVec2::new(1152, 1024);
-        assert_eq!(capacity(initial, UVec2::new(773, 617)), initial);
-        let wide = capacity(initial, UVec2::new(1153, 700));
-        assert_eq!(wide, UVec2::new(1280, 1024));
+        let mut surface = INITIAL;
+        for i in 0..=120 {
+            surface = capacity(surface, UVec2::new(1120 + 2 * i, 720 + 2 * i));
+            assert_eq!(surface, INITIAL);
+        }
+        let wide = capacity(INITIAL, UVec2::new(1537, 720));
+        assert_eq!(wide, UVec2::new(1728, 1024));
         assert_eq!(
-            capacity(wide, UVec2::new(901, 1025)),
-            UVec2::new(1280, 1152)
+            capacity(wide, UVec2::new(900, 1025)),
+            UVec2::new(1728, 1152)
+        );
+        assert_eq!(
+            capacity(wide, UVec2::new(3840, 2160)),
+            UVec2::new(3840, 2176)
         );
     }
 
@@ -188,7 +247,9 @@ mod tests {
             .world_mut()
             .spawn((Window::default(), PrimaryWindow))
             .id();
-        let backing = app.world_mut().spawn((Window::default(), Backing)).id();
+        let backing = app.world_mut().spawn((surface(INITIAL), Expandable)).id();
+        let small = app.world_mut().spawn((surface(COMPACT), Compact)).id();
+        let tall = app.world_mut().spawn((surface(TALL), Compact)).id();
         let camera = app.world_mut().spawn(Camera2d).id();
         let resize_to = |app: &mut App, scale, w, h| {
             let mut window = app.world_mut().get_mut::<Window>(primary).unwrap();
@@ -215,6 +276,24 @@ mod tests {
         for scale in [1., 1.25, 1.5, 2.] {
             resize_to(&mut app, scale, 773, 617);
         }
+        for (width, height, active) in [
+            (1120, 720, small),
+            (896, 832, tall),
+            (640, 960, tall),
+            (897, 833, backing),
+            (1360, 960, backing),
+            (1120, 832, small),
+        ] {
+            resize_to(&mut app, 1., width, height);
+            assert_eq!(allocated(&app), INITIAL);
+            for id in [backing, small, tall] {
+                assert_eq!(app.world().get::<Window>(id).unwrap().visible, id == active);
+            }
+            assert!(matches!(
+                app.world().get::<RenderTarget>(camera),
+                Some(RenderTarget::Window(WindowRef::Entity(id))) if *id == active
+            ));
+        }
         resize_to(&mut app, 2., 3840, 2160);
         let large = allocated(&app);
         assert!(large.cmpge(UVec2::new(3840, 2160)).all());
@@ -234,5 +313,7 @@ mod tests {
         app.world_mut().despawn(primary);
         app.update();
         assert!(app.world().get_entity(backing).is_err());
+        assert!(app.world().get_entity(small).is_err());
+        assert!(app.world().get_entity(tall).is_err());
     }
 }

@@ -61,12 +61,21 @@ def check(env, example, scale, mode):
         wait(lambda: w.get_attributes().map_state == X.IsViewable)
         time.sleep(.5)
         children = w.query_tree().children
-        if bool(children) != (mode == "buffered"):
+        if len(children) != (3 if mode == "buffered" else 0):
             raise RuntimeError("unexpected backing window")
+        switched = []
         for width, height in [(773, 617), (1279, 1033), (853, 785), (1120, 720)]:
             w.configure(width=width, height=height)
             wait(lambda: size(w) == (width, height))
             time.sleep(.2)
+            if children:
+                def covers_client():
+                    visible = [c for c in children if c.get_attributes().map_state == X.IsViewable]
+                    return (len(visible) == 1 and size(visible[0])[0] >= width
+                            and size(visible[0])[1] >= height)
+                wait(covers_client)
+            if example == "console" and scale == 1:
+                switched.append(grab())
         send("WM_CHANGE_STATE", [3])
         wait(lambda: w.get_attributes().map_state != X.IsViewable)
         w.map()
@@ -80,7 +89,7 @@ def check(env, example, scale, mode):
             wait(lambda: size(w) == (1120, 720))
         time.sleep(1.4)
         if children:
-            wait(lambda: size(children[0]) == (1152, 1024))
+            wait(lambda: any(size(c) == (1536, 1024) for c in children))
         frames = [grab()]
         if example == "console" and scale == 1:
             pos = root.translate_coords(w, 0, 0)
@@ -139,7 +148,7 @@ def check(env, example, scale, mode):
             raise RuntimeError(f"unclean window close: {errors}")
         wait(lambda: not clients())
     d.close()
-    return frames
+    return frames + switched
 
 
 if __name__ == "__main__":
@@ -151,7 +160,8 @@ if __name__ == "__main__":
                 if example == "console":
                     direct = check(env, example, scale, "direct")
                     for name, buffered, reference in zip(
-                        ("science", "archive", "scroll", "selection", "drag", "tooltip"),
+                        ("science", "archive", "scroll", "selection", "drag", "tooltip",
+                         "tall", "expanded", "narrow", "restored"),
                         frames, direct
                     ):
                         if buffered != reference:

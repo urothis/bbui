@@ -150,9 +150,36 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 ## Free resizing on X11
 
-On Linux X11 the LCARS console and EVA waveform gallery share a [backing window](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips an input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
+On Linux X11 the LCARS console and EVA waveform gallery share [backing windows](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips the visible input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
 
-The surface starts at 1152 × 1024. Each exhausted axis grows to the next multiple of 128 and retains headroom through a drag. After one second at a stable nonzero size, the surface shrinks if its area is at least twice the rounded area needed, subject to the starting minimum. Growth can still cause a stall and a large window can increase memory use until that threshold is reached. Only the allocation is rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
+The shared gallery code configures three child surfaces at startup. At 100% scaling they start at 1120 × 832, 896 × 960 and 1536 × 1024. The camera uses the smallest compact surface that covers the client. If neither fits, it uses the expandable one. Bevy skips acquisition on an inactive target after its initial presentation. All are released before the primary window closes. This trades startup work and additional swapchain memory for fewer blocking reconfigurations during a drag. At four bytes per pixel, one color image per surface takes 12.84 MiB in total, compared with 4.5 MiB for one image on the old 1152 × 1024 surface. The actual image count and driver memory overhead vary.
+
+If the client outgrows the largest surface, only the exhausted axes expand. Each grows to the larger of the requested size or its old extent plus one eighth (allowance capped at 256 pixels), rounded up to a multiple of 64. After a second at a stable nonzero size, the expandable allocation shrinks if it covers at least 1.5 times the rounded area needed, subject to its initial minimum. Only allocations are rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
+
+LCARS now evaluates console breakpoints before layout and hit testing. Previously a resize could change the rail or panel arrangement in Last, one frame after the new dimensions took effect. Both galleries share the camera, surface selection, lifecycle and benchmark logic.
+
+### Resize latency and allocation limits
+
+Release runs on the NVIDIA GB10 with Vulkan, Xvfb and Openbox. The eight-second `--grow` path goes from 1120 × 720 to 1360 × 960 and back twice. The `--oversize` path crosses 1024 pixels in height to exercise a real allocation. The driver counts a presentation request once per frame and records whether any surface changed size.
+
+| Gallery | Path | Surface changes | Request gap p99 | Longest gap | Gaps over 8.33 ms | Matched motions | Motion to request p50 / p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LCARS | 60 seconds | 0 | 6.78 ms | 20.31 ms | 107/21676 | 6872 | 7.90 / 11.91 ms |
+| EVA | 60 seconds | 0 | 4.95 ms | 11.37 ms | 9/25494 | 6899 | 6.65 / 10.18 ms |
+| LCARS | Grow | 0 | 5.95 ms | 15.97 ms | 10/2517 | 920 | 8.12 / 11.93 ms |
+| EVA | Grow | 0 | 6.91 ms | 10.39 ms | 5/2255 | 921 | 9.46 / 12.90 ms |
+| LCARS | Oversize | 1 | 16.31 ms | 23.53 ms | 152/1604 | 792 | 11.25 / 21.16 ms |
+| EVA | Oversize | 1 | 6.53 ms | 23.65 ms | 4/2043 | 904 | 10.25 / 11.90 ms |
+
+The earlier growth test triggered two reconfigurations in each gallery. The new oversize runs still spent 17.74 ms (LCARS) and 18.43 ms (EVA) inside the configuration bracket. This includes scheduling overhead. An earlier one-third growth allowance produced a 1536 × 1408 surface during this drag. With the smaller allowance the same drag uses 1536 × 1152. LCARS still recorded 152 late gaps and p95 input latency of 21.16 ms on this path, so the allocation alone cannot explain the sustained slowdown.
+
+On the 60-second drag, the earlier p95 motion latencies were 12.37 ms and 13.89 ms, respectively. LCARS had a higher fraction of request gaps over budget this time (0.49% versus 0.37%). EVA improved from 0.34% to 0.04%. The wgpu allocator reported roughly 23.5–23.6 MiB live for LCARS and 30.5 MiB for EVA at the start and end of the drag. These figures exclude driver-managed swapchain memory.
+
+A trial with a single 1440 × 960 surface gave p95 motion latency of 13.88 ms for LCARS and 15.09 ms for EVA on the sustained drag. Using separate compact surfaces reduces the area rendered and presented when resizing to narrower windows. The tradeoff is extra startup work and resident swapchain memory.
+
+These are individual runs. Host scheduling varies. The 60-second path injects 7200 movement steps. Each shorter path injects 960. The matching method and its limitations are described below. None of these tests measures physical scanout.
+
+### Earlier single-surface measurements
 
 Three eight-second native drags per gallery on NVIDIA GB10 Vulkan using the Openbox and Xvfb setup below gave these results in release mode.
 
@@ -163,7 +190,7 @@ Three eight-second native drags per gallery on NVIDIA GB10 Vulkan using the Open
 
 The benchmark now counts primary window size changes separately from extracted surface resize flags. Each run saw 1109–1226 client size changes across widths 640–1120 with zero surface resize flags and zero skipped attempts. These flags cannot count internal driver retries. Occasional gaps exceeded the 120 Hz budget. Xvfb measures presentation requests only. Verifying visible frame pacing needs physical display timestamps.
 
-### Sustained drags and growth
+### Sustained drags and growth with the earlier 1152 × 1024 surface
 
 One 60-second run per gallery with 7200 movement steps on the same host gave the following results. The driver measures resize input from XTest injection to the first presentation request at matching dimensions. It compares host timestamps, excludes ambiguous repeated positions within 100 ms and counts each motion at most once. The estimate covers matched samples only. A changed window size does not prove that the pixels reached a display. Clock adjustments invalidate this estimate.
 
@@ -178,17 +205,20 @@ An eight-second expansion from 1120 × 720 to 1360 × 960 and back twice trigger
 
 wgpu live allocations at the start and end of the 60-second drags were 25.54 → 25.58 MiB for LCARS and 32.55 → 32.55 MiB for EVA. The separate growth tests went from 25.54 → 28.58 MiB and 32.32 → 35.55 MiB respectively. The modest growth stayed below the reclamation threshold. The allocator reserved 192 MiB throughout the sampled boundaries. These are allocator snapshots, excluding driver-managed swapchain memory and other allocations outside wgpu. They do not measure peak GPU residency.
 
+### Reproduce the current measurements
+
 After building the release examples, run the following with the native driver dependencies below. The lifecycle check also needs Pillow and python-xlib.
 
 ```sh
 for gallery in lcars eva; do
     python3 -B scripts/benchmark_window_drag.py "$gallery" --seconds 60
     python3 -B scripts/benchmark_window_drag.py "$gallery" --grow
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --oversize
 done
 python3 -B scripts/check_gallery_window.py
 ```
 
-The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It checks for X11 and event-loop errors even on a successful process exit. The backing window is released before Bevy closes the primary window to avoid destroying an active drawable. It exercises odd sizes, minimize and restore, maximize, fullscreen, backing reclamation and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
+The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It checks for X11 and event-loop errors even on a successful process exit. All backing windows are released before Bevy closes the primary window to avoid destroying an active drawable. It exercises odd sizes, minimize and restore, maximize, fullscreen, backing reclamation and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
 
 ## Live window resizing
 
