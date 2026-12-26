@@ -206,11 +206,8 @@ pub(super) fn update(world: &mut World) -> Result {
         }
     }
     let state = world.resource_mut::<Diagnostics>().into_inner();
-    let before = state.clock.frame(64);
-    if !state.paused {
-        state.clock.advance(seconds, reduced);
-    }
-    if dirty || before != state.clock.frame(64) {
+    let advanced = !state.paused && state.clock.advance(seconds, reduced);
+    if dirty || advanced {
         let tree = state.gallery()?;
         let root = world.resource::<PanelRoot>().0;
         tree.reconcile(world, root).map_err(|e| format!("{e:?}"))?;
@@ -252,7 +249,7 @@ mod tests {
         assert_eq!(before.len(), 4);
         world
             .resource_mut::<Time>()
-            .advance_by(std::time::Duration::from_millis(250));
+            .advance_by(std::time::Duration::from_secs_f64(1. / 60.));
         update(&mut world)?;
         assert_ne!(before, plots(&mut world));
         world.insert_resource(UiReducedMotion(true));

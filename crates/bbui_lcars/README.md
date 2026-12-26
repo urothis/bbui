@@ -122,6 +122,10 @@ Keep the station theme and derive each condition from it. Apply the resulting sc
 - `scanner(name, contacts, clock, diameter)` plots bearings clockwise from north, with range from zero to one. Set `selected` to bracket a target. Use `schematic(source, branches)` with keyed controls for the interactive regions. The bus and sweep are passive.
 - Advance a `DiagnosticClock` with elapsed seconds and the reduced-motion flag. A full cycle lasts four seconds. `diagnostic_matrix(clock, frames)` steps through numeric grid snapshots. Use `clock.frame(count)` to synchronize diagnostic labels. Skip advancement while paused.
 
+### Capture at 60 fps
+
+Run `python3 -B scripts/capture_lcars.py` from the workspace root with Pillow and a working GPU. Reserve 1.4 GB of temporary space for raw frames. The script renders the [four-second sweep](../../docs/lcars/diagnostics.webp) and [eight-second station sequence](../../docs/lcars/stations.webp) in steps of 1/60 second. It checks frame timing, rejects adjacent duplicates and verifies lossless decoding before replacing each WebP.
+
 ## Run from the workspace root
 
 ```sh

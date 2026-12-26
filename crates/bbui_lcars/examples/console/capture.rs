@@ -162,8 +162,13 @@ fn capture_console() {
     }
     let pixels = unpack(&read_frame(&mut app, &target));
     verify_console(&pixels);
-    let output =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars/console.png");
+    let motion = std::env::var_os("BBUI_LCARS_FRAMES").map(std::path::PathBuf::from);
+    let output = motion
+        .clone()
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars")
+        })
+        .join("console.png");
     save_png(&output, &pixels);
     let root = app.world().resource::<PanelRoot>().0;
     geometry::gallery()
@@ -275,6 +280,34 @@ fn capture_console() {
     assert!((124..150).any(|y| blue(333, y) > 160));
     assert!((130..139).any(|x| blue(x, 192) > 150));
     save_png(&output.with_file_name("diagnostics.png"), &pixels);
+    if let Some(dir) = motion {
+        // Step the host clock independently of render and GPU readback latency.
+        app.world_mut().insert_resource(UiReducedMotion(false));
+        const FPS: usize = 60;
+        for frame in 0..12 * FPS {
+            if frame % (2 * FPS) == 0 {
+                let keys: &[&str] = match frame / FPS {
+                    4 => &["VOYAGER", "B   223"],
+                    6 => &["DS9", "C   311"],
+                    8 => &["YELLOW", "ARRAY"],
+                    10 => &["RED", "A   051"],
+                    _ => &[],
+                };
+                for key in keys {
+                    activate(app.world_mut(), key);
+                }
+            }
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1. / FPS as f64));
+            diagnostics::update(app.world_mut()).expect("step diagnostics");
+            app.update();
+            let pixels = unpack(&read_frame(&mut app, &target));
+            std::fs::write(dir.join(format!("{frame:03}.rgba")), pixels)
+                .expect("write animation frame");
+        }
+        app.world_mut().insert_resource(UiReducedMotion(true));
+    }
     activate(app.world_mut(), "RED");
     diagnostics::update(app.world_mut()).expect("alert");
     for _ in 0..5 {
