@@ -13,6 +13,7 @@ bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
 
 [dev-dependencies]
+bbui_core = { path = "../bbui_core" }
 bevy.workspace = true
 image.workspace = true
 

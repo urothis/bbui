@@ -17,7 +17,7 @@ def encode(directory: Path, name: str, start: int, seconds: int) -> None:
     frames = []
     for i in range(start, start + len(durations)):
         pixels = (directory / f"{i:03}.rgba").read_bytes()
-        frame = Image.frombytes("RGBA", (800, 600), pixels).convert("RGB")
+        frame = Image.frombytes("RGBA", (1120, 720), pixels).convert("RGB")
         if frames and frame.tobytes() == frames[-1].tobytes():
             raise RuntimeError(f"{name}: duplicate frame {i}")
         frames.append(frame)

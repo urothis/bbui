@@ -3,16 +3,23 @@ use super::*;
 use bbui_lcars::{ConsolePalette, Corner, Direction, LcarsGeometry};
 use bbui_style::Rgba;
 
+#[cfg(test)]
 pub(super) fn gallery() -> Result<WidgetTree> {
-    let theme = LcarsTheme::default();
+    view(LcarsTheme::default(), true)
+}
+pub(super) fn view(theme: LcarsTheme, custom: bool) -> Result<WidgetTree> {
     let p = theme.palette;
     let compact = LcarsTheme {
         geometry: LcarsGeometry::new(66., 63., 9., 3.).ok_or("invalid compact geometry")?,
-        palette: ConsolePalette {
-            upper: Rgba(0.36, 0.75, 0.74, 1.),
-            lower: Rgba(0.64, 0.84, 0.89, 1.),
-            accent: theme.selected,
-            ..p
+        palette: if custom {
+            ConsolePalette {
+                upper: Rgba(0.36, 0.75, 0.74, 1.),
+                lower: Rgba(0.64, 0.84, 0.89, 1.),
+                accent: theme.selected,
+                ..p
+            }
+        } else {
+            p
         },
         ..theme.clone()
     };
@@ -68,7 +75,11 @@ pub(super) fn gallery() -> Result<WidgetTree> {
     let alternate = WidgetNode::column([
         compact.label_in(
             TextRole::Readout,
-            "03    COMPACT DIVIDER    /    CUSTOM PALETTE",
+            if custom {
+                "03    COMPACT DIVIDER    /    CUSTOM PALETTE"
+            } else {
+                "03    COMPACT DIVIDER    /    ALERT"
+            },
             compact.palette.lower,
         ),
         compact.divider(),

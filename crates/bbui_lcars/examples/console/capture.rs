@@ -53,12 +53,16 @@ fn read_frame(app: &mut App, target: &Handle<Image>) -> Vec<u8> {
 
 #[allow(clippy::expect_used)]
 fn unpack(padded: &[u8]) -> Vec<u8> {
-    let row_stride = (WIDTH as usize * 4).div_ceil(256) * 256;
-    let mut pixels = Vec::with_capacity(WIDTH as usize * HEIGHT as usize * 4);
-    for y in 0..HEIGHT as usize {
-        pixels.extend_from_slice(&padded[y * row_stride..y * row_stride + WIDTH as usize * 4]);
-    }
-    pixels
+    unpack_dimensions(padded, WIDTH, HEIGHT)
+}
+fn unpack_dimensions(padded: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let row = width as usize * 4;
+    let stride = row.div_ceil(256) * 256;
+    assert_eq!(padded.len(), stride * height as usize);
+    padded
+        .chunks_exact(stride)
+        .flat_map(|line| line[..row].iter().copied())
+        .collect()
 }
 
 fn verify_console(pixels: &[u8]) {
@@ -143,7 +147,15 @@ fn capture_console() {
     .init_resource::<Frame>();
     app.finish();
     app.cleanup();
-    let mut target = Image::new_target_texture(WIDTH, HEIGHT, TextureFormat::Rgba8UnormSrgb, None);
+    let deck_case = std::env::var_os("BBUI_LCARS_FRAMES")
+        .map(|_| "wide".to_owned())
+        .or_else(|| std::env::var("BBUI_LCARS_DECK").ok());
+    let (width, height) = match deck_case.as_deref() {
+        Some("compact") => (640, 960),
+        Some("wide") => (1120, 720),
+        _ => (WIDTH, HEIGHT),
+    };
+    let mut target = Image::new_target_texture(width, height, TextureFormat::Rgba8UnormSrgb, None);
     target.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(target);
     app.world_mut().spawn((
@@ -151,24 +163,23 @@ fn capture_console() {
         RenderTarget::Image(target.clone().into()),
         IsDefaultUiCamera,
         Window {
-            resolution: WindowResolution::new(WIDTH, HEIGHT),
+            resolution: WindowResolution::new(width, height),
             ..default()
         },
         PrimaryWindow,
     ));
-    install(app.world_mut()).expect("mount console");
+    if let Some(case) = deck_case {
+        capture_deck(&mut app, &target, width, height, &case);
+        return;
+    }
+    install_sample(app.world_mut()).expect("mount console");
     for _ in 0..5 {
         app.update();
     }
     let pixels = unpack(&read_frame(&mut app, &target));
     verify_console(&pixels);
-    let motion = std::env::var_os("BBUI_LCARS_FRAMES").map(std::path::PathBuf::from);
-    let output = motion
-        .clone()
-        .unwrap_or_else(|| {
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars")
-        })
-        .join("console.png");
+    let output =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars/console.png");
     save_png(&output, &pixels);
     let root = app.world().resource::<PanelRoot>().0;
     geometry::gallery()
@@ -234,18 +245,6 @@ fn capture_console() {
     assert!(red(480, 395) > 180 && red(560, 395) < 100);
     assert!(red(50, 499) > 180 && red(320, 499) < 100);
     save_png(&output.with_file_name("operations.png"), &pixels);
-    let activate = |world: &mut World, caption: &str| {
-        let target = world
-            .query::<(Entity, &bbui_widgets::Button)>()
-            .iter(world)
-            .find(|(_, b)| b.label == caption)
-            .expect("button")
-            .0;
-        world
-            .resource_mut::<WidgetEventQueue>()
-            .0
-            .push(WidgetEvent::Activated { target });
-    };
     app.world_mut().init_resource::<operations::Operations>();
     activate(app.world_mut(), "RESET VIEW");
     operations::update(app.world_mut()).expect("confirmation");
@@ -280,34 +279,6 @@ fn capture_console() {
     assert!((124..150).any(|y| blue(333, y) > 160));
     assert!((130..139).any(|x| blue(x, 192) > 150));
     save_png(&output.with_file_name("diagnostics.png"), &pixels);
-    if let Some(dir) = motion {
-        // Step the host clock independently of render and GPU readback latency.
-        app.world_mut().insert_resource(UiReducedMotion(false));
-        const FPS: usize = 60;
-        for frame in 0..12 * FPS {
-            if frame % (2 * FPS) == 0 {
-                let keys: &[&str] = match frame / FPS {
-                    4 => &["VOYAGER", "B   223"],
-                    6 => &["DS9", "C   311"],
-                    8 => &["YELLOW", "ARRAY"],
-                    10 => &["RED", "A   051"],
-                    _ => &[],
-                };
-                for key in keys {
-                    activate(app.world_mut(), key);
-                }
-            }
-            app.world_mut()
-                .resource_mut::<Time>()
-                .advance_by(Duration::from_secs_f64(1. / FPS as f64));
-            diagnostics::update(app.world_mut()).expect("step diagnostics");
-            app.update();
-            let pixels = unpack(&read_frame(&mut app, &target));
-            std::fs::write(dir.join(format!("{frame:03}.rgba")), pixels)
-                .expect("write animation frame");
-        }
-        app.world_mut().insert_resource(UiReducedMotion(true));
-    }
     activate(app.world_mut(), "RED");
     diagnostics::update(app.world_mut()).expect("alert");
     for _ in 0..5 {
@@ -349,4 +320,193 @@ fn capture_console() {
     assert!(has_ink(173, 210) && !has_ink(105, 210));
     assert!(rgb(130, 288)[0] > 150 && rgb(130, 565)[2] > 150);
     save_png(&output.with_file_name("controls.png"), &pixels);
+}
+
+#[allow(clippy::expect_used)]
+fn capture_deck(app: &mut App, target: &Handle<Image>, width: u32, height: u32, case: &str) {
+    use deck::Page::*;
+    deck::install(app.world_mut()).expect("deck");
+    app.world_mut().insert_resource(UiReducedMotion(true));
+    let motion = std::env::var_os("BBUI_LCARS_FRAMES").map(std::path::PathBuf::from);
+    let dir = motion.clone().unwrap_or_else(|| {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars")
+    });
+    for (page, label) in [
+        (Science, "science"),
+        (Controls, "controls"),
+        (Archive, "archive"),
+        (Operations, "operations"),
+        (Telemetry, "telemetry"),
+        (Diagnostics, "diagnostics"),
+        (Geometry, "geometry"),
+    ] {
+        let world = app.world_mut();
+        let key = world
+            .query::<(Entity, &deck::Page)>()
+            .iter(world)
+            .find(|(_, p)| **p == page)
+            .expect("rail key")
+            .0;
+        world
+            .resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target: key });
+        deck::update(world).expect("navigate");
+        assert_eq!(world.resource::<deck::Deck>().page, page);
+        for _ in 0..5 {
+            app.update();
+        }
+        if page == Science {
+            verify_keyboard(app);
+        }
+        let bytes = read_frame(app, target);
+        let pixels = unpack_dimensions(&bytes, width, height);
+        assert!(pixels.chunks_exact(4).filter(|p| p[0] > 80).count() > 2000);
+        if case == "wide"
+            || (case == "compact" && matches!(page, Science | Archive | Controls))
+            || (case == "normal" && page == Operations)
+        {
+            image::save_buffer(
+                dir.join(format!("deck-{case}-{label}.png")),
+                &pixels,
+                width,
+                height,
+                image::ColorType::Rgba8,
+            )
+            .expect("save");
+        }
+        if page == Diagnostics {
+            if let Some(dir) = &motion {
+                // Step the host clock independently of render and GPU readback latency.
+                app.world_mut().insert_resource(UiReducedMotion(false));
+                const FPS: usize = 60;
+                for frame in 0..12 * FPS {
+                    if frame % (2 * FPS) == 0 {
+                        let keys: &[&str] = match frame / FPS {
+                            4 => &["VOYAGER", "B   223"],
+                            6 => &["DS9", "C   311"],
+                            8 => &["YELLOW", "ARRAY"],
+                            10 => &["RED", "A   051"],
+                            _ => &[],
+                        };
+                        for key in keys {
+                            activate(app.world_mut(), key);
+                        }
+                    }
+                    app.world_mut()
+                        .resource_mut::<Time>()
+                        .advance_by(Duration::from_secs_f64(1. / FPS as f64));
+                    deck::update(app.world_mut()).expect("step diagnostics");
+                    app.update();
+                    let pixels = unpack_dimensions(&read_frame(app, target), width, height);
+                    std::fs::write(dir.join(format!("{frame:03}.rgba")), pixels)
+                        .expect("write animation frame");
+                }
+                app.world_mut().insert_resource(UiReducedMotion(true));
+            }
+
+            if std::env::var_os("BBUI_LCARS_BENCH").is_some() {
+                measure_render(app);
+            }
+        }
+    }
+}
+#[allow(clippy::expect_used)]
+fn activate(world: &mut World, caption: &str) {
+    let target = world
+        .query::<(Entity, &bbui_widgets::Button)>()
+        .iter(world)
+        .find(|(_, b)| b.label == caption)
+        .expect("button")
+        .0;
+    world
+        .resource_mut::<WidgetEventQueue>()
+        .0
+        .push(WidgetEvent::Activated { target });
+}
+
+#[allow(clippy::expect_used)]
+fn verify_keyboard(app: &mut App) {
+    use bbui_core::{UiInputEvent, UiInputQueue, UiKeyCode, UiModifiers};
+    let world = app.world_mut();
+    let window = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+        .expect("window");
+    let first = world
+        .query::<(Entity, &deck::Page)>()
+        .iter(world)
+        .find(|(_, p)| **p == deck::Page::Science)
+        .expect("science")
+        .0;
+    world.resource_mut::<UiFocus>().state_mut(window).focused = Some(first);
+    for (key, shift, expected) in [
+        (UiKeyCode::Tab, false, deck::Page::Controls),
+        (UiKeyCode::Tab, true, deck::Page::Science),
+    ] {
+        for pressed in [true, false] {
+            app.world_mut()
+                .resource_mut::<UiInputQueue>()
+                .push(UiInputEvent::Key {
+                    window,
+                    key,
+                    pressed,
+                    repeat: false,
+                    modifiers: UiModifiers { shift, ..default() },
+                });
+        }
+        app.update();
+        let focused = app
+            .world()
+            .resource::<UiFocus>()
+            .state(window)
+            .and_then(|s| s.focused)
+            .expect("focus");
+        assert_eq!(app.world().get::<deck::Page>(focused), Some(&expected));
+        assert!(bbui_core::is_interactable(app.world(), focused));
+        assert!(
+            app.world()
+                .get::<bbui_core::UiAccessibleName>(focused)
+                .is_some()
+        );
+        for pressed in [true, false] {
+            app.world_mut()
+                .resource_mut::<UiInputQueue>()
+                .push(UiInputEvent::Key {
+                    window,
+                    key: UiKeyCode::Enter,
+                    pressed,
+                    repeat: false,
+                    modifiers: default(),
+                });
+        }
+        app.update();
+        deck::update(app.world_mut()).expect("keyboard activation");
+        assert_eq!(app.world().resource::<deck::Deck>().page, expected);
+    }
+}
+#[allow(clippy::expect_used)]
+fn measure_render(app: &mut App) {
+    app.world_mut().insert_resource(UiReducedMotion(false));
+    for fps in [60, 120] {
+        let mut samples = Vec::new();
+        for frame in 0..(fps * 2 + 10) {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1. / fps as f64));
+            let start = Instant::now();
+            deck::update(app.world_mut()).expect("tick");
+            app.update();
+            if frame >= 10 {
+                samples.push(start.elapsed().as_micros());
+            }
+        }
+        samples.sort_unstable();
+        println!(
+            "{fps} Hz app update: median {} us, p95 {} us",
+            samples[samples.len() / 2],
+            samples[samples.len() * 95 / 100]
+        );
+    }
+    app.world_mut().insert_resource(UiReducedMotion(true));
 }

@@ -37,6 +37,27 @@ impl LcarsTheme {
             .with_width(Fill(1.))
     }
 
+    /// Straight edges for a stacked station rail, rounded ends for a top strip.
+    pub fn station_button(&self, label: &str, selected: bool, stacked: bool) -> WidgetNode {
+        let color = if selected {
+            self.selected
+        } else {
+            self.palette.lower
+        };
+        let button = WidgetNode::button(label).with_component(bbui_widgets::TrailingButtonCaption);
+        self.control(
+            button,
+            color,
+            self.palette.background,
+            if stacked {
+                0.
+            } else {
+                self.geometry.key_height() / 2.
+            },
+        )
+        .with_toggle_pressed(selected)
+    }
+
     /// A momentary command. Attach keys and host components to the returned button.
     pub fn pill_button(&self, label: impl Into<String>, fill: Rgba) -> WidgetNode {
         self.control(

@@ -122,9 +122,17 @@ Keep the station theme and derive each condition from it. Apply the resulting sc
 - `scanner(name, contacts, clock, diameter)` plots bearings clockwise from north, with range from zero to one. Set `selected` to bracket a target. Use `schematic(source, branches)` with keyed controls for the interactive regions. The bus and sweep are passive.
 - Advance a `DiagnosticClock` with elapsed seconds and the reduced-motion flag. A full cycle lasts four seconds. `diagnostic_matrix(clock, frames)` steps through numeric grid snapshots. Use `clock.frame(count)` to synchronize diagnostic labels. Skip advancement while paused.
 
+### Navigate the console
+
+Run `cargo run -p bbui_lcars --example console` to start on Science. Each flag below opens a station in the same console. Use Tab or Shift+Tab to focus a station and Enter to switch. Choose a palette and alert level under SCAN. Both apply across stations, and returning to a station preserves its edits, selection and scroll position.
+
+The rail moves above the content below 960 pixels. Narrow layouts stack columns and allow horizontal scrolling when the panel reaches its minimum width. See the [coverage and side-by-side review](../../docs/lcars/coverage.md).
+
+![Science station](../../docs/lcars/deck-wide-science.png)
+
 ### Capture at 60 fps
 
-Run `python3 -B scripts/capture_lcars.py` from the workspace root with Pillow and a working GPU. Reserve 1.4 GB of temporary space for raw frames. The script renders the [four-second sweep](../../docs/lcars/diagnostics.webp) and [eight-second station sequence](../../docs/lcars/stations.webp) in steps of 1/60 second. It checks frame timing, rejects adjacent duplicates and verifies lossless decoding before replacing each WebP.
+Run `python3 -B scripts/capture_lcars.py` from the workspace root with Pillow and a working GPU. Reserve about 2.4 GB of temporary space for raw frames. At 1120 × 720 the script renders the [four-second sweep](../../docs/lcars/diagnostics.webp) and [eight-second station sequence](../../docs/lcars/stations.webp) in steps of 1/60 second. It checks frame timing, rejects adjacent duplicates and verifies lossless decoding before replacing each WebP.
 
 ## Run from the workspace root
 

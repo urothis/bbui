@@ -1,6 +1,6 @@
 # LCARS reference board
 
-[LCARS package guide](../../crates/bbui_lcars/README.md) · [Geometry gallery](geometry.png)
+[Coverage and side-by-side review](coverage.md) · [LCARS package guide](../../crates/bbui_lcars/README.md) · [Geometry gallery](geometry.png)
 
 The collection contains 32 frames. [Explore Voyager, Deep Space Nine and all four TNG films](across-series.md) or [review the EVA sharing candidates](sharing.md).
 

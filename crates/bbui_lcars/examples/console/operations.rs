@@ -9,7 +9,7 @@ use std::num::NonZeroUsize;
 
 #[derive(Resource)]
 pub(super) struct Operations {
-    pages: Pages,
+    pub(super) pages: Pages,
     reset: bool,
 }
 impl Default for Operations {
@@ -28,7 +28,10 @@ struct Report;
 #[derive(Component, Debug, Clone, PartialEq)]
 struct Reset;
 fn theme() -> LcarsTheme {
-    let mut theme = LcarsTheme::preset(LcarsPreset::Ds9Federation).with_alert(AlertMode::Yellow);
+    let theme = LcarsTheme::preset(LcarsPreset::Ds9Federation).with_alert(AlertMode::Yellow);
+    compact_theme(theme)
+}
+fn compact_theme(mut theme: LcarsTheme) -> LcarsTheme {
     theme.geometry = bbui_lcars::LcarsGeometry::new(98., 72., 10., 3.).unwrap_or_default();
     theme
 }
@@ -66,8 +69,22 @@ fn report(t: &LcarsTheme, p: Pages) -> Result<WidgetNode> {
     .with_height(Fill(1.)))
 }
 
+#[cfg(test)]
 pub(super) fn gallery() -> Result<WidgetTree> {
-    let t = theme();
+    view(
+        theme(),
+        false,
+        Operations::default().pages,
+        AlertMode::Yellow,
+    )
+}
+pub(super) fn view(
+    base: LcarsTheme,
+    compact: bool,
+    current: Pages,
+    mode: AlertMode,
+) -> Result<WidgetTree> {
+    let t = compact_theme(base);
     let p = t.palette;
     let tree = TreeModel {
         nodes: [
@@ -98,6 +115,11 @@ pub(super) fn gallery() -> Result<WidgetTree> {
         })
         .collect(),
         ..default()
+    };
+    let (severity, title) = match mode {
+        AlertMode::Normal => (AlertSeverity::Warning, "PROCESSOR STATUS"),
+        AlertMode::Yellow => (AlertSeverity::Warning, "YELLOW ALERT"),
+        AlertMode::Red => (AlertSeverity::Error, "RED ALERT"),
     };
     let tools = t.button_bank([
         t.context_menu(
@@ -132,7 +154,7 @@ pub(super) fn gallery() -> Result<WidgetTree> {
     .with_width(Fill(1.))
     .with_height(Fill(1.))
     .with_gap(8.);
-    let right = WidgetNode::column([report(&t, Operations::default().pages)?, tools])
+    let right = WidgetNode::column([report(&t, current)?, tools])
         .with_width(Fill(1.))
         .with_height(Fill(1.))
         .with_gap(8.);
@@ -151,12 +173,12 @@ pub(super) fn gallery() -> Result<WidgetTree> {
             ]),
             t.alert_banner(
                 &Alert::new(
-                    AlertSeverity::Warning,
+                    severity,
                     "Secondary processor offline. Diagnostics in progress.",
                 )
-                .title("YELLOW ALERT"),
+                .title(title),
             ),
-            WidgetNode::row([left, right])
+            super::deck::columns(left, right, compact)
                 .with_height(Fill(1.))
                 .with_gap(24.),
             t.rail([(p.upper, Fill(1.)), (p.lower, Px(86.))]),
@@ -179,6 +201,9 @@ pub(super) fn modal(mut events: MessageReader<ModalEvent>, state: Option<ResMut<
     }
 }
 pub(super) fn update(world: &mut World) -> Result {
+    let theme = world
+        .get_resource::<diagnostics::Diagnostics>()
+        .map_or_else(theme, |d| compact_theme(d.theme()));
     let state = world.resource_mut::<Operations>().into_inner();
     let mut next = if std::mem::take(&mut state.reset) {
         pages(0)
@@ -195,7 +220,7 @@ pub(super) fn update(world: &mut World) -> Result {
                     let window = world
                         .query_filtered::<Entity, With<PrimaryWindow>>()
                         .single(world)?;
-                    theme()
+                    theme
                         .confirmation("RESET VIEW", "Return to the first log page?", "RESET")
                         .show(world, window)
                         .map_err(|e| format!("{e:?}"))?;
@@ -226,7 +251,7 @@ pub(super) fn update(world: &mut World) -> Result {
         let root = world
             .query_filtered::<Entity, With<Report>>()
             .single(world)?;
-        WidgetTree::new(report(&theme(), next)?)
+        WidgetTree::new(report(&theme, next)?)
             .reconcile(world, root)
             .map_err(|e| format!("{e:?}"))?;
         world.resource_mut::<Operations>().pages = next;

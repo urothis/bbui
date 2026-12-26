@@ -3,6 +3,8 @@
 mod archive;
 #[path = "console/controls.rs"]
 mod controls;
+#[path = "console/deck.rs"]
+mod deck;
 #[path = "console/diagnostics.rs"]
 mod diagnostics;
 #[path = "console/geometry.rs"]
@@ -24,7 +26,9 @@ use bbui_widgets::{
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
+#[cfg(test)]
 const WIDTH: u32 = 800;
+#[cfg(test)]
 const HEIGHT: u32 = 600;
 #[derive(Component, Clone, Debug, PartialEq)]
 struct ControlId(String);
@@ -66,13 +70,23 @@ impl Station {
     }
 
     fn view(&self) -> WidgetTree {
-        let theme = &self.theme;
+        self.layout(false)
+    }
+    fn layout(&self, compact: bool) -> WidgetTree {
+        let mut theme = self.theme.clone();
+        if compact {
+            theme.geometry = bbui_lcars::LcarsGeometry::new(82., 96., 11., 3.).unwrap_or_default();
+            theme.typography.numeric = 15.;
+            theme.typography.numeric_scale = 0.57;
+            theme.typography.report = 24.;
+            theme.typography.caption = 14.;
+        }
         let header = WidgetNode::row([
             theme
                 .plate(theme.label(TextRole::Plate, "47-0207"))
                 .with_padding(UiEdges {
                     top: 21.,
-                    left: 44.,
+                    left: if compact { 25. } else { 44. },
                     ..UiEdges::ZERO
                 }),
             WidgetNode::column([]).with_width(Fill(1.)),
@@ -183,6 +197,7 @@ impl Station {
             let checked = self.channels.checked().contains(id);
             theme
                 .channel_key(name, checked)
+                .with_width(Px(if compact { 140. } else { 154. }))
                 .with_key(id)
                 .with_component(ControlId(id.clone()))
         }))
@@ -241,7 +256,8 @@ impl Station {
 #[derive(Resource)]
 struct PanelRoot(Entity);
 
-fn install(world: &mut World) -> Result {
+#[cfg(test)]
+fn install_sample(world: &mut World) -> Result {
     let window = world
         .query_filtered::<Entity, With<PrimaryWindow>>()
         .single(world)?;
@@ -252,40 +268,6 @@ fn install(world: &mut World) -> Result {
             UiLayoutRoot::new(window, Rect::new(0., 0., WIDTH as f32, HEIGHT as f32), 1.),
         ))
         .id();
-    if let Some(mode) = std::env::args().find(|arg| {
-        matches!(
-            arg.as_str(),
-            "--geometry"
-                | "--telemetry"
-                | "--controls"
-                | "--archive"
-                | "--operations"
-                | "--diagnostics"
-        )
-    }) {
-        let gallery = match mode.as_str() {
-            "--operations" => {
-                world.init_resource::<operations::Operations>();
-                operations::gallery()
-            }
-            "--diagnostics" => {
-                world.init_resource::<diagnostics::Diagnostics>();
-                world.resource::<diagnostics::Diagnostics>().gallery()
-            }
-            "--archive" => {
-                world.init_resource::<archive::Filters>();
-                archive::gallery()
-            }
-            "--controls" => controls::gallery(),
-            "--geometry" => geometry::gallery(),
-            _ => telemetry::gallery(),
-        }?;
-        let panel = gallery
-            .spawn(world, Some(root))
-            .map_err(|e| format!("{e:?}"))?;
-        world.insert_resource(PanelRoot(panel));
-        return Ok(());
-    }
     let station = Station::new()?;
     let panel = station
         .view()
@@ -296,22 +278,7 @@ fn install(world: &mut World) -> Result {
     Ok(())
 }
 
-fn update_station(world: &mut World) -> Result {
-    if world.contains_resource::<diagnostics::Diagnostics>() {
-        return diagnostics::update(world);
-    }
-    if world.contains_resource::<operations::Operations>() {
-        return operations::update(world);
-    }
-    if world.resource::<WidgetEventQueue>().is_empty() {
-        return Ok(());
-    }
-    if world.contains_resource::<archive::Filters>() {
-        return archive::update(world);
-    }
-    if !world.contains_resource::<Station>() {
-        return controls::feedback(world);
-    }
+fn science(world: &mut World) -> Result {
     let mut dirty = false;
     for event in world.resource_mut::<WidgetEventQueue>().take() {
         let (target, checked) = match event {
@@ -337,6 +304,9 @@ fn update_station(world: &mut World) -> Result {
         }
         dirty = true;
     }
+    if dirty && world.contains_resource::<deck::Deck>() {
+        return deck::rebuild(world);
+    }
     if dirty {
         let root = world.resource::<PanelRoot>().0;
         world
@@ -353,7 +323,7 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "LCARS / Science operations".into(),
-                resolution: WindowResolution::new(WIDTH, HEIGHT),
+                resolution: WindowResolution::new(1120, 720),
                 ..default()
             }),
             ..default()
@@ -365,10 +335,10 @@ fn main() {
                 |mut commands: Commands| {
                     commands.spawn(Camera2d);
                 },
-                install,
+                deck::install,
             ),
         )
-        .add_systems(Last, (operations::modal, update_station).chain())
+        .add_systems(Last, (operations::modal, deck::update).chain())
         .run();
 }
 
@@ -390,7 +360,7 @@ mod tests {
         world.init_resource::<WidgetActionQueue>();
         world.init_resource::<WidgetEventQueue>();
         world.spawn(PrimaryWindow);
-        install(&mut world)?;
+        install_sample(&mut world)?;
         let controls = world
             .query::<(Entity, &ControlId)>()
             .iter(&world)
@@ -405,7 +375,7 @@ mod tests {
                 .resource_mut::<WidgetActionQueue>()
                 .push(WidgetAction::new(controls[id], action));
             apply_widget_actions(&mut world);
-            update_station(&mut world)?;
+            science(&mut world)?;
         }
         let station = world.resource::<Station>();
         assert_eq!(station.pages.pressed(), ["relay"]);
@@ -427,7 +397,7 @@ mod tests {
             .resource_mut::<WidgetActionQueue>()
             .push(WidgetAction::new(long, WidgetActionKind::Toggle));
         apply_widget_actions(&mut world);
-        update_station(&mut world)?;
+        science(&mut world)?;
         assert_channel(&world, false)?;
         assert_eq!(
             world.resource::<Station>().channels.checked(),

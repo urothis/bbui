@@ -25,22 +25,22 @@ impl LcarsTheme {
         let mut theme = Self::default();
         let [upper, lower, accent, selected, readout, highlight, surface] = match preset {
             LcarsPreset::Voyager => [
-                [157, 120, 201],
-                [200, 164, 236],
-                [241, 156, 91],
+                [115, 135, 205],
+                [170, 190, 238],
+                [195, 160, 226],
                 [255, 204, 145],
-                [202, 170, 250],
+                [156, 186, 250],
                 [255, 222, 180],
                 [40, 25, 56],
             ],
             LcarsPreset::Ds9Federation => [
-                [179, 103, 91],
-                [238, 167, 126],
-                [186, 145, 216],
+                [150, 153, 91],
+                [206, 208, 138],
+                [134, 164, 211],
                 [255, 210, 141],
-                [238, 179, 142],
-                [233, 203, 255],
-                [52, 30, 37],
+                [166, 194, 236],
+                [239, 235, 169],
+                [30, 32, 43],
             ],
             LcarsPreset::TngFilms => [
                 [80, 134, 181],
@@ -72,7 +72,7 @@ impl LcarsTheme {
             AlertMode::Red => rgb([255, 89, 77]),
         };
         let light = Rgba(1., 1., 1., 1.);
-        theme.palette.upper = hue.mix(self.palette.background, 0.18);
+        theme.palette.upper = hue.mix(self.palette.background, 0.10);
         theme.palette.lower = hue.mix(light, 0.25);
         theme.palette.accent = hue;
         theme.selected = hue;
@@ -80,5 +80,38 @@ impl LcarsTheme {
         theme.highlight = hue.mix(light, 0.68);
         theme.surface = self.palette.background.mix(hue, 0.16);
         theme
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn foreground_pairs_keep_text_contrast_in_every_condition() {
+        for station in [
+            LcarsTheme::default(),
+            LcarsTheme::preset(LcarsPreset::Voyager),
+            LcarsTheme::preset(LcarsPreset::Ds9Federation),
+            LcarsTheme::preset(LcarsPreset::TngFilms),
+        ] {
+            for mode in [AlertMode::Normal, AlertMode::Yellow, AlertMode::Red] {
+                let t = station.with_alert(mode);
+                for ink in [t.readout, t.highlight, t.palette.lower, t.selected, t.error] {
+                    assert!(ink.contrast_ratio(t.surface) >= 4.5, "{mode:?} {ink:?}");
+                }
+                for fill in [
+                    t.palette.upper,
+                    t.palette.lower,
+                    t.palette.accent,
+                    t.selected,
+                    t.highlight,
+                ] {
+                    assert!(
+                        fill.contrast_ratio(t.palette.background) >= 4.5,
+                        "{mode:?} {fill:?}"
+                    );
+                }
+            }
+        }
     }
 }

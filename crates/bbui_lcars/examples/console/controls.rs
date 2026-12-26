@@ -6,8 +6,11 @@ use bbui_widgets::{Button, Label, OptionValues, RangeSlider, Slider};
 #[derive(Component, Clone, Debug, PartialEq)]
 struct Feedback;
 
+#[cfg(test)]
 pub(super) fn gallery() -> Result<WidgetTree> {
-    let t = LcarsTheme::default();
+    view(LcarsTheme::default(), false)
+}
+pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
     let p = t.palette;
     let header = WidgetNode::row([
         t.plate(t.label(TextRole::Plate, "08-471"))
@@ -99,8 +102,8 @@ pub(super) fn gallery() -> Result<WidgetTree> {
             header,
             t.rail([(p.upper, Px(98.)), (p.accent, Px(54.)), (p.lower, Fill(1.))]),
             tabs,
-            WidgetNode::row([commands, array.with_width(Px(244.))])
-                .with_height(Px(144.))
+            super::deck::columns(commands, array.with_width(Px(244.)), compact)
+                .with_height(Px(if compact { 312. } else { 144. }))
                 .with_gap(24.),
             t.rail([
                 (p.lower, Fill(1.)),

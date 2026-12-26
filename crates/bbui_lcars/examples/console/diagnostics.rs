@@ -11,8 +11,8 @@ enum Command {
 }
 #[derive(Resource)]
 pub(super) struct Diagnostics {
-    preset: LcarsPreset,
-    mode: AlertMode,
+    pub(super) preset: LcarsPreset,
+    pub(super) mode: AlertMode,
     clock: DiagnosticClock,
     route: usize,
     paused: bool,
@@ -29,11 +29,96 @@ impl Default for Diagnostics {
     }
 }
 impl Diagnostics {
+    pub(super) fn theme(&self) -> LcarsTheme {
+        LcarsTheme::preset(self.preset).with_alert(self.mode)
+    }
+    fn contacts(&self) -> [Contact; 3] {
+        let mut contacts =
+            [(51., 0.72), (223., 0.52), (311., 0.87)].map(|(bearing, range)| Contact {
+                bearing,
+                range,
+                selected: false,
+            });
+
+        if self.route > 0 {
+            contacts[self.route - 1].selected = true;
+        }
+        contacts
+    }
+
+    fn plots(&self, t: &LcarsTheme) -> Result<[WidgetNode; 3]> {
+        let phase = self.clock.phase();
+        let wave: Vec<_> = (0..160)
+            .map(|i| {
+                let x = i as f32 / 160.;
+                let theta = TAU * (x * (5 + self.route) as f32 - phase);
+                theta.sin() * (0.55 + 0.35 * (x * TAU * 2.).cos()) + 0.16 * (theta * 3.).cos()
+            })
+            .collect();
+        let bins: Vec<_> = (0..72)
+            .map(|i| {
+                let x = i as f32;
+                let a = x - 12. - self.route as f32 * 5.;
+                let b = x - 49.;
+                0.06 + 0.12 * (x * 2.1 + phase * TAU).sin().abs()
+                    + (-a * a / 34.).exp()
+                    + 0.58 * (-b * b / 68.).exp()
+            })
+            .collect();
+        Ok([
+            t.scanner("Forward array", &self.contacts(), self.clock, 220.),
+            t.waveform("Carrier", &wave).map_err(|e| format!("{e:?}"))?,
+            t.spectrum("Frequency bins", &bins)
+                .map_err(|e| format!("{e:?}"))?,
+        ])
+    }
+
+    fn sequence(&self, t: &LcarsTheme) -> [WidgetNode; 2] {
+        let banks: [[_; 2]; 8] = std::array::from_fn(|frame| {
+            std::array::from_fn(|bank| {
+                std::array::from_fn(|row| {
+                    std::array::from_fn(|col| {
+                        ((bank * 217 + row * 89 + col * 137 + frame * 13 + 37) % 1000) as u32
+                    })
+                })
+            })
+        });
+        let frames = banks.each_ref().map(|banks| NumericGrid::<3, 6> {
+            banks,
+            widths: [3; 6],
+        });
+        let stage = ["INITIALIZE", "ACQUIRE", "CORRELATE", "VERIFY"][self.clock.frame(4)];
+        [
+            t.label_in(
+                TextRole::Readout,
+                format!("04   /   DIAGNOSTICS     {stage}"),
+                t.selected,
+            ),
+            t.diagnostic_matrix(self.clock, &frames)
+                .with_height(Px(72.)),
+        ]
+    }
+
     pub(super) fn gallery(&self) -> Result<WidgetTree> {
-        let t = LcarsTheme::preset(self.preset).with_alert(self.mode);
+        self.view(false)
+    }
+    pub(super) fn view(&self, compact: bool) -> Result<WidgetTree> {
+        let t = self.theme();
         let p = t.palette;
         let key = |name: &str, cmd: Command, on: bool| {
             t.pill_button(name, if on { t.selected } else { p.lower })
+                .with_accessible_name(match cmd {
+                    Command::Preset(LcarsPreset::Ds9Federation) => {
+                        "Deep Space Nine Federation palette"
+                    }
+                    Command::Preset(LcarsPreset::TngFilms) => "TNG films palette",
+                    Command::Preset(_) => "Voyager palette",
+                    Command::Alert(AlertMode::Red) => "Red alert",
+                    Command::Alert(AlertMode::Yellow) => "Yellow alert",
+                    Command::Alert(_) => "Normal condition",
+                    _ => name,
+                })
+                .with_toggle_pressed(on)
                 .with_component(cmd)
                 .with_key(name)
         };
@@ -75,17 +160,9 @@ impl Diagnostics {
             )
             .with_key("motion"),
         ]);
-        let phase = self.clock.phase();
-        let mut contacts =
-            [(51., 0.72), (223., 0.52), (311., 0.87)].map(|(bearing, range)| Contact {
-                bearing,
-                range,
-                selected: false,
-            });
-
-        if self.route > 0 {
-            contacts[self.route - 1].selected = true;
-        }
+        let contacts = self.contacts();
+        let [scanner, trace, spectrum] = self.plots(&t)?;
+        let [stage, matrix] = self.sequence(&t);
         let target = if self.route == 0 {
             "ALL CONTACTS".into()
         } else {
@@ -93,8 +170,9 @@ impl Diagnostics {
         };
         let left = WidgetNode::column([
             t.label(TextRole::Readout, "01   /   TARGET ACQUISITION"),
-            t.scanner("Forward array", &contacts, self.clock, 220.),
-            t.label_in(TextRole::Readout, target, t.selected),
+            scanner.with_component(Instrument::Scanner),
+            t.label_in(TextRole::Readout, target, t.selected)
+                .with_live_region(UiLiveRegion::polite().atomic()),
             t.schematic(
                 key("ARRAY", Command::Route(0), self.route == 0),
                 ["A   051", "B   223", "C   311"]
@@ -107,51 +185,14 @@ impl Diagnostics {
         .with_gap(9.)
         .with_width(Px(264.))
         .with_height(Fill(1.));
-        let wave: Vec<_> = (0..160)
-            .map(|i| {
-                let x = i as f32 / 160.;
-                let theta = TAU * (x * (5 + self.route) as f32 - phase);
-                theta.sin() * (0.55 + 0.35 * (x * TAU * 2.).cos()) + 0.16 * (theta * 3.).cos()
-            })
-            .collect();
-        let bins: Vec<_> = (0..72)
-            .map(|i| {
-                let x = i as f32;
-                let a = x - 12. - self.route as f32 * 5.;
-                let b = x - 49.;
-                0.06 + 0.12 * (x * 2.1 + phase * TAU).sin().abs()
-                    + (-a * a / 34.).exp()
-                    + 0.58 * (-b * b / 68.).exp()
-            })
-            .collect();
-        let banks: [[_; 2]; 8] = std::array::from_fn(|frame| {
-            std::array::from_fn(|bank| {
-                std::array::from_fn(|row| {
-                    std::array::from_fn(|col| {
-                        ((bank * 217 + row * 89 + col * 137 + frame * 13 + 37) % 1000) as u32
-                    })
-                })
-            })
-        });
-        let frames = banks.each_ref().map(|banks| NumericGrid::<3, 6> {
-            banks,
-            widths: [3; 6],
-        });
-        let stage = ["INITIALIZE", "ACQUIRE", "CORRELATE", "VERIFY"][self.clock.frame(4)];
         let right = WidgetNode::column([
             t.label(TextRole::Readout, "02   /   CARRIER WAVE"),
-            t.waveform("Carrier", &wave).map_err(|e| format!("{e:?}"))?,
+            trace.with_component(Instrument::Trace),
             t.label(TextRole::Readout, "03   /   FREQUENCY SPECTRUM"),
-            t.spectrum("Frequency bins", &bins)
-                .map_err(|e| format!("{e:?}"))?,
+            spectrum.with_component(Instrument::Spectrum),
             t.rail([(p.upper, Fill(1.)), (p.accent, Px(60.))]),
-            t.label_in(
-                TextRole::Readout,
-                format!("04   /   DIAGNOSTICS     {stage}"),
-                t.selected,
-            ),
-            t.diagnostic_matrix(self.clock, &frames)
-                .with_height(Px(72.)),
+            stage.with_component(Instrument::Stage),
+            matrix.with_component(Instrument::Matrix),
         ])
         .with_gap(8.)
         .with_width(Fill(1.))
@@ -171,7 +212,7 @@ impl Diagnostics {
                     (p.accent, Px(50.)),
                     (p.lower, Fill(1.)),
                 ]),
-                WidgetNode::row([left, right])
+                super::deck::columns(left, right, compact)
                     .with_gap(22.)
                     .with_height(Fill(1.)),
                 bank,
@@ -187,7 +228,44 @@ impl Diagnostics {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Component)]
+enum Instrument {
+    Scanner,
+    Trace,
+    Spectrum,
+    Stage,
+    Matrix,
+}
+
+fn refresh(world: &mut World, sequence_changed: bool) -> Result {
+    let state = world.resource::<Diagnostics>();
+    let theme = state.theme();
+    let [scanner, trace, spectrum] = state.plots(&theme)?;
+    let mut parts = vec![
+        (Instrument::Scanner, scanner),
+        (Instrument::Trace, trace),
+        (Instrument::Spectrum, spectrum),
+    ];
+    if sequence_changed {
+        let [stage, matrix] = state.sequence(&theme);
+        parts.extend([(Instrument::Stage, stage), (Instrument::Matrix, matrix)]);
+    }
+    let mut instruments = world.query::<(Entity, &Instrument)>();
+    for (part, node) in parts {
+        let entity = instruments
+            .iter(world)
+            .find(|(_, tag)| **tag == part)
+            .ok_or("missing instrument")?
+            .0;
+        WidgetTree::new(node.with_component(part))
+            .reconcile(world, entity)
+            .map_err(|e| format!("{e:?}"))?;
+    }
+    Ok(())
+}
+
 pub(super) fn update(world: &mut World) -> Result {
+    let world_is_integrated = world.contains_resource::<super::deck::Deck>();
     let seconds = world.resource::<Time>().delta_secs();
     let reduced = world.get_resource::<UiReducedMotion>().is_some_and(|r| r.0);
     let mut dirty = false;
@@ -206,11 +284,18 @@ pub(super) fn update(world: &mut World) -> Result {
         }
     }
     let state = world.resource_mut::<Diagnostics>().into_inner();
+    let previous = state.clock.frame(8);
     let advanced = !state.paused && state.clock.advance(seconds, reduced);
-    if dirty || advanced {
+    let changed = state.clock.frame(8) != previous;
+    if dirty && world_is_integrated {
+        return super::deck::rebuild(world);
+    }
+    if dirty {
         let tree = state.gallery()?;
         let root = world.resource::<PanelRoot>().0;
         tree.reconcile(world, root).map_err(|e| format!("{e:?}"))?;
+    } else if advanced {
+        refresh(world, changed)?;
     }
     Ok(())
 }

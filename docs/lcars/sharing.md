@@ -123,3 +123,23 @@ The [sensor archive](archive.png) uses native BBUI text and numeric editing, tab
 The shared `navigation` module owns page bounds and thumb geometry. The native slider uses those bounds for both painting and pointer input. The application decides which rows or pages to expose. Context menu commands and pagination buttons can drive the same model.
 
 [Diagnostics](diagnostics.png) and [red alert](red-alert.png) use a normalized `telemetry::LinePlot` for the scanner, schematic bus, signed trace and frequency bins. Each plot is a single retained fragment. Interactive regions remain native buttons. EVA keeps its specialized waveform painter and shares phase advancement with the LCARS diagnostic clock. Both themes use BBUI sample validation and numeric grid formatting. The example owns the simulated contacts, samples and sequence stages.
+
+## Console verification
+
+EVA, LCARS and BBUI's gradient text renderer use the same sRGB luminance and contrast calculations in `bbui_style`. The console uses native buttons and the shared focus outline. Station layout and presets stay in LCARS. While SCAN is visible, each tick updates three plots. Matrix and stage changes trigger their own updates. Hidden diagnostics pause.
+
+These unoptimized test builds ran on an NVIDIA GB10 with debug symbols disabled. Times are median / p95 in milliseconds.
+
+| Simulated rate | Diagnostic host update | Offscreen Bevy app update |
+| --- | --- | --- |
+| 60 Hz | 0.222 / 0.229 | 16.554 / 20.870 |
+| 120 Hz | 0.221 / 0.225 | 16.454 / 16.884 |
+
+The app measurement excludes capture readback and samples two simulated seconds after ten warmup ticks. It does not measure presentation or GPU completion. The 120 Hz run exceeds the 8.33 ms frame budget and the 60 Hz p95 exceeds 16.67 ms. The WebPs use a fixed time step.
+
+```sh
+export CARGO_PROFILE_TEST_DEBUG=0
+cargo test --locked -p bbui_lcars --example console measure_diagnostic_updates -- --ignored --nocapture
+BBUI_LCARS_BENCH=1 BBUI_LCARS_DECK=wide cargo test --locked -p bbui_lcars --example console capture_console -- --ignored --nocapture
+python3 -B scripts/check_lcars.py
+```

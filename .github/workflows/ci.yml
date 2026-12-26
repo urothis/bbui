@@ -20,6 +20,8 @@ jobs:
       - run: python3 -m pip install 'Pillow>=11,<13'
       - name: Check Eva source inventory, audit, and 60 Hz media
         run: python3 scripts/eva/check_coverage.py --check-upstream
+      - name: Check LCARS inventory and 60 Hz media
+        run: python3 -B scripts/check_lcars.py
 
   terminal-wasm-check:
     runs-on: ubuntu-latest

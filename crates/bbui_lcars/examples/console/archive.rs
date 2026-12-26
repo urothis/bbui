@@ -38,8 +38,11 @@ impl Filters {
     }
 }
 
+#[cfg(test)]
 pub(super) fn gallery() -> Result<WidgetTree> {
-    let t = LcarsTheme::default();
+    view(LcarsTheme::default(), false)
+}
+pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
     let p = t.palette;
     let header = WidgetNode::row([
         t.plate(t.label(TextRole::Plate, "09-281"))
@@ -107,7 +110,7 @@ pub(super) fn gallery() -> Result<WidgetTree> {
         WidgetNode::column([
             header,
             t.rail([(p.upper, Px(98.)), (p.accent, Px(54.)), (p.lower, Fill(1.))]),
-            WidgetNode::row([query, entry])
+            super::deck::columns(query, entry, compact)
                 .with_gap(22.)
                 .with_height(Fill(1.)),
             t.rail([(p.lower, Fill(1.)), (p.upper, Px(18.)), (p.accent, Px(98.))]),

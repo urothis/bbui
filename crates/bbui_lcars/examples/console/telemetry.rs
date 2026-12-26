@@ -1,8 +1,11 @@
 //! Demonstration readings only. The host supplies all samples.
 use super::*;
 
+#[cfg(test)]
 pub(super) fn gallery() -> Result<WidgetTree> {
-    let t = LcarsTheme::default();
+    view(LcarsTheme::default())
+}
+pub(super) fn view(t: LcarsTheme) -> Result<WidgetTree> {
     let p = t.palette;
     let labels = (0..32).map(|i| format!("47-{i:03}")).collect::<Vec<_>>();
     let series = [

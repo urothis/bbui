@@ -388,20 +388,36 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
             }
             return true;
         }
-        if palette_action
+        let trailing = world.get::<crate::TrailingButtonCaption>(entity).is_some();
+        if (palette_action || trailing)
             && world
                 .get_resource::<UiFocus>()
                 .and_then(|focus| focus.state(layout.window))
                 .is_some_and(|state| state.focused == Some(entity))
         {
+            // Inset the ring on filled keys so the surrounding panel cannot hide it.
+            let inset = if trailing {
+                2.0_f32.min(rect.width * 0.25).min(rect.height * 0.25)
+            } else {
+                0.
+            };
             camera_items.push(item(
                 clip,
                 z.saturating_add(2),
                 Primitive::RoundedBorder {
-                    rect: ClipRect::from(rect),
-                    radius: theme.corner_radius,
+                    rect: ClipRect {
+                        x: rect.x + inset,
+                        y: rect.y + inset,
+                        width: rect.width - 2. * inset,
+                        height: rect.height - 2. * inset,
+                    },
+                    radius: (theme.corner_radius - inset).max(0.),
                     width: 2.0,
-                    color: theme.color(ThemeColorToken::Accent),
+                    color: if trailing {
+                        theme.text
+                    } else {
+                        theme.color(ThemeColorToken::Accent)
+                    },
                 },
             ));
         }
@@ -735,7 +751,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 }
             }
         } else {
-            let (origin, text) = if world.get::<crate::TrailingButtonCaption>(entity).is_some() {
+            let (origin, text) = if trailing {
                 let inset = theme
                     .spacing
                     .control

@@ -812,28 +812,13 @@ mod tests {
 
     #[test]
     fn all_presets_have_readable_distinct_text() {
-        fn luminance(color: Rgba) -> f32 {
-            let linear = |channel: f32| {
-                if channel <= 0.04045 {
-                    channel / 12.92
-                } else {
-                    ((channel + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * linear(color.0) + 0.7152 * linear(color.1) + 0.0722 * linear(color.2)
-        }
-        fn contrast(a: Rgba, b: Rgba) -> f32 {
-            let a = luminance(a);
-            let b = luminance(b);
-            (a.max(b) + 0.05) / (a.min(b) + 0.05)
-        }
         for preset in [EvaPreset::Original, EvaPreset::Modern, EvaPreset::Mono] {
             for kind in [ThemeKind::Dark, ThemeKind::Light] {
                 let palette = EvaPalette::preset(preset, kind);
                 assert_ne!(palette.background, palette.text);
                 assert_ne!(palette.surface, palette.border);
-                assert!(contrast(palette.text, palette.surface) >= 4.5);
-                assert!(contrast(palette.muted, palette.surface) >= 4.5);
+                assert!(palette.text.contrast_ratio(palette.surface) >= 4.5);
+                assert!(palette.muted.contrast_ratio(palette.surface) >= 4.5);
             }
         }
     }

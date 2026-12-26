@@ -578,6 +578,7 @@ name = "bbui_lcars"
 version = "0.1.0"
 dependencies = [
  "bbui",
+ "bbui_core",
  "bbui_layout",
  "bbui_style",
  "bbui_text",
