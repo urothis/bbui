@@ -132,7 +132,7 @@ The rail moves above the content below 960 pixels. Narrow layouts stack columns 
 
 ### Run in release mode
 
-Use `cargo run --release --locked -p bbui_lcars --example console -- --diagnostics` for the animated console. For a 120 Hz display the frame budget is 8.33 ms. The [release benchmark](../../docs/lcars/sharing.md#release-benchmark) tests rendering, navigation and palette changes offscreen. Actual presentation also depends on display refresh and compositor settings.
+Use `cargo run --release --locked -p bbui_lcars --example console -- --diagnostics` for the animated console. For a 120 Hz display the frame budget is 8.33 ms. The [release benchmark](../../docs/lcars/sharing.md#release-benchmark) tests rendering, navigation and palette changes offscreen. The [live window benchmark](../../docs/lcars/sharing.md#live-window-resizing) covers continuous resizing and presentation requests. Physical presentation also depends on display refresh and compositor settings.
 
 ### Capture at 60 fps
 

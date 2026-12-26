@@ -318,6 +318,9 @@ fn science(world: &mut World) -> Result {
     Ok(())
 }
 
+#[path = "../../bbui/examples/support/window_bench.rs"]
+mod window_bench;
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -339,6 +342,7 @@ fn main() {
             ),
         )
         .add_systems(Last, (operations::modal, deck::update).chain())
+        .add_plugins(window_bench::WindowBench)
         .run();
 }
 

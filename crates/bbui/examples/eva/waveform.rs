@@ -197,6 +197,9 @@ fn tick(world: &mut World) {
     animate_waveforms(world, elapsed_seconds);
 }
 
+#[path = "../support/window_bench.rs"]
+mod window_bench;
+
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -211,6 +214,7 @@ fn main() {
         .add_plugins(bbui_eva::EvaPlugin)
         .add_systems(Startup, setup)
         .add_systems(Update, tick)
+        .add_plugins(window_bench::WindowBench)
         .run();
 }
 
