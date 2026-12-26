@@ -70,6 +70,7 @@ def main():
             raise RuntimeError("Xvfb failed to open a private display")
         env = dict(os.environ, DISPLAY=":" + number, BBUI_WINDOW_BENCH="drag")
         env.pop("WAYLAND_DISPLAY", None)
+        env.pop("WAYLAND_SOCKET", None)
         with running(["openbox", "--sm-disable"], env=env) as wm:
             for _ in range(100):
                 if wm.poll() is not None:

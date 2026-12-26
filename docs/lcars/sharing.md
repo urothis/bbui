@@ -148,7 +148,24 @@ BBUI_LCARS_BENCH=1 BBUI_LCARS_DECK=wide cargo test --release --locked -p bbui_lc
 
 The test warms every station for 20 ticks after activation, then advances the simulation by 1/120 second per frame without sleeping. Each run measures 2,400 animated frames, 140 switches through all seven stations and 120 changes cycling Voyager, DS9, Films, Normal and both alerts. Timings start after queuing input. The three cumulative samples end after the host update, Bevy app update and device wait. Benchmark mode skips screenshot readback and file writes. It measures rendering capacity with a warmed GPU. Window presentation, input latency, resize costs and cold startup remain outside this measurement. The published WebPs retain their independent 60 fps timing.
 
+## Free resizing on X11
+
+On Linux X11 the LCARS console and EVA waveform gallery share a [backing window](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips an input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
+
+The surface starts at 1152 × 1024. Each exhausted axis grows to the next multiple of 128 and keeps that allocation until close. Growth can still cause a stall and a large window can increase memory use for the rest of the session. Only the allocation is rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
+
+Three eight-second native drags per gallery on NVIDIA GB10 Vulkan using the Openbox and Xvfb setup below gave these results in release mode.
+
+| Gallery | Requests/s | Worst run p95 | Worst run p99 | Gaps above 8.33 ms | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LCARS | 324.8–362.9 | 4.35 ms | 5.78 ms | 30 / 8243 | 13.63 ms |
+| EVA | 320.8–345.4 | 4.59 ms | 6.63 ms | 20 / 8054 | 16.42 ms |
+
+The benchmark now counts primary window size changes separately from extracted surface resize flags. Each run saw 1109–1226 client size changes across widths 640–1120 with zero surface resize flags and zero skipped attempts. These flags cannot count internal driver retries. Occasional gaps exceeded the 120 Hz budget. Xvfb measures presentation requests only. Verifying visible frame pacing needs physical display timestamps.
+
 ## Live window resizing
+
+The following scripted measurements use direct rendering.
 
 **Continuous resizing remains below 120 fps.** Surface configuration took the most time in both galleries. On Linux the LCARS console and EVA waveform example now request a maximum frame latency of one. The graphics backend can clamp the hint. Other examples, BBUI application defaults and other operating systems are unchanged.
 
@@ -172,11 +189,11 @@ Tests ran in release mode on an NVIDIA GB10 with Vulkan and Xvfb at 1920 × 1080
 Keep the example window focused. The [shared benchmark](../../crates/bbui/examples/support/gallery_window.rs) runs only when the environment variable is set. After three seconds of warmup it measures four seconds at 1120 × 720 and four two-second sweeps to 640 × 960 and back. Each app update selects the current step of a 120 Hz schedule. Slow frames skip intermediate sizes. The example exits automatically after 17 seconds.
 
 ```sh
-BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
-BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
-BBUI_WINDOW_BENCH=uncapped cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
-BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui --example eva_waveform_gallery
-BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui --example eva_waveform_gallery
+BBUI_RESIZE_MODE=direct BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
+BBUI_RESIZE_MODE=direct BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
+BBUI_RESIZE_MODE=direct BBUI_WINDOW_BENCH=uncapped cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
+BBUI_RESIZE_MODE=direct BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui --example eva_waveform_gallery
+BBUI_RESIZE_MODE=direct BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui --example eva_waveform_gallery
 ```
 
 The benchmark counts intervals after Bevy takes the acquired surface texture for presentation. It reports observed physical pixel widths and size changes. A request can be queued, dropped or composited later. To check physical presentation, use a 120 Hz output and correlate these runs with compositor or display presentation timestamps. With synchronized presentation, use missed refreshes to distinguish dropped frames from small scheduling variations around 8.33 ms.
@@ -194,7 +211,7 @@ The shared example code accepts 2–64 physical pixels and keeps the event loop 
 
 ### Measuring the tradeoff
 
-The [native driver](../../scripts/benchmark_window_drag.py) runs Openbox in a private 1920 × 1440 Xvfb session and uses XTest to drag the lower right window border. Four two-second sweeps move 480 pixels left and 240 down, then back, sampling the pointer at 120 Hz. This runs independently of the Bevy update loop. A native resize can invalidate a surface while Bevy is still acquiring it. On the GB10, unconstrained drags repeatedly produced Vulkan outdated-surface retries and nearly the whole eight seconds passed without a presentation request.
+The [native driver](../../scripts/benchmark_window_drag.py) runs Openbox in a private 1920 × 1440 Xvfb session and uses XTest to drag the lower right window border. Four two-second sweeps move 480 pixels left and 240 down, then back, sampling the pointer at 120 Hz. This runs independently of the Bevy update loop. A native resize can invalidate a surface while Bevy is still acquiring it. On the direct path on the GB10, unconstrained drags repeatedly produced Vulkan outdated-surface retries and nearly the whole eight seconds passed without a presentation request.
 
 | Gallery | Step | Size changes | Skipped attempts | Requests/s | p95 gap (ms) | Max gap (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -205,13 +222,17 @@ The [native driver](../../scripts/benchmark_window_drag.py) runs Openbox in a pr
 | EVA | 40 px | 144 | 0 | 255.6 | 17.55 | 29.26 |
 | EVA | 48 px | 120 | 0 | 247.8 | 15.87 | 34.52 |
 
-Each row is one eight-second run. Size changes count Bevy's extracted size-change flags, a proxy for resize-driven surface reconfiguration. Driver retries can add swapchain recreations. Skipped attempts are render passes without a presentation request. Request rates divide by the whole phase and gaps include both phase edges, even if presentation stalls. The window can redraw several times at one size. **The 8.33 ms target still fails during a size change.** Xvfb does not measure physical scanout.
+Each row is one historical eight-second direct rendering run. Size changes count Bevy's extracted size-change flags, a proxy for resize-driven surface reconfiguration. Driver retries can add swapchain recreations. Skipped attempts are render passes without a presentation request. Request rates divide by the whole phase and gaps include both phase edges, even if presentation stalls. The window can redraw several times at one size. **The 8.33 ms target still fails during a size change.** Xvfb does not measure physical scanout.
 
 From the repository root with Xvfb, Openbox, xprop, xwininfo, libX11, libXtst and a Vulkan GPU available, run the following. Use the default Openbox theme for the expected border geometry.
 
 ```sh
 cargo build --release --locked -p bbui_lcars -p bbui --example console --example eva_waveform_gallery
 python3 -B scripts/benchmark_window_drag.py lcars
+python3 -B scripts/benchmark_window_drag.py eva
+BBUI_RESIZE_MODE=direct python3 -B scripts/benchmark_window_drag.py lcars
 BBUI_RESIZE_STEP=48 python3 -B scripts/benchmark_window_drag.py lcars
+python3 -B scripts/benchmark_window_drag.py eva
+BBUI_RESIZE_MODE=direct python3 -B scripts/benchmark_window_drag.py lcars
 BBUI_RESIZE_STEP=48 python3 -B scripts/benchmark_window_drag.py eva
 ```

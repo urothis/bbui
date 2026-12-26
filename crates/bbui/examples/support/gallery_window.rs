@@ -1,4 +1,7 @@
 //! Window settings and an opt-in benchmark for the EVA and LCARS examples.
+#[cfg(target_os = "linux")]
+#[path = "backing.rs"]
+mod backing;
 use bevy::core_pipeline::core_2d::prepare_core_2d_depth_textures;
 use bevy::render::view::{create_surfaces, prepare_view_targets, prepare_windows};
 use bevy::{
@@ -31,7 +34,7 @@ pub fn primary(title: &str, resolution: bevy::window::WindowResolution) -> Windo
 pub struct WindowBench;
 
 #[derive(Resource)]
-struct ExtractStart(Instant);
+struct ExtractStart(Instant, UVec2);
 
 // Wall time between scheduled probes. Unrelated work can run inside a bracket.
 #[derive(Resource)]
@@ -102,6 +105,17 @@ fn animate_during_resize(
 impl Plugin for WindowBench {
     fn build(&self, app: &mut App) {
         #[cfg(target_os = "linux")]
+        if std::env::var_os("DISPLAY").is_some()
+            && std::env::var_os("WAYLAND_DISPLAY").is_none()
+            && std::env::var_os("WAYLAND_SOCKET").is_none()
+            && std::env::var_os("BBUI_RESIZE_STEP").is_none()
+            && std::env::var("BBUI_RESIZE_MODE").as_deref() != Ok("direct")
+            && std::env::var("BBUI_WINDOW_BENCH").as_deref() != Ok("baseline")
+        {
+            backing::install(app);
+            app.add_systems(Update, animate_during_resize);
+        }
+        #[cfg(target_os = "linux")]
         if matches!(
             std::env::var("BBUI_WINDOW_BENCH").as_deref(),
             Err(_) | Ok("drag")
@@ -116,14 +130,11 @@ impl Plugin for WindowBench {
             return;
         }
         if std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("uncapped") {
-            app.add_systems(
-                Startup,
-                |mut windows: Query<&mut Window, With<PrimaryWindow>>| {
-                    if let Ok(mut window) = windows.single_mut() {
-                        window.present_mode = bevy::window::PresentMode::AutoNoVsync;
-                    }
-                },
-            );
+            app.add_systems(Startup, |mut windows: Query<&mut Window>| {
+                for mut window in &mut windows {
+                    window.present_mode = bevy::window::PresentMode::AutoNoVsync;
+                }
+            });
         }
         let external = std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("drag");
         let start = Instant::now();
@@ -153,7 +164,7 @@ impl Plugin for WindowBench {
         let mut samples = Vec::new();
         let mut phase = "warmup";
         let render = app.sub_app_mut(RenderApp);
-        render.insert_resource(ExtractStart(start));
+        render.insert_resource(ExtractStart(start, UVec2::ZERO));
         render.insert_resource(Stages {
             starts: [start; 5],
             elapsed: [Duration::ZERO; 5],
@@ -179,9 +190,16 @@ impl Plugin for WindowBench {
                     .before(RenderSystems::Cleanup),
             ),
         );
-        render.add_systems(ExtractSchedule, |mut clock: ResMut<ExtractStart>| {
-            clock.0 = Instant::now();
-        });
+        render.add_systems(
+            ExtractSchedule,
+            |mut clock: ResMut<ExtractStart>,
+             primary: bevy::render::Extract<Query<&Window, With<PrimaryWindow>>>| {
+                if let Ok(window) = primary.single() {
+                    clock.1 = window.resolution.physical_size();
+                }
+                clock.0 = Instant::now();
+            },
+        );
         render.add_systems(
             Render,
             (move |windows: Query<&ExtractedWindow>,
@@ -218,7 +236,7 @@ impl Plugin for WindowBench {
                     requested,
                     at: now.duration_since(start),
                     render: now.duration_since(clock.0),
-                    size: (window.physical_width, window.physical_height),
+                    size: (clock.1.x, clock.1.y),
                 });
             })
             .after(end::<4>)
@@ -252,7 +270,11 @@ fn report(name: &str, samples: &mut [Sample]) {
         .map(|s| s.at - Duration::from_secs(offset))
         .collect();
     let n = times.len();
-    let changes = samples.iter().filter(|s| s.resized).count();
+    let surfaces = samples.iter().filter(|s| s.resized).count();
+    let changes = samples
+        .windows(2)
+        .filter(|s| s[0].size != s[1].size)
+        .count();
     let skipped = samples.len() - n;
     let min = samples.iter().map(|s| s.size.0).min().unwrap_or_default();
     let max = samples.iter().map(|s| s.size.0).max().unwrap_or_default();
@@ -263,7 +285,7 @@ fn report(name: &str, samples: &mut [Sample]) {
     gaps.sort_unstable();
     let us = |p: usize| gaps[(gaps.len() * p).div_ceil(100) - 1].as_micros();
     println!(
-        "{name} requests: {n} in {seconds}s ({fps:.1}/s), {skipped} skipped, {changes} size changes, width {min}..{max}"
+        "{name} requests: {n} in {seconds}s ({fps:.1}/s), {skipped} skipped, {changes} size changes, {surfaces} surface resizes, width {min}..{max}"
     );
     println!(
         "{name} gaps including edges: median {} us, p95 {} us, p99 {} us, max {} us, over 8.33 ms {late}/{}",

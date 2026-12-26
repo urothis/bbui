@@ -50,7 +50,22 @@ pub(super) fn columns(a: WidgetNode, b: WidgetNode, compact: bool) -> WidgetNode
 struct Rail;
 
 #[derive(Component, Clone, Debug, PartialEq)]
-struct StationPanel(Page, LcarsPreset, AlertMode, [u32; 2]);
+struct StationPanel(Page, LcarsPreset, AlertMode, PanelLayout);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PanelLayout {
+    compact: bool,
+    short: bool,
+}
+
+fn panel_layout([w, h]: [u32; 2]) -> PanelLayout {
+    let compact = w < 796;
+    let inset = if w >= 960 { 16 } else { 60 };
+    PanelLayout {
+        compact,
+        short: !compact && h < 600 + inset,
+    }
+}
 
 fn navigation(world: &World) -> Result<(WidgetNode, String)> {
     let deck = world.resource::<Deck>();
@@ -130,9 +145,8 @@ fn panel(world: &World, page: Page) -> Result<WidgetNode> {
     let deck = world.resource::<Deck>();
     let diag = world.resource::<diagnostics::Diagnostics>();
     let t = diag.theme();
-    let [w, h] = deck.size;
-    let side = w >= 960;
-    let compact = w < 796;
+    let layout = panel_layout(deck.size);
+    let compact = layout.compact;
     let (_, name, id) = STATIONS
         .iter()
         .find(|s| s.0 == page)
@@ -158,18 +172,13 @@ fn panel(world: &World, page: Page) -> Result<WidgetNode> {
         _ if compact => (604., 600.),
         _ => (780., 540.),
     };
-    let width = (w as f32 - if side { 150. } else { 16. }).max(min_width);
-    let height = (h as f32
-        - if side {
-            16.
-        } else if w < 580 {
-            100.
-        } else {
-            60.
-        })
-    .max(min_height);
-    let mut panel = tree.root.with_width(Px(width)).with_height(Px(height));
-    if height < 600. && page != Science {
+    // Let the layout pass track individual pixels. Reconcile the declaration
+    // only when the column arrangement or density actually changes.
+    let mut panel = tree.root.with_width(Fill(1.)).with_height(Fill(1.));
+    if let Some(node) = &mut panel.layout {
+        node.min_size = [Some(min_width), Some(min_height)];
+    }
+    if layout.short && page != Science {
         panel = panel
             .with_padding(UiEdges {
                 left: 16.,
@@ -181,7 +190,7 @@ fn panel(world: &World, page: Page) -> Result<WidgetNode> {
     }
     Ok(WidgetNode::scroll([panel])
         .with_key(format!("station-{id}"))
-        .with_component(StationPanel(page, diag.preset, diag.mode, deck.size))
+        .with_component(StationPanel(page, diag.preset, diag.mode, layout))
         .with_theme_scope(t.scope())
         .with_accessible_name(*name)
         .with_width(Fill(1.))
@@ -270,7 +279,7 @@ pub(super) fn refresh_active(world: &mut World, force: bool) -> Result {
         .ok_or("missing station")?;
     let diag = world.resource::<diagnostics::Diagnostics>();
     if force
-        || previous.3 != world.resource::<Deck>().size
+        || previous.3 != panel_layout(world.resource::<Deck>().size)
         || (previous.1, previous.2) != (diag.preset, diag.mode)
     {
         let theme = diag.theme();
@@ -348,13 +357,14 @@ pub(super) fn update(world: &mut World) -> Result {
         let mut deck = world.resource_mut::<Deck>();
         // Only crossing a rail layout boundary changes the outer tree.
         let rail_layout = |width: u32| (width >= 960, width < 580);
+        let previous = panel_layout(deck.size);
         let rebuild_shell = rail_layout(deck.size[0]) != rail_layout(dimensions[0]);
         deck.page = next;
         deck.size = dimensions;
         if rebuild_shell {
             rebuild(world)?;
             show_station(world, next);
-        } else {
+        } else if active != next || previous != panel_layout(dimensions) {
             refresh_active(world, false)?;
         }
         if active != next && world.contains_resource::<UiFocus>() {
@@ -460,7 +470,7 @@ mod tests {
     fn resize_defers_hidden_layout_until_navigation() -> Result {
         let mut world = setup()?;
         let window = world.resource::<Deck>().window;
-        let initial = world.resource::<Deck>().size;
+        let initial = panel_layout(world.resource::<Deck>().size);
         let panel_size = |world: &mut World, page: Page| {
             world
                 .query::<&StationPanel>()
@@ -472,12 +482,18 @@ mod tests {
             .get_mut::<Window>(window)
             .unwrap()
             .resolution
-            .set(1024., 680.);
+            .set(1024., 580.);
         update(&mut world)?;
-        assert_eq!(panel_size(&mut world, Science), Some([1024, 680]));
+        assert_eq!(
+            panel_size(&mut world, Science),
+            Some(panel_layout([1024, 580]))
+        );
         assert_eq!(panel_size(&mut world, Archive), Some(initial));
         page(&mut world, Archive)?;
-        assert_eq!(panel_size(&mut world, Archive), Some([1024, 680]));
+        assert_eq!(
+            panel_size(&mut world, Archive),
+            Some(panel_layout([1024, 580]))
+        );
         // Crossing the compact content breakpoint leaves the top rail in place.
         for width in [820, 740, 560, 1000] {
             world
@@ -486,7 +502,10 @@ mod tests {
                 .resolution
                 .set(width as f32, 720.);
             update(&mut world)?;
-            assert_eq!(panel_size(&mut world, Archive), Some([width, 720]));
+            assert_eq!(
+                panel_size(&mut world, Archive),
+                Some(panel_layout([width, 720]))
+            );
         }
         Ok(())
     }

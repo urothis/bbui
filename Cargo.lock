@@ -515,8 +515,10 @@ dependencies = [
  "bevy",
  "criterion",
  "image",
+ "raw-window-handle",
  "serde_json",
  "stats_alloc",
+ "x11rb",
 ]
 
 [[package]]
@@ -586,6 +588,8 @@ dependencies = [
  "bevy",
  "bevy_app",
  "image",
+ "raw-window-handle",
+ "x11rb",
 ]
 
 [[package]]
