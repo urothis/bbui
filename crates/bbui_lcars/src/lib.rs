@@ -2,6 +2,7 @@
 //! Add [LcarsPlugin] alongside BBUI to publish the default font. Construct a
 //! subtree with one [LcarsTheme] and apply [LcarsTheme::scope] to its root.
 //! Rebuild and reconcile the subtree when changing its layout or paint tokens.
+mod controls;
 mod geometry;
 mod readouts;
 mod telemetry;

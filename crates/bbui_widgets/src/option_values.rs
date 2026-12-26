@@ -11,6 +11,28 @@ use std::collections::HashSet;
 pub struct OptionValues(Vec<String>);
 
 impl OptionValues {
+    /// Pair native display content with its host IDs in one pass. This also
+    /// works for rich labels such as a caption plus a secondary annotation.
+    pub fn from_pairs<T>(
+        options: impl IntoIterator<Item = (impl Into<String>, T)>,
+    ) -> Result<(Self, Vec<T>), OptionError> {
+        let (ids, labels) = options
+            .into_iter()
+            .map(|(id, label)| (id.into(), label))
+            .unzip();
+        Ok((Self::new(ids)?, labels))
+    }
+
+    /// Attach the same ordered IDs used to resolve the initial selection.
+    pub fn bind_optional<T>(
+        options: impl IntoIterator<Item = (impl Into<String>, T)>,
+        selected: Option<&str>,
+        build: impl FnOnce(Vec<T>, Option<usize>) -> crate::WidgetNode,
+    ) -> Result<crate::WidgetNode, OptionError> {
+        let (ids, labels) = Self::from_pairs(options)?;
+        Ok(build(labels, ids.selected_index(selected)?).with_component(ids))
+    }
+
     /// Keep IDs in display order. Duplicate labels are allowed.
     pub fn new(values: Vec<String>) -> Result<Self, OptionError> {
         let mut seen = HashSet::with_capacity(values.len());

@@ -27,6 +27,24 @@ Use the same theme value for the builders and the subtree scope. The scope suppl
 
 ![LCARS geometry gallery](../../docs/lcars/geometry.png)
 
+## Controls
+
+Run `cargo run -p bbui_lcars --example console -- --controls` to try the [engineering panel](examples/console/controls.rs). The footer reports the latest command or selection. The buttons illustrate event routing with sample data.
+
+![LCARS controls](../../docs/lcars/controls.png)
+
+| LcarsTheme builder | Native behavior |
+| --- | --- |
+| `pill_button(label, fill)` | Momentary button with an activation event. Use a light fill for contrast with the background ink. |
+| `button_bank(buttons)` | A row of independently focusable buttons. Add stable keys to the buttons before composing a bank. |
+| `tabs(label, options, selected)` | Tab list with keyboard navigation. The host supplies the selected page's content. |
+| `segmented_control(label, options, selected)` | Single mode selection with a filled segment. |
+| `radio_group(label, options, selected)` | Stacked radio rows. Pass `None` for no initial selection. |
+| `slider(label, model)` | A native `Slider` with shared numeric editing and stepping. |
+| `range_slider(label, model)` | A native `RangeSlider` with ordered lower and upper handles. |
+
+Choices take pairs of stable IDs and display labels. For example, `theme.tabs("Page", [("log", "LOG"), ("map", "NAVIGATION")], "log")` starts on LOG. The selected ID must exist and IDs must be unique. Labels may repeat. Resolve a `WidgetValue::Option` through the emitting entity's `OptionValues` before reordering the options. The [mixed-theme example](../bbui/examples/shared_selection.rs) shows how to keep two differently ordered controls synchronized.
+
 ## Display shared readings
 
 The models are exported from the BBUI prelude. Each builder returns a native widget subtree.
@@ -67,6 +85,7 @@ Use `ChartSeries::new(label, values, ())` for LCARS alone. The chart also accept
 
 ```sh
 cargo run -p bbui_lcars --example console
+cargo run -p bbui_lcars --example console -- --controls
 cargo run -p bbui_lcars --example console -- --geometry
 cargo run -p bbui_lcars --example console -- --telemetry
 cargo run -p bbui --example shared_selection

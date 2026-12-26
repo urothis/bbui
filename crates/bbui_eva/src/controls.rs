@@ -743,7 +743,8 @@ pub fn radio_group_with_japanese(
 ) -> WidgetNode {
     let options: Vec<_> = options.into_iter().collect();
     let mut group = RadioGroup::new(options.iter().map(|(label, _)| label.clone()), selected);
-    group.row_metrics = Some(RadioRowMetrics::new(20, 41, 8));
+    let metrics = RadioRowMetrics::new(20, 41, 8);
+    group.row_metrics = Some(metrics);
     for (option, (_, mark)) in group.options.iter_mut().zip(&options) {
         option.trailing_label = mark.clone();
     }
@@ -789,10 +790,9 @@ pub fn radio_group_with_japanese(
         UiStyleValue::Scalar(14.0 * theme.font_scale),
     );
     style.set(UiStyleProperty::LineHeight, UiStyleValue::Scalar(1.1));
-    let mut layout = UiLayoutNode::column(8.0 * theme.density);
-    layout.padding.top = 20.0 * theme.density;
+    let mut layout = UiLayoutNode::column(f32::from(metrics.gap) * theme.density);
+    layout.padding.top = f32::from(metrics.header) * theme.density;
     layout.max_size[0] = Some(460.0 * theme.density);
-    let count = options.len() as f32;
     node = node
         .with_role("eva-radio-group")
         .with_layout(layout)
@@ -800,9 +800,7 @@ pub fn radio_group_with_japanese(
         .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
         .with_letter_spacing(0.56 * theme.font_scale)
         .with_width(UiLength::Fill(1.0))
-        .with_height(UiLength::Px(
-            (20.0 + count * 41.0 + (count - 1.0).max(0.0) * 8.0) * theme.density,
-        ));
+        .with_height(UiLength::Px(metrics.height(options.len()) * theme.density));
     for (_, mark) in options {
         let mut row_layout = UiLayoutNode::row(0.0);
         row_layout.align_items = UiAlign::Center;
@@ -811,7 +809,7 @@ pub fn radio_group_with_japanese(
         let mut row = WidgetNode::row([])
             .with_layout(row_layout)
             .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(41.0 * theme.density));
+            .with_height(UiLength::Px(f32::from(metrics.row) * theme.density));
         if let Some(mark) = mark {
             let mut mark_layout =
                 UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(18.0 * theme.density));
@@ -852,13 +850,13 @@ pub fn radio_group_by_value(
     selected_value: Option<&str>,
     visuals: &EvaVisuals,
 ) -> Result<WidgetNode, EvaOptionError> {
-    let (values, labels): (_, Vec<_>) = options
-        .into_iter()
-        .map(|(value, label, mark)| (value, (label, mark)))
-        .unzip();
-    let values = EvaOptionValues::new(values)?;
-    let selected = values.selected_index(selected_value)?;
-    Ok(radio_group_with_japanese(theme, label, labels, selected, visuals).with_component(values))
+    EvaOptionValues::bind_optional(
+        options
+            .into_iter()
+            .map(|(id, label, mark)| (id, (label, mark))),
+        selected_value,
+        |labels, selected| radio_group_with_japanese(theme, label, labels, selected, visuals),
+    )
 }
 
 pub fn segmented_control(
@@ -1017,10 +1015,9 @@ pub fn select_by_value(
     selected_value: Option<&str>,
     visuals: &EvaVisuals,
 ) -> Result<WidgetNode, EvaOptionError> {
-    let (values, labels): (_, Vec<_>) = options.into_iter().unzip();
-    let values = EvaOptionValues::new(values)?;
-    let selected = values.selected_index(selected_value)?;
-    Ok(select(theme, label, labels, selected, visuals).with_component(values))
+    EvaOptionValues::bind_optional(options, selected_value, |labels, selected| {
+        select(theme, label, labels, selected, visuals)
+    })
 }
 
 pub fn select(
@@ -1308,7 +1305,6 @@ pub fn tabs(
     } else {
         "eva-tabs-fui"
     })
-    .with_tab_list()
     .with_style(style)
     .with_font_face(theme.typography.face(EvaFontRole::Action).clone())
     .with_letter_spacing(0.78 * theme.font_scale)

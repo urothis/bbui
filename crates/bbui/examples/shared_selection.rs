@@ -14,22 +14,9 @@ struct Console(Entity);
 
 fn lcars_selector(theme: &LcarsTheme, page: &str) -> Result<WidgetNode, OptionError> {
     let pages = [("log", "LOG"), ("map", "NAVIGATION"), ("crew", "PERSONNEL")];
-    let (ids, labels): (_, Vec<_>) = pages
-        .into_iter()
-        .map(|(id, label)| (id.to_owned(), label))
-        .unzip();
-    let values = OptionValues::new(ids)?;
-    let tabs = ChoiceTabs::new(labels, values.index_of(page)?)
-        .with_selected_colors([
-            Some(theme.palette.lower),
-            Some(theme.selected),
-            Some(theme.highlight),
-        ])
-        .with_selected_foregrounds([Some(theme.palette.background); 3]);
-    Ok(WidgetNode::choice_tabs(tabs)
-        .with_component(values)
-        .with_accessible_name("LCARS page")
-        .with_width(UiLength::Px(430.0)))
+    Ok(theme
+        .tabs("LCARS page", pages, page)?
+        .with_width(UiLength::Px(430.)))
 }
 
 fn console(page: &str) -> Result<WidgetTree, OptionError> {
@@ -132,6 +119,46 @@ mod tests {
         RadioGroup, WidgetAction, WidgetActionKind, WidgetActionQueue,
         actions::apply_widget_actions,
     };
+
+    #[test]
+    fn lcars_choices_route_keyboard_and_keep_distinct_semantics() -> Result {
+        use bbui_core::{UiKeyCode, UiRoutedEvent, UiRoutedEvents, UiTabList};
+        let mut app = App::new();
+        app.add_plugins(bbui_widgets::WidgetPlugin);
+        let window = app.world_mut().spawn_empty().id();
+        let t = LcarsTheme::default();
+        let pairs = [("a", "ARRAY"), ("b", "ARRAY")];
+        for (node, is_tab) in [
+            (t.tabs("Page", pairs, "a")?, true),
+            (t.segmented_control("Mode", pairs, "a")?, false),
+            (t.radio_group("Channel", pairs, Some("a"))?, false),
+        ] {
+            let target = WidgetTree::new(node)
+                .spawn(app.world_mut(), None)
+                .map_err(|err| format!("{err:?}"))?;
+            assert_eq!(app.world().get::<UiTabList>(target).is_some(), is_tab);
+            app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Key {
+                window,
+                target,
+                key: UiKeyCode::ArrowRight,
+                pressed: true,
+                repeat: false,
+                modifiers: default(),
+            }];
+            app.update();
+            let events = app.world_mut().resource_mut::<WidgetEventQueue>().take();
+            let value = events.iter().find_map(|event| match event {
+                WidgetEvent::ValueChanged {
+                    target: owner,
+                    after: WidgetValue::Option(index),
+                    ..
+                } if *owner == target => app.world().get::<OptionValues>(target)?.value_at(*index),
+                _ => None,
+            });
+            assert_eq!(value, Some("b"));
+        }
+        Ok(())
+    }
 
     #[test]
     fn selections_follow_ids_in_both_directions() -> Result {

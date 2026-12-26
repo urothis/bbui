@@ -1,4 +1,6 @@
 //! cargo run -p bbui_lcars --example console
+#[path = "console/controls.rs"]
+mod controls;
 #[path = "console/geometry.rs"]
 mod geometry;
 #[path = "console/telemetry.rs"]
@@ -244,16 +246,17 @@ fn install(world: &mut World) -> Result {
             UiLayoutRoot::new(window, Rect::new(0., 0., WIDTH as f32, HEIGHT as f32), 1.),
         ))
         .id();
-    if let Some(mode) =
-        std::env::args().find(|arg| matches!(arg.as_str(), "--geometry" | "--telemetry"))
+    if let Some(mode) = std::env::args()
+        .find(|arg| matches!(arg.as_str(), "--geometry" | "--telemetry" | "--controls"))
     {
-        (if mode == "--geometry" {
-            geometry::gallery()
-        } else {
-            telemetry::gallery()
-        })?
-        .spawn(world, Some(root))
-        .map_err(|e| format!("{e:?}"))?;
+        let gallery = match mode.as_str() {
+            "--controls" => controls::gallery(),
+            "--geometry" => geometry::gallery(),
+            _ => telemetry::gallery(),
+        }?;
+        gallery
+            .spawn(world, Some(root))
+            .map_err(|e| format!("{e:?}"))?;
         return Ok(());
     }
     let station = Station::new()?;
@@ -269,6 +272,9 @@ fn install(world: &mut World) -> Result {
 fn update_station(world: &mut World) -> Result {
     if world.resource::<WidgetEventQueue>().is_empty() {
         return Ok(());
+    }
+    if !world.contains_resource::<Station>() {
+        return controls::feedback(world);
     }
     let mut dirty = false;
     for event in world.resource_mut::<WidgetEventQueue>().take() {

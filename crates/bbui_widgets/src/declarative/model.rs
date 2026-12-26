@@ -910,8 +910,12 @@ impl WidgetNode {
         }
         node
     }
+    /// Keep the owner role in sync with the semantics of its generated options.
     pub fn choice_tabs(tabs: ChoiceTabs) -> Self {
-        Self::widget(tabs)
+        let is_tab_list = tabs.semantics == crate::ChoiceTabSemantics::Tabs;
+        let mut node = Self::widget(tabs);
+        node.tab_list = is_tab_list;
+        node
     }
     pub fn text_area(label: impl Into<String>, value: impl Into<String>) -> Self {
         Self::text_area_with_placeholder(label, value, "")

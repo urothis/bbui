@@ -195,4 +195,27 @@ fn capture_console() {
     assert!(rgb(35, 500)[2] > rgb(35, 500)[0]);
     assert!(rgb(35, 470)[0] > rgb(35, 470)[2]);
     save_png(&output.with_file_name("telemetry.png"), &pixels);
+
+    controls::gallery()
+        .expect("control gallery")
+        .reconcile(app.world_mut(), root)
+        .expect("mount controls");
+    for _ in 0..5 {
+        app.update();
+    }
+    let pixels = unpack(&read_frame(&mut app, &target));
+    let rgb = |x: usize, y: usize| {
+        let start = (y * WIDTH as usize + x) * 4;
+        &pixels[start..start + 3]
+    };
+    // Capsule cutout, colored command banks, selected radio and scan mode.
+    assert_eq!(rgb(27, 201), &[0, 0, 0]);
+    assert!(rgb(100, 216)[2] > rgb(100, 216)[0]);
+    assert!(rgb(450, 216)[0] > rgb(450, 216)[2]);
+    assert!(rgb(551, 202)[0] > 150 && rgb(551, 241)[0] < 100);
+    assert!(rgb(465, 364)[0] > 150 && rgb(412, 364)[0] < 100);
+    // Active gain and band spans have different left bounds.
+    assert!(rgb(170, 414)[0] > 150 && rgb(170, 464)[0] < 100);
+    assert!(rgb(400, 464)[0] > 150 && rgb(620, 464)[0] < 100);
+    save_png(&output.with_file_name("controls.png"), &pixels);
 }

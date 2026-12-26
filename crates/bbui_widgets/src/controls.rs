@@ -293,12 +293,15 @@ impl RadioRowMetrics {
         Self { header, row, gap }
     }
 
+    /// Unscaled allocation for the header and all rows, including interior gaps.
+    pub fn height(self, count: usize) -> f32 {
+        f32::from(self.header)
+            + count as f32 * f32::from(self.row)
+            + count.saturating_sub(1) as f32 * f32::from(self.gap)
+    }
+
     pub fn rect(self, bounds: Rect, index: usize, count: usize) -> Rect {
-        let count = count.max(1) as f32;
-        let total = f32::from(self.header)
-            + count * f32::from(self.row)
-            + (count - 1.0) * f32::from(self.gap);
-        let scale = (bounds.height / total.max(1.0)).max(0.0);
+        let scale = (bounds.height / self.height(count.max(1)).max(1.0)).max(0.0);
         Rect {
             x: bounds.x,
             y: bounds.y

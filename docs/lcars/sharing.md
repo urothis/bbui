@@ -38,7 +38,13 @@ The [console geometry](../../crates/bbui_lcars/src/lib.rs) provides a plate, pai
 
 Run `cargo test -p bbui_lcars --example console -- --include-ignored` to test reconciliation and regenerate this preview on a GPU. The capture checks the elbows, recessed marks, rail buttons, 30 telemetry groups, key shapes and colors, title, status line and footer. The comparison board records this revision and the preserved previous capture.
 
-## Shared selection prototype
+## Native controls
+
+[LCARS control gallery](controls.png) · [Control builders](../../crates/bbui_lcars/src/controls.rs) · [Interactive example](../../crates/bbui_lcars/examples/console/controls.rs)
+
+EVA and LCARS share BBUI buttons, choice navigation, radio option geometry and slider models. The choice builder derives the tab-list role from tab semantics. Segmented mode selectors keep selection semantics. Both radio adapters use the same row metrics for height and hit testing. The scalar and range sliders share BBUI’s framed track treatment and numeric input handling.
+
+## Shared selection
 
 ![Native LCARS tabs and EVA radio buttons sharing the log selection](shared-selection.png)
 
@@ -46,7 +52,7 @@ Run `cargo run -p bbui --example shared_selection`. Choose NAVIGATION in the LCA
 
 The [Voyager log](frames/monitor-voy-flashback.jpg), [DS9 personnel file](frames/monitor-ds947-display-thedarknessandthelight.jpg) and [TNG command panel](frames/12-brothers-1-r.jpg) suggested the sample pages. The [example](../../crates/bbui/examples/shared_selection.rs) tests interaction and deliberately uses native controls. The LCARS selector uses scoped theme tokens.
 
-[OptionValues](../../crates/bbui_widgets/src/option_values.rs) stores unique IDs in display order. Build it alongside the labels and attach it to the control. Use `index_of` for a required choice or `selected_index` for an optional one. Resolve `WidgetValue::Option` through the emitting control's `value_at` before reordering the options. A cleared or out-of-range index returns `None`. Duplicate IDs and unknown host selections return errors.
+[OptionValues](../../crates/bbui_widgets/src/option_values.rs) stores unique IDs in display order. Use `OptionValues::from_pairs` to preserve label order or `bind_optional` to resolve an optional selection and attach the IDs to the control. Use `index_of` for a required choice or `selected_index` for an optional one. Resolve `WidgetValue::Option` through the emitting control's `value_at` before reordering the options. A cleared or out-of-range index returns `None`. Duplicate IDs and unknown host selections return errors.
 
 [EVA's radio and select adapters](../../crates/bbui_eva/src/controls.rs) re-export the same component and error as `EvaOptionValues` and `EvaOptionError`. Existing ECS queries and imports keep working. The shared implementation has no dependency on either theme. The demonstration links EVA to exercise both controls together.
 
