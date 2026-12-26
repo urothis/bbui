@@ -197,24 +197,23 @@ fn tick(world: &mut World) {
     animate_waveforms(world, elapsed_seconds);
 }
 
-#[path = "../support/window_bench.rs"]
-mod window_bench;
+#[path = "../support/gallery_window.rs"]
+mod gallery_window;
 
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "BBUI Eva Waveform Gallery".into(),
-                resolution: WindowResolution::new(WIDTH as u32, HEIGHT as u32),
-                ..default()
-            }),
+            primary_window: Some(gallery_window::primary(
+                "BBUI Eva Waveform Gallery",
+                WindowResolution::new(WIDTH as u32, HEIGHT as u32),
+            )),
             ..default()
         }))
         .add_plugins(BbuiPlugin)
         .add_plugins(bbui_eva::EvaPlugin)
         .add_systems(Startup, setup)
         .add_systems(Update, tick)
-        .add_plugins(window_bench::WindowBench)
+        .add_plugins(gallery_window::WindowBench)
         .run();
 }
 

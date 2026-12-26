@@ -150,24 +150,32 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 ## Live window resizing
 
-**Continuous resizing fell below 120 fps.** The focused release console issued 43.7–43.9 presentation requests per second while resizing on an NVIDIA GB10 with Vulkan and Xvfb. The virtual server used a 1920 × 1080 screen with `-fakescreenfps 120`. The GPU reported no active physical display, and the X server returned no Present completion events. XDamage notifications confirmed full-window updates about 23 ms apart during resizing. These results cannot establish physical display cadence.
+**Continuous resizing remains below 120 fps.** Surface configuration took the most time in both galleries. On Linux the LCARS console and EVA waveform example now request a maximum frame latency of one. The graphics backend can clamp the hint. Other examples, BBUI application defaults and other operating systems are unchanged.
 
-| Focused window | Mean requests/s | p95 interval | Intervals over 8.33 ms | Extraction to request p95 |
-| --- | ---: | ---: | ---: | ---: |
-| LCARS steady, two runs | 386.7–391.8 | 2.83–2.84 ms | 0 / 3,113 | 1.67–1.74 ms |
-| LCARS resizing, two runs | 43.7–43.9 | 25.25–26.68 ms | 690 / 700 | 19.82–21.16 ms |
-| LCARS resizing, AutoNoVsync | 44.5 | 24.56 ms | 352 / 355 | 19.18 ms |
-| EVA waveform resizing | 51.1 | 22.55 ms | 402 / 409 | 20.84 ms |
+The table compares Bevy's default latency hint of two against two runs per gallery with the new hint. Rates count presentation requests per second. All times are p95 milliseconds. Ranges show the two individual runs. The final column counts request intervals above 8.33 ms.
 
-The initial LCARS run rebuilt all seven panels and averaged 31.6 requests/s during resizing. Hidden stations now remember their last layout size and catch up when shown. Changing presentation mode had little effect. The interval from a sample during Bevy extraction through the presentation request still exceeds the budget at p95 for both themes. That interval includes rendering and surface handling. Isolating surface reconfiguration and image acquisition on a physical display is the next profiling step.
+| Gallery and hint | Requests/s | Interval | Surface | Acquire | Color targets | Depth | Render | Over budget |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| LCARS default | 45.4 | 25.849 | 17.494 | 0.021 | 0.042 | 0.259 | 2.286 | 357 / 362 |
+| LCARS one frame | 53.6–53.7 | 20.638–21.346 | 12.766–13.105 | 0.023–0.027 | 0.048–0.054 | 0.281–0.300 | 1.926–2.272 | 847 / 857 |
+| EVA default | 47.4 | 25.693 | 19.426 | 0.020 | 0.039 | 0.261 | 4.107 | 375 / 379 |
+| EVA one frame | 61.7–63.5 | 17.343–19.384 | 12.278–14.106 | 0.019 | 0.037–0.038 | 0.266–0.269 | 2.098–2.280 | 978 / 1000 |
+
+At a fixed 1120 × 720 with the one-frame hint, LCARS recorded zero intervals over budget in 3,004 samples and EVA recorded one in 3,274. These counts cover presentation requests only.
+
+The shared benchmark places scheduled probes around Bevy's surface configuration, swapchain image acquisition, view target preparation, 2D depth texture preparation and render systems. The surface column covers size changes only. These CPU wall times can include waits and neighboring work. They do not isolate driver calls or GPU execution. Percentiles are independent. Disabling MSAA in a separate LCARS trial yielded 44.6 requests/s versus 45.8 with the original settings, so both galleries retain their original sampling.
+
+Tests ran in release mode on an NVIDIA GB10 with Vulkan and Xvfb at 1920 × 1080 with `-fakescreenfps 120`. The GPU had no active physical output. XDamage confirmed window updates in earlier runs, but the server supplied no X Present completion events. A physical 120 Hz display is still needed to verify scanout and check how the shorter queue affects frame pacing.
 
 ### Reproduce
 
-Keep the example window focused. The [shared benchmark](../../crates/bbui/examples/support/window_bench.rs) runs only when the environment variable is set. After three seconds of warmup it measures four seconds at 1120 × 720 and four two-second sweeps to 640 × 960 and back. Each app update selects the current step of a 120 Hz schedule. Slow frames skip intermediate sizes. The example exits automatically after 17 seconds.
+Keep the example window focused. The [shared benchmark](../../crates/bbui/examples/support/gallery_window.rs) runs only when the environment variable is set. After three seconds of warmup it measures four seconds at 1120 × 720 and four two-second sweeps to 640 × 960 and back. Each app update selects the current step of a 120 Hz schedule. Slow frames skip intermediate sizes. The example exits automatically after 17 seconds.
 
 ```sh
+BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
 BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
 BBUI_WINDOW_BENCH=uncapped cargo run --locked --release -p bbui_lcars --example console -- --diagnostics
+BBUI_WINDOW_BENCH=baseline cargo run --locked --release -p bbui --example eva_waveform_gallery
 BBUI_WINDOW_BENCH=1 cargo run --locked --release -p bbui --example eva_waveform_gallery
 ```
 

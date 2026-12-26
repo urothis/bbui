@@ -1,4 +1,6 @@
-//! Opt-in, single-window benchmark shared by the EVA and LCARS examples.
+//! Window settings and an opt-in benchmark for the EVA and LCARS examples.
+use bevy::core_pipeline::core_2d::prepare_core_2d_depth_textures;
+use bevy::render::view::{create_surfaces, prepare_view_targets, prepare_windows};
 use bevy::{
     prelude::*,
     render::{ExtractSchedule, Render, RenderApp, RenderSystems, view::ExtractedWindow},
@@ -6,12 +8,45 @@ use bevy::{
 };
 use std::time::{Duration, Instant};
 
+/// Limit the queue on Linux, where resizing the Vulkan surface dominated frame time.
+/// The benchmark can restore Bevy's default without changing either gallery.
+pub fn primary(title: &str, resolution: bevy::window::WindowResolution) -> Window {
+    let baseline = std::env::var("BBUI_WINDOW_BENCH").as_deref() == Ok("baseline");
+    Window {
+        title: title.into(),
+        resolution,
+        desired_maximum_frame_latency: if cfg!(target_os = "linux") && !baseline {
+            std::num::NonZeroU32::new(1)
+        } else {
+            None
+        },
+        ..default()
+    }
+}
+
 pub struct WindowBench;
 
 #[derive(Resource)]
 struct ExtractStart(Instant);
 
+// Wall time between scheduled probes. Unrelated work can run inside a bracket.
+#[derive(Resource)]
+struct Stages {
+    starts: [Instant; 5],
+    elapsed: [Duration; 5],
+}
+
+fn begin<const I: usize>(mut stages: ResMut<Stages>) {
+    stages.starts[I] = Instant::now();
+}
+
+fn end<const I: usize>(mut stages: ResMut<Stages>) {
+    stages.elapsed[I] = stages.starts[I].elapsed();
+}
+
 struct Sample {
+    resized: bool,
+    stages: [Duration; 5],
     interval: Duration,
     render: Duration,
     size: (u32, u32),
@@ -58,12 +93,39 @@ impl Plugin for WindowBench {
         let mut phase = "warmup";
         let render = app.sub_app_mut(RenderApp);
         render.insert_resource(ExtractStart(start));
+        render.insert_resource(Stages {
+            starts: [start; 5],
+            elapsed: [Duration::ZERO; 5],
+        });
+        render.add_systems(
+            Render,
+            (
+                begin::<0>.before(create_surfaces),
+                end::<0>.after(create_surfaces).before(begin::<1>),
+                begin::<1>.before(prepare_windows),
+                end::<1>.after(prepare_windows).before(begin::<2>),
+                begin::<2>.before(prepare_view_targets),
+                end::<2>.after(prepare_view_targets).before(begin::<3>),
+                begin::<3>.before(prepare_core_2d_depth_textures),
+                end::<3>
+                    .after(prepare_core_2d_depth_textures)
+                    .before(begin::<4>),
+                begin::<4>
+                    .after(RenderSystems::Prepare)
+                    .before(RenderSystems::Render),
+                end::<4>
+                    .after(RenderSystems::Render)
+                    .before(RenderSystems::Cleanup),
+            ),
+        );
         render.add_systems(ExtractSchedule, |mut clock: ResMut<ExtractStart>| {
             clock.0 = Instant::now();
         });
         render.add_systems(
             Render,
-            (move |windows: Query<&ExtractedWindow>, clock: Res<ExtractStart>| {
+            (move |windows: Query<&ExtractedWindow>,
+                   clock: Res<ExtractStart>,
+                   stages: Res<Stages>| {
                 let Ok(window) = windows.single() else { return };
                 // Bevy retains the acquired view and takes the texture on present.
                 if window.swap_chain_texture_view.is_none() || window.swap_chain_texture.is_some() {
@@ -88,13 +150,15 @@ impl Plugin for WindowBench {
                     phase = next;
                 }
                 samples.push(Sample {
+                    stages: stages.elapsed,
+                    resized: window.size_changed,
                     interval: now.duration_since(previous),
                     render: now.duration_since(clock.0),
                     size: (window.physical_width, window.physical_height),
                 });
                 previous = now;
             })
-            .after(RenderSystems::Render)
+            .after(end::<4>)
             .before(RenderSystems::Cleanup),
         );
     }
@@ -121,6 +185,27 @@ fn report(name: &str, samples: &mut [Sample]) {
         .iter()
         .filter(|s| s.interval.as_secs_f64() > 1. / 120.)
         .count();
+    for (i, stage) in ["surface", "acquire", "targets", "depth", "render"]
+        .into_iter()
+        .enumerate()
+    {
+        // The configuration system is usually skipped for unchanged sizes.
+        let mut values: Vec<_> = samples
+            .iter()
+            .filter(|s| i != 0 || s.resized)
+            .map(|s| s.stages[i])
+            .collect();
+        if values.is_empty() {
+            continue;
+        }
+        values.sort_unstable();
+        let us = |p: usize| values[(values.len() * p).div_ceil(100) - 1].as_micros();
+        println!(
+            "{name} {stage} bracket median {} us, p95 {} us",
+            us(50),
+            us(95)
+        );
+    }
     samples.sort_unstable_by_key(|s| s.render);
     let render = samples[(n * 95).div_ceil(100) - 1].render.as_micros();
     samples.sort_unstable_by_key(|s| s.interval);

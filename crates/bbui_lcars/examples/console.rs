@@ -318,17 +318,16 @@ fn science(world: &mut World) -> Result {
     Ok(())
 }
 
-#[path = "../../bbui/examples/support/window_bench.rs"]
-mod window_bench;
+#[path = "../../bbui/examples/support/gallery_window.rs"]
+mod gallery_window;
 
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "LCARS / Science operations".into(),
-                resolution: WindowResolution::new(1120, 720),
-                ..default()
-            }),
+            primary_window: Some(gallery_window::primary(
+                "LCARS / Science operations",
+                WindowResolution::new(1120, 720),
+            )),
             ..default()
         }))
         .add_plugins((BbuiPlugin, LcarsPlugin))
@@ -342,7 +341,7 @@ fn main() {
             ),
         )
         .add_systems(Last, (operations::modal, deck::update).chain())
-        .add_plugins(window_bench::WindowBench)
+        .add_plugins(gallery_window::WindowBench)
         .run();
 }
 
