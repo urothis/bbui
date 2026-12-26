@@ -188,7 +188,7 @@ done
 python3 -B scripts/check_gallery_window.py
 ```
 
-The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It exercises odd sizes, minimize and restore, maximize, fullscreen, backing reclamation and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
+The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It checks for X11 and event-loop errors even on a successful process exit. The backing window is released before Bevy closes the primary window to avoid destroying an active drawable. It exercises odd sizes, minimize and restore, maximize, fullscreen, backing reclamation and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
 
 ## Live window resizing
 

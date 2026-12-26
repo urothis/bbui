@@ -37,7 +37,20 @@ pub(super) fn install(app: &mut App) {
         Backing,
     ));
     app.add_systems(PostStartup, attach)
-        .add_systems(PreUpdate, resize);
+        .add_systems(PreUpdate, (resize, close_child).chain());
+}
+
+// Bevy marks the primary for removal in Last and destroys it next frame.
+// Release the child first so X11 cannot destroy its drawable mid-present.
+fn close_child(
+    mut commands: Commands,
+    mut requests: MessageReader<bevy::window::WindowCloseRequested>,
+    primary: Single<Entity, With<PrimaryWindow>>,
+    child: Single<Entity, With<Backing>>,
+) {
+    if requests.read().any(|event| event.window == *primary) {
+        commands.entity(*child).despawn();
+    }
 }
 
 fn xid(handle: &RawHandleWrapper) -> Result<u32> {
@@ -134,6 +147,24 @@ fn resize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_backing_before_the_primary_window() {
+        use bevy::window::{WindowCloseRequested, close_when_requested};
+        let mut app = App::new();
+        app.add_message::<WindowCloseRequested>()
+            .add_systems(PreUpdate, close_child)
+            .add_systems(Last, close_when_requested);
+        let parent = app.world_mut().spawn(PrimaryWindow).id();
+        let child = app.world_mut().spawn(Backing).id();
+        app.world_mut()
+            .write_message(WindowCloseRequested { window: parent });
+        app.update();
+        assert!(app.world().get_entity(child).is_err());
+        assert!(app.world().get_entity(parent).is_ok());
+        app.update();
+        assert!(app.world().get_entity(parent).is_err());
+    }
 
     #[test]
     fn only_grow_the_exhausted_axis() {

@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import time
+from tempfile import TemporaryFile
 
 from PIL import ImageGrab
 from Xlib import X, XK, display, protocol
@@ -54,7 +55,7 @@ def check(env, example, scale, mode):
             raise RuntimeError("blank client")
         return (frame.crop(region) if region else frame).tobytes()
 
-    with running([binary], env=env) as process:
+    with TemporaryFile() as log, running([binary], env=env, stdout=log, stderr=log) as process:
         wait(clients)
         w = d.create_resource_object("window", clients()[0])
         wait(lambda: w.get_attributes().map_state == X.IsViewable)
@@ -117,13 +118,13 @@ def check(env, example, scale, mode):
                 event(X.KeyRelease, code)
             changed(before, (180, 150, 208, 180), "text selection")
             click(65, 144)
-            log = (640, 240, 1070, 380)
-            before = grab(log)
+            log_region = (640, 240, 1070, 380)
+            before = grab(log_region)
             event(X.MotionNotify, x=730, y=402)
             event(X.ButtonPress, 1)
             event(X.MotionNotify, x=950, y=402)
             event(X.ButtonRelease, 1)
-            changed(before, log, "scrollbar drag")
+            changed(before, log_region, "scrollbar drag")
             # The verifying-buffer animation runs independently on the left.
             tooltip = (800, 570, 1120, 635)
             before = grab(tooltip)
@@ -131,8 +132,11 @@ def check(env, example, scale, mode):
             time.sleep(.75)
             changed(before, tooltip, "tooltip hover")
         send("_NET_CLOSE_WINDOW", [2, X.CurrentTime])
-        if process.wait(timeout=6):
-            raise RuntimeError("unclean window close")
+        code = process.wait(timeout=6)
+        log.seek(0)
+        errors = log.read().decode(errors="replace")
+        if code or "event loop returned an error" in errors or "X11 error:" in errors:
+            raise RuntimeError(f"unclean window close: {errors}")
         wait(lambda: not clients())
     d.close()
     return frames
