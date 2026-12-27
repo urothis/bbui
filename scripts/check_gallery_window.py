@@ -53,7 +53,7 @@ def check(env, example, scale, mode):
             (pos.x, pos.y, pos.x + width, pos.y + height))
 
     def grab(region=None):
-        time.sleep(.45)
+        time.sleep(1.1)
         frame = client_image()
         if not frame.getbbox():
             raise RuntimeError("blank client")
@@ -90,7 +90,17 @@ def check(env, example, scale, mode):
                 wait(covers_client)
                 wait(prepared)
             if example == "console" and scale == 1:
-                switched.append(grab())
+                # X11 reports the new geometry before software Vulkan has
+                # necessarily presented it. Compare settled static frames.
+                previous = grab()
+                for _ in range(6):
+                    current = grab()
+                    if current == previous:
+                        switched.append(current)
+                        break
+                    previous = current
+                else:
+                    raise RuntimeError(f"unstable console at {width}x{height}")
         send("WM_CHANGE_STATE", [3])
         wait(lambda: w.get_attributes().map_state != X.IsViewable)
         w.map()
