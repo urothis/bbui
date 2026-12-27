@@ -100,15 +100,19 @@ def main():
     direction.add_argument("--oversize", action="store_true",
                            help="repeat the 1480 × 1080 resize path")
     direction.add_argument("--allocate", action="store_true",
-                           help="exceed the prepared surface with a 1480 × 1200 drag")
+                           help="repeat the 1480 × 1200 growth test")
+    direction.add_argument("--overflow", action="store_true",
+                           help="force growth past the reserve with a 1480 × 1320 drag")
     args = parser.parse_args()
-    delta = (-4, 2)
+    delta, height, threshold = (-4, 2), 1440, None
     if args.grow:
         delta = (2, 2)
     elif args.oversize:
-        delta = (3, 3)
+        delta, threshold = (3, 3), 1024
     elif args.allocate:
-        delta = (3, 4)
+        delta, height, threshold = (3, 4), 1800, 1088
+    elif args.overflow:
+        delta, height, threshold = (3, 5), 2048, 1216
     examples = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples"
     if args.gallery == "lcars":
         command = [examples / "console", "--diagnostics"]
@@ -116,7 +120,7 @@ def main():
     else:
         command = [examples / "eva_waveform_gallery"]
         title = "BBUI Eva Waveform Gallery"
-    with TemporaryDirectory() as tmp, private_display(1800 if args.allocate else 1440) as env:
+    with TemporaryDirectory() as tmp, private_display(height) as env:
         trace = Path(tmp) / "frames"
         env.update(BBUI_DRAG_TRACE=str(trace), BBUI_DRAG_SECONDS=str(args.seconds),
                    BBUI_WINDOW_BENCH="drag")
@@ -131,8 +135,7 @@ def main():
                     valid = bool(re.search(r"\b[1-9]\d* size changes", line))
             if app.wait() or not valid or not motions:
                 raise RuntimeError("No valid resize measurement")
-            if args.oversize or args.allocate:
-                threshold = 1088 if args.allocate else 1024
+            if threshold is not None:
                 if not any(int(line.split()[2]) > threshold for line in trace.read_text().splitlines()):
                     raise RuntimeError("Drag did not cross the expected height boundary")
             analyze(trace, motions)

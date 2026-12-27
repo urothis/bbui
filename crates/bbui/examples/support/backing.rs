@@ -5,7 +5,7 @@ use bevy::{
     camera::{RenderTarget, Viewport},
     prelude::*,
     render::pipelined_rendering::PipelinedRenderingPlugin,
-    window::{PrimaryWindow, RawHandleWrapper, WindowRef, WindowResolution},
+    window::{Monitor, OnMonitor, PrimaryWindow, RawHandleWrapper, WindowRef, WindowResolution},
 };
 use raw_window_handle::RawWindowHandle;
 use x11rb::protocol::{
@@ -40,7 +40,11 @@ pub(super) fn install(app: &mut App) {
     for size in [COMPACT, TALL] {
         app.world_mut().spawn((surface(size), Compact));
     }
-    app.world_mut().spawn((surface(INITIAL), Expandable));
+    app.world_mut()
+        .spawn((surface(INITIAL), Expandable, Reserve(INITIAL)));
+    if std::env::var("BBUI_RESIZE_MODE").as_deref() != Ok("cold") {
+        app.add_systems(PreUpdate, prepare_hidden.after(resize).before(close_child));
+    }
     app.add_systems(PostStartup, attach)
         .add_systems(PreUpdate, (resize, close_child).chain());
 }
@@ -135,13 +139,58 @@ fn capacity(old: UVec2, size: UVec2) -> UVec2 {
     UVec2::new(grow_axis(old.x, size.x), grow_axis(old.y, size.y))
 }
 
+// Reserve up to 1/8 more pixels on the axis with more relative headroom.
+// Growing both axes also increases the cost of every subsequent frame.
+fn reserve(display: UVec2) -> UVec2 {
+    let mut size = INITIAL;
+    let axis = usize::from(
+        u64::from(display.y) * u64::from(INITIAL.x) >= u64::from(display.x) * u64::from(INITIAL.y),
+    );
+    let extra = (INITIAL[axis] / 8) / 64 * 64;
+    size[axis] += extra.min(display[axis].saturating_sub(INITIAL[axis]));
+    size
+}
+
+// Bevy's pipelined render app configures the hidden window while the main
+// app advances. Keep configuration serialized with GPU submissions. A worker
+// calling Surface::configure concurrently can invalidate wgpu's idle wait.
+fn prepare_hidden(
+    primary: Single<Option<&OnMonitor>, With<PrimaryWindow>>,
+    monitors: Query<&Monitor>,
+    mut child: Single<(&mut Window, &mut Reserve), With<Expandable>>,
+) {
+    // Winit can publish the monitor list before it links the window.
+    let Some(display) = primary
+        .as_ref()
+        .and_then(|link| monitors.get(link.0).ok())
+        .or_else(|| monitors.single().ok())
+    else {
+        return;
+    };
+    let (window, floor) = &mut *child;
+    let next = reserve(display.physical_size());
+    if floor.0 != next {
+        floor.0 = next;
+    }
+    if !window.visible {
+        let old = window.resolution.physical_size();
+        let size = old.max(next);
+        if old != size {
+            window.resolution.set_physical_resolution(size.x, size.y);
+        }
+    }
+}
+
+#[derive(Component)]
+struct Reserve(UVec2);
+
 fn resize(
     mut commands: Commands,
     clock: Res<Time<Real>>,
     mut changed: Local<std::time::Duration>,
     primary: Query<&Window, ClientWindow>,
     mut small: Query<(Entity, &mut Window), CompactWindow>,
-    mut child: Single<(Entity, &mut Window), With<Expandable>>,
+    mut child: Single<(Entity, &mut Window, &Reserve), With<Expandable>>,
     view: Single<(&mut Camera, &mut RenderTarget), With<Camera2d>>,
 ) {
     let Ok(window) = primary.single() else {
@@ -187,7 +236,7 @@ fn resize(
     {
         let fit = INITIAL.max(size.map(|axis| axis.next_multiple_of(64)));
         if 2 * old.x as u64 * old.y as u64 >= 3 * fit.x as u64 * fit.y as u64 {
-            next = fit;
+            next = fit.max(child.2.0);
         }
     }
     if next != old {
@@ -220,6 +269,49 @@ mod tests {
     }
 
     #[test]
+    fn reserve_is_bounded_and_only_prepared_when_hidden() {
+        assert_eq!(reserve(UVec2::new(1280, 720)), INITIAL);
+        assert_eq!(reserve(UVec2::new(1920, 1080)), UVec2::new(1728, 1088));
+        let mut app = App::new();
+        app.add_systems(Update, prepare_hidden);
+        app.world_mut().spawn(PrimaryWindow);
+        app.world_mut().spawn(Monitor {
+            name: None,
+            physical_width: 3840,
+            physical_height: 2880,
+            physical_position: IVec2::ZERO,
+            refresh_rate_millihertz: None,
+            scale_factor: 2.,
+            video_modes: vec![],
+        });
+        let mut window = surface(INITIAL);
+        window.visible = true;
+        let id = app
+            .world_mut()
+            .spawn((window, Expandable, Reserve(INITIAL)))
+            .id();
+        let size = |app: &App| {
+            app.world()
+                .get::<Window>(id)
+                .unwrap()
+                .resolution
+                .physical_size()
+        };
+        app.update();
+        assert_eq!(size(&app), INITIAL);
+        app.world_mut().get_mut::<Window>(id).unwrap().visible = false;
+        app.update();
+        assert_eq!(size(&app), UVec2::new(1536, 1216));
+        app.world_mut()
+            .get_mut::<Window>(id)
+            .unwrap()
+            .resolution
+            .set_physical_resolution(2048, 1600);
+        app.update();
+        assert_eq!(size(&app), UVec2::new(2048, 1600));
+    }
+
+    #[test]
     fn only_grow_the_exhausted_axis() {
         let mut surface = INITIAL;
         for i in 0..=120 {
@@ -248,7 +340,10 @@ mod tests {
             .world_mut()
             .spawn((Window::default(), PrimaryWindow))
             .id();
-        let backing = app.world_mut().spawn((surface(INITIAL), Expandable)).id();
+        let backing = app
+            .world_mut()
+            .spawn((surface(INITIAL), Expandable, Reserve(INITIAL)))
+            .id();
         let small = app.world_mut().spawn((surface(COMPACT), Compact)).id();
         let tall = app.world_mut().spawn((surface(TALL), Compact)).id();
         let camera = app.world_mut().spawn(Camera2d).id();

@@ -63,8 +63,12 @@ def check(env, example, scale, mode):
         children = w.query_tree().children
         if len(children) != (3 if mode == "buffered" else 0):
             raise RuntimeError("unexpected backing window")
+        # The 1920 × 1440 display has proportionally more vertical room.
+        def prepared():
+            return any(size(c) == (1536, 1216) for c in children)
+
         switched = []
-        for width, height in [(773, 617), (1279, 1091), (853, 785), (1120, 720)]:
+        for width, height in [(773, 617), (1279, 1219), (853, 785), (1120, 720)]:
             w.configure(width=width, height=height)
             wait(lambda: size(w) == (width, height))
             time.sleep(.2)
@@ -74,6 +78,8 @@ def check(env, example, scale, mode):
                     return (len(visible) == 1 and size(visible[0])[0] >= width
                             and size(visible[0])[1] >= height)
                 wait(covers_client)
+                if width == 773:
+                    wait(prepared)
             if example == "console" and scale == 1:
                 switched.append(grab())
         send("WM_CHANGE_STATE", [3])
@@ -89,7 +95,7 @@ def check(env, example, scale, mode):
             wait(lambda: size(w) == (1120, 720))
         time.sleep(1.4)
         if children:
-            wait(lambda: any(size(c) == (1536, 1088) for c in children))
+            wait(prepared)
         frames = [grab()]
         if example == "console" and scale == 1:
             pos = root.translate_coords(w, 0, 0)

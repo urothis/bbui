@@ -272,6 +272,13 @@ impl Plugin for WindowBench {
                 } else {
                     "settled"
                 };
+                if phase == "warmup" && windows.iter().any(|w| w.size_changed) {
+                    println!(
+                        "warmup surface bracket {} us, extraction to request {} us",
+                        stages.elapsed[0].as_micros(),
+                        now.duration_since(clock.0).as_micros()
+                    );
+                }
                 if next != phase {
                     if external && next == "steady" {
                         println!("Window drag begins in 4 seconds");
