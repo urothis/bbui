@@ -90,14 +90,32 @@ def encode_preserving_samples(
     frames: list[Image.Image], durations: list[int], output: Path,
     *, lossless: bool = True, quality: int = 75,
 ) -> None:
-    """Mux independent full frames to preserve every 60 Hz sample."""
+    """Keep every sample, including holds, using lossless deltas where possible."""
     width, height = frames[0].size
     canvas = _webp_chunk(b"VP8X", bytes([0x12 if lossless else 0x02, 0, 0, 0]) + _u24(width - 1) + _u24(height - 1))
     animation = _webp_chunk(b"ANIM", bytes(6))
     samples = []
+    previous = None
     for frame, duration in zip(frames, durations, strict=True):
-        header = _u24(0) + _u24(0) + _u24(width - 1) + _u24(height - 1) + _u24(duration) + bytes([2])
-        samples.append(_webp_chunk(b"ANMF", header + _webp_frame_chunk(frame, lossless=lossless, quality=quality)))
+        x = y = 0
+        tile = frame
+        flags = 2  # replace the canvas
+        if lossless and previous is not None:
+            # ANMF offsets are in pairs of pixels. Blend only changed pixels
+            # over the previous RGB frame, including a transparent 1px hold.
+            diff = ImageChops.difference(frame, previous)
+            left, top, right, bottom = diff.getbbox() or (0, 0, 1, 1)
+            x, y = left & ~1, top & ~1
+            box = (x, y, right, bottom)
+            r, g, b = diff.crop(box).split()
+            mask = ImageChops.lighter(r, ImageChops.lighter(g, b)).point([0] + [255] * 255)
+            tile = frame.crop(box)
+            tile.putalpha(mask)
+            flags = 0
+        header = (_u24(x // 2) + _u24(y // 2) + _u24(tile.width - 1)
+                  + _u24(tile.height - 1) + _u24(duration) + bytes([flags]))
+        samples.append(_webp_chunk(b"ANMF", header + _webp_frame_chunk(tile, lossless=lossless, quality=quality)))
+        previous = frame
     body = canvas + animation + b"".join(samples)
     output.write_bytes(b"RIFF" + (4 + len(body)).to_bytes(4, "little") + b"WEBP" + body)
     with Image.open(output) as encoded:
@@ -348,6 +366,8 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         if args.waveform or args.topography or args.solenoid or args.solenoid_closeup:
             encode_preserving_samples(frames, durations, output, lossless=False, quality=86)
+        elif args.connectors or args.emergency_takeover or args.disclosures or args.alert_flash_takeover:
+            encode_preserving_samples(frames, durations, output)
         else:
             frames[0].save(
                 output, format="WEBP", save_all=True, append_images=frames[1:],
