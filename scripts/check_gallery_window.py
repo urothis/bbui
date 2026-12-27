@@ -71,7 +71,7 @@ def check(env, example, scale, mode):
 
         def prepared():
             return {size(c) for c in children} == {
-                (1120, 832), (896, 960), (1536, 1088), (1536, 1440), (1920, 1440),
+                (1216, 896), (896, 960), (1376, 1088), (1536, 1440), (1920, 1440),
             }
 
         switched = []

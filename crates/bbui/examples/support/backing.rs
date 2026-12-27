@@ -17,8 +17,9 @@ use x11rb::protocol::{
 // to draw and present. Only the largest target can grow.
 // Include 1080p client height in the initial allocation (64-pixel alignment).
 const INITIAL: UVec2 = UVec2::new(1536, 1088);
+const MEDIUM: UVec2 = UVec2::new(1376, 1088);
 const LARGE: UVec2 = UVec2::new(1536, 1440);
-const COMPACT: UVec2 = UVec2::new(1120, 832);
+const COMPACT: UVec2 = UVec2::new(1216, 896);
 const TALL: UVec2 = UVec2::new(896, 960);
 
 #[derive(Component)]
@@ -31,7 +32,21 @@ type AnySurface = Or<(With<Expandable>, With<Fixed>)>;
 type ClientWindow = (With<PrimaryWindow>, Without<Expandable>, Without<Fixed>);
 type FixedWindow = (With<Fixed>, Without<Expandable>);
 
+// These galleries have a single UI camera and many short, dependent systems.
+// Keep the main and render threads pipelined, but avoid worker handoffs
+// inside each stage. This policy is local to the X11 examples.
+fn run_inline(schedule: &mut bevy::ecs::schedule::Schedule) {
+    schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+}
+
 pub(super) fn install(app: &mut App) {
+    use bevy::render::{ExtractSchedule, Render, RenderApp};
+    app.edit_schedule(PreUpdate, run_inline)
+        .edit_schedule(Update, run_inline)
+        .edit_schedule(PostUpdate, run_inline);
+    app.sub_app_mut(RenderApp)
+        .edit_schedule(ExtractSchedule, run_inline)
+        .edit_schedule(Render, run_inline);
     if !app.is_plugin_added::<PipelinedRenderingPlugin>() {
         app.add_plugins(PipelinedRenderingPlugin);
     }
@@ -42,7 +57,7 @@ pub(super) fn install(app: &mut App) {
     let fixed = if cold {
         &[COMPACT, TALL][..]
     } else {
-        &[COMPACT, TALL, INITIAL, LARGE][..]
+        &[COMPACT, TALL, MEDIUM, LARGE][..]
     };
     for &size in fixed {
         app.world_mut().spawn((surface(size), Fixed(size)));
@@ -415,9 +430,9 @@ mod tests {
             (1120, 720, small),
             (896, 832, tall),
             (640, 960, tall),
-            (897, 833, backing),
+            (1217, 833, backing),
             (1360, 960, backing),
-            (1120, 832, small),
+            (1216, 896, small),
         ] {
             resize_to(&mut app, 1., width, height);
             assert_eq!(allocated(&app), INITIAL);

@@ -152,7 +152,7 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 On Linux X11 the LCARS console and EVA waveform gallery share [backing windows](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips the visible input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
 
-The camera chooses the smallest fixed target that covers the client from 1120 × 832, 896 × 960, 1536 × 1088 and 1536 × 1440. Larger clients use the expandable surface. Its initial minimum is 1536 × 1088. When monitor information is available, the hidden surface reserves the physical monitor dimensions up to 4096 × 2160 in landscape or 2160 × 4096 in portrait. These bounds limit advance allocation only. Bevy skips acquisition on inactive targets after their initial presentation. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
+The camera chooses the smallest fixed target that covers the client from 1216 × 896, 896 × 960, 1376 × 1088 and 1536 × 1440. Larger clients use the expandable surface. Its initial minimum is 1536 × 1088. When monitor information is available, the hidden surface reserves the physical monitor dimensions up to 4096 × 2160 in landscape or 2160 × 4096 in portrait. These bounds limit advance allocation only. Bevy skips acquisition on inactive targets after their initial presentation. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
 
 If the client outgrows the largest surface, only the exhausted axes expand. Each grows to the larger of the requested size or its old extent plus one eighth (allowance capped at 256 pixels), rounded up to a multiple of 64. After a second at a stable nonzero size, the expandable allocation shrinks if it covers at least 1.5 times the rounded area needed, subject to the monitor reserve. Only allocations are rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
 
@@ -160,28 +160,40 @@ LCARS now evaluates console breakpoints before layout and hit testing. Previousl
 
 ### Resize latency and allocation limits
 
-EVA and LCARS share four fixed X11 targets and one expandable target. The renderer prepares the expandable target for the current monitor while it is hidden. Selecting a fixed target no longer triggers growth of the inactive one. The viewport tracks exact client pixels throughout the drag.
+Both X11 galleries keep Bevy’s main and render threads running concurrently. Short systems execute inline within PreUpdate, Update, PostUpdate, extraction and rendering. This avoids handing each system to a worker. The five surfaces now include 1216 × 896 and 1376 × 1088 targets so common intermediate sizes present fewer pixels. Some larger windows move up to the 1536 × 1440 target sooner.
 
 | Gallery | Drag | Surface changes | Request gap p99 | Longest gap | Over 8.33 ms | Motion p95 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| LCARS | 1320 px, previous | 1 | 7.88 ms | 26.14 ms | 10/1773 | 15.24 ms |
-| EVA | 1320 px, previous | 1 | 7.80 ms | 24.70 ms | 10/1729 | 15.58 ms |
-| LCARS | 1320 px | 0 | 8.63 ms | 12.86 ms | 24/1878 | 15.82 ms |
-| EVA | 1320 px | 0 | 8.24 ms | 10.23 ms | 10/1639 | 16.88 ms |
-| LCARS | 1440 px | 0 | 6.13 ms | 12.29 ms | 6/2109 | 13.87 ms |
-| EVA | 1440 px | 0 | 8.32 ms | 11.43 ms | 17/1721 | 17.73 ms |
-| LCARS | 1320 px, 60 s | 0 | 7.69 ms | 12.92 ms | 85/14699 | 15.20 ms |
-| EVA | 1320 px, 60 s | 0 | 7.40 ms | 12.81 ms | 72/14803 | 15.18 ms |
+| LCARS | 1320 px, control, 60 s | 0 | 7.49 ms | 16.85 ms | 82/15051 | 14.62 ms |
+| EVA | 1320 px, control, 60 s | 0 | 7.77 ms | 17.44 ms | 71/13745 | 16.08 ms |
+| LCARS | 1320 px, 60 s | 0 | 7.59 ms | 16.36 ms | 82/15395 | 15.23 ms |
+| EVA | 1320 px, 60 s | 0 | 7.63 ms | 19.25 ms | 75/14902 | 16.32 ms |
+| LCARS | 1440 px, 8 s | 0 | 7.27 ms | 10.93 ms | 6/1958 | 15.23 ms |
+| EVA | 1440 px, 8 s | 0 | 7.83 ms | 11.82 ms | 13/2109 | 15.83 ms |
 
-Runs lasted eight seconds unless marked 60 s. The earlier 1320-pixel runs spent 20.19 ms (LCARS) and 18.44 ms (EVA) in surface configuration. The current runs recorded no surface changes or skipped requests. The worst gaps fell on both galleries, but the eight-second 1320-pixel p99 rose for both. Some intervals still exceed the 8.33 ms budget. The tests measure presentation requests on NVIDIA GB10 Vulkan under Xvfb and Openbox. Physical 120 Hz scanout remains unverified.
+The controls reran the previous settings with the same timing probes. Median times and request rates for the 60-second runs follow.
 
-The two additional fixed surfaces and monitor reserve increase startup work and memory. On a 1920 × 2048 display, one four-byte color image per surface totals 36.65 MiB, up from 13.96 MiB. The actual swapchain image count and driver overhead vary. Windows spanning monitors or exceeding the reserve can still block on growth.
+| Gallery | Requests/s | Finish and present | Main thread last/wait |
+| --- | ---: | ---: | ---: |
+| LCARS | 250.8 → 256.6 | 2.73 → 2.36 ms | 1.58 → 0.95 ms |
+| EVA | 229.1 → 248.3 | 2.73 → 2.35 ms | 3.29 → 3.01 ms |
 
-Each row is one release drag from 1120 × 720 toward 1480 pixels wide with movement injected at 120 Hz. The 1320-pixel path uses a 1920 × 2048 display and the 1440-pixel path uses 1920 × 2304. The [previous measurements](https://github.com/urothis/bbui/blob/4748e27ddb0d0c2b5fb441cf0cb45ac0d879ac9a/docs/lcars/sharing.md#resize-latency-and-allocation-limits) used a 1536 × 1216 reserve.
+Each row is one release run on NVIDIA GB10 Vulkan, Openbox and Xvfb. The drag starts at 1120 × 720 and reaches 1480 pixels wide. Motion is injected at 120 Hz. All runs kept stable surfaces. The fraction over 8.33 ms was nearly unchanged, and p95 motion latency rose slightly in both galleries. Presentation requests do not establish physical scanout timing.
 
-An intermediate 1536 × 1344 target kept the 1320-pixel path stable, but crossing to the monitor target on the 1440-pixel path raised p99 to 9.20 ms for LCARS and 11.48 ms for EVA. Extending the intermediate target to 1440 pixels reduced that cost. It also increased the area drawn during smaller drags. The earlier 1344-pixel variant recorded p99 values of 6.34 ms (LCARS) and 7.67 ms (EVA) over 60 seconds on the 1320-pixel path. These single runs include host scheduling variation. A four-surface configuration with a 1440-pixel intermediate target recorded 7.64 ms and 10.45 ms respectively. Adding a separate 1536 × 1088 target limits the pixels drawn in smaller windows. The renderer retains a queue depth request of one frame. Fixed targets restore their physical sizes at startup while keeping the camera’s scale factor.
+Separate eight-second 1320-pixel profiling runs report p95 per stage.
 
-The new `--require-stable` check fails if the renderer reports any surface size changes during the measured drag. Startup configuration is outside that interval. Use `BBUI_RESIZE_MODE=cold` for the original compact pair and unprepared expandable target.
+| Gallery | GPU UI | GPU upscaling | Submit wall time | Finish and present wall time |
+| --- | ---: | ---: | ---: | ---: |
+| LCARS | 92 µs | 16 µs | 266 µs | 4.09 ms |
+| EVA | 74 µs | 21 µs | 647 µs | 4.60 ms |
+
+GPU timestamps cover instrumented passes. Finish and present includes render graph finalization, readback submission and the driver’s presentation call. It accounts for most of the render interval on this virtual display.
+
+The 1320-pixel path uses a 1920 × 2048 virtual display. One four-byte image for each target totals 36.59 MiB. Swapchain counts and driver overhead vary. The 1440-pixel path uses 1920 × 2304. The [previous measurements](https://github.com/urothis/bbui/blob/b99a2624bffcbf5025b665a8d1e417df16a5ccd6/docs/lcars/sharing.md#resize-latency-and-allocation-limits) used Bevy’s default executors and a different set of backing sizes. The earlier runs on this PR recorded 7.69 ms and 7.40 ms p99 for LCARS and EVA. Host scheduling varies across runs. The small p99 differences are within the observed variation. Both galleries saw a small increase in p95 motion latency. EVA’s longest gap also increased.
+
+Use `BBUI_WINDOW_GPU=1` with the window benchmark for asynchronous per-pass GPU diagnostics. The profiler records the latest available measurement per pass and ignores duplicate timestamps. Readback may lag the phase boundary and the profiler adds work, so use separate runs for pacing. The submit and finish timings are wall-clock subintervals of the render bracket. They can overlap GPU execution. The main thread’s last/wait interval also overlaps the renderer.
+
+The `--require-stable` check fails on any reported surface resize during a drag. Startup is outside the measured interval. The galleries retain the original presentation mode and one-frame queue depth request. Mailbox was unavailable here and fell back to immediate presentation, which can tear. A 240 Hz reactive timer did not consistently improve resize intervals. Set `BBUI_RESIZE_MODE=cold` to skip advance preparation.
 
 ### Earlier style and allocation measurements
 
@@ -243,6 +255,7 @@ for gallery in lcars eva; do
     BBUI_RESIZE_MODE=cold python3 -B scripts/benchmark_window_drag.py "$gallery" --allocate
     python3 -B scripts/benchmark_window_drag.py "$gallery" --allocate
     python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow --require-stable
+    BBUI_WINDOW_GPU=1 python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow --require-stable
     python3 -B scripts/benchmark_window_drag.py "$gallery" --deep --require-stable
     python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow --seconds 60 --require-stable
 done

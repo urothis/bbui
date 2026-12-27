@@ -33,6 +33,55 @@ pub fn primary(title: &str, resolution: bevy::window::WindowResolution) -> Windo
 
 pub struct WindowBench;
 
+// GPU timestamps arrive asynchronously. Keep the profiling run separate
+// from the ordinary drag benchmark and sample each reported value once.
+fn profile_gpu(app: &mut App, start: Instant, seconds: u64) {
+    use bevy::diagnostic::DiagnosticsStore;
+    use bevy::render::diagnostic::RenderDiagnosticsPlugin;
+    use std::collections::BTreeMap;
+    let mut samples = BTreeMap::new();
+    let mut reported = false;
+    app.add_plugins(RenderDiagnosticsPlugin).add_systems(
+        Last,
+        move |store: Res<DiagnosticsStore>| {
+            if reported || start.elapsed().as_secs() < 7 {
+                return;
+            }
+            for diagnostic in store.iter() {
+                let path = diagnostic.path().as_str();
+                if path.ends_with("/elapsed_gpu")
+                    && let Some(m) = diagnostic.measurement()
+                {
+                    let (last, values) = samples
+                        .entry(path.to_owned())
+                        .or_insert_with(|| (None, Vec::new()));
+                    if *last != Some(m.time) {
+                        *last = Some(m.time);
+                        values.push(m.value);
+                    }
+                }
+            }
+            if start.elapsed().as_secs() >= 7 + seconds {
+                reported = true;
+                if samples.is_empty() {
+                    println!("No GPU timestamp samples available");
+                }
+                for (name, (_, values)) in &mut samples {
+                    values.sort_unstable_by(f64::total_cmp);
+                    let p = |n: usize| values[(values.len() * n).div_ceil(100) - 1] * 1000.;
+                    println!(
+                        "resize {name} n {} median {:.0} p95 {:.0} p99 {:.0} us",
+                        values.len(),
+                        p(50),
+                        p(95),
+                        p(99)
+                    );
+                }
+            }
+        },
+    );
+}
+
 #[derive(Resource)]
 struct ExtractStart(Instant, UVec2, [Duration; 8]);
 
@@ -70,8 +119,8 @@ fn profile_updates(app: &mut App, start: Instant) {
 // Wall time between scheduled probes. Unrelated work can run inside a bracket.
 #[derive(Resource)]
 struct Stages {
-    starts: [Instant; 5],
-    elapsed: [Duration; 5],
+    starts: [Instant; 7],
+    elapsed: [Duration; 7],
 }
 
 fn begin<const I: usize>(mut stages: ResMut<Stages>) {
@@ -85,7 +134,7 @@ fn end<const I: usize>(mut stages: ResMut<Stages>) {
 struct Sample {
     update: [Duration; 8],
     resized: bool,
-    stages: [Duration; 5],
+    stages: [Duration; 7],
     requested: bool,
     at: Duration,
     render: Duration,
@@ -203,13 +252,29 @@ impl Plugin for WindowBench {
         );
         let mut samples = Vec::new();
         profile_updates(app, start);
+        if std::env::var_os("BBUI_WINDOW_GPU").is_some() {
+            profile_gpu(app, start, seconds);
+        }
         let mut phase = "warmup";
         let render = app.sub_app_mut(RenderApp);
         render.insert_resource(ExtractStart(start, UVec2::ZERO, [Duration::ZERO; 8]));
         render.insert_resource(Stages {
-            starts: [start; 5],
-            elapsed: [Duration::ZERO; 5],
+            starts: [start; 7],
+            elapsed: [Duration::ZERO; 7],
         });
+        use bevy::render::renderer::{RenderGraph, RenderGraphSystems};
+        render.add_systems(
+            RenderGraph,
+            (
+                begin::<5>
+                    .before(RenderGraphSystems::Submit)
+                    .after(RenderGraphSystems::Render),
+                (end::<5>, begin::<6>)
+                    .chain()
+                    .after(RenderGraphSystems::Submit)
+                    .before(RenderGraphSystems::Finish),
+            ),
+        );
         render.add_systems(
             Render,
             (
@@ -226,6 +291,7 @@ impl Plugin for WindowBench {
                 begin::<4>
                     .after(RenderSystems::Prepare)
                     .before(RenderSystems::Render),
+                end::<6>.after(RenderSystems::Render).before(end::<4>),
                 end::<4>
                     .after(RenderSystems::Render)
                     .before(RenderSystems::Cleanup),
@@ -399,9 +465,17 @@ fn report(name: &str, samples: &[Sample], seconds: u64) {
     if name == "resize" && changes == 0 {
         println!("No size changes observed, resize run invalid");
     }
-    for (i, stage) in ["surface", "acquire", "targets", "depth", "render"]
-        .into_iter()
-        .enumerate()
+    for (i, stage) in [
+        "surface",
+        "acquire",
+        "targets",
+        "depth",
+        "render",
+        "submit",
+        "finish/present",
+    ]
+    .into_iter()
+    .enumerate()
     {
         // The configuration system is usually skipped for unchanged sizes.
         let mut values: Vec<_> = samples
