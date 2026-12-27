@@ -152,7 +152,7 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 On Linux X11 the LCARS console and EVA waveform gallery share [backing windows](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips the visible input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
 
-The camera chooses the smallest fixed target that covers the client from 1216 × 896, 896 × 960, 1376 × 1088 and 1536 × 1440. Larger clients use the expandable surface. Its initial minimum is 1536 × 1088. When monitor information is available, the hidden surface reserves the physical monitor dimensions up to 4096 × 2160 in landscape or 2160 × 4096 in portrait. These bounds limit advance allocation only. Bevy skips acquisition on inactive targets after their initial presentation. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
+The camera chooses the smallest fixed target that covers the client from 1120 × 832, 896 × 960, 1536 × 1088 and 1536 × 1440. Larger clients use the expandable surface. Its initial minimum is 1536 × 1088. When monitor information is available, the hidden surface reserves the physical monitor dimensions up to 4096 × 2160 in landscape or 2160 × 4096 in portrait. These bounds limit advance allocation only. Bevy skips acquisition on inactive targets after their initial presentation. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
 
 If the client outgrows the largest surface, only the exhausted axes expand. Each grows to the larger of the requested size or its old extent plus one eighth (allowance capped at 256 pixels), rounded up to a multiple of 64. After a second at a stable nonzero size, the expandable allocation shrinks if it covers at least 1.5 times the rounded area needed, subject to the monitor reserve. Only allocations are rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
 
@@ -160,7 +160,7 @@ LCARS now evaluates console breakpoints before layout and hit testing. Previousl
 
 ### Resize latency and allocation limits
 
-Both X11 galleries keep Bevy’s main and render threads running concurrently. Short systems execute inline within PreUpdate, Update, PostUpdate, extraction and rendering. This avoids handing each system to a worker. The five surfaces now include 1216 × 896 and 1376 × 1088 targets so common intermediate sizes present fewer pixels. Some larger windows move up to the 1536 × 1440 target sooner.
+Both galleries use Bevy’s default executors with pipelined rendering. The control rows use these settings. The experimental rows used inline execution and replaced two fixed targets with 1216 × 896 and 1376 × 1088. We dropped that experiment because missed deadlines barely changed and input latency increased. The profiling data and memory estimate below describe the experiment.
 
 | Gallery | Drag | Surface changes | Request gap p99 | Longest gap | Over 8.33 ms | Motion p95 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -171,7 +171,7 @@ Both X11 galleries keep Bevy’s main and render threads running concurrently. S
 | LCARS | 1440 px, 8 s | 0 | 7.27 ms | 10.93 ms | 6/1958 | 15.23 ms |
 | EVA | 1440 px, 8 s | 0 | 7.83 ms | 11.82 ms | 13/2109 | 15.83 ms |
 
-The controls reran the previous settings with the same timing probes. Median times and request rates for the 60-second runs follow.
+The controls ran the retained settings with the same timing probes. Median times and request rates for the 60-second runs follow.
 
 | Gallery | Requests/s | Finish and present | Main thread last/wait |
 | --- | ---: | ---: | ---: |
@@ -242,7 +242,7 @@ An eight-second expansion from 1120 × 720 to 1360 × 960 and back twice trigger
 
 wgpu live allocations at the start and end of the 60-second drags were 25.54 → 25.58 MiB for LCARS and 32.55 → 32.55 MiB for EVA. The separate growth tests went from 25.54 → 28.58 MiB and 32.32 → 35.55 MiB respectively. The modest growth stayed below the reclamation threshold. The allocator reserved 192 MiB throughout the sampled boundaries. These are allocator snapshots, excluding driver-managed swapchain memory and other allocations outside wgpu. They do not measure peak GPU residency.
 
-### Reproduce the current measurements
+### Measure the current configuration
 
 After building the release examples, run the following with the native driver dependencies below. The lifecycle check also needs Pillow and python-xlib.
 

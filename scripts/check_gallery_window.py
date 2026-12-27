@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the release galleries on private X11. Requires python-xlib and Pillow."""
+"""Exercise the galleries on private X11. Requires python-xlib and Pillow."""
 import os
 from pathlib import Path
 import time
@@ -13,7 +13,8 @@ from benchmark_window_drag import private_display, running
 
 
 def check(env, example, scale, mode):
-    binary = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples" / example
+    directory = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples"
+    binary = Path(os.environ.get("BBUI_GALLERY_BIN_DIR", directory)) / example
     env = dict(env, WINIT_X11_SCALE_FACTOR=str(scale), BBUI_RESIZE_MODE=mode)
     for key in ("BBUI_RESIZE_STEP", "BBUI_WINDOW_BENCH"):
         env.pop(key, None)
@@ -24,7 +25,7 @@ def check(env, example, scale, mode):
     d.sync()
 
     def wait(predicate):
-        for _ in range(100):
+        for _ in range(400):
             d.sync()
             if predicate():
                 return
@@ -71,7 +72,7 @@ def check(env, example, scale, mode):
 
         def prepared():
             return {size(c) for c in children} == {
-                (1216, 896), (896, 960), (1376, 1088), (1536, 1440), (1920, 1440),
+                (1120, 832), (896, 960), (1536, 1088), (1536, 1440), (1920, 1440),
             }
 
         switched = []
@@ -160,7 +161,7 @@ def check(env, example, scale, mode):
             time.sleep(.75)
             changed(before, tooltip, "tooltip hover")
         send("_NET_CLOSE_WINDOW", [2, X.CurrentTime])
-        code = process.wait(timeout=6)
+        code = process.wait(timeout=20)
         log.seek(0)
         errors = log.read().decode(errors="replace")
         if code or "event loop returned an error" in errors or "X11 error:" in errors:

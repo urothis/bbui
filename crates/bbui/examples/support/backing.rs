@@ -17,9 +17,8 @@ use x11rb::protocol::{
 // to draw and present. Only the largest target can grow.
 // Include 1080p client height in the initial allocation (64-pixel alignment).
 const INITIAL: UVec2 = UVec2::new(1536, 1088);
-const MEDIUM: UVec2 = UVec2::new(1376, 1088);
 const LARGE: UVec2 = UVec2::new(1536, 1440);
-const COMPACT: UVec2 = UVec2::new(1216, 896);
+const COMPACT: UVec2 = UVec2::new(1120, 832);
 const TALL: UVec2 = UVec2::new(896, 960);
 
 #[derive(Component)]
@@ -32,21 +31,7 @@ type AnySurface = Or<(With<Expandable>, With<Fixed>)>;
 type ClientWindow = (With<PrimaryWindow>, Without<Expandable>, Without<Fixed>);
 type FixedWindow = (With<Fixed>, Without<Expandable>);
 
-// These galleries have a single UI camera and many short, dependent systems.
-// Keep the main and render threads pipelined, but avoid worker handoffs
-// inside each stage. This policy is local to the X11 examples.
-fn run_inline(schedule: &mut bevy::ecs::schedule::Schedule) {
-    schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
-}
-
 pub(super) fn install(app: &mut App) {
-    use bevy::render::{ExtractSchedule, Render, RenderApp};
-    app.edit_schedule(PreUpdate, run_inline)
-        .edit_schedule(Update, run_inline)
-        .edit_schedule(PostUpdate, run_inline);
-    app.sub_app_mut(RenderApp)
-        .edit_schedule(ExtractSchedule, run_inline)
-        .edit_schedule(Render, run_inline);
     if !app.is_plugin_added::<PipelinedRenderingPlugin>() {
         app.add_plugins(PipelinedRenderingPlugin);
     }
@@ -57,7 +42,7 @@ pub(super) fn install(app: &mut App) {
     let fixed = if cold {
         &[COMPACT, TALL][..]
     } else {
-        &[COMPACT, TALL, MEDIUM, LARGE][..]
+        &[COMPACT, TALL, INITIAL, LARGE][..]
     };
     for &size in fixed {
         app.world_mut().spawn((surface(size), Fixed(size)));
@@ -118,15 +103,20 @@ fn xid(handle: &RawHandleWrapper) -> Result<u32> {
     })
 }
 
-fn reparent(parent: &RawHandleWrapper, child: &RawHandleWrapper) -> Result {
+fn reparent<'a>(
+    parent: &RawHandleWrapper,
+    children: impl Iterator<Item = &'a RawHandleWrapper>,
+) -> Result {
     let parent = xid(parent)?;
-    let id = xid(child)?;
     let (conn, _) = x11rb::connect(None)?;
-    conn.change_window_attributes(id, &ChangeWindowAttributesAux::new().override_redirect(1))?
-        .check()?;
-    conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, id, 0, 0, &[])?
-        .check()?;
-    conn.reparent_window(id, parent, 0, 0)?.check()?;
+    for child in children {
+        let id = xid(child)?;
+        conn.change_window_attributes(id, &ChangeWindowAttributesAux::new().override_redirect(1))?
+            .check()?;
+        conn.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, id, 0, 0, &[])?
+            .check()?;
+        conn.reparent_window(id, parent, 0, 0)?.check()?;
+    }
     Ok(())
 }
 
@@ -139,9 +129,7 @@ fn attach(
 ) {
     let (parent, ph) = *primary;
     let (back, bh, mut window) = child.into_inner();
-    if let Err(error) =
-        reparent(ph, bh).and_then(|_| small.iter().try_for_each(|(_, h)| reparent(ph, h)))
-    {
+    if let Err(error) = reparent(ph, std::iter::once(bh).chain(small.iter().map(|(_, h)| h))) {
         for (id, _) in &small {
             commands.entity(id).despawn();
         }
@@ -430,9 +418,9 @@ mod tests {
             (1120, 720, small),
             (896, 832, tall),
             (640, 960, tall),
-            (1217, 833, backing),
+            (897, 833, backing),
             (1360, 960, backing),
-            (1216, 896, small),
+            (1120, 832, small),
         ] {
             resize_to(&mut app, 1., width, height);
             assert_eq!(allocated(&app), INITIAL);

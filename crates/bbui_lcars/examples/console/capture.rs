@@ -178,8 +178,13 @@ fn capture_console() {
     }
     let pixels = unpack(&read_frame(&mut app, &target));
     verify_console(&pixels);
-    let output =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars/console.png");
+    let directory = std::env::var_os("BBUI_LCARS_CAPTURE_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/lcars")
+        });
+    std::fs::create_dir_all(&directory).expect("create capture directory");
+    let output = directory.join("console.png");
     save_png(&output, &pixels);
     let root = app.world().resource::<PanelRoot>().0;
     geometry::gallery()
