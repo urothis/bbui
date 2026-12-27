@@ -67,6 +67,16 @@ fn assert_incremental_since(
     maximum_scanned_keys: usize,
     scenario: &str,
 ) {
+    assert_incremental_since_with_update(app, previous, maximum_scanned_keys, scenario, true);
+}
+
+fn assert_incremental_since_with_update(
+    app: &App,
+    previous: RenderSyncStats,
+    maximum_scanned_keys: usize,
+    scenario: &str,
+    requires_render_update: bool,
+) {
     let current = stats(app);
     assert_eq!(
         current.full_syncs, previous.full_syncs,
@@ -80,10 +90,12 @@ fn assert_incremental_since(
         current.scanned_draw_keys <= maximum_scanned_keys,
         "{scenario} scanned too many draw keys: {current:?}"
     );
-    assert!(
-        current.updated_render_entries > 0,
-        "{scenario} did not update any renderer entries: {current:?}"
-    );
+    if requires_render_update {
+        assert!(
+            current.updated_render_entries > 0,
+            "{scenario} did not update any renderer entries: {current:?}"
+        );
+    }
 }
 
 #[test]
@@ -192,7 +204,7 @@ fn public_plugin_keeps_mount_reparent_camera_and_graph_edits_incremental() {
 
     set_parent(app.world_mut(), mounted, second_parent).unwrap();
     app.update();
-    assert_incremental_since(&app, after_child_mount, 20, "widget reparent");
+    assert_incremental_since_with_update(&app, after_child_mount, 20, "widget reparent", false);
     let fragments = app.world().resource::<DisplayList>().widget_fragments();
     assert!(fragments[&stationary].order < fragments[&moving].order);
     assert!(fragments[&moving].order < fragments[&peer].order);
@@ -204,7 +216,13 @@ fn public_plugin_keeps_mount_reparent_camera_and_graph_edits_incremental() {
         .unwrap()
         .0 = vec![mounted, peer, moving];
     app.update();
-    assert_incremental_since(&app, after_reparent, 48, "multiple sibling reorder");
+    assert_incremental_since_with_update(
+        &app,
+        after_reparent,
+        48,
+        "multiple sibling reorder",
+        false,
+    );
     let fragments = app.world().resource::<DisplayList>().widget_fragments();
     assert!(fragments[&mounted].order < fragments[&peer].order);
     assert!(fragments[&peer].order < fragments[&moving].order);

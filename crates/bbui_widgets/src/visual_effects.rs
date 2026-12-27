@@ -1,9 +1,51 @@
 //! Optional paint effects for any declarative or ECS-managed BBUI node.
 
 use bbui_core::UiDirtyDomain;
-use bbui_motion::MotionBinding;
+use bbui_motion::{MotionBinding, MotionCurve};
 use bbui_style::{Rgba, Theme, ThemeColorToken};
-use bevy_ecs::prelude::{Component, World};
+use bevy_ecs::prelude::{Component, Resource, World};
+use std::collections::HashMap;
+use std::time::Duration;
+
+/// Optional timing for one native switch's thumb and track transition.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SwitchMotion {
+    pub duration: Duration,
+    pub curve: MotionCurve,
+}
+
+impl SwitchMotion {
+    pub const fn new(duration: Duration, curve: MotionCurve) -> Self {
+        Self { duration, curve }
+    }
+}
+
+/// Source or theme packages register timing under a namespaced switch role.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct SwitchRoleRegistry(HashMap<String, SwitchMotion>);
+
+impl SwitchRoleRegistry {
+    pub fn register(&mut self, role: impl Into<String>, motion: SwitchMotion) {
+        self.0.insert(role.into(), motion);
+    }
+
+    pub fn get(&self, role: &str) -> Option<SwitchMotion> {
+        self.0.get(role).copied()
+    }
+}
+
+/// Recognize a built-in switch shape with an optional package suffix after `/`.
+pub(crate) fn switch_role_shape(role: &str) -> Option<(bool, bool)> {
+    let suffix = role.strip_prefix("switch")?;
+    let shape = suffix.split_once('/').map_or(suffix, |(shape, _)| shape);
+    match shape {
+        "" => Some((false, false)),
+        "-square" => Some((false, true)),
+        "-row" => Some((true, false)),
+        "-row-square" => Some((true, true)),
+        _ => None,
+    }
+}
 
 /// A fixed color or a color resolved from the current theme when painted.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -116,16 +158,37 @@ impl UiEdgeGlow {
     }
 }
 
+/// A solid surface fill painted by the retained widget fragment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiFillEffect {
+    pub color: UiEffectColor,
+    pub radius: f32,
+}
+
+impl UiFillEffect {
+    pub fn solid(color: impl Into<UiEffectColor>, radius: f32) -> Self {
+        Self {
+            color: color.into(),
+            radius,
+        }
+    }
+}
+
 /// Decoration drawn behind and around a BBUI node without changing its layout or hit box.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
 #[component(summary_tick)]
 pub struct UiVisualEffects {
+    pub fill: Option<UiFillEffect>,
     pub border: Option<UiBorderEffect>,
     pub edge_glow: Option<UiEdgeGlow>,
     pub text: Option<UiTextEffects>,
 }
 
 impl UiVisualEffects {
+    pub fn with_fill(mut self, fill: UiFillEffect) -> Self {
+        self.fill = Some(fill);
+        self
+    }
     pub fn with_border(mut self, border: UiBorderEffect) -> Self {
         self.border = Some(border);
         self

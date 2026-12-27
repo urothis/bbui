@@ -1,4 +1,7 @@
 use super::*;
+use crate::PressVisualScale;
+use crate::WidgetStatus;
+use bbui_render::UiVisualScale;
 
 fn workspace_chrome(world: &World, entity: Entity) -> bool {
     world.get::<UiRole>(entity).is_some_and(|role| {
@@ -10,6 +13,56 @@ fn workspace_chrome(world: &World, entity: Entity) -> bool {
                 | "workspace-splitter"
         )
     })
+}
+
+fn button_status(world: &mut World, entity: Entity, status: WidgetStatus) {
+    let next = if let Some(mut button) = world.get_mut::<Button>(entity) {
+        let next = if button.enabled {
+            status
+        } else {
+            WidgetStatus::Disabled
+        };
+        if button.status != next {
+            button.status = next;
+        }
+        next
+    } else {
+        return;
+    };
+    let Some(scale) = world.get::<PressVisualScale>(entity).map(|scale| scale.0) else {
+        return;
+    };
+    if next == WidgetStatus::Pressed && scale.is_finite() && scale > 0.0 {
+        if world.get::<UiVisualScale>(entity) != Some(&UiVisualScale(scale)) {
+            world.entity_mut(entity).insert(UiVisualScale(scale));
+        }
+    } else if world.get::<UiVisualScale>(entity).is_some() {
+        world.entity_mut(entity).remove::<UiVisualScale>();
+    }
+}
+
+fn release_pressed_button(world: &mut World, window: Entity) {
+    if let Some(entity) = world
+        .resource_mut::<WidgetInteractionState>()
+        .pressed_buttons
+        .remove(&window)
+    {
+        button_status(world, entity, WidgetStatus::Idle);
+    }
+}
+
+fn hover_button_status(world: &mut World, window: Entity, target: Entity) {
+    let status = if world
+        .resource::<WidgetInteractionState>()
+        .pressed_buttons
+        .get(&window)
+        == Some(&target)
+    {
+        WidgetStatus::Pressed
+    } else {
+        WidgetStatus::Hovered
+    };
+    button_status(world, target, status);
 }
 
 pub fn process_routed_widget_events(world: &mut World) {
@@ -32,6 +85,7 @@ pub fn process_routed_widget_events(world: &mut World) {
         }
         match event {
             UiRoutedEvent::PointerEnter { window, target } => {
+                hover_button_status(world, window, target);
                 set_tooltip_hover(world, window, Some(target));
                 let position = world
                     .get_resource::<UiFocus>()
@@ -48,6 +102,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 dragging: false,
                 ..
             } => {
+                hover_button_status(world, window, target);
                 set_tooltip_hover(world, window, Some(target));
                 update_menu_pointer(world, target, window, position, false);
                 update_dropdown_pointer(world, target);
@@ -58,6 +113,20 @@ pub fn process_routed_widget_events(world: &mut World) {
                 button: UiPointerButton::Primary,
                 position,
             } => {
+                if world
+                    .get::<Button>(target)
+                    .is_some_and(|button| button.enabled)
+                {
+                    release_pressed_button(world, window);
+                    world
+                        .resource_mut::<WidgetInteractionState>()
+                        .pressed_buttons
+                        .insert(window, target);
+                    button_status(world, target, WidgetStatus::Pressed);
+                } else {
+                    button_status(world, target, WidgetStatus::Disabled);
+                }
+                request_popover_close_outside(world, window, target, &mut emitted);
                 let modifiers = world
                     .resource::<WidgetInteractionState>()
                     .modifiers
@@ -94,7 +163,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                         .insert(window, transaction);
                 }
                 begin_numeric_scrub(world, window, target, position);
-                begin_slider_drag(world, window, target, position);
+                begin_slider_drag(world, window, target, position, &mut emitted);
+                begin_range_slider_drag(world, window, target, position, &mut emitted);
             }
             UiRoutedEvent::PointerDown {
                 window,
@@ -155,7 +225,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .copied()
                     .unwrap_or_default();
                 update_numeric_scrub(world, window, position, delta[0], modifiers);
-                update_slider_drag(world, window, position[0]);
+                update_slider_drag(world, window, position[0], &mut emitted);
+                update_range_slider_drag(world, window, position[0], &mut emitted);
             }
             UiRoutedEvent::PointerUp {
                 window,
@@ -165,6 +236,14 @@ pub fn process_routed_widget_events(world: &mut World) {
                 cancelled,
                 ..
             } => {
+                release_pressed_button(world, window);
+                if !cancelled
+                    && world
+                        .get::<UiHitBox>(target)
+                        .is_some_and(|hitbox| hitbox.contains(position))
+                {
+                    button_status(world, target, WidgetStatus::Hovered);
+                }
                 if let Some(drag) = world
                     .resource_mut::<WidgetInteractionState>()
                     .color_ramp_drags
@@ -299,6 +378,13 @@ pub fn process_routed_widget_events(world: &mut World) {
                 {
                     finish_slider_drag(world, drag, cancelled, &mut emitted);
                 }
+                if let Some(drag) = world
+                    .resource_mut::<WidgetInteractionState>()
+                    .range_slider_drags
+                    .remove(&window)
+                {
+                    finish_range_slider_drag(world, drag, cancelled, &mut emitted);
+                }
             }
             UiRoutedEvent::PointerUp {
                 window,
@@ -315,9 +401,11 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
             }
             UiRoutedEvent::PointerCancel { window, .. } => {
+                release_pressed_button(world, window);
                 cancel_gestures(world, window, &mut emitted)
             }
             UiRoutedEvent::PointerLeave { window, target } => {
+                button_status(world, target, WidgetStatus::Idle);
                 clear_tooltip_hover(world, window, target);
             }
             UiRoutedEvent::Click {
@@ -327,6 +415,14 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                if let Some(owner) = popover_trigger_owner(world, target)
+                    && let Some(panel) = world.get::<PopoverPanel>(owner)
+                {
+                    emitted.push(WidgetEvent::PopoverOpenRequested {
+                        target: owner,
+                        open: !panel.options.open,
+                    });
+                }
                 if workspace_chrome(world, target) {
                     continue;
                 }
@@ -436,7 +532,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 target,
                 key,
                 pressed,
-                repeat: _,
+                repeat,
                 modifiers,
             } => {
                 if workspace_chrome(world, target) {
@@ -446,11 +542,33 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
                     .insert(window, modifiers);
+                if pressed && !repeat {
+                    if key == UiKeyCode::Escape
+                        && let Some(owner) = popover_owner(world, target)
+                        && world
+                            .get::<PopoverPanel>(owner)
+                            .is_some_and(|panel| panel.options.open)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: false,
+                        });
+                    } else if matches!(key, UiKeyCode::Enter | UiKeyCode::Space)
+                        && let Some(owner) = popover_trigger_owner(world, target)
+                        && let Some(panel) = world.get::<PopoverPanel>(owner)
+                    {
+                        emitted.push(WidgetEvent::PopoverOpenRequested {
+                            target: owner,
+                            open: !panel.options.open,
+                        });
+                    }
+                }
                 if pressed
                     && key == UiKeyCode::Escape
                     && (cancel_panel_reorder(world, window, &mut emitted)
                         || cancel_numeric_scrub(world, window, &mut emitted)
-                        || cancel_slider_drag(world, window, &mut emitted))
+                        || cancel_slider_drag(world, window, &mut emitted)
+                        || cancel_range_slider_drag(world, window, &mut emitted))
                 {
                     continue;
                 }
@@ -603,11 +721,17 @@ pub fn process_routed_widget_events(world: &mut World) {
             UiRoutedEvent::FocusChanged {
                 window,
                 previous,
-                current: _,
+                current,
             } => {
                 if let Some(previous) = previous {
                     handle_widget_focus_departure(world, previous, &mut emitted);
                 }
+                let hovered = world
+                    .get_resource::<UiFocus>()
+                    .and_then(|focus| focus.state(window))
+                    .and_then(|state| state.hovered)
+                    .filter(|target| tooltip_host(world, *target).is_some());
+                set_tooltip_hover(world, window, hovered.or(current));
                 world
                     .resource_mut::<WidgetInteractionState>()
                     .modifiers
@@ -632,6 +756,65 @@ pub fn process_routed_widget_events(world: &mut World) {
         }
     }
     world.resource_mut::<WidgetEventQueue>().0.extend(emitted);
+}
+
+fn is_within(world: &World, target: Entity, ancestor: Entity) -> bool {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if entity == ancestor {
+            return true;
+        }
+        if !visited.insert(entity) {
+            break;
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    false
+}
+
+fn popover_owner(world: &World, target: Entity) -> Option<Entity> {
+    let mut current = Some(target);
+    let mut visited = HashSet::new();
+    while let Some(entity) = current {
+        if !visited.insert(entity) {
+            return None;
+        }
+        if world.get::<PopoverPanel>(entity).is_some() {
+            return Some(entity);
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    None
+}
+
+fn popover_trigger_owner(world: &World, target: Entity) -> Option<Entity> {
+    let owner = popover_owner(world, target)?;
+    let trigger = *world.get::<UiChildren>(owner)?.0.first()?;
+    is_within(world, target, trigger).then_some(owner)
+}
+
+fn request_popover_close_outside(
+    world: &mut World,
+    window: Entity,
+    target: Entity,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let mut query = world.query::<(Entity, &PopoverPanel, &UiLayoutResult)>();
+    let open_owners: Vec<_> = query
+        .iter(world)
+        .filter_map(|(owner, panel, layout)| {
+            (layout.window == window && panel.options.open).then_some(owner)
+        })
+        .collect();
+    for owner in open_owners {
+        if !is_within(world, target, owner) {
+            emitted.push(WidgetEvent::PopoverOpenRequested {
+                target: owner,
+                open: false,
+            });
+        }
+    }
 }
 
 pub(super) fn tooltip_host(world: &World, target: Entity) -> Option<Entity> {
@@ -669,10 +852,12 @@ pub(super) fn set_tooltip_hover(world: &mut World, window: Entity, target: Optio
         && let Some(mut tooltip) = world.get_mut::<Tooltip>(previous.owner)
     {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
     if let Some(next) = next {
         if let Some(mut tooltip) = world.get_mut::<Tooltip>(next.owner) {
             tooltip.visible = false;
+            tooltip.reveal_progress = 0;
         }
         world
             .resource_mut::<WidgetTooltips>()
@@ -693,9 +878,19 @@ pub(super) fn clear_tooltip_hover(world: &mut World, window: Entity, target: Ent
     if hover.trigger != target && hover.owner != target {
         return;
     }
+    let focused = world
+        .get_resource::<UiFocus>()
+        .and_then(|focus| focus.state(window))
+        .and_then(|state| state.focused)
+        .filter(|focused| tooltip_host(world, *focused).is_some());
+    if let Some(focused) = focused {
+        set_tooltip_hover(world, window, Some(focused));
+        return;
+    }
     world.resource_mut::<WidgetTooltips>().0.remove(&window);
     if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
         tooltip.visible = false;
+        tooltip.reveal_progress = 0;
     }
 }
 
@@ -718,7 +913,7 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
         .filter_map(|(window, hover)| {
             world
                 .get::<Tooltip>(hover.owner)
-                .is_some_and(|tooltip| !tooltip.visible)
+                .is_some_and(|tooltip| !tooltip.visible || tooltip.reveal_progress < 1000)
                 .then_some(*window)
         })
         .collect();
@@ -737,11 +932,21 @@ pub(super) fn advance_tooltips_by(world: &mut World, delta_seconds: f32) {
             .collect::<Vec<_>>()
     };
     for hover in hovers {
-        let should_show = world
-            .get::<Tooltip>(hover.owner)
-            .is_some_and(|tooltip| hover.elapsed_seconds * 1000.0 >= tooltip.delay_millis as f32);
-        if should_show && let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
-            tooltip.visible = true;
+        if let Some(mut tooltip) = world.get_mut::<Tooltip>(hover.owner) {
+            let reveal_elapsed = hover.elapsed_seconds * 1000.0 - tooltip.delay_millis as f32;
+            if reveal_elapsed < 0.0 {
+                continue;
+            }
+            let progress = if tooltip.reveal_millis == 0 {
+                1000
+            } else {
+                ((reveal_elapsed / tooltip.reveal_millis as f32).clamp(0.0, 1.0) * 1000.0).round()
+                    as u16
+            };
+            if !tooltip.visible || tooltip.reveal_progress != progress {
+                tooltip.visible = true;
+                tooltip.reveal_progress = progress;
+            }
         }
     }
 }

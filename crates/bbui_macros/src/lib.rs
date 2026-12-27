@@ -15,6 +15,7 @@ pub fn bbui(input: TokenStream) -> TokenStream {
 }
 
 enum WidgetDecl {
+    Widget(Box<Expr>),
     Row(Vec<WidgetDecl>),
     Column(Vec<WidgetDecl>),
     MenuBar(Vec<WidgetDecl>),
@@ -308,6 +309,7 @@ impl Parse for WidgetDecl {
                     _ => Self::ContextMenu(label, entries),
                 }
             }
+            "widget" => Self::Widget(Box::new(args.parse()?)),
             "progress" => Self::Progress(Box::new(args.parse()?)),
             "file_browser" => Self::FileBrowser(Box::new(args.parse()?)),
             "color_ramp" => {
@@ -376,6 +378,7 @@ impl Parse for WidgetDecl {
 impl WidgetDecl {
     fn build(self) -> proc_macro2::TokenStream {
         match self {
+            Self::Widget(value) => quote!(::bbui::widgets::WidgetNode::widget(#value)),
             Self::Row(children) => {
                 let children = children.into_iter().map(Self::build);
                 quote!(::bbui::widgets::WidgetNode::row(vec![#(#children),*]))

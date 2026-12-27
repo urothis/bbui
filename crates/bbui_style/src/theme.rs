@@ -5,6 +5,24 @@ use super::*;
 pub struct Rgba(pub f32, pub f32, pub f32, pub f32);
 
 impl Rgba {
+    /// Relative luminance of sRGB channels. Composite translucent colors first.
+    pub fn relative_luminance(self) -> f32 {
+        let linear = |channel: f32| {
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(self.0) + 0.7152 * linear(self.1) + 0.0722 * linear(self.2)
+    }
+
+    /// Contrast between two opaque sRGB colors, from 1 to 21.
+    pub fn contrast_ratio(self, other: Self) -> f32 {
+        let a = self.relative_luminance();
+        let b = other.relative_luminance();
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
     pub const TRANSPARENT: Self = Self(0.0, 0.0, 0.0, 0.0);
 
     pub fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
@@ -425,7 +443,7 @@ pub enum ThemeKind {
     Light,
 }
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Resource, Debug, Clone, PartialEq)]
 pub struct Theme {
     pub kind: ThemeKind,
     pub background: Rgba,

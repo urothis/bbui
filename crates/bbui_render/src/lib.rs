@@ -5,7 +5,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
 };
 
 use bevy::{
@@ -14,7 +14,7 @@ use bevy::{
     ecs::{
         change_detection::DetectChanges,
         hierarchy::ChildSpawnerCommands,
-        prelude::{Changed, Or, Query, RemovedComponents},
+        prelude::{Added, Changed, Or, Query, RemovedComponents},
         schedule::IntoScheduleConfigs,
         system::SystemParam,
     },
@@ -48,6 +48,9 @@ use bevy::{
 
 mod primitives;
 pub use primitives::*;
+
+mod custom_material;
+pub use custom_material::{CustomMaterial, DeferredMaterial, register_ui_paint_material};
 
 mod display_list;
 pub use display_list::*;
@@ -153,6 +156,7 @@ impl Plugin for BbuiRenderPlugin {
             .init_resource::<ImageRegistry>()
             .init_resource::<RenderTargetCamera>()
             .init_resource::<RenderCache>()
+            .init_resource::<VisualGroupSync>()
             .init_resource::<RenderSyncStats>()
             .init_resource::<TextEffectCache>()
             .init_resource::<TextEffectStats>()
@@ -208,6 +212,11 @@ struct RenderCache {
     target_camera: Option<Entity>,
 }
 
+#[derive(Default, Resource)]
+struct VisualGroupSync {
+    generation: u64,
+}
+
 /// Counters for verifying that a renderer update stays scoped to the changed paint fragments.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Resource)]
 pub struct RenderSyncStats {
@@ -219,6 +228,74 @@ pub struct RenderSyncStats {
     pub full_syncs: u64,
     /// Number of entity-scoped synchronization passes so far.
     pub incremental_syncs: u64,
+}
+
+/// Scales a widget subtree's rendered pixels around this entity's layout center.
+/// Layout and hit targets retain their unscaled geometry.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct UiVisualScale(pub f32);
+
+fn visual_scale_scope(
+    mut entity: Entity,
+    parents: &HashMap<Entity, Entity>,
+    scales: &Query<&UiVisualScale>,
+) -> Option<Entity> {
+    loop {
+        if scales.get(entity).is_ok() {
+            return Some(entity);
+        }
+        entity = *parents.get(&entity)?;
+    }
+}
+
+fn sync_visual_groups(world: &mut bevy::ecs::world::World) {
+    let mut query = world.query_filtered::<Entity, Changed<UiVisualScale>>();
+    let changed: HashSet<_> = query.iter(world).collect();
+    let generation = world.resource::<RenderCache>().generation;
+    let previous = world.resource::<VisualGroupSync>().generation;
+    if changed.is_empty() && generation == previous {
+        return;
+    }
+    let groups: Vec<_> = world
+        .resource::<RenderCache>()
+        .clip_groups
+        .iter()
+        .filter_map(|(key, cached)| {
+            let scope = key.visual_scope?;
+            (generation != previous || changed.contains(&scope)).then_some((*key, cached.entity))
+        })
+        .collect();
+    for (key, group) in groups {
+        let Some(scope) = key.visual_scope else {
+            continue;
+        };
+        let Some(scale) = world.get::<UiVisualScale>(scope).map(|value| value.0) else {
+            continue;
+        };
+        let Some(layout) = world.get::<UiLayoutResult>(scope) else {
+            continue;
+        };
+        if !scale.is_finite() || scale <= 0.0 {
+            continue;
+        }
+        let clip = key.clip();
+        let center = Vec2::new(
+            layout.rect.x + 0.5 * layout.rect.width,
+            layout.rect.y + 0.5 * layout.rect.height,
+        );
+        let clip_center = Vec2::new(clip.x + 0.5 * clip.width, clip.y + 0.5 * clip.height);
+        let shift = (center - clip_center) * (1.0 - scale);
+        let transform = UiTransform {
+            translation: bevy::ui::Val2::new(Val::Px(shift.x), Val::Px(shift.y)),
+            ..UiTransform::from_scale(Vec2::splat(scale))
+        };
+        if world.get::<UiTransform>(group) != Some(&transform)
+            && let Ok(mut group) = world.get_entity_mut(group)
+        {
+            group.insert(transform);
+        }
+    }
+    world.resource_mut::<VisualGroupSync>().generation = generation;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -328,6 +405,7 @@ struct DesiredItem {
     target_camera: Option<Entity>,
     hierarchy_depth: u32,
     fragment_order: Option<u64>,
+    visual_scope: Option<Entity>,
 }
 
 struct CurrentBezierEntry {
@@ -555,6 +633,8 @@ struct PrimitiveRenderContext<'a> {
 struct CachedItem {
     item: DrawItem,
     nodes: RenderedNodes,
+    /// Layout origin retained when moving styled text through `UiTransform`.
+    text_base_origin: Option<[f32; 2]>,
     local_z: i32,
     clip_group: Option<ClipGroupKey>,
     target_camera: Option<Entity>,
@@ -599,6 +679,7 @@ struct ClipGroupKey {
     width_bits: u32,
     height_bits: u32,
     target_camera: Option<Entity>,
+    visual_scope: Option<Entity>,
 }
 
 impl ClipGroupKey {
@@ -609,7 +690,13 @@ impl ClipGroupKey {
             width_bits: clip.width.to_bits(),
             height_bits: clip.height.to_bits(),
             target_camera,
+            visual_scope: None,
         }
+    }
+
+    fn with_visual_scope(mut self, scope: Option<Entity>) -> Self {
+        self.visual_scope = scope;
+        self
     }
 
     fn clip(self) -> ClipRect {
@@ -649,6 +736,8 @@ struct RendererSync<'w, 's> {
         ),
     >,
     hierarchy_query: bevy::ecs::system::Query<'w, 's, (Entity, Option<&'static UiParent>)>,
+    visual_scales: bevy::ecs::system::Query<'w, 's, &'static UiVisualScale>,
+    changed_visual_scales: bevy::ecs::system::Query<'w, 's, Entity, Changed<UiVisualScale>>,
     dirty: ResMut<'w, UiDirty>,
     cache: ResMut<'w, RenderCache>,
     stats: ResMut<'w, RenderSyncStats>,

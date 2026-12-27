@@ -1,6 +1,115 @@
 use super::*;
 
 #[test]
+pub(super) fn singleton_bezier_batch_group_retires_old_gpu_node_on_repaint() {
+    let mut app = App::new();
+    app.add_plugins(BbuiRenderPlugin);
+    app.insert_resource(Assets::<BezierMaterial>::default());
+    app.insert_resource(Assets::<BezierBatchMaterial>::default());
+    app.insert_resource(Assets::<ShaderBuffer>::default());
+    let owner = app.world_mut().spawn_empty().id();
+    let link = app.world_mut().spawn_empty().id();
+    let clip = ClipRect {
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 80.0,
+    };
+    let fragment = |color| WidgetRenderFragment {
+        entity: link,
+        order: 0,
+        target_camera: None,
+        items: vec![DrawItem {
+            clip,
+            z: 0,
+            primitive: Primitive::Bezier {
+                points: [[5.0, 5.0], [25.0, 5.0], [85.0, 75.0], [115.0, 75.0]],
+                width: 2.0,
+                color,
+            },
+        }],
+    };
+    let group = WidgetFragmentBatchGroup { owner, chunk: 0 };
+    let first = Rgba(0.28, 0.55, 0.94, 1.0);
+    let second = Rgba(0.12, 0.35, 0.72, 1.0);
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(fragment(first), Some(group))
+    );
+    app.update();
+    let old_node = cached_single_node(
+        app.world().resource::<RenderCache>(),
+        RenderKey::WidgetFragment(link, 0),
+    );
+
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(fragment(second), Some(group))
+    );
+    app.update();
+    let new_node = cached_single_node(
+        app.world().resource::<RenderCache>(),
+        RenderKey::WidgetFragment(link, 0),
+    );
+    assert_ne!(new_node, old_node);
+    assert!(
+        app.world().get_entity(old_node).is_err(),
+        "the old curve node must be despawned"
+    );
+    let mut nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(
+        nodes.iter(app.world()).count(),
+        1,
+        "a singleton group owns one GPU curve node"
+    );
+    let handle = &app
+        .world()
+        .get::<MaterialNode<BezierMaterial>>(new_node)
+        .unwrap()
+        .0;
+    assert_eq!(
+        app.world()
+            .resource::<Assets<BezierMaterial>>()
+            .get(handle)
+            .unwrap()
+            .color,
+        Vec4::new(second.0, second.1, second.2, second.3)
+    );
+
+    let second_link = app.world_mut().spawn_empty().id();
+    let mut next_fragment = fragment(second);
+    next_fragment.entity = second_link;
+    next_fragment.order = 1;
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .upsert_widget_fragment_with_batch_group(next_fragment, Some(group))
+    );
+    app.update();
+    let mut single_nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(single_nodes.iter(app.world()).count(), 0);
+    let mut batch_nodes = app
+        .world_mut()
+        .query::<&MaterialNode<BezierBatchMaterial>>();
+    assert_eq!(batch_nodes.iter(app.world()).count(), 1);
+
+    assert!(
+        app.world_mut()
+            .resource_mut::<DisplayList>()
+            .remove_widget_fragment(second_link)
+    );
+    app.update();
+    let mut single_nodes = app.world_mut().query::<&MaterialNode<BezierMaterial>>();
+    assert_eq!(single_nodes.iter(app.world()).count(), 1);
+    let mut batch_nodes = app
+        .world_mut()
+        .query::<&MaterialNode<BezierBatchMaterial>>();
+    assert_eq!(batch_nodes.iter(app.world()).count(), 0);
+}
+
+#[test]
 pub(super) fn bezier_gradient_keeps_distinct_endpoint_uniforms() {
     let item = DrawItem {
         clip: ClipRect {
@@ -20,6 +129,35 @@ pub(super) fn bezier_gradient_keeps_distinct_endpoint_uniforms() {
     let values = bezier_material_values(&item).unwrap();
     assert_eq!(values.color, Vec4::new(0.1, 0.2, 0.9, 1.0));
     assert_eq!(values.end_color, Vec4::new(0.9, 0.5, 0.1, 0.8));
+}
+
+#[test]
+pub(super) fn bezier_area_requires_linear_x_controls_and_keeps_fill_uniforms() {
+    let mut item = DrawItem {
+        clip: ClipRect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        },
+        z: 0,
+        primitive: Primitive::BezierArea {
+            points: [[10.0, 20.0], [20.0, 10.0], [30.0, 30.0], [40.0, 40.0]],
+            baseline_y: 80.0,
+            top_color: Rgba(0.8, 0.2, 0.1, 0.9),
+            bottom_color: Rgba(0.3, 0.2, 0.1, 0.2),
+        },
+    };
+    let values = bezier_material_values(&item).unwrap();
+    assert_eq!(values.style.y, 1.0);
+    assert_eq!(values.style.z, 71.25);
+    assert_eq!(values.color, Vec4::new(0.8, 0.2, 0.1, 0.9));
+    assert_eq!(values.end_color, Vec4::new(0.3, 0.2, 0.1, 0.2));
+
+    if let Primitive::BezierArea { points, .. } = &mut item.primitive {
+        points[1][0] = 19.0;
+    }
+    assert!(bezier_material_values(&item).is_none());
 }
 
 #[test]
@@ -145,6 +283,8 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
                     justify: Justify::Right,
                     line_break: LineBreak::AnyCharacter,
                     effect: None,
+                    horizontal_scale: 1.8,
+                    transform: None,
                 }),
             },
         }]);
@@ -154,11 +294,44 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
     assert_eq!(layout.justify, Justify::Right);
     let mut style_query = app
         .world_mut()
-        .query_filtered::<(&TextFont, &LineHeight, &LetterSpacing), With<Text>>();
-    let (font, line_height, spacing) = style_query.single(app.world()).unwrap();
+        .query_filtered::<(&TextFont, &LineHeight, &LetterSpacing, &UiTransform), With<Text>>();
+    let (font, line_height, spacing, transform) = style_query.single(app.world()).unwrap();
     assert_eq!(font.font_size, bevy::text::FontSize::Px(22.0));
     assert_eq!(*line_height, LineHeight::RelativeToFont(1.8));
     assert_eq!(*spacing, LetterSpacing::Px(2.0));
+    assert_eq!(transform.scale, Vec2::new(1.8, 1.0));
+    assert!(matches!(transform.translation.x, Val::Px(x) if (x - 33.2).abs() < 1e-4));
+
+    let rotated = TextRenderStyle {
+        font: Some(TextFont::from_font_size(10.0)),
+        line_height: Some(LineHeight::RelativeToFont(1.0)),
+        letter_spacing: LetterSpacing::default(),
+        justify: Justify::Left,
+        line_break: LineBreak::NoWrap,
+        effect: None,
+        horizontal_scale: 1.0,
+        transform: None,
+    }
+    .rotated_from_top_left(std::f32::consts::FRAC_PI_2, 80.0, 10.0);
+    app.world_mut()
+        .resource_mut::<DisplayList>()
+        .replace_widget_items(vec![DrawItem {
+            clip,
+            z: 0,
+            primitive: Primitive::TextWrapped {
+                origin: [5.0, 6.0],
+                text: "vertical".to_owned(),
+                color: Rgba(1.0, 1.0, 1.0, 1.0),
+                max_width: 80.0,
+                wrap: false,
+                style: Some(rotated),
+            },
+        }]);
+    app.update();
+    let (_, _, _, transform) = style_query.single(app.world()).unwrap();
+    assert!((transform.rotation.as_radians() - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    assert!(matches!(transform.translation.x, Val::Px(x) if (x + 45.0).abs() < 1e-4));
+    assert!(matches!(transform.translation.y, Val::Px(y) if (y - 35.0).abs() < 1e-4));
 }
 
 #[test]

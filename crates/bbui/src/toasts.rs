@@ -7,6 +7,7 @@ use bbui_core::UiKey;
 use bbui_core::UiLiveRegion;
 use bbui_layout::{UiEdges, UiLength};
 use bbui_motion::MotionCurve;
+use bbui_render::Primitive;
 use bbui_style::{
     Theme, ThemeColorToken, UiAnimationSpec, UiAutoAnimations, UiBoxShadow, UiInlineStyle,
     UiReducedMotion, UiStyleProperty, UiStyleValue,
@@ -184,6 +185,7 @@ pub struct ToastAppearance {
     pub message_max_lines: usize,
     pub center_style: UiInlineStyle,
     pub card_style: UiInlineStyle,
+    pub card_paint: Option<Primitive>,
     pub title_style: UiInlineStyle,
     pub message_style: UiInlineStyle,
     pub dismiss_style: UiInlineStyle,
@@ -232,6 +234,7 @@ impl Default for ToastAppearance {
             message_max_lines: 3,
             center_style: UiInlineStyle::default(),
             card_style,
+            card_paint: None,
             title_style: toast_text(12.5, ThemeColorToken::Text),
             message_style: toast_text(11.5, ThemeColorToken::MutedText),
             dismiss_style,
@@ -501,6 +504,18 @@ impl ToastCenter {
         appearance: &ToastAppearance,
         overlay: &ToastOverlayAppearance,
     ) -> WidgetNode {
+        self.floating_view_with_slots(window, content, appearance, overlay, ToastSlots::default())
+    }
+
+    /// A floating stack with caller-rendered toast cards and the native queue motion.
+    pub fn floating_view_with_slots(
+        &mut self,
+        window: Entity,
+        content: WidgetNode,
+        appearance: &ToastAppearance,
+        overlay: &ToastOverlayAppearance,
+        slots: ToastSlots<'_>,
+    ) -> WidgetNode {
         let inset = |value: f32| {
             if value.is_finite() {
                 value.max(0.0)
@@ -514,7 +529,7 @@ impl ToastCenter {
             right: inset(overlay.margin.right),
             bottom: inset(overlay.margin.bottom),
         };
-        let stack = self.floating_stack(window, appearance, overlay);
+        let stack = self.floating_stack_with_slots(window, appearance, overlay, slots);
         let left = matches!(
             overlay.corner,
             ToastCorner::TopLeft | ToastCorner::BottomLeft
@@ -557,6 +572,17 @@ impl ToastCenter {
         appearance: &ToastAppearance,
         overlay: &ToastOverlayAppearance,
     ) -> WidgetNode {
+        self.floating_stack_with_slots(window, appearance, overlay, ToastSlots::default())
+    }
+
+    /// Preserve queue, keys, and native motion while rendering each card through a slot.
+    pub fn floating_stack_with_slots(
+        &mut self,
+        window: Entity,
+        appearance: &ToastAppearance,
+        overlay: &ToastOverlayAppearance,
+        slots: ToastSlots<'_>,
+    ) -> WidgetNode {
         if self.visible(window).is_empty() {
             return WidgetNode::column([])
                 .with_key("toast:center")
@@ -571,7 +597,7 @@ impl ToastCenter {
         let mut appearance = appearance.clone();
         appearance.show_empty_message = false;
         let mut stack = self
-            .view_with(window, &appearance)
+            .view_with_slots(window, &appearance, slots)
             .with_width(UiLength::Px(width));
         stack.role = Some("toast-stack".into());
         let travel = if self.motion.travel.is_finite() {
@@ -687,6 +713,7 @@ impl ToastCenter {
         };
         let alert_appearance = AlertAppearance {
             card_style: appearance.card_style.clone(),
+            card_paint: appearance.card_paint.clone(),
             title_style: appearance.title_style.clone(),
             message_style: appearance.message_style.clone(),
             severity_styles: [

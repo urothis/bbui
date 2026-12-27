@@ -1,5 +1,28 @@
 use super::*;
+use crate::DataTableTreatment;
 use bevy_ecs::query::QueryState;
+
+pub(super) fn compact_table_treatment(world: &World, owner: Entity) -> Option<bool> {
+    match world.get::<DataTable>(owner)?.treatment {
+        DataTableTreatment::Standard => None,
+        DataTableTreatment::Framed => Some(false),
+        DataTableTreatment::Underlined => Some(true),
+    }
+}
+
+pub(super) fn table_header_heights(world: &World, owner: Entity, theme: &Theme) -> (f32, f32) {
+    if compact_table_treatment(world, owner).is_some() {
+        let density = world
+            .get::<DataTable>(owner)
+            .map_or(1.0, |table| table.row_height as f32 / 36.0);
+        (0.0, 30.0 * density)
+    } else {
+        (
+            theme.control_height.max(1.0),
+            theme.spacing.table.header_height.max(1.0),
+        )
+    }
+}
 
 #[derive(Resource, Default)]
 pub(super) struct TableSyncGate {
@@ -69,8 +92,6 @@ pub fn sync_data_table_views(world: &mut World) {
         return;
     }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
-    let title_height = theme.control_height.max(1.0);
-    let column_header_height = theme.spacing.table.header_height.max(1.0);
 
     let mut query = world.query::<(Entity, &DataTable, Option<&UiLayoutResult>)>();
     let owners = query
@@ -112,6 +133,7 @@ pub fn sync_data_table_views(world: &mut World) {
         let Some(table) = world.get::<DataTable>(owner) else {
             continue;
         };
+        let (title_height, column_header_height) = table_header_heights(world, owner, &theme);
         let viewport_only = viewport_ticks.get(&owner) == Some(&stamp.model_changed)
             && previous.contains_key(&owner)
             && stamps.get(&owner).is_some_and(|old| {
@@ -354,7 +376,12 @@ pub fn sync_data_table_views(world: &mut World) {
                     set_ui_style_state(world, entity, UiStyleState::ACTIVE, cell.active);
                     remove_component_if_present::<DataTableHeaderControl>(world, entity);
                 }
-                let _ = set_parent(world, entity, view.owner);
+                if world
+                    .get::<UiParent>(entity)
+                    .is_none_or(|parent| parent.0 != view.owner)
+                {
+                    let _ = set_parent(world, entity, view.owner);
+                }
                 current_items.insert(view_item.key, entity);
             }
         }

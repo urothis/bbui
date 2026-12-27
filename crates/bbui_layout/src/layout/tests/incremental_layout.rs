@@ -129,6 +129,63 @@ pub(super) fn unchanged_layout_results_and_hit_boxes_do_not_trigger_change_detec
 }
 
 #[test]
+pub(super) fn fully_allocated_leaf_keeps_intrinsic_current_without_reflow_until_auto() {
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 100.0, 80.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let label = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiIntrinsicSize([20.0, 10.0]),
+            UiLayoutNode::leaf(UiLength::Fill(1.0), UiLength::Px(20.0)),
+        ))
+        .id();
+    set_parent(app.world_mut(), label, root).unwrap();
+    app.update();
+    let before = app.world().get::<UiLayoutResult>(label).unwrap().rect;
+    assert_eq!(before.height, 20.0);
+
+    app.world_mut()
+        .entity_mut(label)
+        .insert(UiIntrinsicSize([80.0, 30.0]));
+    app.update();
+    let work = app.world().resource::<UiLayoutStats>();
+    assert_eq!(work.roots_processed, 1);
+    assert_eq!(work.nodes_processed, 1);
+    let updated = app.world().get::<UiLayoutResult>(label).unwrap();
+    assert_eq!(updated.rect, before);
+    assert_eq!(updated.content_size, [80.0, 30.0]);
+    assert_eq!(
+        app.world().get::<UiIntrinsicSize>(label).unwrap().0,
+        [80.0, 30.0]
+    );
+
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(label)
+        .unwrap()
+        .size
+        .height = UiLength::Auto;
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<UiLayoutResult>(label)
+            .unwrap()
+            .rect
+            .height,
+        30.0
+    );
+}
+
+#[test]
 pub(super) fn intrinsic_and_ancestor_style_changes_refresh_descendant_geometry_and_clip() {
     let mut app = App::new();
     app.add_plugins((CorePlugin, LayoutPlugin));

@@ -19,28 +19,16 @@ fn readable_badge_text(background: Rgba) -> Rgba {
     }
 }
 
-fn relative_luminance(color: Rgba) -> f32 {
-    let linear = |channel: f32| {
-        if channel <= 0.04045 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(color.0) + 0.7152 * linear(color.1) + 0.0722 * linear(color.2)
-}
-
 fn gradient_text_color(colors: &[Rgba]) -> Rgba {
     let dark = Rgba(0.08, 0.09, 0.11, 1.0);
     let light = Rgba(1.0, 1.0, 1.0, 1.0);
-    let dark_luminance = relative_luminance(dark);
     let worst_dark = colors
         .iter()
-        .map(|color| (relative_luminance(*color) + 0.05) / (dark_luminance + 0.05))
+        .map(|color| color.contrast_ratio(dark))
         .fold(f32::INFINITY, f32::min);
     let worst_light = colors
         .iter()
-        .map(|color| 1.05 / (relative_luminance(*color) + 0.05))
+        .map(|color| color.contrast_ratio(light))
         .fold(f32::INFINITY, f32::min);
     if worst_dark >= worst_light {
         dark

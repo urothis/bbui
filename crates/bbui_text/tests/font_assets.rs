@@ -3,10 +3,11 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use bbui_core::{UiNode, set_parent};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_text::{
     TextBuffer, TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetState, UiFontAssetStatus,
-    UiTextLayout, resolve_text_font, sync_ui_font_assets,
+    UiFontFace, UiTextLayout, resolve_text_font, sync_ui_font_assets,
 };
 use bevy::ecs::change_detection::{DetectChanges, Ref};
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -16,8 +17,26 @@ use bevy::{
     app::Update,
     asset::{AssetPlugin, Assets},
     prelude::{App, MinimalPlugins},
-    text::{Font, FontSource, TextFont, TextPlugin as BevyTextPlugin},
+    text::{Font, FontSource, FontWeight, TextFont, TextPlugin as BevyTextPlugin},
 };
+
+#[test]
+fn registered_family_and_weight_inherit_until_face_is_removed() {
+    let mut world = bevy::ecs::world::World::new();
+    let parent = world
+        .spawn((UiNode, UiFontFace::new("Host Family", 650)))
+        .id();
+    let child = world.spawn(UiNode).id();
+    assert!(set_parent(&mut world, child, parent).is_ok());
+    let fallback = TextFont::from_font_size(15.0);
+    let selected = resolve_text_font(&world, child, fallback.clone());
+    assert_eq!(selected.weight, FontWeight(650));
+    assert!(
+        matches!(selected.font, FontSource::List(ref faces) if matches!(faces.first(), Some(FontSource::Family(_))))
+    );
+    world.entity_mut(parent).remove::<UiFontFace>();
+    assert_eq!(resolve_text_font(&world, child, fallback.clone()), fallback);
+}
 
 const SYMBOL_FONT: &[u8] = bbui_text::UI_SYMBOL_FONT_DATA;
 
@@ -200,7 +219,7 @@ fn missing_font_falls_back_recovers_and_releases_when_offscreen() {
     let font_id = retained.id();
     let resolved = resolve_text_font(app.world(), entity, fallback.clone());
     assert!(matches!(resolved.font, FontSource::List(ref faces)
-        if matches!(faces.as_slice(), [FontSource::Handle(handle), FontSource::Family(_)]
+        if matches!(faces.as_slice(), [FontSource::Handle(handle), FontSource::Family(_), FontSource::Family(_)]
             if handle.id() == font_id)));
     assert_eq!(resolved.font_size, fallback.font_size);
     let shaped = app.world().get::<UiTextLayout>(entity).unwrap();

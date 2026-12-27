@@ -35,10 +35,12 @@ pub fn sync_text_controls(world: &mut World) {
                 },
                 |area| area.wrap,
             );
-            let label = if wrap && field.is_none() && area.is_none() {
-                String::new()
-            } else {
+            // A plain Label already stores its visible text in TextBuffer. Only
+            // editors use Label as a separate prefix before their buffer value.
+            let label = if field.is_some() || area.is_some() {
                 label.map_or_else(String::new, |label| label.text.clone())
+            } else {
+                String::new()
             };
             let placeholder = field
                 .map(|field| field.placeholder.clone())

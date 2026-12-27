@@ -1,6 +1,259 @@
 use super::*;
 
 #[test]
+fn virtual_choice_tab_and_panel_expose_tab_roles() {
+    let mut world = World::new();
+    let list = world.spawn((UiNode, UiTabList)).id();
+    let tab = world
+        .spawn((
+            UiNode,
+            UiTab { selected: true },
+            RadioOptionControl {
+                owner: list,
+                index: 0,
+                label: "SYSTEM".into(),
+                enabled: true,
+                selected: true,
+            },
+        ))
+        .id();
+    let panel = world
+        .spawn((
+            UiNode,
+            bbui_style::UiRole::new("tabpanel"),
+            UiAccessibleName("SYSTEM panel".into()),
+        ))
+        .id();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(list).unwrap().0.role(),
+        Role::TabList
+    );
+    let tab_node = &world.get::<AccessibilityNode>(tab).unwrap().0;
+    assert_eq!(tab_node.role(), Role::Tab);
+    assert_eq!(tab_node.is_selected(), Some(true));
+    assert_eq!(
+        world.get::<AccessibilityNode>(panel).unwrap().0.role(),
+        Role::TabPanel
+    );
+}
+
+#[test]
+fn emergency_hex_exposes_one_image_or_no_decorative_nodes() {
+    use bbui_eva::overlays::{EmergencyHexOptions, emergency_hex_with};
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::WidgetTree;
+
+    let theme = EvaTheme::default();
+    let visuals = EvaVisuals::default();
+    let mut world = World::new();
+    let tile = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions::default(),
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(tile).unwrap().0;
+    assert_eq!(node.role(), Role::Image);
+    assert_eq!(node.label(), Some("EMERGENCY"));
+    let child = world.get::<UiChildren>(tile).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+
+    let decorative = WidgetTree::new(emergency_hex_with(
+        &theme,
+        "EMERGENCY",
+        EmergencyHexOptions {
+            decorative: true,
+            ..Default::default()
+        },
+        &visuals,
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert!(world.get::<AccessibilityNode>(decorative).is_none());
+    let child = world.get::<UiChildren>(decorative).unwrap().0[0];
+    assert!(world.get::<AccessibilityNode>(child).is_none());
+}
+
+#[test]
+fn numeric_meter_uses_meter_role_and_preserves_host_bounds() {
+    use bbui_widgets::{MeterValue, MeterValueText, WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let value = WidgetNode::label("34")
+        .with_meter_value(MeterValue {
+            value: 34.0,
+            min: 0.0,
+            max: 80.0,
+        })
+        .with_component(MeterValueText("43%, below threshold".into()))
+        .with_accessible_name("Disk 1");
+    let root = WidgetTree::new(value).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(root).unwrap().0;
+    assert_eq!(node.role(), Role::Meter);
+    assert_eq!(node.label(), Some("Disk 1"));
+    assert_eq!(node.value(), Some("43%, below threshold"));
+    assert_eq!(node.numeric_value(), Some(34.0));
+    assert_eq!(node.min_numeric_value(), Some(0.0));
+    assert_eq!(node.max_numeric_value(), Some(80.0));
+}
+
+#[test]
+fn eva_composed_readout_keeps_nested_button_accessible() {
+    use bbui_eva::display::{StatTileOptions, stat_tile_with};
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let root = WidgetTree::new(stat_tile_with(
+        &EvaTheme::default(),
+        &StatTileOptions {
+            label: Some("SYSTEM".into()),
+            value: Some(WidgetNode::button("Inspect").with_key("inspect").into()),
+            ..Default::default()
+        },
+        &EvaVisuals::default(),
+    ))
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(root).unwrap().0.label(),
+        Some("SYSTEM")
+    );
+    assert!(world.iter_entities().any(|entry| {
+        entry
+            .get::<bbui_core::UiKey>()
+            .is_some_and(|key| key.0 == "inspect")
+            && entry.get::<AccessibilityNode>().is_some_and(|node| {
+                node.0.role() == Role::Button && node.0.label() == Some("Inspect")
+            })
+    }));
+}
+
+#[test]
+fn eva_composed_level_label_preserves_meter_name_and_nested_action() {
+    use bbui_eva::telemetry::{LevelBarColumn, LevelBarsOptions, level_bars_with};
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let root = WidgetTree::new(
+        level_bars_with(
+            &EvaTheme::default(),
+            &[LevelBarColumn {
+                id: "power".into(),
+                label: Some(
+                    WidgetNode::button("Inspect")
+                        .with_key("inspect-power")
+                        .into(),
+                ),
+                value: 62.0,
+                max: None,
+                tone: None,
+                color: None,
+            }],
+            &LevelBarsOptions::default(),
+            &EvaVisuals::default(),
+        )
+        .unwrap(),
+    )
+    .spawn(&mut world, None)
+    .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(root).unwrap().0.label(),
+        Some("Level bars")
+    );
+    assert!(world.iter_entities().any(|entry| {
+        entry
+            .get::<AccessibilityNode>()
+            .is_some_and(|node| node.0.role() == Role::Meter && node.0.label() == Some("power"))
+    }));
+    assert!(world.iter_entities().any(|entry| {
+        entry
+            .get::<bbui_core::UiKey>()
+            .is_some_and(|key| key.0 == "inspect-power")
+            && entry.get::<AccessibilityNode>().is_some_and(|node| {
+                node.0.role() == Role::Button && node.0.label() == Some("Inspect")
+            })
+    }));
+}
+
+#[test]
+fn source_style_level_bars_keep_column_meters_without_visual_numbers() {
+    use bbui_eva::telemetry::{LevelBarColumn, LevelBarsHandle, LevelBarsOptions, level_bars_with};
+    use bbui_eva::{EvaTheme, EvaVisuals};
+    use bbui_widgets::WidgetTree;
+
+    let theme = EvaTheme::default();
+    let columns = [
+        LevelBarColumn {
+            id: "one".into(),
+            label: Some("One".into()),
+            value: 18.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+        LevelBarColumn {
+            id: "two".into(),
+            label: Some("Two".into()),
+            value: 62.0,
+            max: None,
+            tone: None,
+            color: None,
+        },
+    ];
+    let mut world = World::new();
+    let options = LevelBarsOptions {
+        threshold: Some(55.0),
+        ..Default::default()
+    };
+    let node = level_bars_with(&theme, &columns, &options, &EvaVisuals::default()).unwrap();
+    let root = WidgetTree::new(node).spawn(&mut world, None).unwrap();
+    sync_accessibility(&mut world);
+    let meters: Vec<_> = world
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<AccessibilityNode>()
+                .filter(|node| node.0.role() == Role::Meter)
+                .map(|node| {
+                    (
+                        node.0.label().unwrap_or_default().to_owned(),
+                        node.0.value().unwrap_or_default().to_owned(),
+                    )
+                })
+        })
+        .collect();
+    assert!(meters.contains(&("One".into(), "18%, below threshold".into())));
+    assert!(meters.contains(&("Two".into(), "62%".into())));
+    let mut bound = LevelBarsHandle::bind(
+        &world,
+        root,
+        &columns,
+        &options,
+        &theme,
+        &EvaVisuals::default(),
+    )
+    .unwrap();
+    assert_eq!(bound.set_value(&mut world, 0, 70.0), Ok(true));
+    sync_accessibility(&mut world);
+    let updated = world
+        .iter_entities()
+        .filter_map(|entry| entry.get::<AccessibilityNode>())
+        .find(|node| node.0.role() == Role::Meter && node.0.label() == Some("One"))
+        .unwrap();
+    assert_eq!(updated.0.value(), Some("70%"));
+}
+
+#[test]
 pub(super) fn switch_uses_switch_semantics_and_row_label() {
     use bbui_widgets::{WidgetNode, WidgetTree};
 
@@ -23,6 +276,28 @@ pub(super) fn switch_uses_switch_semantics_and_row_label() {
         assert_eq!(node.label(), Some("Line numbers"));
         assert_eq!(node.toggled(), Some(Toggled::True));
     }
+}
+
+#[test]
+pub(super) fn toggle_group_buttons_expose_pressed_state() {
+    use bbui_widgets::{WidgetNode, WidgetTree};
+
+    let mut world = World::new();
+    let button = WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(true))
+        .spawn(&mut world, None)
+        .unwrap();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(button).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(node.toggled(), Some(Toggled::True));
+    WidgetTree::new(WidgetNode::button("Amygdala").with_toggle_pressed(false))
+        .reconcile(&mut world, button)
+        .unwrap();
+    sync_accessibility(&mut world);
+    assert_eq!(
+        world.get::<AccessibilityNode>(button).unwrap().0.toggled(),
+        Some(Toggled::False)
+    );
 }
 
 #[test]
@@ -745,6 +1020,567 @@ pub(super) fn radio_and_dropdown_options_expose_and_route_individual_actions() {
 }
 
 #[test]
+fn connector_link_exposes_pressed_button_and_routes_focus_and_click_to_wall() {
+    use bbui_eva::EvaTheme;
+    use bbui_eva::connectors::{ConnectorChanged, ConnectorLinkControl, EvaConnectors};
+
+    let mut app = App::new();
+    bbui_eva::accessibility::register(&mut app);
+    app.add_message::<ActionRequest>()
+        .add_message::<crate::AccessibleProxyAction>()
+        .init_resource::<UiFocus>()
+        .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
+        .init_resource::<bbui_eva::flow::FlowProxyActions>()
+        .add_message::<ConnectorChanged>()
+        .init_resource::<bbui_eva::system_map::SystemMapProxyActions>()
+        .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
+        .add_systems(
+            Update,
+            (
+                route_accessibility_actions,
+                bbui_eva::accessibility::process_proxy_actions,
+                bbui_eva::connectors::process_connector_proxy_actions,
+                bbui_widgets::actions::apply_widget_actions,
+            )
+                .chain(),
+        );
+    let window = app.world_mut().spawn_empty().id();
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            EvaConnectors::new(EvaTheme::default()),
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(0.0, 0.0, 1060.0, 520.0),
+                clip: None,
+                z: 1,
+                content_size: [1060.0, 520.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let initially_seated = app
+        .world()
+        .get::<EvaConnectors>(owner)
+        .is_some_and(|wall| wall.seating.is_seated(13));
+    let link = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiParent(owner),
+            ConnectorLinkControl {
+                owner,
+                index: 13,
+                code: "B0".into(),
+                seated: initially_seated,
+                enabled: true,
+            },
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(130.0, 15.0, 78.0, 26.0),
+                clip: None,
+                z: 2,
+                content_size: [78.0, 26.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.world_mut()
+        .entity_mut(link)
+        .insert(bbui_core::UiAccessibleProxy {
+            owner,
+            enabled: true,
+        });
+    sync_accessibility(app.world_mut());
+    let node = &app.world().get::<AccessibilityNode>(link).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(
+        node.label(),
+        Some(if initially_seated {
+            "B0 seated"
+        } else {
+            "B0 severed"
+        })
+    );
+    assert_eq!(
+        node.toggled(),
+        Some(if initially_seated {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+    );
+    assert_eq!(node.position_in_set(), Some(14));
+    assert_eq!(node.size_of_set(), Some(95));
+    for action in [Action::Focus, Action::Click] {
+        app.world_mut()
+            .write_message(ActionRequest(AccessKitActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(link.to_bits()),
+                data: None,
+            }));
+        app.update();
+    }
+    assert_eq!(app.world().resource::<UiFocus>().focused, Some(owner));
+    assert_eq!(
+        app.world()
+            .get::<EvaConnectors>(owner)
+            .map(|wall| wall.focused_index),
+        Some(13)
+    );
+    assert_eq!(
+        app.world()
+            .get::<EvaConnectors>(owner)
+            .map(|wall| wall.seating.is_seated(13)),
+        Some(!initially_seated)
+    );
+    assert_eq!(
+        app.world()
+            .resource::<bevy::ecs::message::Messages<ConnectorChanged>>()
+            .len(),
+        1
+    );
+    if let Some(mut control) = app.world_mut().get_mut::<ConnectorLinkControl>(link) {
+        control.seated = !initially_seated;
+        control.enabled = false;
+    }
+    sync_accessibility(app.world_mut());
+    let disabled = &app.world().get::<AccessibilityNode>(link).unwrap().0;
+    assert_eq!(
+        disabled.label(),
+        Some(if initially_seated {
+            "B0 severed"
+        } else {
+            "B0 seated"
+        })
+    );
+    assert_eq!(
+        disabled.toggled(),
+        Some(if initially_seated {
+            Toggled::False
+        } else {
+            Toggled::True
+        })
+    );
+    assert!(disabled.is_disabled());
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(link.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<EvaConnectors>(owner)
+            .map(|wall| wall.seating.is_seated(13)),
+        Some(!initially_seated)
+    );
+}
+
+#[test]
+fn system_map_node_exposes_status_and_routes_screen_reader_selection() {
+    use bbui_eva::EvaTheme;
+    use bbui_eva::system_map::{
+        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapEvent, SystemMapNodeControl,
+        system_map_triad,
+    };
+
+    let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
+    let mut app = App::new();
+    bbui_eva::accessibility::register(&mut app);
+    app.add_message::<ActionRequest>()
+        .add_message::<crate::AccessibleProxyAction>()
+        .init_resource::<UiFocus>()
+        .init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_eva::connectors::ConnectorProxyActions>()
+        .init_resource::<bbui_eva::flow::FlowProxyActions>()
+        .init_resource::<bbui_eva::system_map::SystemMapProxyActions>()
+        .add_message::<SystemMapEvent>()
+        .init_resource::<bbui_widgets::actions::WidgetEventQueue>()
+        .add_systems(
+            Update,
+            (
+                route_accessibility_actions,
+                bbui_eva::accessibility::process_proxy_actions,
+                bbui_eva::system_map::process_system_map_proxy_actions,
+                bbui_widgets::actions::apply_widget_actions,
+            )
+                .chain(),
+        );
+    let window = app.world_mut().spawn_empty().id();
+    let mut map = EvaSystemMap::new(
+        EvaTheme::default(),
+        topology.clone(),
+        MapLayout::Triad,
+        false,
+    );
+    map.state = state;
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            map,
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                clip: None,
+                z: 1,
+                content_size: [720.0, 400.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let child = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiParent(owner),
+            SystemMapNodeControl {
+                owner,
+                index: 0,
+                count: topology.nodes().len(),
+                label: "UNIT 01".into(),
+                status: MapStatus::Warn,
+                selected: false,
+                enabled: true,
+            },
+            UiLayoutResult {
+                window,
+                rect: bbui_layout::Rect::new(130.0, 15.0, 90.0, 50.0),
+                clip: None,
+                z: 2,
+                content_size: [90.0, 50.0],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    app.world_mut()
+        .entity_mut(child)
+        .insert(bbui_core::UiAccessibleProxy {
+            owner,
+            enabled: true,
+        });
+    sync_accessibility(app.world_mut());
+    let node = &app.world().get::<AccessibilityNode>(child).unwrap().0;
+    assert_eq!(node.role(), Role::Button);
+    assert_eq!(node.label(), Some("UNIT 01: warning"));
+    assert_eq!(node.toggled(), Some(Toggled::False));
+    assert_eq!(node.position_in_set(), Some(1));
+    assert_eq!(node.size_of_set(), Some(topology.nodes().len()));
+    for _ in 0..2 {
+        app.world_mut()
+            .write_message(ActionRequest(AccessKitActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(child.to_bits()),
+                data: None,
+            }));
+        app.update();
+    }
+    assert!(
+        app.world()
+            .get::<EvaSystemMap>(owner)
+            .unwrap()
+            .state
+            .selected
+            .is_none()
+    );
+    assert_eq!(
+        app.world()
+            .resource::<bevy::ecs::message::Messages<SystemMapEvent>>()
+            .len(),
+        2
+    );
+    app.world_mut()
+        .get_mut::<SystemMapNodeControl>(child)
+        .unwrap()
+        .enabled = false;
+    sync_accessibility(app.world_mut());
+    assert!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .is_disabled()
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(child.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<EvaSystemMap>(owner)
+            .unwrap()
+            .state
+            .selected,
+        None
+    );
+}
+
+#[test]
+fn mounted_system_map_updates_one_accessible_status_without_replacing_nodes() {
+    use crate::BbuiPlugin;
+    use bbui_eva::EvaTheme;
+    use bbui_eva::system_map::{
+        EvaSystemMap, MapAlert, MapLayout, MapStatus, SystemMapNodeControl, system_map_triad,
+    };
+    use bbui_widgets::WidgetTree;
+    use bevy::{
+        asset::AssetPlugin,
+        clipboard::ClipboardPlugin,
+        input::InputPlugin,
+        prelude::{ImagePlugin, MinimalPlugins, Window},
+        window::WindowPlugin,
+    };
+
+    let (topology, state) = system_map_triad(MapAlert::Contact, &[]).unwrap();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin));
+    let window = app.world_mut().spawn(Window::default()).id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            bbui_layout::UiLayoutRoot::new(
+                window,
+                bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                1.0,
+            ),
+            bbui_layout::UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let mut map = EvaSystemMap::new(
+        EvaTheme::default(),
+        topology.clone(),
+        MapLayout::Triad,
+        false,
+    );
+    map.state = state;
+    let owner = WidgetTree::new(map.view().with_height(bbui_layout::UiLength::Px(400.0)))
+        .spawn(app.world_mut(), Some(root))
+        .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let child = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<SystemMapNodeControl>()
+                .is_some_and(|node| node.owner == owner && node.index == 0)
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let other = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<SystemMapNodeControl>()
+                .is_some_and(|node| node.owner == owner && node.index == 1)
+                .then_some(entry.id())
+        })
+        .unwrap();
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .label(),
+        Some("THALAMUS: ok")
+    );
+    assert!(app.world().get::<AccessibilityNode>(other).is_some());
+    app.world_mut()
+        .get_mut::<EvaSystemMap>(owner)
+        .unwrap()
+        .state
+        .set_status(0, MapStatus::Fail);
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(child)
+            .unwrap()
+            .0
+            .label(),
+        Some("THALAMUS: failed")
+    );
+    assert_eq!(
+        app.world()
+            .get::<SystemMapNodeControl>(other)
+            .unwrap()
+            .index,
+        1
+    );
+}
+
+#[test]
+fn mounted_logic_flow_cells_route_screen_reader_clicks_without_packet_churn() {
+    use crate::BbuiPlugin;
+    use bbui_eva::EvaTheme;
+    use bbui_eva::flow::{
+        EvaLogicFlow, FlowCell, FlowCellControl, FlowEvent, FlowGraph, FlowNode, FlowStack,
+    };
+    use bbui_widgets::WidgetTree;
+    use bevy::{
+        asset::AssetPlugin,
+        clipboard::ClipboardPlugin,
+        input::InputPlugin,
+        prelude::{ImagePlugin, MinimalPlugins, Window},
+        window::WindowPlugin,
+    };
+    use std::sync::Arc;
+
+    let graph = Arc::new(
+        FlowGraph::new(
+            vec![FlowNode::Stack(FlowStack::new(
+                "stack",
+                "STACK",
+                [0.0, 0.0],
+                vec![FlowCell::new("a", "ALPHA"), FlowCell::new("b", "BETA")],
+            ))],
+            vec![],
+        )
+        .unwrap(),
+    );
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(AssetPlugin::default())
+        .add_plugins(WindowPlugin {
+            primary_window: None,
+            ..Default::default()
+        })
+        .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+        .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin));
+    let window = app.world_mut().spawn(Window::default()).id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            bbui_layout::UiLayoutRoot::new(
+                window,
+                bbui_layout::Rect::new(0.0, 0.0, 720.0, 400.0),
+                1.0,
+            ),
+            bbui_layout::UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let owner = WidgetTree::new(
+        EvaLogicFlow::new(EvaTheme::default(), graph)
+            .view()
+            .with_height(bbui_layout::UiLength::Px(400.0)),
+    )
+    .spawn(app.world_mut(), Some(root))
+    .unwrap();
+    for _ in 0..3 {
+        app.update();
+    }
+    let cell = app
+        .world()
+        .iter_entities()
+        .find_map(|entry| {
+            entry
+                .get::<FlowCellControl>()
+                .is_some_and(|control| control.owner == owner && control.id == "a")
+                .then_some(entry.id())
+        })
+        .unwrap();
+    let semantic = &app.world().get::<AccessibilityNode>(cell).unwrap().0;
+    assert_eq!(semantic.role(), Role::Switch);
+    assert_eq!(semantic.label(), Some("ALPHA: ok"));
+    assert_eq!(semantic.toggled(), Some(Toggled::False));
+    assert_eq!(semantic.position_in_set(), Some(1));
+    assert_eq!(semantic.size_of_set(), Some(2));
+    assert!(app.world().get::<UiLayoutResult>(cell).unwrap().rect.width > 0.0);
+
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(cell.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert!(
+        app.world()
+            .get::<EvaLogicFlow>(owner)
+            .unwrap()
+            .is_breached("a")
+    );
+    assert_eq!(app.world().get::<FlowCellControl>(cell).unwrap().id, "a");
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .label(),
+        Some("ALPHA: breach")
+    );
+    assert_eq!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .is_selected(),
+        Some(true)
+    );
+    let messages = app
+        .world()
+        .resource::<bevy::ecs::message::Messages<FlowEvent>>();
+    let mut cursor = messages.get_cursor();
+    assert!(cursor.read(messages).any(|event| matches!(event, FlowEvent::Breached { target, id, breached: true } if *target == owner && id == "a")));
+    app.world_mut()
+        .get_mut::<EvaLogicFlow>(owner)
+        .unwrap()
+        .pulses
+        .insert("packet".into(), 0.4);
+    app.update();
+    assert_eq!(app.world().get::<FlowCellControl>(cell).unwrap().id, "a");
+    app.world_mut()
+        .get_mut::<EvaLogicFlow>(owner)
+        .unwrap()
+        .interactive = false;
+    app.update();
+    assert!(
+        app.world()
+            .get::<AccessibilityNode>(cell)
+            .unwrap()
+            .0
+            .is_disabled()
+    );
+    app.world_mut()
+        .write_message(ActionRequest(AccessKitActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(cell.to_bits()),
+            data: None,
+        }));
+    app.update();
+    assert!(
+        app.world()
+            .get::<EvaLogicFlow>(owner)
+            .unwrap()
+            .is_breached("a")
+    );
+}
+
+#[test]
 pub(super) fn reorderable_panel_exposes_screen_reader_move_actions() {
     let mut app = App::new();
     app.add_message::<ActionRequest>()
@@ -825,6 +1661,31 @@ pub(super) fn slider_exposes_bounded_value_and_read_only_state() {
     assert!(!node.supports_action(Action::Increment));
     assert!(!node.supports_action(Action::Decrement));
     assert!(!node.supports_action(Action::SetValue));
+}
+
+#[test]
+fn range_slider_exposes_active_handle_and_clamped_bounds() {
+    let mut world = World::new();
+    let entity = world
+        .spawn((
+            UiNode,
+            Label::new("Signal band"),
+            RangeSlider::new([25.0, 75.0], 0.0, 100.0, 5.0).unwrap(),
+        ))
+        .id();
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(entity).unwrap().0;
+    assert_eq!(node.role(), Role::Slider);
+    assert_eq!(node.label(), Some("Signal band lower handle"));
+    assert_eq!(node.numeric_value(), Some(25.0));
+    assert_eq!(node.max_numeric_value(), Some(75.0));
+    assert!(node.supports_action(Action::Increment));
+    world.get_mut::<RangeSlider>(entity).unwrap().active_thumb = bbui_widgets::RangeThumb::Upper;
+    sync_accessibility(&mut world);
+    let node = &world.get::<AccessibilityNode>(entity).unwrap().0;
+    assert_eq!(node.label(), Some("Signal band upper handle"));
+    assert_eq!(node.numeric_value(), Some(75.0));
+    assert_eq!(node.min_numeric_value(), Some(25.0));
 }
 
 #[test]

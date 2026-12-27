@@ -11,7 +11,7 @@ use crate::actions::{WidgetEvent, WidgetEventQueue, WidgetValue};
 use crate::{
     Canvas, Checkbox, CheckboxValue, ColorRamp, CurveEditor, DataTable, Dropdown, FileBrowser,
     HsvColorEditor, ListModel, NodeGraph, NumericField, NumericValue, Panel, PanelExpansionStore,
-    PanelGroup, PreviewGrid, RadioGroup, Slider, TreeModel,
+    PanelGroup, PreviewGrid, RadioGroup, RangeSlider, Slider, TreeModel,
 };
 
 #[derive(Resource, Debug, Default)]
@@ -296,6 +296,11 @@ fn apply_value(world: &mut World, entity: Entity, value: UiValue) -> bool {
             }
         }
         UiValue::Numbers(values) => {
+            if let [low, high] = values.as_slice()
+                && let Some(mut range) = world.get_mut::<RangeSlider>(entity)
+            {
+                return range.set_values([*low, *high]).is_ok();
+            }
             if let Some(value) = values.first().copied()
                 && value.is_finite()
             {

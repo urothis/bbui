@@ -134,6 +134,13 @@ impl PartialEq for TextLayout {
 }
 
 impl TextLayout {
+    /// First line baseline in the shaped layout's pixel coordinate space.
+    pub fn first_baseline(&self) -> Option<f32> {
+        self.bevy_layout
+            .as_ref()
+            .and_then(|layout| layout.lines().next())
+            .map(|line| line.metrics().baseline)
+    }
     /// Lay out text in logical pixels, wrapping only between Unicode scalar
     /// values. Advanced shaping engines can provide the measured advance for
     /// each scalar and consume the resulting positions for drawing.

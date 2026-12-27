@@ -33,6 +33,12 @@ pub(super) fn click_choice_tabs(
     if tabs.options.is_empty() || layout.rect.width <= 0.0 {
         return;
     }
+    if let Some(geometry) = world.get::<ChoiceTabGeometry>(target) {
+        if let Some(index) = geometry.hit(position) {
+            select_choice_tab(world, target, index, emitted);
+        }
+        return;
+    }
     let offset = position[0] - layout.rect.x;
     if !(0.0..layout.rect.width).contains(&offset) {
         return;

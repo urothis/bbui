@@ -74,6 +74,46 @@ pub(super) fn slider_screen_reader_step_and_set_value_use_widget_actions() {
 }
 
 #[test]
+fn range_slider_screen_reader_updates_selected_handle_without_crossing() {
+    let mut app = App::new();
+    app.add_plugins(bbui_widgets::WidgetPlugin)
+        .add_message::<ActionRequest>()
+        .init_resource::<UiFocus>()
+        .add_systems(
+            Update,
+            route_accessibility_actions.before(bbui_widgets::actions::apply_widget_actions),
+        );
+    let target = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            RangeSlider::new([25.0, 75.0], 0.0, 100.0, 5.0).unwrap(),
+        ))
+        .id();
+    for (action, data, expected) in [
+        (Action::Increment, None, [30.0, 75.0]),
+        (
+            Action::SetValue,
+            Some(ActionData::NumericValue(90.0)),
+            [75.0, 75.0],
+        ),
+    ] {
+        app.world_mut()
+            .write_message(ActionRequest(AccessKitActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(target.to_bits()),
+                data,
+            }));
+        app.update();
+        assert_eq!(
+            app.world().get::<RangeSlider>(target).unwrap().values(),
+            expected
+        );
+    }
+}
+
+#[test]
 pub(super) fn exact_slider_screen_reader_value_stays_full_width() {
     let mut app = App::new();
     app.add_plugins(bbui_widgets::WidgetPlugin)

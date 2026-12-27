@@ -212,3 +212,16 @@ let tag = WidgetNode::tag(Tag::new("Processing").with_fill_gradient([
 ]));
 // Bind a MotionClip to the mounted tag entity with indicator_fill_phase_binding().
 ```
+
+## Declarative component ownership
+
+Use `WidgetNode::with_component` for extension components. Calling the builder
+again with the same type replaces the declaration. Reconciliation preserves
+live state for an unchanged declaration and removes components that leave
+the declaration. Use `with_enabled` for enabled state and the widget’s own
+builder for control data. A duplicate entry in `attachments` or a conflict
+with a tree-owned component returns `WidgetTreeError::ConflictingAttachment`
+before mounting or updating the tree.
+
+The public `switch_visuals` and `palette_action_text` fields are also available
+through `component` and `component_mut`. Both access paths edit the same value.

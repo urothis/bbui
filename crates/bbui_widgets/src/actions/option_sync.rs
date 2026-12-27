@@ -19,6 +19,7 @@ fn option_views_need_scan(world: &mut World) -> bool {
         if !gate.initialized {
             gate.components = vec![
                 world.register_component::<Dropdown>(),
+                world.register_component::<DropdownPopupMetrics>(),
                 world.register_component::<RadioGroup>(),
                 world.register_component::<ChoiceTabs>(),
                 world.register_component::<UiLayoutRoot>(),
@@ -26,6 +27,9 @@ fn option_views_need_scan(world: &mut World) -> bool {
                 world.register_component::<UiEnabled>(),
                 world.register_component::<UiVisible>(),
                 world.register_component::<UiParent>(),
+                world.register_component::<UiComputedStyle>(),
+                world.register_component::<UiTextLayout>(),
+                world.register_component::<UiFontFace>(),
             ];
             gate.layout_changes = Some(world.query_filtered::<Entity, OptionLayoutOwners>());
             gate.initialized = true;
@@ -230,6 +234,13 @@ pub fn sync_control_option_views(world: &mut World) {
             .get(&owner)
             .is_none_or(|stamp| {
                 stamp.model_changed != model_changed
+                    || stamp.font_face_changed
+                        != entity_component_changed_tick::<UiFontFace>(world, owner)
+                    || stamp.text_layout_changed
+                        != entity_component_changed_tick::<UiTextLayout>(world, owner)
+                    || stamp.computed_style_changed
+                        != entity_component_changed_tick::<UiComputedStyle>(world, owner)
+                    || stamp.theme_changed != theme_changed
                     || stamp.options_len != tabs.options.len()
                     || stamp.selected != tabs.selected
                     || stamp.enabled != tabs.enabled
@@ -320,9 +331,22 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, dropdown, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         dropdown_views
     {
+        let popup_metrics = world
+            .get::<DropdownPopupMetrics>(owner)
+            .copied()
+            .map(DropdownPopupMetrics::bounded);
+        let row_height = popup_metrics.map_or(row_height, |metrics| metrics.row_height);
+        let row_gap = popup_metrics.map_or(0.0, |metrics| metrics.row_gap);
+        let list_padding = popup_metrics.map_or(0.0, |metrics| metrics.padding);
+        let min_width = popup_metrics.map_or(160.0, |metrics| metrics.min_width);
+        let popup_height = |rows: usize| {
+            row_height * rows as f32 + row_gap * rows.saturating_sub(1) as f32 + 2.0 * list_padding
+        };
         let entities = items.dropdowns.entry(owner).or_default();
         resize_dropdown_option_entities(world, owner, entities, dropdown.options.len());
-        let max_rows = (viewport.height / row_height).floor().max(1.0) as usize;
+        let max_rows = ((viewport.height - 2.0 * list_padding + row_gap) / (row_height + row_gap))
+            .floor()
+            .max(1.0) as usize;
         let mut visible_count = dropdown.options.len().min(8).min(max_rows);
         let mut popup_state =
             world
@@ -338,7 +362,7 @@ pub fn sync_control_option_views(world: &mut World) {
         popup_state.popup.open = dropdown.open;
         popup_state.viewport = viewport;
         if dropdown.open && visible_count > 0 {
-            let requested_height = row_height * visible_count as f32;
+            let requested_height = popup_height(visible_count);
             let below_space = (viewport.y + viewport.height
                 - (layout.rect.y + layout.rect.height)
                 - popup_margin)
@@ -362,13 +386,16 @@ pub fn sync_control_option_views(world: &mut World) {
                 .options
                 .len()
                 .min(8)
-                .min((available / row_height).floor() as usize)
+                .min(
+                    ((available - 2.0 * list_padding + row_gap) / (row_height + row_gap)).floor()
+                        as usize,
+                )
                 .max(1);
-            let requested_height = row_height * visible_count as f32;
+            let requested_height = popup_height(visible_count);
             popup_state.visible_count = visible_count;
             popup_state.popup.place(
                 viewport,
-                [layout.rect.width.max(160.0), requested_height],
+                [layout.rect.width.max(min_width), requested_height],
                 side,
                 popup_margin,
             );
@@ -432,10 +459,11 @@ pub fn sync_control_option_views(world: &mut World) {
             set_enabled(world, entity, enabled);
             if visible {
                 let row = Rect {
-                    x: popup_state.popup.bounds.x,
+                    x: popup_state.popup.bounds.x + list_padding,
                     y: popup_state.popup.bounds.y
-                        + (index - popup_state.first_visible) as f32 * row_height,
-                    width: popup_state.popup.bounds.width,
+                        + list_padding
+                        + (index - popup_state.first_visible) as f32 * (row_height + row_gap),
+                    width: popup_state.popup.bounds.width - 2.0 * list_padding,
                     height: row_height,
                 };
                 let z = layout.z.saturating_add(81);
@@ -478,6 +506,7 @@ pub fn sync_control_option_views(world: &mut World) {
     for (owner, group, layout, owner_enabled, owner_visible, viewport, viewport_changed) in
         radio_views
     {
+        let row_metrics = group.row_metrics;
         let entities = items.radios.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, group.options.len());
         let clip = layout
@@ -490,20 +519,26 @@ pub fn sync_control_option_views(world: &mut World) {
             let control = RadioOptionControl {
                 owner,
                 index,
-                label: option.label.clone(),
+                label: option.trailing_label.as_ref().map_or_else(
+                    || option.label.clone(),
+                    |mark| format!("{} {mark}", option.label),
+                ),
                 enabled,
                 selected: group.selected == Some(index),
             };
             set_radio_option_control(world, entity, control);
-            let row_y = layout.rect.y + control_height * (index as f32 + 1.0);
-            let row = Rect {
-                x: layout.rect.x,
-                y: row_y,
-                width: layout.rect.width,
-                height: control_height,
+            let row = if let Some(metrics) = row_metrics {
+                metrics.rect(layout.rect, index, group.options.len())
+            } else {
+                Rect {
+                    x: layout.rect.x,
+                    y: layout.rect.y + control_height * (index as f32 + 1.0),
+                    width: layout.rect.width,
+                    height: control_height,
+                }
             };
             let visible = owner_visible
-                && row_y < layout.rect.y + layout.rect.height
+                && row.y < layout.rect.y + layout.rect.height
                 && row.intersection(clip).is_some();
             set_visible(world, entity, visible);
             set_enabled(world, entity, enabled);
@@ -545,6 +580,20 @@ pub fn sync_control_option_views(world: &mut World) {
         }
     }
     for (owner, tabs, layout, owner_enabled, owner_visible) in tab_views {
+        let tab_semantics = tabs.semantics == ChoiceTabSemantics::Tabs;
+        let theme = styled_theme(
+            world,
+            owner,
+            &world.get_resource::<Theme>().cloned().unwrap_or_default(),
+        );
+        let geometry = measured_segmented_geometry(world, owner, &tabs, layout.rect, &theme);
+        if world.get::<ChoiceTabGeometry>(owner) != geometry.as_ref() {
+            if let Some(cells) = geometry.as_ref() {
+                world.entity_mut(owner).insert(cells.clone());
+            } else {
+                world.entity_mut(owner).remove::<ChoiceTabGeometry>();
+            }
+        }
         let entities = items.choice_tabs.entry(owner).or_default();
         resize_radio_option_entities(world, owner, entities, tabs.options.len());
         let clip = layout
@@ -553,6 +602,17 @@ pub fn sync_control_option_views(world: &mut World) {
             .unwrap_or(layout.rect);
         let cell_width = layout.rect.width / tabs.options.len().max(1) as f32;
         for (index, entity) in entities.iter().copied().enumerate() {
+            if tab_semantics {
+                let selected = tabs.selected == index;
+                if world
+                    .get::<UiTab>(entity)
+                    .is_none_or(|tab| tab.selected != selected)
+                {
+                    world.entity_mut(entity).insert(UiTab { selected });
+                }
+            } else if world.get::<UiTab>(entity).is_some() {
+                world.entity_mut(entity).remove::<UiTab>();
+            }
             let enabled = owner_enabled && tabs.enabled;
             set_radio_option_control(
                 world,
@@ -565,12 +625,16 @@ pub fn sync_control_option_views(world: &mut World) {
                     selected: tabs.selected == index,
                 },
             );
-            let rect = Rect {
-                x: layout.rect.x + cell_width * index as f32,
-                y: layout.rect.y,
-                width: cell_width,
-                height: layout.rect.height,
-            };
+            let rect = geometry
+                .as_ref()
+                .and_then(|geometry| geometry.cells.get(index))
+                .copied()
+                .unwrap_or(Rect {
+                    x: layout.rect.x + cell_width * index as f32,
+                    y: layout.rect.y,
+                    width: cell_width,
+                    height: layout.rect.height,
+                });
             let visible = owner_visible && rect.intersection(clip).is_some();
             set_visible(world, entity, visible);
             set_enabled(world, entity, enabled);
@@ -604,6 +668,12 @@ pub fn sync_control_option_views(world: &mut World) {
             owner,
             ChoiceTabOptionStamp {
                 model_changed: entity_component_changed_tick::<ChoiceTabs>(world, owner),
+                font_face_changed: entity_component_changed_tick::<UiFontFace>(world, owner),
+                text_layout_changed: entity_component_changed_tick::<UiTextLayout>(world, owner),
+                computed_style_changed: entity_component_changed_tick::<UiComputedStyle>(
+                    world, owner,
+                ),
+                theme_changed,
                 options_len: tabs.options.len(),
                 selected: tabs.selected,
                 enabled: tabs.enabled,

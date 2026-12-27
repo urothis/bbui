@@ -488,3 +488,98 @@ pub(super) fn unchanged_style_and_layout_values_do_not_retrigger_change_detectio
         "an inline declaration change resolves in the same update"
     );
 }
+
+#[test]
+fn hover_is_local_but_a_concurrent_parent_edit_still_reaches_children() {
+    let mut app = style_app();
+    let world = app.world_mut();
+    let window = world.spawn_empty().id();
+    let parent = world.spawn((UiNode, UiInlineStyle::default())).id();
+    let child = world.spawn(UiNode).id();
+    set_parent(world, child, parent).unwrap();
+    resolve_ui_styles(world);
+    let original = world.get::<UiComputedStyle>(parent).unwrap().clone();
+
+    world.resource_mut::<UiFocus>().state_mut(window).hovered = Some(parent);
+    world
+        .run_system_cached(collect_style_resource_changes)
+        .unwrap();
+    assert_eq!(
+        world
+            .resource::<UiStyleResolutionCache>()
+            .local_focus_changes,
+        [parent]
+    );
+    assert!(
+        world
+            .resource_mut::<UiDirty>()
+            .take(UiDirtyDomain::Style)
+            .is_empty()
+    );
+    resolve_ui_styles_dirty(world);
+    assert_eq!(
+        world
+            .get::<UiComputedStyle>(parent)
+            .unwrap()
+            .color(UiStyleProperty::Background),
+        Some(world.resource::<Theme>().surface_hover)
+    );
+
+    world.resource_mut::<UiFocus>().state_mut(window).hovered = None;
+    let color = Rgba(0.1, 0.3, 0.7, 1.);
+    world
+        .get_mut::<UiInlineStyle>(parent)
+        .unwrap()
+        .set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
+    resolve_ui_styles(world);
+    assert_eq!(
+        world
+            .get::<UiComputedStyle>(parent)
+            .unwrap()
+            .color(UiStyleProperty::Background),
+        original.color(UiStyleProperty::Background)
+    );
+    assert_eq!(
+        world
+            .get::<UiComputedStyle>(child)
+            .unwrap()
+            .color(UiStyleProperty::Foreground),
+        Some(color)
+    );
+}
+
+#[test]
+fn hover_rule_recomputes_inherited_text_on_enter_and_leave() {
+    let mut app = style_app();
+    let world = app.world_mut();
+    let window = world.spawn_empty().id();
+    let parent = world.spawn((UiNode, UiClasses(vec!["panel".into()]))).id();
+    let child = world.spawn(UiNode).id();
+    set_parent(world, child, parent).unwrap();
+    let color = Rgba(0.7, 0.1, 0.3, 1.);
+    let mut declaration = UiStyleDeclaration::default();
+    declaration.set(UiStyleProperty::Foreground, UiStyleValue::Color(color));
+    world.resource_mut::<UiStyleSheet>().push(UiStyleRule {
+        selector: UiStyleSelector {
+            class: Some("panel".into()),
+            required_state: UiStyleState::HOVERED,
+            ..UiStyleSelector::default()
+        },
+        declaration,
+        priority: 0,
+    });
+    resolve_ui_styles(world);
+    let foreground = |world: &World| {
+        world
+            .get::<UiComputedStyle>(child)
+            .unwrap()
+            .color(UiStyleProperty::Foreground)
+    };
+    let original = foreground(world);
+    assert_ne!(original, Some(color));
+    for (hovered, expected) in [(Some(parent), Some(color)), (None, original)] {
+        world.resource_mut::<UiFocus>().state_mut(window).hovered = hovered;
+        resolve_ui_styles(world);
+        assert_eq!(foreground(world), expected);
+    }
+}

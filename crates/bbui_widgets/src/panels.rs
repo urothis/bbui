@@ -47,6 +47,24 @@ pub struct Panel {
     pub persistence_key: Option<String>,
 }
 
+/// Optional panel header geometry supplied by a widget package.
+/// When `action` is absent, the whole header activates the panel.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub struct PanelHeaderLayout {
+    pub height: f32,
+    pub action: Option<PanelHeaderAction>,
+}
+
+/// Header activation rectangle anchored to its trailing edge.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanelHeaderAction {
+    pub right: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 impl Panel {
     pub fn new(title: impl Into<String>, expanded: bool) -> Self {
         Self {

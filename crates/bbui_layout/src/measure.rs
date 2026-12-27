@@ -52,6 +52,17 @@ pub(super) fn measure_content_with_available_uncached(
     available: [f32; 2],
     measurements: &mut MeasurementMap,
 ) -> [f32; 2] {
+    if let Some(wrap) = world.get::<UiWrapRowsIntrinsic>(entity)
+        && (style.mode == UiLayoutMode::Leaf || children.is_empty())
+    {
+        let intrinsic = world
+            .get::<UiIntrinsicSize>(entity)
+            .map_or([0.0, 0.0], |size| size.0);
+        let width = resolve_measured_length(style.size.width, available[0], intrinsic[0])
+            .min(available[0])
+            .max(0.0);
+        return [intrinsic[0].max(0.0), wrap.height_for_width(width)];
+    }
     if let Some(size) = world.get::<UiIntrinsicSize>(entity)
         && (style.mode == UiLayoutMode::Leaf || children.is_empty())
     {
@@ -96,6 +107,22 @@ pub(super) fn measure_content_with_available_uncached(
                 available,
                 min_cell_width,
                 max_columns,
+                measurements,
+            );
+        }
+        UiLayoutMode::BreakpointGrid {
+            breakpoint,
+            narrow_columns,
+            wide_columns,
+        } => {
+            let inner_width = available[0] - style.padding.left - style.padding.right;
+            return measure_equal_grid_content(
+                world,
+                children,
+                style,
+                available,
+                breakpoint_grid_columns(inner_width, breakpoint, narrow_columns, wide_columns),
+                0,
                 measurements,
             );
         }
@@ -149,6 +176,24 @@ pub(super) fn measure_content_with_available_uncached(
             max_columns,
             measurements,
         ),
+        UiLayoutMode::BreakpointGrid {
+            breakpoint,
+            narrow_columns,
+            wide_columns,
+        } => measure_equal_grid_content(
+            world,
+            children,
+            style,
+            available,
+            breakpoint_grid_columns(
+                available[0] - style.padding.left - style.padding.right,
+                breakpoint,
+                narrow_columns,
+                wide_columns,
+            ),
+            0,
+            measurements,
+        ),
         UiLayoutMode::Overlay => [
             sizes.iter().map(|size| size[0]).fold(0.0, f32::max)
                 + style.padding.left
@@ -164,6 +209,7 @@ pub(super) fn measure_content_with_available_uncached(
             style.gap,
             child_available[0],
             style.padding,
+            style.align_items,
         ),
         UiLayoutMode::Column | UiLayoutMode::Leaf => [
             sizes.iter().map(|size| size[0]).fold(0.0, f32::max)
@@ -212,6 +258,15 @@ pub(super) fn measured_node_with_available_uncached(
             style,
         );
     }
+    // A fixed-width node with auto height must measure its descendants at the
+    // width it will actually receive. Otherwise a responsive child can wrap
+    // during placement while its parent keeps the shorter wide-layout height.
+    let content_available = [
+        resolve_exact_length(style.size.width, available[0])
+            .map(|width| constrain_dimension(width, style.min_size[0], style.max_size[0]))
+            .unwrap_or(available[0]),
+        available[1],
+    ];
     let mut size = if let Some(children) = world.get::<bbui_core::UiChildren>(entity) {
         if children.0.iter().all(|child| {
             world
@@ -223,7 +278,7 @@ pub(super) fn measured_node_with_available_uncached(
                 entity,
                 style,
                 &children.0,
-                available,
+                content_available,
                 measurements,
             )
         } else {
@@ -237,10 +292,17 @@ pub(super) fn measured_node_with_available_uncached(
                         .is_none_or(|visible| visible.0)
                 })
                 .collect::<Vec<_>>();
-            measure_content_with_available(world, entity, style, &visible, available, measurements)
+            measure_content_with_available(
+                world,
+                entity,
+                style,
+                &visible,
+                content_available,
+                measurements,
+            )
         }
     } else {
-        measure_content_with_available(world, entity, style, &[], available, measurements)
+        measure_content_with_available(world, entity, style, &[], content_available, measurements)
     };
     size[0] = resolve_measured_length(style.size.width, available[0], size[0]);
     size[1] = resolve_measured_length(style.size.height, available[1], size[1]);
@@ -297,6 +359,19 @@ pub(super) fn responsive_grid_columns_with_gap(
     (((nonnegative(width) + nonnegative(gap)) / (minimum + nonnegative(gap))).floor() as usize)
         .max(1)
         .min(max_columns)
+}
+
+pub(super) fn breakpoint_grid_columns(
+    width: f32,
+    breakpoint: u32,
+    narrow_columns: usize,
+    wide_columns: usize,
+) -> usize {
+    if width.is_finite() && width <= breakpoint as f32 {
+        narrow_columns.max(1)
+    } else {
+        wide_columns.max(1)
+    }
 }
 
 pub(super) fn measure_flex_content(
@@ -383,6 +458,32 @@ pub(super) fn measure_responsive_grid_content(
     let columns =
         responsive_grid_columns_with_gap(inner_width, min_cell_width, max_columns, style.gap)
             .min(children.len().max(1));
+    measure_equal_grid_content(
+        world,
+        children,
+        style,
+        available,
+        columns,
+        min_cell_width,
+        measurements,
+    )
+}
+
+fn measure_equal_grid_content(
+    world: &World,
+    children: &[Entity],
+    style: UiLayoutNode,
+    available: [f32; 2],
+    columns: usize,
+    min_cell_width: u32,
+    measurements: &mut MeasurementMap,
+) -> [f32; 2] {
+    let columns = columns.max(1).min(children.len().max(1));
+    let inner_width = if available[0].is_finite() {
+        (available[0] - style.padding.left - style.padding.right).max(0.0)
+    } else {
+        f32::INFINITY
+    };
     let rows = children.len().div_ceil(columns);
     let cell_width = if inner_width.is_finite() {
         (inner_width - style.gap * columns.saturating_sub(1) as f32).max(0.0) / columns as f32
@@ -407,13 +508,12 @@ pub(super) fn measure_responsive_grid_content(
         } else {
             available[1]
         };
-        let measured =
-            measured_node_with_available(world, *child, [cell_width, inner_height], measurements);
+        let height = grid_child_height(world, *child, [cell_width, inner_height], measurements);
         let margin = world
             .get::<UiLayoutNode>(*child)
             .map_or(UiEdges::ZERO, |node| node.margin.sanitized());
         row_heights[index / columns] =
-            row_heights[index / columns].max(measured[1] + margin.top + margin.bottom);
+            row_heights[index / columns].max(height + margin.top + margin.bottom);
     }
     let row_gap = style.gap * rows.saturating_sub(1) as f32;
     let natural_width = cell_width * columns as f32
@@ -428,4 +528,25 @@ pub(super) fn measure_responsive_grid_content(
         },
         row_heights.iter().sum::<f32>() + row_gap + style.padding.top + style.padding.bottom,
     ]
+}
+
+pub(super) fn grid_child_height(
+    world: &World,
+    child: Entity,
+    available: [f32; 2],
+    measurements: &mut MeasurementMap,
+) -> f32 {
+    if let Some(style) = world
+        .get::<UiLayoutNode>(child)
+        .copied()
+        .map(UiLayoutNode::sanitized)
+        && let Some(height) = resolve_exact_length(style.size.height, available[1])
+    {
+        return constrain_dimension(
+            revealed_height(world, child, style, height),
+            style.min_size[1],
+            style.max_size[1],
+        );
+    }
+    measured_node_with_available(world, child, available, measurements)[1]
 }

@@ -466,20 +466,38 @@ pub(super) fn toggle_exclusive_panel(
     }
 }
 
-pub(super) fn panel_header_contains(world: &World, target: Entity, position: [f32; 2]) -> bool {
+pub fn panel_header_contains(world: &World, target: Entity, position: [f32; 2]) -> bool {
     let Some(layout) = world.get::<UiLayoutResult>(target) else {
         // Standalone panels without measured layout retain their routed behavior.
         return true;
     };
     let header_height = world.get_resource::<Theme>().map_or_else(
-        || Theme::default().spacing.panel.header_height,
-        |theme| theme.spacing.panel.header_height,
+        || panel_header_height(world, target, &Theme::default()),
+        |theme| panel_header_height(world, target, theme),
     );
     let header = Rect {
         height: layout.rect.height.min(header_height),
         ..layout.rect
     };
+    if let Some(action) = world
+        .get::<PanelHeaderLayout>(target)
+        .and_then(|header| header.action)
+    {
+        return Rect {
+            x: header.x + header.width - action.right - action.width,
+            y: header.y + action.top,
+            width: action.width,
+            height: action.height,
+        }
+        .contains(position[0], position[1]);
+    }
     header.contains(position[0], position[1])
+}
+
+pub(super) fn panel_header_height(world: &World, target: Entity, theme: &Theme) -> f32 {
+    world
+        .get::<PanelHeaderLayout>(target)
+        .map_or(theme.spacing.panel.header_height, |layout| layout.height)
 }
 
 pub(super) fn panel_reorder_context(
