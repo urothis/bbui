@@ -1,4 +1,10 @@
 use super::*;
+use bbui_core::UiGesturePhase;
+
+#[derive(Component)]
+struct NodeGraphSurfaceGesture {
+    before: String,
+}
 
 pub(in crate::actions) fn edit_node_graph(
     world: &mut World,
@@ -105,12 +111,112 @@ pub(in crate::actions) fn has_annotated_node_graph_down(
         })
 }
 
+fn begin_node_graph_surface_gesture(world: &mut World, owner: Entity) {
+    if world.get::<NodeGraphSurfaceGesture>(owner).is_some() {
+        return;
+    }
+    let before = world
+        .get::<NodeGraph>(owner)
+        .and_then(|graph| graph.to_json().ok());
+    if let Some(before) = before {
+        world
+            .entity_mut(owner)
+            .insert(NodeGraphSurfaceGesture { before });
+    }
+}
+
+fn update_node_graph_surface_gesture(
+    world: &mut World,
+    owner: Entity,
+    center: [f32; 2],
+    delta: [f32; 2],
+    scale: f32,
+) {
+    if !center.into_iter().chain(delta).all(f32::is_finite) || !scale.is_finite() || scale <= 0.0 {
+        return;
+    }
+    let Some(rect) = world.get::<UiLayoutResult>(owner).map(|layout| layout.rect) else {
+        return;
+    };
+    let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
+    let spacing = &theme.spacing.node_graph;
+    let Some(graph) = world.get::<NodeGraph>(owner) else {
+        return;
+    };
+    let previous_center = [center[0] - delta[0], center[1] - delta[1]];
+    let anchor = node_graph_data_position(graph, rect, previous_center, spacing);
+    let zoom = (graph.zoom * scale).clamp(0.1, 10.0);
+    let pan = [
+        center[0] - rect.x - anchor[0] * zoom,
+        center[1] - rect.y - spacing.header_height - anchor[1] * zoom,
+    ];
+    if pan.into_iter().all(f32::is_finite)
+        && (zoom != graph.zoom || pan != graph.pan)
+        && let Some(mut graph) = world.get_mut::<NodeGraph>(owner)
+    {
+        graph.zoom = zoom;
+        graph.pan = pan;
+    }
+}
+
+fn finish_node_graph_surface_gesture(
+    world: &mut World,
+    owner: Entity,
+    cancelled: bool,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let before = world
+        .get::<NodeGraphSurfaceGesture>(owner)
+        .map(|gesture| gesture.before.clone());
+    let Some(before) = before else {
+        return;
+    };
+    world.entity_mut(owner).remove::<NodeGraphSurfaceGesture>();
+    if cancelled {
+        if let Ok(graph) = NodeGraph::from_json(&before)
+            && let Some(mut current) = world.get_mut::<NodeGraph>(owner)
+        {
+            *current = graph;
+        }
+    } else if let Some(after) = world
+        .get::<NodeGraph>(owner)
+        .and_then(|graph| graph.to_json().ok())
+    {
+        emit_node_graph_commit(owner, before, after, emitted);
+    }
+}
+
 pub(in crate::actions) fn process_node_graph_event(
     world: &mut World,
     event: &UiRoutedEvent,
     emitted: &mut Vec<WidgetEvent>,
 ) -> bool {
     match event {
+        UiRoutedEvent::SurfaceGesture {
+            target,
+            phase,
+            center,
+            delta,
+            scale,
+            ..
+        } if let Some(owner) = node_graph_owner(world, *target) => {
+            match phase {
+                UiGesturePhase::Started => begin_node_graph_surface_gesture(world, owner),
+                UiGesturePhase::Updated => {
+                    begin_node_graph_surface_gesture(world, owner);
+                    update_node_graph_surface_gesture(world, owner, *center, *delta, *scale);
+                }
+                UiGesturePhase::Ended | UiGesturePhase::Cancelled => {
+                    finish_node_graph_surface_gesture(
+                        world,
+                        owner,
+                        *phase == UiGesturePhase::Cancelled,
+                        emitted,
+                    );
+                }
+            }
+            true
+        }
         UiRoutedEvent::PointerDown {
             window,
             target,

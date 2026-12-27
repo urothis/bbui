@@ -171,7 +171,10 @@ fn capture(kind: ThemeKind, mode: &str, width: u32, height: u32) {
                 UiEdges::ZERO
             },
             mode == "mobile-long",
+            false,
         );
+    } else if mode.starts_with("desktop-app-menu") {
+        install_chrome_with_options(app.world_mut(), None, true, UiEdges::ZERO, false, true);
     } else {
         install_chrome(app.world_mut());
     }
@@ -194,6 +197,29 @@ fn capture(kind: ThemeKind, mode: &str, width: u32, height: u32) {
     }
     for _ in 0..5 {
         app.update();
+    }
+    if mode.starts_with("desktop-app-menu") {
+        let menu_key = if mode.ends_with("-view") {
+            "chrome:application-menu:view"
+        } else {
+            "chrome:application-menu:file"
+        };
+        let menu_entity = {
+            let mut keys = app.world_mut().query::<(Entity, &UiKey)>();
+            keys.iter(app.world())
+                .find_map(|(entity, key)| (key.0 == menu_key).then_some(entity))
+                .expect("application menu mounted")
+        };
+        let mut menu = app
+            .world_mut()
+            .get_mut::<bbui::widgets::MenuControl>(menu_entity)
+            .unwrap();
+        menu.open(None);
+        menu.popup.open = true;
+        drop(menu);
+        for _ in 0..8 {
+            app.update();
+        }
     }
     if mode.starts_with("desktop") {
         let center_target = {
@@ -517,5 +543,14 @@ fn capture_chrome_dark_and_light() {
         capture(kind, "mobile-long", 390, 844);
         capture(kind, "desktop-hover", 1536, 900);
         capture(kind, "mobile-hover", 390, 844);
+    }
+}
+
+#[test]
+#[ignore = "run explicitly to capture application menus in the desktop titlebar"]
+fn capture_application_menu_dark_and_light() {
+    for kind in [ThemeKind::Dark, ThemeKind::Light] {
+        capture(kind, "desktop-app-menu", 1536, 900);
+        capture(kind, "desktop-app-menu-view", 1536, 900);
     }
 }

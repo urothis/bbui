@@ -504,9 +504,11 @@ dependencies = [
  "bbui_eva",
  "bbui_layout",
  "bbui_lcars",
+ "bbui_macos_input",
  "bbui_macros",
  "bbui_media",
  "bbui_motion",
+ "bbui_native_menu",
  "bbui_render",
  "bbui_style",
  "bbui_terminal",
@@ -518,6 +520,7 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "stats_alloc",
+ "winit",
  "x11rb",
 ]
 
@@ -593,6 +596,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bbui_macos_input"
+version = "0.1.0"
+dependencies = [
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "bbui_macros"
 version = "0.1.0"
 dependencies = [
@@ -626,6 +639,15 @@ dependencies = [
  "bevy_time",
  "indexmap",
  "smallvec",
+]
+
+[[package]]
+name = "bbui_native_menu"
+version = "0.1.0"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
 ]
 
 [[package]]
@@ -5147,7 +5169,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
 ]
@@ -7745,6 +7769,7 @@ checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
 dependencies = [
  "dlib",
  "log",
+ "once_cell",
  "pkg-config",
 ]
 

@@ -112,7 +112,7 @@ impl Plugin for TerminalViewPlugin {
 }
 
 fn map_key(code: UiKeyCode) -> Option<Key> {
-    Some(match code {
+    Some(match code.key_value() {
         UiKeyCode::Enter => Key::Enter,
         UiKeyCode::Tab => Key::Tab,
         UiKeyCode::Backspace => Key::Backspace,
@@ -127,16 +127,8 @@ fn map_key(code: UiKeyCode) -> Option<Key> {
         UiKeyCode::Insert => Key::Insert,
         UiKeyCode::PageUp => Key::PageUp,
         UiKeyCode::PageDown => Key::PageDown,
-        UiKeyCode::F2 => Key::Function(2),
         UiKeyCode::Function(number) => Key::Function(number),
         UiKeyCode::Character(c) => Key::Character(c),
-        UiKeyCode::A => Key::Character('a'),
-        UiKeyCode::C => Key::Character('c'),
-        UiKeyCode::N => Key::Character('n'),
-        UiKeyCode::V => Key::Character('v'),
-        UiKeyCode::X => Key::Character('x'),
-        UiKeyCode::Y => Key::Character('y'),
-        UiKeyCode::Z => Key::Character('z'),
         _ => return None,
     })
 }
@@ -473,6 +465,21 @@ fn remove_terminal_views(
 mod tests {
     use super::*;
     use bbui_layout::Rect;
+
+    #[test]
+    fn native_named_shortcut_keys_reach_the_terminal() {
+        assert!(matches!(map_key(UiKeyCode::B), Some(Key::Character('b'))));
+        assert!(matches!(
+            map_key(UiKeyCode::Digit7),
+            Some(Key::Character('7'))
+        ));
+        assert!(matches!(
+            map_key(UiKeyCode::Slash),
+            Some(Key::Character('/'))
+        ));
+        assert!(matches!(map_key(UiKeyCode::F12), Some(Key::Function(12))));
+        assert!(matches!(map_key(UiKeyCode::Insert), Some(Key::Insert)));
+    }
 
     #[test]
     fn fractional_wheel_events_accumulate_before_scrolling() {

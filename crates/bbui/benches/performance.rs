@@ -21,6 +21,7 @@ fn workspace_benchmarks(c: &mut Criterion) {
     suite::text_media::bench(c);
     suite::workspace::bench(c);
     suite::modal::bench(c);
+    suite::native_menu::bench(c);
     suite::assistant::bench(c);
     suite::eva::bench(c);
     suite::eva::readouts::bench(c);

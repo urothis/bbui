@@ -52,6 +52,7 @@ fn page(center: &mut ToastCenter, window: Entity) -> WidgetTree {
                             .with_width(UiLength::Px(18.0))
                             .with_style(brand_style),
                     ),
+                    application_menu: None,
                     center: Some(center_title),
                     trailing: None,
                 },

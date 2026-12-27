@@ -21,9 +21,9 @@ type HitTestStructuralChanged<'w, 's> = Query<
 
 use crate::{
     UiChildren, UiClickRecord, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiEnabled, UiFocus,
-    UiFocusable, UiHitBox, UiHitTestExclude, UiLifecycleEvents, UiNode, UiParent, UiRawKeyboard,
-    UiRect, UiTabIndex, UiVisible, has_visible_focus_geometry, has_window_assignment,
-    is_interactable_in_window,
+    UiFocusable, UiGestureSurface, UiHitBox, UiHitTestExclude, UiLifecycleEvents, UiNode, UiParent,
+    UiRawKeyboard, UiRect, UiTabIndex, UiVisible, has_visible_focus_geometry,
+    has_window_assignment, is_interactable_in_window,
 };
 
 const DOUBLE_CLICK_SECONDS: f64 = 0.35;
@@ -146,14 +146,88 @@ pub enum UiKeyCode {
     End,
     PageUp,
     PageDown,
+    F1,
     F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    F13,
+    F14,
+    F15,
+    F16,
+    F17,
+    F18,
+    F19,
+    F20,
+    F21,
+    F22,
+    F23,
+    F24,
+    F25,
+    F26,
+    F27,
+    F28,
+    F29,
+    F30,
+    F31,
+    F32,
+    F33,
+    F34,
+    F35,
     A,
+    B,
     C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
     N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
     V,
+    W,
     X,
     Y,
     Z,
+    Digit0,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
+    Comma,
+    Backquote,
+    Backslash,
+    BracketLeft,
+    BracketRight,
+    Equal,
+    Minus,
+    Period,
+    Quote,
+    Semicolon,
+    Slash,
     /// A physical printable key for terminal shortcuts with modifiers.
     Character(char),
     Function(u8),
@@ -161,8 +235,110 @@ pub enum UiKeyCode {
     Other(u32),
 }
 
+impl UiKeyCode {
+    /// Represent named printable and function keys by their character or
+    /// number. Preserve explicit character case for terminal input.
+    pub const fn key_value(self) -> Self {
+        match self {
+            Self::F1 => Self::Function(1),
+            Self::F2 => Self::Function(2),
+            Self::F3 => Self::Function(3),
+            Self::F4 => Self::Function(4),
+            Self::F5 => Self::Function(5),
+            Self::F6 => Self::Function(6),
+            Self::F7 => Self::Function(7),
+            Self::F8 => Self::Function(8),
+            Self::F9 => Self::Function(9),
+            Self::F10 => Self::Function(10),
+            Self::F11 => Self::Function(11),
+            Self::F12 => Self::Function(12),
+            Self::F13 => Self::Function(13),
+            Self::F14 => Self::Function(14),
+            Self::F15 => Self::Function(15),
+            Self::F16 => Self::Function(16),
+            Self::F17 => Self::Function(17),
+            Self::F18 => Self::Function(18),
+            Self::F19 => Self::Function(19),
+            Self::F20 => Self::Function(20),
+            Self::F21 => Self::Function(21),
+            Self::F22 => Self::Function(22),
+            Self::F23 => Self::Function(23),
+            Self::F24 => Self::Function(24),
+            Self::F25 => Self::Function(25),
+            Self::F26 => Self::Function(26),
+            Self::F27 => Self::Function(27),
+            Self::F28 => Self::Function(28),
+            Self::F29 => Self::Function(29),
+            Self::F30 => Self::Function(30),
+            Self::F31 => Self::Function(31),
+            Self::F32 => Self::Function(32),
+            Self::F33 => Self::Function(33),
+            Self::F34 => Self::Function(34),
+            Self::F35 => Self::Function(35),
+            Self::A => Self::Character('a'),
+            Self::B => Self::Character('b'),
+            Self::C => Self::Character('c'),
+            Self::D => Self::Character('d'),
+            Self::E => Self::Character('e'),
+            Self::F => Self::Character('f'),
+            Self::G => Self::Character('g'),
+            Self::H => Self::Character('h'),
+            Self::I => Self::Character('i'),
+            Self::J => Self::Character('j'),
+            Self::K => Self::Character('k'),
+            Self::L => Self::Character('l'),
+            Self::M => Self::Character('m'),
+            Self::N => Self::Character('n'),
+            Self::O => Self::Character('o'),
+            Self::P => Self::Character('p'),
+            Self::Q => Self::Character('q'),
+            Self::R => Self::Character('r'),
+            Self::S => Self::Character('s'),
+            Self::T => Self::Character('t'),
+            Self::U => Self::Character('u'),
+            Self::V => Self::Character('v'),
+            Self::W => Self::Character('w'),
+            Self::X => Self::Character('x'),
+            Self::Y => Self::Character('y'),
+            Self::Z => Self::Character('z'),
+            Self::Digit0 => Self::Character('0'),
+            Self::Digit1 => Self::Character('1'),
+            Self::Digit2 => Self::Character('2'),
+            Self::Digit3 => Self::Character('3'),
+            Self::Digit4 => Self::Character('4'),
+            Self::Digit5 => Self::Character('5'),
+            Self::Digit6 => Self::Character('6'),
+            Self::Digit7 => Self::Character('7'),
+            Self::Digit8 => Self::Character('8'),
+            Self::Digit9 => Self::Character('9'),
+            Self::Space => Self::Character(' '),
+            Self::Comma => Self::Character(','),
+            Self::Backquote => Self::Character('`'),
+            Self::Backslash => Self::Character('\\'),
+            Self::BracketLeft => Self::Character('['),
+            Self::BracketRight => Self::Character(']'),
+            Self::Equal => Self::Character('='),
+            Self::Minus => Self::Character('-'),
+            Self::Period => Self::Character('.'),
+            Self::Quote => Self::Character('\''),
+            Self::Semicolon => Self::Character(';'),
+            Self::Slash => Self::Character('/'),
+            other => other,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiInputEvent {
+    Touch {
+        window: Entity,
+        id: u64,
+        position: [f32; 2],
+        phase: UiTouchPhase,
+    },
+    /// A positioned macOS trackpad sample, already converted to logical UI
+    /// pixels by the host. `scale` is the incremental magnification ratio.
+    TrackpadGesture(UiTrackpadGesture),
     PointerMove {
         window: Entity,
         position: [f32; 2],
@@ -227,6 +403,39 @@ pub enum UiInputEvent {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiTouchPhase {
+    Started,
+    Moved,
+    Ended,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiGesturePhase {
+    Started,
+    Updated,
+    Ended,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UiTrackpadKind {
+    Scroll,
+    Magnify,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiTrackpadGesture {
+    pub window: Entity,
+    pub position: [f32; 2],
+    pub delta: [f32; 2],
+    pub scale: f32,
+    pub kind: UiTrackpadKind,
+    pub phase: UiGesturePhase,
+    pub phased: bool,
+}
+
 #[derive(Resource, Debug, Default)]
 pub struct UiInputQueue {
     events: VecDeque<UiInputEvent>,
@@ -261,6 +470,16 @@ impl UiInputQueue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiRoutedEvent {
+    /// A touchscreen or trackpad gesture on an opted-in surface. `delta` and
+    /// `scale` describe the change since the preceding event.
+    SurfaceGesture {
+        window: Entity,
+        target: Entity,
+        phase: UiGesturePhase,
+        center: [f32; 2],
+        delta: [f32; 2],
+        scale: f32,
+    },
     PointerEnter {
         window: Entity,
         target: Entity,
@@ -389,6 +608,12 @@ pub use validate::clear_invalid_ui_focus;
 
 mod pointer;
 use pointer::*;
+
+mod touch;
+use touch::*;
+
+mod trackpad;
+use trackpad::*;
 
 mod focus;
 use focus::*;

@@ -1,6 +1,104 @@
 use super::*;
 
 #[test]
+pub(super) fn node_graph_macos_magnify_keeps_its_anchor_and_commits_once() {
+    use bbui_core::UiGesturePhase;
+
+    let mut world = World::new();
+    world.insert_resource(Theme::default());
+    let window = world.spawn_empty().id();
+    let rect = UiRect::new(20.0, 30.0, 600.0, 420.0);
+    let mut graph = NodeGraph::default();
+    graph.pan = [35.0, -12.0];
+    graph.zoom = 1.4;
+    let original = graph.clone();
+    let owner = world
+        .spawn((
+            graph,
+            NodeGraphEditorState::default(),
+            UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 0,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    let mut emitted = Vec::new();
+    let gesture = |phase, center, delta, scale| UiRoutedEvent::SurfaceGesture {
+        window,
+        target: owner,
+        phase,
+        center,
+        delta,
+        scale,
+    };
+    let spacing = world.resource::<Theme>().spacing.node_graph;
+
+    process_node_graph_event(
+        &mut world,
+        &gesture(UiGesturePhase::Started, [250.0, 180.0], [0.0, 0.0], 1.0),
+        &mut emitted,
+    );
+    // AppKit magnification reports a stationary center and an incremental scale.
+    for (center, delta, scale) in [
+        ([250.0, 180.0], [0.0, 0.0], 1.125),
+        ([250.0, 180.0], [0.0, 0.0], 0.9),
+    ] {
+        let previous = [center[0] - delta[0], center[1] - delta[1]];
+        let anchor = node_graph_data_position(
+            world.get::<NodeGraph>(owner).unwrap(),
+            rect,
+            previous,
+            &spacing,
+        );
+        process_node_graph_event(
+            &mut world,
+            &gesture(UiGesturePhase::Updated, center, delta, scale),
+            &mut emitted,
+        );
+        let mapped = node_graph_screen_position(
+            world.get::<NodeGraph>(owner).unwrap(),
+            rect,
+            anchor,
+            &spacing,
+        );
+        assert!((mapped[0] - center[0]).abs() < 0.001);
+        assert!((mapped[1] - center[1]).abs() < 0.001);
+        assert!(emitted.is_empty());
+    }
+    process_node_graph_event(
+        &mut world,
+        &gesture(UiGesturePhase::Ended, [250.0, 180.0], [0.0, 0.0], 1.0),
+        &mut emitted,
+    );
+    assert_eq!(emitted.len(), 1);
+    assert!(matches!(emitted[0], WidgetEvent::NodeGraphCommitted { .. }));
+
+    let committed = world.get::<NodeGraph>(owner).unwrap().clone();
+    process_node_graph_event(
+        &mut world,
+        &gesture(UiGesturePhase::Started, [275.0, 178.0], [0.0, 0.0], 1.0),
+        &mut emitted,
+    );
+    process_node_graph_event(
+        &mut world,
+        &gesture(UiGesturePhase::Updated, [275.0, 178.0], [0.0, 0.0], 1.5),
+        &mut emitted,
+    );
+    process_node_graph_event(
+        &mut world,
+        &gesture(UiGesturePhase::Cancelled, [275.0, 178.0], [0.0, 0.0], 1.0),
+        &mut emitted,
+    );
+    assert_eq!(world.get::<NodeGraph>(owner).unwrap(), &committed);
+    assert_eq!(emitted.len(), 1);
+    assert_ne!(&original, &committed);
+}
+
+#[test]
 pub(super) fn node_graph_connects_reconnects_cuts_links_and_undoes_each_gesture() {
     let mut app = App::new();
     app.add_plugins(WidgetPlugin);

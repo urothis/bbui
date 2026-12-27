@@ -6,8 +6,9 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::{change_detection::Tick, component::ComponentId};
 
 use bbui_core::{
-    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiHitBox, UiKeyCode, UiNode,
-    UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible, UiWheelUnit, UiZIndex,
+    UiChildren, UiComponentSummaryCache, UiDirty, UiDirtyDomain, UiGesturePhase, UiGestureSurface,
+    UiHitBox, UiKeyCode, UiNode, UiParent, UiRoutedEvent, UiRoutedEvents, UiSystems, UiVisible,
+    UiWheelUnit, UiZIndex,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -333,6 +334,7 @@ impl UiWrapRowsIntrinsic {
 /// as their inherited clip. The same resulting rect and clip are written to
 /// `UiHitBox`, so hit testing follows the scrolled content.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
+#[require(UiGestureSurface)]
 #[component(summary_tick)]
 pub struct UiScroll {
     pub offset: [f32; 2],

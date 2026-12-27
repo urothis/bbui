@@ -1,6 +1,10 @@
 //! Desktop and compact chrome around BBUI's composed editor controls.
 //! Run with `cargo run -p bbui --example chrome_shell`.
 
+use bbui::native_menu::{
+    NativeMenuBar, NativeMenuCommand, NativeMenuEntry, NativeMenuGroup, NativeMenuState,
+};
+use bbui::native_menu_commands::application_menu_bar;
 use bbui::prelude::*;
 use bbui::widgets::{Command, CommandRegistry, WidgetEventQueue};
 use bbui_core::UiRoutedEvents;
@@ -15,7 +19,12 @@ mod editor_content;
 
 fn commands() -> CommandRegistry {
     let mut commands = CommandRegistry::default();
-    for (id, label) in [("new", "New"), ("open", "Open"), ("save", "Save")] {
+    for (id, label) in [
+        ("new", "New"),
+        ("open", "Open"),
+        ("save", "Save"),
+        ("grid", "Show Grid"),
+    ] {
         if let Err(error) = commands.register(Command::new(id, label)) {
             error!("Command failed: {error:?}");
         }
@@ -44,7 +53,42 @@ fn editor_layout() -> WorkspaceLayout {
     })
 }
 
-fn desktop_page(center: Option<WidgetNode>) -> WidgetNode {
+fn desktop_page(center: Option<WidgetNode>, show_application_menu: bool) -> WidgetNode {
+    let registry = commands();
+    let application_menu = show_application_menu
+        .then(|| {
+            let entry = |id| NativeMenuEntry::Command(NativeMenuCommand::new(id, ""));
+            let template = NativeMenuBar {
+                menus: vec![
+                    NativeMenuGroup::new(
+                        "file",
+                        "File",
+                        vec![
+                            entry("new"),
+                            entry("open"),
+                            NativeMenuEntry::Separator,
+                            entry("save"),
+                        ],
+                    ),
+                    NativeMenuGroup::new(
+                        "view",
+                        "View",
+                        vec![NativeMenuEntry::Command(
+                            NativeMenuCommand::new("grid", "").with_state(NativeMenuState::On),
+                        )],
+                    ),
+                ],
+                ..Default::default()
+            };
+            application_menu_bar(&template, &registry, "Studio")
+        })
+        .and_then(|result| match result {
+            Ok(menu) => Some(menu),
+            Err(error) => {
+                error!("Application menu could not be built: {error}");
+                None
+            }
+        });
     let mut accent = UiInlineStyle::default();
     accent.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
     let center = center.unwrap_or_else(|| {
@@ -64,8 +108,13 @@ fn desktop_page(center: Option<WidgetNode>) -> WidgetNode {
         .with_height(UiLength::Fill(1.0))
     });
     WidgetNode::column([
-        DesktopChrome::new("Material Studio").view_with_slots(
-            &commands(),
+        DesktopChrome::new(if show_application_menu {
+            ""
+        } else {
+            "Material Studio"
+        })
+        .view_with_slots(
+            &registry,
             &DesktopChromeAppearance::default(),
             DesktopChromeSlots {
                 leading: Some(
@@ -73,6 +122,7 @@ fn desktop_page(center: Option<WidgetNode>) -> WidgetNode {
                         .with_width(UiLength::Px(18.0))
                         .with_style(accent),
                 ),
+                application_menu,
                 center: Some(center),
                 trailing: None,
             },
@@ -286,7 +336,7 @@ fn install_chrome(world: &mut World) {
 }
 
 fn install_chrome_with_center(world: &mut World, center: Option<WidgetNode>) {
-    install_chrome_with_options(world, center, true, UiEdges::ZERO, false);
+    install_chrome_with_options(world, center, true, UiEdges::ZERO, false, false);
 }
 
 fn install_chrome_with_options(
@@ -295,6 +345,7 @@ fn install_chrome_with_options(
     sheet_open: bool,
     safe_area: UiEdges,
     long_copy: bool,
+    show_application_menu: bool,
 ) {
     editor_content::configure_theme(&mut world.resource_mut::<Theme>());
     let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
@@ -311,7 +362,7 @@ fn install_chrome_with_options(
     let page = if compact {
         mobile_page(sheet_open, safe_area, long_copy)
     } else {
-        desktop_page(center)
+        desktop_page(center, show_application_menu)
     };
     let Ok(root) = WidgetTree::new(page).spawn(world, None) else {
         return;
