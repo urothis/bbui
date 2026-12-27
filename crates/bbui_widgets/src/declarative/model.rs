@@ -199,6 +199,8 @@ pub struct WidgetNode {
     pub spec: WidgetSpec,
     pub children: Vec<WidgetNode>,
     pub attachments: Vec<WidgetAttachment>,
+    pub switch_visuals: Option<SwitchVisuals>,
+    pub palette_action_text: Option<crate::commands::PaletteActionText>,
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
@@ -256,7 +258,13 @@ pub(crate) struct TableHeaderFace(pub UiFontFace);
 impl From<&WidgetNode> for WidgetProps {
     fn from(node: &WidgetNode) -> Self {
         Self {
-            attachments: node.attachments.clone(),
+            attachments: node
+                .attachments
+                .iter()
+                .cloned()
+                .chain(node.switch_visuals.clone().map(WidgetAttachment::new))
+                .chain(node.palette_action_text.clone().map(WidgetAttachment::new))
+                .collect(),
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
@@ -292,6 +300,8 @@ impl WidgetNode {
             spec,
             children: Vec::new(),
             attachments: Vec::new(),
+            switch_visuals: None,
+            palette_action_text: None,
             layout: None,
             role: None,
             scrollable: false,
@@ -314,12 +324,19 @@ impl WidgetNode {
             tab_list: false,
         }
     }
-    /// Attach an arbitrary typed ECS component to this declarative node.
+    /// Attach an extension component. Tree validation rejects duplicate types
+    /// and components owned by the declaration (e.g. use `with_enabled` for UiEnabled).
     /// Reconciliation preserves the live component while its declaration is unchanged.
     pub fn with_component<T: Component + Clone + PartialEq + std::fmt::Debug>(
         mut self,
         component: T,
     ) -> Self {
+        // These two public fields predate typed attachments. Keep one source
+        // of truth for direct field edits, builder calls and typed access.
+        if let Some(slot) = self.legacy_slot_mut::<T>() {
+            *slot = Some(component);
+            return self;
+        }
         let attachment = WidgetAttachment::new(component);
         if let Some(existing) = self
             .attachments
@@ -332,13 +349,36 @@ impl WidgetNode {
         }
         self
     }
+    fn legacy_slot_mut<T: Component>(&mut self) -> Option<&mut Option<T>> {
+        (&mut self.switch_visuals as &mut dyn std::any::Any)
+            .downcast_mut::<Option<T>>()
+            .or_else(|| {
+                (&mut self.palette_action_text as &mut dyn std::any::Any)
+                    .downcast_mut::<Option<T>>()
+            })
+    }
     pub fn component<T: Component + 'static>(&self) -> Option<&T> {
-        self.attachments.iter().find_map(WidgetAttachment::get::<T>)
+        (&self.switch_visuals as &dyn std::any::Any)
+            .downcast_ref::<Option<T>>()
+            .or_else(|| {
+                (&self.palette_action_text as &dyn std::any::Any).downcast_ref::<Option<T>>()
+            })
+            .and_then(Option::as_ref)
+            .or_else(|| self.attachments.iter().find_map(WidgetAttachment::get::<T>))
     }
     pub fn component_mut<T: Component + 'static>(&mut self) -> Option<&mut T> {
-        self.attachments
-            .iter_mut()
-            .find_map(WidgetAttachment::get_mut::<T>)
+        (&mut self.switch_visuals as &mut dyn std::any::Any)
+            .downcast_mut::<Option<T>>()
+            .or_else(|| {
+                (&mut self.palette_action_text as &mut dyn std::any::Any)
+                    .downcast_mut::<Option<T>>()
+            })
+            .and_then(Option::as_mut)
+            .or_else(|| {
+                self.attachments
+                    .iter_mut()
+                    .find_map(WidgetAttachment::get_mut::<T>)
+            })
     }
     pub fn with_theme_scope(self, scope: UiThemeScope) -> Self {
         self.with_component(scope)
@@ -633,6 +673,8 @@ impl WidgetNode {
             },
             children: vec![child],
             attachments: Vec::new(),
+            switch_visuals: None,
+            palette_action_text: None,
             layout: None,
             role: None,
             scrollable: false,
@@ -675,6 +717,8 @@ impl WidgetNode {
             spec: WidgetSpec::Container { kind, gap: 0.0 },
             children: children.into_iter().collect(),
             attachments: Vec::new(),
+            switch_visuals: None,
+            palette_action_text: None,
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
@@ -839,6 +883,8 @@ impl WidgetNode {
             },
             children: children.into_iter().collect(),
             attachments: Vec::new(),
+            switch_visuals: None,
+            palette_action_text: None,
             layout: None,
             role: None,
             scrollable: false,

@@ -63,6 +63,10 @@ pub enum WidgetTreeError {
     MissingRoot,
     RootTypeChanged,
     DuplicateKey(String),
+    ConflictingAttachment {
+        key: Option<String>,
+        component: &'static str,
+    },
     InvalidRegisteredWidget {
         key: Option<String>,
         widget: &'static str,

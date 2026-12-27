@@ -9,6 +9,7 @@ pub(super) fn preflight_reconcile(
     node: &WidgetNode,
 ) -> Result<(), WidgetTreeError> {
     validate_sibling_keys(node)?;
+    validate_attachments(node)?;
     let previous = world
         .get::<WidgetElement>(entity)
         .ok_or(WidgetTreeError::MissingRoot)?;

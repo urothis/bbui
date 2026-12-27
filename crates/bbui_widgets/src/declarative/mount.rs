@@ -10,7 +10,154 @@ pub(super) fn validate_node(node: &WidgetNode) -> Result<(), WidgetTreeError> {
 
 pub(super) fn validate_node_shallow(node: &WidgetNode) -> Result<(), WidgetTreeError> {
     validate_sibling_keys(node)?;
+    validate_attachments(node)?;
     validate_spec(node)
+}
+
+fn owns_focus(node: &WidgetNode) -> bool {
+    matches!(
+        &node.spec,
+        WidgetSpec::Button { .. }
+            | WidgetSpec::IconButton { .. }
+            | WidgetSpec::IconButtonAsset { .. }
+            | WidgetSpec::Checkbox { .. }
+            | WidgetSpec::RadioGroup { .. }
+            | WidgetSpec::Number { .. }
+            | WidgetSpec::ExactNumber { .. }
+            | WidgetSpec::Slider { .. }
+            | WidgetSpec::SliderRange { .. }
+            | WidgetSpec::Panel { .. }
+            | WidgetSpec::TextField { .. }
+            | WidgetSpec::InputGroup { .. }
+            | WidgetSpec::TextArea { .. }
+            | WidgetSpec::Dropdown { .. }
+            | WidgetSpec::Menu { .. }
+            | WidgetSpec::FileBrowser { .. }
+            | WidgetSpec::ColorRamp { .. }
+            | WidgetSpec::HsvColor { .. }
+            | WidgetSpec::CurveEditor { .. }
+            | WidgetSpec::List { .. }
+            | WidgetSpec::Tree { .. }
+            | WidgetSpec::PreviewGrid { .. }
+            | WidgetSpec::DataTable { .. }
+            | WidgetSpec::NodeGraph { .. }
+            | WidgetSpec::Canvas { .. }
+    )
+}
+
+// Run before either mount or reconciliation mutates the world. In particular,
+// detaching a component must never remove a property supplied by the tree.
+pub(super) fn validate_attachments(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    use std::any::TypeId;
+    for (i, attachment) in node.attachments.iter().enumerate() {
+        let id = attachment.type_id();
+        macro_rules! is {
+            ($($ty:ty),+ $(,)?) => { $(id == TypeId::of::<$ty>())||+ };
+        }
+        let owned = is!(
+            WidgetElement,
+            WidgetProps,
+            UiNode,
+            UiEnabled,
+            UiVisible,
+            UiKey,
+            bbui_core::UiParent,
+            UiChildren,
+            UiLayoutNode,
+            UiBaseLayoutNode,
+            UiInlineStyle,
+            UiRole,
+            UiAccessibleName,
+            UiLiveRegion,
+            UiSubmitOnEnter,
+            UiTab,
+            UiTabList,
+            ToggleButtonPressed,
+            UiFontAsset,
+            UiFontFace,
+            TableHeaderFace,
+            UiAutoAnimations,
+            UiVisualEffects,
+            UiScroll,
+            UiHitTestExclude,
+            UiTextLayout,
+            SwitchVisuals,
+            crate::commands::PaletteActionText
+        ) || (owns_focus(node) && is!(UiFocusable, UiTabIndex))
+            || match &node.spec {
+                WidgetSpec::Registered(w) => w.type_id() == id,
+                WidgetSpec::Container { .. } => false,
+                WidgetSpec::Label { .. } => is!(Label, TextBuffer, IntrinsicLabelText),
+                WidgetSpec::Tooltip { .. } => is!(TooltipControl),
+                WidgetSpec::PopoverPanel { .. } => is!(PopoverPanel),
+                WidgetSpec::Image { .. } => is!(WidgetImage),
+                WidgetSpec::Button { .. } => is!(Button),
+                WidgetSpec::IconButton { .. } => is!(IconButton),
+                WidgetSpec::IconButtonAsset { .. } => {
+                    is!(IconButton, IconButtonAsset, IconButtonAssetState)
+                }
+                WidgetSpec::Checkbox { .. } => is!(Checkbox),
+                WidgetSpec::RadioGroup { .. } => is!(Label, RadioGroup),
+                WidgetSpec::Number { .. } => is!(Label, NumericField),
+                WidgetSpec::ExactNumber { .. } => is!(Label, NumericField),
+                WidgetSpec::Slider { .. } => is!(Label, Slider),
+                WidgetSpec::SliderRange { .. } => is!(Label, Slider),
+                WidgetSpec::Panel { .. } => is!(Panel, UiContentReveal),
+                WidgetSpec::TextField { .. } => {
+                    is!(Label, TextField, TextBuffer, UiExternalClipboard)
+                }
+                WidgetSpec::InputGroup { .. } => {
+                    is!(InputGroup, TextField, TextBuffer, UiExternalClipboard)
+                }
+                WidgetSpec::TextArea { .. } => is!(
+                    Label,
+                    TextArea,
+                    TextBuffer,
+                    UiWheelHandled,
+                    UiExternalClipboard,
+                    UiMultiline
+                ),
+                WidgetSpec::Dropdown { .. } => is!(Label, Dropdown, UiWheelHandled),
+                WidgetSpec::Menu { .. } => is!(MenuControl),
+                WidgetSpec::FileBrowser { .. } => {
+                    is!(FileBrowser, FileBrowserViewState, UiWheelHandled)
+                }
+                WidgetSpec::ColorRamp { .. } => is!(Label, ColorRamp, ColorRampEditorState),
+                WidgetSpec::HsvColor { .. } => is!(Label, HsvColorEditor, HsvColorEditorState),
+                WidgetSpec::CurveEditor { .. } => is!(Label, CurveEditor, UiWheelHandled),
+                WidgetSpec::List { .. } => is!(
+                    Label,
+                    ListModel<String>,
+                    CollectionEditorState,
+                    UiWheelHandled
+                ),
+                WidgetSpec::Tree { .. } => is!(
+                    Label,
+                    TreeModel<String>,
+                    CollectionEditorState,
+                    UiWheelHandled
+                ),
+                WidgetSpec::PreviewGrid { .. } => {
+                    is!(Label, PreviewGrid, CollectionEditorState, UiWheelHandled)
+                }
+                WidgetSpec::DataTable { .. } => is!(Label, DataTable, UiWheelHandled),
+                WidgetSpec::NodeGraph { .. } => {
+                    is!(Label, NodeGraph, NodeGraphEditorState, UiWheelHandled)
+                }
+                WidgetSpec::Canvas { .. } => is!(Label, Canvas, UiWheelHandled),
+            };
+        if owned
+            || node.attachments[..i]
+                .iter()
+                .any(|other| other.type_id() == id)
+        {
+            return Err(WidgetTreeError::ConflictingAttachment {
+                key: node.key.clone(),
+                component: attachment.type_name(),
+            });
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeError> {
@@ -283,34 +430,7 @@ pub(super) fn spawn_node(
     if node.hit_test_exclude {
         entity.insert(UiHitTestExclude);
     }
-    if matches!(
-        &node.spec,
-        WidgetSpec::Button { .. }
-            | WidgetSpec::IconButton { .. }
-            | WidgetSpec::IconButtonAsset { .. }
-            | WidgetSpec::Checkbox { .. }
-            | WidgetSpec::RadioGroup { .. }
-            | WidgetSpec::Number { .. }
-            | WidgetSpec::ExactNumber { .. }
-            | WidgetSpec::Slider { .. }
-            | WidgetSpec::SliderRange { .. }
-            | WidgetSpec::Panel { .. }
-            | WidgetSpec::TextField { .. }
-            | WidgetSpec::InputGroup { .. }
-            | WidgetSpec::TextArea { .. }
-            | WidgetSpec::Dropdown { .. }
-            | WidgetSpec::Menu { .. }
-            | WidgetSpec::FileBrowser { .. }
-            | WidgetSpec::ColorRamp { .. }
-            | WidgetSpec::HsvColor { .. }
-            | WidgetSpec::CurveEditor { .. }
-            | WidgetSpec::List { .. }
-            | WidgetSpec::Tree { .. }
-            | WidgetSpec::PreviewGrid { .. }
-            | WidgetSpec::DataTable { .. }
-            | WidgetSpec::NodeGraph { .. }
-            | WidgetSpec::Canvas { .. }
-    ) {
+    if owns_focus(node) {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
     let id = entity.id();
@@ -341,6 +461,12 @@ pub(super) fn spawn_node(
     // replace it when the node is mounted.
     if let Some(role) = &node.role {
         world.entity_mut(id).insert(UiRole::new(role.clone()));
+    }
+    if let Some(visuals) = &node.switch_visuals {
+        world.entity_mut(id).insert(visuals.clone());
+    }
+    if let Some(text) = &node.palette_action_text {
+        world.entity_mut(id).insert(text.clone());
     }
     for attachment in &node.attachments {
         attachment.insert(world, id);

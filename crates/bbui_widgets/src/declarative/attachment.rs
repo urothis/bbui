@@ -118,4 +118,52 @@ mod tests {
             .unwrap();
         assert!(world.get::<Counter>(entity).is_none());
     }
+    #[test]
+    fn conflicting_properties_fail_before_mutation() {
+        use bbui_core::UiEnabled;
+        let mut world = World::new();
+        let initial_entities = world.entities().len();
+        let invalid = WidgetTree::new(WidgetNode::label("value").with_component(UiEnabled(true)));
+        assert!(matches!(
+            invalid.spawn(&mut world, None),
+            Err(crate::WidgetTreeError::ConflictingAttachment { .. })
+        ));
+        assert_eq!(world.entities().len(), initial_entities);
+        let entity = WidgetTree::new(WidgetNode::label("value").with_enabled(false))
+            .spawn(&mut world, None)
+            .unwrap();
+        assert!(invalid.reconcile(&mut world, entity).is_err());
+        assert!(!world.get::<UiEnabled>(entity).unwrap().0);
+        let mut duplicate = WidgetNode::label("value").with_component(Counter(1));
+        duplicate
+            .attachments
+            .push(WidgetAttachment::new(Counter(2)));
+        assert!(
+            WidgetTree::new(duplicate)
+                .reconcile(&mut world, entity)
+                .is_err()
+        );
+        assert!(world.get::<Counter>(entity).is_none());
+    }
+
+    #[test]
+    fn switch_field_and_typed_access_share_one_declaration() {
+        use crate::SwitchVisuals;
+        let mut world = World::new();
+        let mut node = WidgetNode::label("value").with_component(SwitchVisuals::default());
+        node.component_mut::<SwitchVisuals>()
+            .unwrap()
+            .gradient_phase = 0.5;
+        assert_eq!(node.switch_visuals.as_ref().unwrap().gradient_phase, 0.5);
+        let entity = WidgetTree::new(node.clone())
+            .spawn(&mut world, None)
+            .unwrap();
+        assert_eq!(
+            world.get::<SwitchVisuals>(entity),
+            node.switch_visuals.as_ref()
+        );
+        node.switch_visuals = None;
+        WidgetTree::new(node).reconcile(&mut world, entity).unwrap();
+        assert!(world.get::<SwitchVisuals>(entity).is_none());
+    }
 }
