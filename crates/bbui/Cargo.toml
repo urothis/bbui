@@ -35,6 +35,8 @@ bevy = { workspace = true, default-features = false, features = ["web", "webgpu"
 image.workspace = true
 criterion.workspace = true
 stats_alloc.workspace = true
+
+[dev-dependencies]
 serde_json = "=1.0.154"
 
 [[bench]]

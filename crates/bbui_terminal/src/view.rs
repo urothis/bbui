@@ -422,6 +422,7 @@ fn render_terminal_views(
             letter_spacing: LetterSpacing::default(),
             justify: Justify::Left,
             line_break: LineBreak::NoWrap,
+            effect: None,
         };
         let metrics = view.metrics;
         let delta =

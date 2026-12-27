@@ -154,6 +154,12 @@ pub(super) fn reconcile_node(
         }
     }
     if old_props.as_ref() != Some(&props) || (spec_changed && props.layout.is_none()) {
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.enabled != props.enabled)
+        {
+            world.entity_mut(entity).insert(UiEnabled(props.enabled));
+        }
         let mut layout = props.layout.unwrap_or_else(|| layout_for(&node.spec));
         if props.scrollable {
             layout.clip_contents = true;
@@ -261,6 +267,16 @@ pub(super) fn reconcile_node(
                 None => {
                     world.entity_mut(entity).remove::<UiLiveRegion>();
                 }
+            }
+        }
+        if old_props
+            .as_ref()
+            .is_none_or(|old| old.submit_on_enter != props.submit_on_enter)
+        {
+            if props.submit_on_enter {
+                world.entity_mut(entity).insert(UiSubmitOnEnter);
+            } else {
+                world.entity_mut(entity).remove::<UiSubmitOnEnter>();
             }
         }
         if old_props.as_ref().is_none_or(|old| old.role != props.role) {

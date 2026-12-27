@@ -40,6 +40,10 @@ pub enum ThemeColorToken {
     HoverSurface,
     PressedSurface,
     SelectedSurface,
+    AssistantUserSurface,
+    AssistantMessageSurface,
+    AssistantSectionSurface,
+    AssistantSectionBorder,
     DisabledSurface,
     Text,
     MutedText,
@@ -102,12 +106,16 @@ pub enum ThemeColorToken {
 impl ThemeColorToken {
     /// Every built-in semantic color token. Keep this list in sync with
     /// [`Theme::color`] so theme completeness can be checked exhaustively.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 66] = [
         Self::Background,
         Self::Surface,
         Self::HoverSurface,
         Self::PressedSurface,
         Self::SelectedSurface,
+        Self::AssistantUserSurface,
+        Self::AssistantMessageSurface,
+        Self::AssistantSectionSurface,
+        Self::AssistantSectionBorder,
         Self::DisabledSurface,
         Self::Text,
         Self::MutedText,
@@ -519,6 +527,10 @@ impl Theme {
             ThemeColorToken::HoverSurface => self.surface_hover,
             ThemeColorToken::PressedSurface => self.surface_pressed,
             ThemeColorToken::SelectedSurface => self.selection,
+            ThemeColorToken::AssistantUserSurface => self.accent.mix(self.surface, 0.88),
+            ThemeColorToken::AssistantMessageSurface => self.surface.mix(self.background, 0.52),
+            ThemeColorToken::AssistantSectionSurface => self.surface.mix(self.background, 0.14),
+            ThemeColorToken::AssistantSectionBorder => self.border.mix(self.surface, 0.65),
             ThemeColorToken::DisabledSurface => self.disabled_surface,
             ThemeColorToken::Text => self.text,
             ThemeColorToken::MutedText => self.text_muted,

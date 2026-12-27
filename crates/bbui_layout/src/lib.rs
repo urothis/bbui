@@ -380,11 +380,13 @@ pub fn invalidate_ui_layout(world: &mut World, entity: Entity) {
 }
 
 /// Work performed by the most recent layout phase and cumulative totals.
-/// `nodes_processed == 0` means the phase performed no geometry traversal.
+/// `nodes_processed == 0` means the phase performed no full layout traversal.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiLayoutStats {
     pub roots_processed: usize,
     pub nodes_processed: usize,
+    /// Cached descendant geometry shifted by a scroll-only update.
+    pub scroll_translated_nodes: usize,
     pub frames: u64,
     pub idle_frames: u64,
     pub total_roots_processed: u64,
@@ -537,6 +539,8 @@ pub use scroll::apply_routed_scroll_input;
 
 mod compute;
 pub use compute::compute_layout;
+
+mod scroll_translate;
 
 mod changes;
 use changes::*;

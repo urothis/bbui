@@ -33,6 +33,11 @@ pub enum WidgetSpec {
         text: String,
         wrap: bool,
     },
+    Image {
+        asset_id: u64,
+        width: f32,
+        height: f32,
+    },
     Tag {
         tag: Tag,
     },
@@ -169,6 +174,12 @@ pub enum WidgetSpec {
 #[derive(Component)]
 pub(crate) struct IntrinsicLabelText;
 
+/// Displays a registered `bbui_render::ImageRegistry` asset.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct WidgetImage {
+    pub asset_id: u64,
+}
+
 #[derive(Component, Debug, Clone, PartialEq)]
 pub struct WidgetElement {
     pub key: Option<String>,
@@ -183,12 +194,14 @@ pub struct WidgetNode {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
+    pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
@@ -199,12 +212,14 @@ pub(crate) struct WidgetProps {
     pub layout: Option<UiLayoutNode>,
     pub role: Option<String>,
     pub scrollable: bool,
+    pub enabled: bool,
     pub style: Option<UiInlineStyle>,
     pub auto_animations: Option<UiAutoAnimations>,
     pub visual_effects: Option<UiVisualEffects>,
     pub switch_visuals: Option<SwitchVisuals>,
     pub accessible_name: Option<String>,
     pub live_region: Option<UiLiveRegion>,
+    pub submit_on_enter: bool,
     pub tab_selected: Option<bool>,
     pub tab_list: bool,
     pub palette_action_text: Option<crate::commands::PaletteActionText>,
@@ -216,12 +231,14 @@ impl From<&WidgetNode> for WidgetProps {
             layout: node.layout,
             role: node.role.clone(),
             scrollable: node.scrollable,
+            enabled: node.enabled,
             style: node.style.clone(),
             auto_animations: node.auto_animations.clone(),
             visual_effects: node.visual_effects.clone(),
             switch_visuals: node.switch_visuals.clone(),
             accessible_name: node.accessible_name.clone(),
             live_region: node.live_region,
+            submit_on_enter: node.submit_on_enter,
             tab_selected: node.tab_selected,
             tab_list: node.tab_list,
             palette_action_text: node.palette_action_text.clone(),
@@ -238,16 +255,25 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
         }
+    }
+    pub fn image(asset_id: u64, width: f32, height: f32) -> Self {
+        Self::new(WidgetSpec::Image {
+            asset_id,
+            width,
+            height,
+        })
     }
     pub fn column(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Column, children)
@@ -481,12 +507,14 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -514,12 +542,14 @@ impl WidgetNode {
             layout: None,
             role: role.map(str::to_owned),
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -667,12 +697,14 @@ impl WidgetNode {
             layout: None,
             role: None,
             scrollable: false,
+            enabled: true,
             style: None,
             auto_animations: None,
             visual_effects: None,
             switch_visuals: None,
             accessible_name: None,
             live_region: None,
+            submit_on_enter: false,
             tab_selected: None,
             tab_list: false,
             palette_action_text: None,
@@ -946,6 +978,12 @@ impl WidgetNode {
         self.visual_effects = Some(effects);
         self
     }
+    pub fn with_text_effects(mut self, effects: crate::UiTextEffects) -> Self {
+        self.visual_effects
+            .get_or_insert_with(UiVisualEffects::default)
+            .text = Some(effects);
+        self
+    }
     /// Attach state-aware track and thumb effects to either switch shape.
     pub fn with_switch_visuals(mut self, visuals: SwitchVisuals) -> Self {
         self.switch_visuals = Some(visuals);
@@ -960,6 +998,10 @@ impl WidgetNode {
         self.role = Some(role.into());
         self
     }
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
     /// Set the name announced by assistive technology without changing the painted text.
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
@@ -968,6 +1010,10 @@ impl WidgetNode {
     /// Announce changes to this node using the host accessibility bridge.
     pub fn with_live_region(mut self, region: UiLiveRegion) -> Self {
         self.live_region = Some(region);
+        self
+    }
+    pub fn with_submit_on_enter(mut self) -> Self {
+        self.submit_on_enter = true;
         self
     }
     /// Mark this control as a selectable tab.

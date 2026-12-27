@@ -10,6 +10,7 @@ bevy_asset = "=0.20.1"
 bevy_camera = "=0.20.1"
 bevy_ecs.workspace = true
 bevy_image = "=0.20.1"
+bevy_render = "=0.20.1"
 bevy_tasks = "=0.20.1"
 bevy_time = "=0.20.1"
 bevy_text = { version = "=0.20.1", default-features = false }
@@ -22,6 +23,9 @@ bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
+pulldown-cmark = "=0.13.6"
+merman = { version = "=0.12.1", default-features = false, features = ["all-diagrams", "complete-svg-elk", "math", "outlined-svg", "bundled-fonts"] }
+latex-rust = "=3.0.3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "=0.3.107", features = ["Navigator", "Window"] }

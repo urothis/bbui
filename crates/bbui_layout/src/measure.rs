@@ -157,7 +157,14 @@ pub(super) fn measure_content_with_available_uncached(
                 + style.padding.top
                 + style.padding.bottom,
         ],
-        UiLayoutMode::Inline => inline_measure(&sizes, style.gap, f32::INFINITY, style.padding),
+        UiLayoutMode::Inline => inline_measure(
+            world,
+            children,
+            &sizes,
+            style.gap,
+            child_available[0],
+            style.padding,
+        ),
         UiLayoutMode::Column | UiLayoutMode::Leaf => [
             sizes.iter().map(|size| size[0]).fold(0.0, f32::max)
                 + style.padding.left

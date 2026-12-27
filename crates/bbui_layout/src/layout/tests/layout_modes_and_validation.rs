@@ -84,6 +84,59 @@ pub(super) fn grid_and_inline_layout_produce_bounded_children() {
 }
 
 #[test]
+pub(super) fn wrapped_inline_height_keeps_following_content_below_all_lines() {
+    let mut world = World::new();
+    let (_, parent) = root(&mut world, Rect::new(0.0, 0.0, 100.0, 150.0));
+    world.entity_mut(parent).insert(UiLayoutNode {
+        mode: UiLayoutMode::Column,
+        padding: UiEdges::ZERO,
+        gap: 0.0,
+        ..UiLayoutNode::default()
+    });
+    let inline = world
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                mode: UiLayoutMode::Inline,
+                size: UiSize {
+                    width: UiLength::Fill(1.0),
+                    height: UiLength::Auto,
+                },
+                gap: 2.0,
+                ..UiLayoutNode::default()
+            },
+        ))
+        .id();
+    set_parent(&mut world, inline, parent).unwrap();
+    let words: Vec<_> = (0..3)
+        .map(|_| {
+            let child = world
+                .spawn((
+                    UiNode,
+                    UiLayoutNode::leaf(UiLength::Px(60.0), UiLength::Px(20.0)),
+                ))
+                .id();
+            set_parent(&mut world, child, inline).unwrap();
+            child
+        })
+        .collect();
+    let following = world
+        .spawn((
+            UiNode,
+            UiLayoutNode::leaf(UiLength::Px(40.0), UiLength::Px(20.0)),
+        ))
+        .id();
+    set_parent(&mut world, following, parent).unwrap();
+    compute_layout(&mut world);
+    let inline_rect = world.get::<UiLayoutResult>(inline).unwrap().rect;
+    let last_rect = world.get::<UiLayoutResult>(words[2]).unwrap().rect;
+    let following_rect = world.get::<UiLayoutResult>(following).unwrap().rect;
+    assert!(inline_rect.height >= 64.0);
+    assert!(last_rect.bottom() <= inline_rect.bottom());
+    assert!(following_rect.y >= inline_rect.bottom());
+}
+
+#[test]
 pub(super) fn generated_flex_grid_and_scroll_bounds_match_paint_and_hit_clips() {
     fn check_bounds(world: &World, children: &[Entity], clip: Rect) -> (usize, usize) {
         let mut visible = 0;

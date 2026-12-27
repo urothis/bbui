@@ -267,6 +267,7 @@ pub(in crate::actions) fn paint_text_editor(
                         LineBreak::NoWrap
                     },
                 ),
+                effect: None,
             }),
         },
     ));

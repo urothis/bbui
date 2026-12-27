@@ -115,7 +115,20 @@ pub(in crate::actions) fn collect_widget_paint_full(
             continue;
         };
         let role = world.get::<UiRole>(entity).map(|role| role.0.as_str());
-        let is_box = matches!(role, Some("box" | "alert" | "skeleton"));
+        let is_box = matches!(
+            role,
+            Some(
+                "box"
+                    | "alert"
+                    | "skeleton"
+                    | "assistant-user-message"
+                    | "assistant-message"
+                    | "assistant-response-part"
+                    | "assistant-composer"
+                    | "assistant-tool"
+                    | "assistant-code-block"
+            )
+        );
         let editor_frame = role.is_some_and(|role| {
             matches!(
                 role,
@@ -133,6 +146,9 @@ pub(in crate::actions) fn collect_widget_paint_full(
             && world.get::<Button>(entity).is_none()
             && world.get::<IconButton>(entity).is_none()
             && world.get::<Label>(entity).is_none()
+            && world
+                .get::<crate::declarative::WidgetImage>(entity)
+                .is_none()
             && world.get::<Tag>(entity).is_none()
             && world.get::<Badge>(entity).is_none()
             && world.get::<KeyboardHint>(entity).is_none()

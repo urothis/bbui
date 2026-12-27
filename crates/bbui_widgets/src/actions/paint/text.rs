@@ -24,6 +24,7 @@ pub(in crate::actions) fn styled_text_primitive(
             } else {
                 LineBreak::NoWrap
             },
+            effect: None,
         }),
     }
 }

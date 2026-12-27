@@ -144,6 +144,7 @@ pub(super) fn wrapped_text_uses_explicit_width_and_linebreak_rule() {
                     letter_spacing: LetterSpacing::Px(2.0),
                     justify: Justify::Right,
                     line_break: LineBreak::AnyCharacter,
+                    effect: None,
                 }),
             },
         }]);

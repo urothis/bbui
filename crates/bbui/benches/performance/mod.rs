@@ -1,3 +1,4 @@
+pub mod assistant;
 pub mod chrome;
 pub mod commands;
 pub mod exact_numeric;

@@ -178,16 +178,30 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 theme,
                 wrapped_label,
             );
-            if wrapped_label
-                && let Primitive::TextWrapped {
-                    max_width,
-                    style: Some(style),
-                    ..
-                } = &mut primitive
+            if let Primitive::TextWrapped {
+                max_width,
+                style: Some(style),
+                ..
+            } = &mut primitive
             {
-                *max_width = rect.width.max(1.0);
-                if centered_label {
-                    style.justify = bevy_text::Justify::Center;
+                if wrapped_label {
+                    *max_width = rect.width.max(1.0);
+                    if centered_label {
+                        style.justify = bevy_text::Justify::Center;
+                    }
+                }
+                if let Some(effect) = world
+                    .get::<UiVisualEffects>(entity)
+                    .and_then(|effects| effects.text.as_ref())
+                {
+                    style.effect = Some(TextEffectRender {
+                        colors: effect.colors.map(|color| color.resolve(theme)),
+                        fill: effect.fill,
+                        outline_width: effect.outline_width,
+                        glow_radius: effect.glow_radius,
+                        glow_strength: effect.glow_strength,
+                        cycle_seconds: effect.cycle_seconds,
+                    });
                 }
             }
             camera_items.push(item(clip, z, primitive));
@@ -566,15 +580,20 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
         return true;
     }
     if let Some(area) = world.get::<TextArea>(entity) {
-        camera_items.push(item(
-            clip,
-            z,
-            Primitive::RoundedRect {
-                rect: ClipRect::from(rect),
-                radius: theme.corner_radius,
-                color: theme.surface,
-            },
-        ));
+        let composer_input = world
+            .get::<UiRole>(entity)
+            .is_some_and(|role| role.0 == "assistant-composer-input");
+        if !composer_input {
+            camera_items.push(item(
+                clip,
+                z,
+                Primitive::RoundedRect {
+                    rect: ClipRect::from(rect),
+                    radius: theme.corner_radius,
+                    color: theme.surface,
+                },
+            ));
+        }
         let live_text = world
             .get::<TextBuffer>(entity)
             .map_or(area.field.text.as_str(), TextBuffer::as_str);
@@ -598,6 +617,31 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             },
             camera_items,
         );
+        if composer_input && live_text.is_empty() {
+            let origin = world
+                .get::<UiTextLayout>(entity)
+                .and_then(UiTextLayout::text_origin)
+                .unwrap_or([
+                    rect.x + theme.spacing.editor.padding_x,
+                    rect.y + theme.spacing.editor.padding_y,
+                ]);
+            camera_items.push(item(
+                clip,
+                z.saturating_add(3),
+                styled_text_primitive_for_entity(
+                    world,
+                    entity,
+                    clip,
+                    TextPlacement {
+                        origin,
+                        text: "Ask anything…".into(),
+                    },
+                    theme.text_muted,
+                    theme,
+                    false,
+                ),
+            ));
+        }
         return true;
     }
     false

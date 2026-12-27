@@ -224,20 +224,36 @@ pub(super) fn align_child(
 }
 
 pub(super) fn inline_measure(
+    world: &World,
+    children: &[Entity],
     sizes: &[[f32; 2]],
     gap: f32,
     max_width: f32,
     padding: UiEdges,
 ) -> [f32; 2] {
+    let mut line_width = 0.0_f32;
+    let mut line_height = 0.0_f32;
+    let mut measured_width = 0.0_f32;
+    let mut measured_height = 0.0_f32;
+    for (child, size) in children.iter().zip(sizes) {
+        let margin = world
+            .get::<UiLayoutNode>(*child)
+            .map_or(UiEdges::ZERO, |node| node.margin.sanitized());
+        let width = (size[0] + margin.left + margin.right).min(max_width);
+        let height = size[1] + margin.top + margin.bottom;
+        if line_width > 0.0 && line_width + width > max_width {
+            measured_width = measured_width.max((line_width - gap).max(0.0));
+            measured_height += line_height + gap;
+            line_width = 0.0;
+            line_height = 0.0;
+        }
+        line_width += width + gap;
+        line_height = line_height.max(height);
+    }
+    measured_width = measured_width.max((line_width - gap).max(0.0));
     [
-        sizes.iter().map(|size| size[0]).sum::<f32>()
-            + gap * sizes.len().saturating_sub(1) as f32
-            + padding.left
-            + padding.right,
-        sizes.iter().map(|size| size[1]).fold(0.0, f32::max)
-            + padding.top
-            + padding.bottom
-            + max_width.min(0.0),
+        measured_width + padding.left + padding.right,
+        measured_height + line_height + padding.top + padding.bottom,
     ]
 }
 

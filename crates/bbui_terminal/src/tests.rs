@@ -173,6 +173,7 @@ fn styled_output_paints_background_underline_and_bold_text() -> Result<(), Termi
         letter_spacing: bevy::text::LetterSpacing::default(),
         justify: bevy::text::Justify::Left,
         line_break: bevy::text::LineBreak::NoWrap,
+        effect: None,
     };
     let (items, _) = terminal.paint_with_text_style(
         ClipRect {

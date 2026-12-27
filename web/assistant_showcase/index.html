@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BBUI Assistant Showcase</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #17191d; }
+    body { display: grid; place-items: center; overflow: hidden; }
+    #bbui-assistant-canvas { width: min(100vw, 1120px); height: min(100vh, 1040px); display: block; }
+    #status { position: fixed; left: 16px; bottom: 12px; color: #bbc2cc; font: 12px system-ui; }
+  </style>
+</head>
+<body>
+  <canvas id="bbui-assistant-canvas" aria-label="Interactive BBUI assistant showcase"></canvas>
+  <div id="status" role="status">Loading WebGPU showcase…</div>
+  <script type="module">
+    import init from "./pkg/assistant_showcase.js";
+    const status = document.getElementById("status");
+    try {
+      const compressed = await fetch("./pkg/assistant_showcase_bg.wasm.gz");
+      if (!compressed.ok) throw new Error(`WASM download failed: ${compressed.status}`);
+      const wasm = await new Response(compressed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      await init({ module_or_path: wasm });
+      status.remove();
+    } catch (error) {
+      status.textContent = `Could not start the WebGPU showcase: ${error}`;
+    }
+  </script>
+</body>
+</html>

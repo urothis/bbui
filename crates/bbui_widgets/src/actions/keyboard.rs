@@ -194,6 +194,23 @@ pub(super) fn handle_key(
     modifiers: UiModifiers,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if key == UiKeyCode::Enter
+        && !modifiers.shift
+        && !modifiers.control
+        && !modifiers.super_key
+        && world.get::<UiSubmitOnEnter>(target).is_some()
+    {
+        let composing = world
+            .get::<UiTextBuffer>(target)
+            .is_some_and(|buffer| buffer.0.composition().is_some())
+            || world
+                .get::<TextBuffer>(target)
+                .is_some_and(|buffer| buffer.composition().is_some());
+        if !composing {
+            emitted.push(WidgetEvent::Activated { target });
+        }
+        return;
+    }
     if let Some(tabs) = world.get::<ChoiceTabs>(target) {
         if tabs.options.is_empty() {
             return;
@@ -564,5 +581,45 @@ pub(super) fn handle_key(
                 after: WidgetValue::Option(radio.selected),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod submit_tests {
+    use super::*;
+
+    #[test]
+    fn enter_submits_only_when_composition_is_idle() {
+        let mut world = World::new();
+        let target = world
+            .spawn((UiTextBuffer(TextBuffer::new("draft")), UiSubmitOnEnter))
+            .id();
+        let mut emitted = Vec::new();
+        handle_key(
+            &mut world,
+            target,
+            UiKeyCode::Enter,
+            UiModifiers::default(),
+            &mut emitted,
+        );
+        assert!(matches!(
+            emitted.as_slice(),
+            [WidgetEvent::Activated { .. }]
+        ));
+
+        emitted.clear();
+        world
+            .get_mut::<UiTextBuffer>(target)
+            .unwrap()
+            .0
+            .set_composition("candidate", None);
+        handle_key(
+            &mut world,
+            target,
+            UiKeyCode::Enter,
+            UiModifiers::default(),
+            &mut emitted,
+        );
+        assert!(emitted.is_empty());
     }
 }

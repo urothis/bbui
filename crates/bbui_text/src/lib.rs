@@ -30,7 +30,7 @@ pub use layout::{
 };
 pub use text_buffer::{
     CaretAffinity, ImeComposition, TextBuffer, TextCaretPosition, TextRange, UiExternalClipboard,
-    UiMultiline, UiReadOnly, UiTextBuffer,
+    UiMultiline, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
 };
 pub use ui_layout::{
     UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
@@ -195,6 +195,13 @@ fn process_key(
     edit_time: Option<f64>,
 ) {
     let primary = modifiers.control || modifiers.super_key;
+    if key == UiKeyCode::Enter
+        && !modifiers.shift
+        && !primary
+        && world.get::<UiSubmitOnEnter>(target).is_some()
+    {
+        return;
+    }
     let read_only = is_read_only(world, target);
     let external_clipboard = world.get::<UiExternalClipboard>(target).is_some();
     let mut text_layout = world.get::<UiTextLayout>(target).cloned();
@@ -363,6 +370,40 @@ mod tests {
             repeat: false,
             modifiers,
         }
+    }
+
+    #[test]
+    fn submit_on_enter_preserves_shift_enter_newline() {
+        let mut world = World::new();
+        world.init_resource::<UiRoutedEvents>();
+        let target = world
+            .spawn((
+                UiTextBuffer(TextBuffer::new("hello")),
+                UiMultiline,
+                UiSubmitOnEnter,
+            ))
+            .id();
+        world.resource_mut::<UiRoutedEvents>().events =
+            vec![key(target, UiKeyCode::Enter, UiModifiers::default())];
+        process_text_events(&mut world);
+        assert_eq!(
+            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
+            "hello"
+        );
+
+        world.resource_mut::<UiRoutedEvents>().events = vec![key(
+            target,
+            UiKeyCode::Enter,
+            UiModifiers {
+                shift: true,
+                ..UiModifiers::default()
+            },
+        )];
+        process_text_events(&mut world);
+        assert_eq!(
+            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
+            "hello\n"
+        );
     }
 
     #[test]
