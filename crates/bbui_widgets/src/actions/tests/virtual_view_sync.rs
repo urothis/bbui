@@ -113,6 +113,15 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
     world.increment_change_tick();
     sync_collection_views(&mut world);
     sync_file_browser_items(&mut world);
+    let scans = world.resource::<CollectionSyncGate>().scans;
+    sync_collection_views(&mut world);
+    assert_eq!(world.resource::<CollectionSyncGate>().scans, scans);
+    let unrelated_layout = *world.get::<UiLayoutResult>(collection_owner).unwrap();
+    let unrelated = world.spawn(unrelated_layout).id();
+    world.increment_change_tick();
+    world.get_mut::<UiLayoutResult>(unrelated).unwrap().rect.x += 1.0;
+    sync_collection_views(&mut world);
+    assert_eq!(world.resource::<CollectionSyncGate>().scans, scans);
     assert_eq!(
         world
             .get_resource_change_ticks::<WidgetCollectionItems>()
@@ -181,6 +190,25 @@ pub(super) fn virtual_collection_and_browser_sync_skip_idle_work_and_only_rewrit
         .collect::<Vec<_>>();
     assert_eq!(changed_browser_rows, [selected_path]);
 
+    let scans = world.resource::<CollectionSyncGate>().scans;
+    world
+        .get_mut::<UiLayoutResult>(collection_owner)
+        .unwrap()
+        .rect
+        .height = 180.0;
+    sync_collection_views(&mut world);
+    assert!(world.resource::<CollectionSyncGate>().scans > scans);
+    world.add_observer(mark_widget_view_input_removed::<ListModel<String>>);
+    world.despawn(collection_owner);
+    world.clear_trackers();
+    sync_collection_views(&mut world);
+    assert!(
+        !world
+            .resource::<WidgetCollectionItems>()
+            .items
+            .contains_key(&collection_owner)
+    );
+
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -237,6 +265,54 @@ pub(super) fn data_table_sync_prunes_keys_for_a_wide_and_tall_viewport() {
         .len();
     assert_eq!(cached_count, cells.len() + headers.len());
     assert!(cells.len() > 1_000);
+    sync_data_table_views(app.world_mut());
+    let scans = app
+        .world()
+        .resource::<crate::actions::table_sync::TableSyncGate>()
+        .scans;
+    sync_data_table_views(app.world_mut());
+    assert_eq!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans,
+        scans
+    );
+    let unrelated_layout = *app.world().get::<UiLayoutResult>(owner).unwrap();
+    let unrelated = app.world_mut().spawn(unrelated_layout).id();
+    app.world_mut().increment_change_tick();
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(unrelated)
+        .unwrap()
+        .rect
+        .x += 1.0;
+    sync_data_table_views(app.world_mut());
+    assert_eq!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans,
+        scans
+    );
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(owner)
+        .unwrap()
+        .rect
+        .width = 800.0;
+    sync_data_table_views(app.world_mut());
+    assert!(
+        app.world()
+            .resource::<crate::actions::table_sync::TableSyncGate>()
+            .scans
+            > scans
+    );
+    app.world_mut().despawn(owner);
+    app.world_mut().clear_trackers();
+    sync_data_table_views(app.world_mut());
+    assert!(
+        !app.world()
+            .resource::<WidgetDataTableItems>()
+            .items
+            .contains_key(&owner)
+    );
 }
 
 #[test]

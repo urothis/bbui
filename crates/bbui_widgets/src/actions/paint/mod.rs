@@ -23,6 +23,9 @@ use switches::*;
 mod entity_menus;
 use entity_menus::*;
 
+mod fitted_text;
+pub use fitted_text::{FittedText, paint_fitted_text, paint_fitted_text_with_measured_width};
+
 mod entity_text;
 use entity_text::*;
 
@@ -81,5 +84,5 @@ pub(super) use curve::*;
 mod node_graph;
 pub(super) use node_graph::*;
 
-mod text;
+pub(super) mod text;
 pub(super) use text::*;

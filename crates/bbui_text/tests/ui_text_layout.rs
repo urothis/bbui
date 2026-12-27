@@ -6,7 +6,7 @@ use bbui_layout::{
     LayoutPlugin, Rect, UiIntrinsicSize, UiLayoutMode, UiLayoutNode, UiLayoutResult, UiLayoutRoot,
     UiLength, UiSize,
 };
-use bbui_style::StylePlugin;
+use bbui_style::{StylePlugin, UiBaseLayoutNode};
 use bbui_text::{TextBuffer, UiMultiline, UiTextLayout, measure_text_intrinsics};
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -304,4 +304,63 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
         .caret_rect(wrap_upstream)
         .unwrap();
     assert!((wrap_upstream_caret.y - line_end.y).abs() < 0.1);
+}
+
+#[test]
+fn changing_parent_baseline_alignment_remeasures_child_text_once() {
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin, StylePlugin, bbui_text::TextPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    let root = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0.0, 0.0, 160.0, 80.0), 1.0),
+            UiLayoutNode::column(0.0),
+        ))
+        .id();
+    let row = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                mode: UiLayoutMode::Inline,
+                size: UiSize {
+                    width: UiLength::Px(160.0),
+                    height: UiLength::Auto,
+                },
+                align_items: bbui_layout::UiAlign::Baseline,
+                ..Default::default()
+            },
+        ))
+        .id();
+    set_parent(app.world_mut(), row, root).unwrap();
+    let label = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::leaf(UiLength::Auto, UiLength::Auto),
+            TextBuffer::new("value"),
+            UiTextLayout::default(),
+        ))
+        .id();
+    set_parent(app.world_mut(), label, row).unwrap();
+    app.update();
+    assert!(app.world().get::<bbui_layout::UiBaseline>(label).is_some());
+
+    app.world_mut()
+        .get_mut::<UiBaseLayoutNode>(row)
+        .unwrap()
+        .0
+        .align_items = bbui_layout::UiAlign::Start;
+    app.update();
+    assert!(app.world().get::<bbui_layout::UiBaseline>(label).is_none());
+
+    app.world_mut()
+        .get_mut::<UiBaseLayoutNode>(row)
+        .unwrap()
+        .0
+        .align_items = bbui_layout::UiAlign::Baseline;
+    app.update();
+    assert!(app.world().get::<bbui_layout::UiBaseline>(label).is_some());
 }

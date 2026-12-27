@@ -3,7 +3,7 @@
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLength};
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
 
-use crate::{WidgetNode, WidgetSpec};
+use crate::{UiTextEffects, WidgetNode, WidgetSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EmptyAlignment {
@@ -31,6 +31,7 @@ pub struct EmptyState {
     pub alignment: EmptyAlignment,
     pub surface: EmptySurface,
     pub compact: bool,
+    pub title_effects: Option<UiTextEffects>,
 }
 
 impl EmptyState {
@@ -44,6 +45,7 @@ impl EmptyState {
             alignment: EmptyAlignment::Center,
             surface: EmptySurface::Plain,
             compact: false,
+            title_effects: None,
         }
     }
 
@@ -103,6 +105,11 @@ impl EmptyState {
         self
     }
 
+    pub fn title_effects(mut self, effects: UiTextEffects) -> Self {
+        self.title_effects = Some(effects);
+        self
+    }
+
     pub fn view(&self) -> WidgetNode {
         let mut heading = UiInlineStyle::default();
         heading.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Text);
@@ -122,21 +129,17 @@ impl EmptyState {
             };
             children.push(self.keyed(media, "media"));
         }
-        children.push(
-            self.keyed(
-                self.text_aligned(WidgetNode::label(&self.title).with_style(heading))
-                    .with_height(UiLength::Px(if self.compact { 24.0 } else { 30.0 })),
-                "title",
-            ),
-        );
+        let mut title =
+            self.text_aligned(WidgetNode::wrapped_label(&self.title).with_style(heading));
+        if let Some(effects) = &self.title_effects {
+            title = title.with_text_effects(effects.clone());
+        }
+        children.push(self.keyed(title, "title"));
         if !self.description.is_empty() {
-            children.push(
-                self.keyed(
-                    self.text_aligned(WidgetNode::label(&self.description).with_style(detail))
-                        .with_height(UiLength::Px(27.0)),
-                    "description",
-                ),
-            );
+            children.push(self.keyed(
+                self.text_aligned(WidgetNode::wrapped_label(&self.description).with_style(detail)),
+                "description",
+            ));
         }
         if let Some(action) = &self.action {
             children.push(self.keyed(self.slot_aligned(action.clone()), "action"));
@@ -144,7 +147,6 @@ impl EmptyState {
         let mut style = UiInlineStyle::default();
         match self.surface {
             EmptySurface::Plain => {
-                style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Background);
                 style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(0.0));
             }
             EmptySurface::Filled => {
@@ -158,8 +160,8 @@ impl EmptyState {
                 style.set(UiStyleProperty::CornerRadius, UiStyleValue::Scalar(8.0));
             }
         }
-        self.keyed(WidgetNode::column(children), "state")
-            .with_role("box")
+        let state = self
+            .keyed(WidgetNode::column(children), "state")
             .with_accessible_name(&self.title)
             .with_layout(UiLayoutNode {
                 align_items: UiAlign::Stretch,
@@ -168,7 +170,12 @@ impl EmptyState {
             .with_style(style)
             .with_width(UiLength::Fill(1.0))
             .with_padding(UiEdges::all(if self.compact { 16.0 } else { 28.0 }))
-            .with_gap(if self.compact { 6.0 } else { 10.0 })
+            .with_gap(if self.compact { 6.0 } else { 10.0 });
+        if self.surface == EmptySurface::Plain {
+            state
+        } else {
+            state.with_role("box")
+        }
     }
 }
 
@@ -205,6 +212,14 @@ mod tests {
             assert_eq!(child.role.as_deref(), Some("centered-label"));
         }
         assert_eq!(node.layout.unwrap().align_items, UiAlign::Stretch);
+        assert!(matches!(
+            node.children[1].spec,
+            WidgetSpec::Label { wrap: true, .. }
+        ));
+        assert!(matches!(
+            node.children[2].spec,
+            WidgetSpec::Label { wrap: true, .. }
+        ));
         assert_eq!(
             node.children[3].layout.unwrap().justify_content,
             UiJustify::Center
@@ -214,5 +229,6 @@ mod tests {
             .view();
         assert_ne!(leading.children[0].role.as_deref(), Some("centered-label"));
         assert_eq!(leading.layout.unwrap().align_items, UiAlign::Stretch);
+        assert_ne!(leading.role.as_deref(), Some("box"));
     }
 }

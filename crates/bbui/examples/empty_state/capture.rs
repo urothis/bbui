@@ -96,6 +96,15 @@ fn assert_text_alignment(world: &World) {
     let card = rect("empty:recent:state");
     let title = rect("empty:recent:title");
     assert!((title.x - card.x - 16.0).abs() < 1.0);
+    let search_description = rect("empty:search:description");
+    assert!(search_description.height > 27.0, "description should wrap");
+    let search_title = rect("empty:search:title");
+    assert!(search_title.height > 30.0, "title should wrap");
+    let compact_description = rect("empty:recent:description");
+    assert!(
+        compact_description.height > 27.0,
+        "compact copy should wrap"
+    );
 }
 
 fn new_app(kind: ThemeKind) -> (App, Handle<Image>) {

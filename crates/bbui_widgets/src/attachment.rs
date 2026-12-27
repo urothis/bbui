@@ -135,11 +135,11 @@ impl Attachment {
             ..UiLayoutNode::column(0.0)
         })
         .with_style(style)
-        .with_width(UiLength::Px(if self.axis == AttachmentAxis::Vertical {
-            220.0
+        .with_width(if self.axis == AttachmentAxis::Vertical {
+            UiLength::Fill(1.0)
         } else {
-            46.0
-        }))
+            UiLength::Px(46.0)
+        })
         .with_height(UiLength::Px(if self.axis == AttachmentAxis::Vertical {
             126.0
         } else {
@@ -159,9 +159,13 @@ impl Attachment {
         status_style.set_color_token(UiStyleProperty::Foreground, self.status.color());
         let mut content = vec![
             self.keyed(WidgetNode::label(&self.name), "name")
+                .with_role("ellipsis-label")
+                .with_width(UiLength::Fill(1.0))
                 .with_height(UiLength::Px(22.0))
                 .with_style(heading),
             self.keyed(WidgetNode::label(&self.description), "description")
+                .with_role("ellipsis-label")
+                .with_width(UiLength::Fill(1.0))
                 .with_height(UiLength::Px(20.0))
                 .with_style(detail),
             self.keyed(WidgetNode::label(self.status.label()), "status")
@@ -177,16 +181,24 @@ impl Attachment {
                     .with_height(UiLength::Px(8.0)),
             );
         }
+        let actions = (!self.actions.is_empty()).then(|| {
+            self.keyed(WidgetNode::row(self.actions.clone()), "actions")
+                .with_gap(6.0)
+        });
+        if self.axis == AttachmentAxis::Horizontal
+            && let Some(actions) = &actions
+        {
+            content.push(actions.clone());
+        }
         let content = self
             .keyed(WidgetNode::column(content), "content")
-            .with_gap(2.0)
+            .with_gap(4.0)
             .with_width(UiLength::Fill(1.0));
         let mut children = vec![self.media_view(), content];
-        if !self.actions.is_empty() {
-            children.push(
-                self.keyed(WidgetNode::row(self.actions.clone()), "actions")
-                    .with_gap(6.0),
-            );
+        if self.axis == AttachmentAxis::Vertical
+            && let Some(actions) = actions
+        {
+            children.push(actions);
         }
         let mut style = UiInlineStyle::default();
         style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
@@ -202,11 +214,7 @@ impl Attachment {
             .with_role("box")
             .with_accessible_name(format!("{}: {}", self.name, self.status.label()))
             .with_style(style)
-            .with_width(UiLength::Px(if self.axis == AttachmentAxis::Vertical {
-                244.0
-            } else {
-                440.0
-            }))
+            .with_width(UiLength::Fill(1.0))
             .with_padding(UiEdges::all(11.0))
             .with_gap(10.0);
         if let Some(effects) = &self.effects {
@@ -244,6 +252,23 @@ mod tests {
                 .children
                 .iter()
                 .any(|child| child.key.as_deref() == Some("attachment:failed:progress"))
+        );
+    }
+
+    #[test]
+    fn card_and_preview_fill_the_available_container() {
+        let horizontal = Attachment::new("long-document-name.pdf", "PDF").view();
+        assert_eq!(horizontal.layout.unwrap().size.width, UiLength::Fill(1.0));
+        assert_eq!(
+            horizontal.children[1].children[0].role.as_deref(),
+            Some("ellipsis-label")
+        );
+        let vertical = Attachment::new("cover.png", "PNG")
+            .axis(AttachmentAxis::Vertical)
+            .view();
+        assert_eq!(
+            vertical.children[0].layout.unwrap().size.width,
+            UiLength::Fill(1.0)
         );
     }
 }

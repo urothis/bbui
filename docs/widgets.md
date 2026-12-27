@@ -33,6 +33,34 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Display text effects
+
+Apply `UiTextEffects` to a display label to color the shapes of its letters. Fill, outline, and glow may be combined. The four colors can be fixed `Rgba` values or `ThemeColorToken`s. The gradient covers the shaped text block, including wrapped lines, and completes one cycle in `cycle_seconds`. A zero duration or `UiReducedMotion(true)` holds the palette still. This is intended for short display text; editable fields and message body text keep their normal text rendering.
+
+```rust
+let effect = UiTextEffects::gradient([blue, violet, pink, cyan])
+    .with_outline(1.0)
+    .with_glow(6.0, 0.25)
+    .with_cycle(2.0);
+WidgetNode::wrapped_label("A colorful heading")
+    .with_text_effects(effect);
+
+// A hollow outline with the center left transparent:
+WidgetNode::label("Outlined heading")
+    .with_text_effects(
+        UiTextEffects::gradient([blue, violet, pink, cyan])
+            .with_fill(false)
+            .with_outline(1.5)
+    );
+```
+
+`UiVisualEffects::with_text` supplies the same effect for an existing declarative node. A host-registered generated component can return a label with `.with_text_effects(...)`; BBUI never accepts arbitrary gradient shader code or unapproved widget types from generated data. Bevy shapes and lays out the text; BBUI caches a glyph mask and GPU material. Color glyphs stay on Bevy's native path. Mask creation runs when text or layout changes, while the palette moves entirely in the shader. Active and recently used masks share a bounded 32 MiB cache. See the [live gallery](visuals/examples/text-effects.png) and [two-second 60 fps cycle](visuals/animations/text-effects.webp). Regenerate them with:
+
+```sh
+BBUI_TEXT_EFFECT_CAPTURE_DIR=/tmp/bbui-text-effects-frames cargo test -p bbui --example text_effects capture_text_effects -- --ignored
+python3 scripts/encode_assistant_animation.py /tmp/bbui-text-effects-frames docs/visuals/animations/text-effects.webp
+```
+
 ## Switches, steppers, and sidebars
 
 `WidgetNode::switch(label, checked)` presents the existing checkbox
@@ -133,7 +161,7 @@ Enable the `terminal` feature to add a focusable VT viewport to a BBUI layout no
 
 ## Empty views
 
-`EmptyState::new(title, description)` builds a reusable empty search, collection, or file view. Add `.media(WidgetNode)` and `.action(WidgetNode)` slots, choose `.surface(EmptySurface::Outlined)` or `.compact()`, then mount `.view()`. Set `.id(stable_id)` when the subtree will be reconciled; supplied actions keep their normal BBUI events and keyboard behavior.
+`EmptyState::new(title, description)` builds a reusable empty search, collection, or file view. Add `.media(WidgetNode)` and `.action(WidgetNode)` slots, choose `.surface(EmptySurface::Outlined)` or `.compact()`, then mount `.view()`. Titles and descriptions wrap to the available width; the default plain surface is transparent so it can sit inside another panel. Set `.id(stable_id)` when the subtree will be reconciled; supplied actions keep their normal BBUI events and keyboard behavior.
 
 ## Loading placeholders
 
@@ -141,7 +169,7 @@ Use `Skeleton::rectangle(width, height)`, `Skeleton::circle(diameter)`, or `Skel
 
 ## Attachments
 
-`Attachment::new(name, description)` accepts `.media(WidgetNode)` and any number of `.action(WidgetNode)` slots. Set `.status(AttachmentStatus::Uploading).progress(0.62)` to show the existing progress widget; use `AttachmentAxis::Vertical` for a media tile. Effects, event handling, and upload state remain with the host. Set `.id(stable_id)` when reconciling multiple attachments.
+`Attachment::new(name, description)` accepts `.media(WidgetNode)` and any number of `.action(WidgetNode)` slots. Cards fill their container, and long names and descriptions truncate visually while retaining their full accessible text. Set `.status(AttachmentStatus::Uploading).progress(0.62)` to show the existing progress widget; use `AttachmentAxis::Vertical` for a media tile. Effects, event handling, and upload state remain with the host. Set `.id(stable_id)` when reconciling multiple attachments.
 
 ## Editing families
 
@@ -184,3 +212,16 @@ let tag = WidgetNode::tag(Tag::new("Processing").with_fill_gradient([
 ]));
 // Bind a MotionClip to the mounted tag entity with indicator_fill_phase_binding().
 ```
+
+## Declarative component ownership
+
+Use `WidgetNode::with_component` for extension components. Calling the builder
+again with the same type replaces the declaration. Reconciliation preserves
+live state for an unchanged declaration and removes components that leave
+the declaration. Use `with_enabled` for enabled state and the widget’s own
+builder for control data. A duplicate entry in `attachments` or a conflict
+with a tree-owned component returns `WidgetTreeError::ConflictingAttachment`
+before mounting or updating the tree.
+
+The public `switch_visuals` and `palette_action_text` fields are also available
+through `component` and `component_mut`. Both access paths edit the same value.

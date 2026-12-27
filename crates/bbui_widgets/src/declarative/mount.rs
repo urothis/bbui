@@ -10,7 +10,154 @@ pub(super) fn validate_node(node: &WidgetNode) -> Result<(), WidgetTreeError> {
 
 pub(super) fn validate_node_shallow(node: &WidgetNode) -> Result<(), WidgetTreeError> {
     validate_sibling_keys(node)?;
+    validate_attachments(node)?;
     validate_spec(node)
+}
+
+fn owns_focus(node: &WidgetNode) -> bool {
+    matches!(
+        &node.spec,
+        WidgetSpec::Button { .. }
+            | WidgetSpec::IconButton { .. }
+            | WidgetSpec::IconButtonAsset { .. }
+            | WidgetSpec::Checkbox { .. }
+            | WidgetSpec::RadioGroup { .. }
+            | WidgetSpec::Number { .. }
+            | WidgetSpec::ExactNumber { .. }
+            | WidgetSpec::Slider { .. }
+            | WidgetSpec::SliderRange { .. }
+            | WidgetSpec::Panel { .. }
+            | WidgetSpec::TextField { .. }
+            | WidgetSpec::InputGroup { .. }
+            | WidgetSpec::TextArea { .. }
+            | WidgetSpec::Dropdown { .. }
+            | WidgetSpec::Menu { .. }
+            | WidgetSpec::FileBrowser { .. }
+            | WidgetSpec::ColorRamp { .. }
+            | WidgetSpec::HsvColor { .. }
+            | WidgetSpec::CurveEditor { .. }
+            | WidgetSpec::List { .. }
+            | WidgetSpec::Tree { .. }
+            | WidgetSpec::PreviewGrid { .. }
+            | WidgetSpec::DataTable { .. }
+            | WidgetSpec::NodeGraph { .. }
+            | WidgetSpec::Canvas { .. }
+    )
+}
+
+// Run before either mount or reconciliation mutates the world. In particular,
+// detaching a component must never remove a property supplied by the tree.
+pub(super) fn validate_attachments(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    use std::any::TypeId;
+    for (i, attachment) in node.attachments.iter().enumerate() {
+        let id = attachment.type_id();
+        macro_rules! is {
+            ($($ty:ty),+ $(,)?) => { $(id == TypeId::of::<$ty>())||+ };
+        }
+        let owned = is!(
+            WidgetElement,
+            WidgetProps,
+            UiNode,
+            UiEnabled,
+            UiVisible,
+            UiKey,
+            bbui_core::UiParent,
+            UiChildren,
+            UiLayoutNode,
+            UiBaseLayoutNode,
+            UiInlineStyle,
+            UiRole,
+            UiAccessibleName,
+            UiLiveRegion,
+            UiSubmitOnEnter,
+            UiTab,
+            UiTabList,
+            ToggleButtonPressed,
+            UiFontAsset,
+            UiFontFace,
+            TableHeaderFace,
+            UiAutoAnimations,
+            UiVisualEffects,
+            UiScroll,
+            UiHitTestExclude,
+            UiTextLayout,
+            SwitchVisuals,
+            crate::commands::PaletteActionText
+        ) || (owns_focus(node) && is!(UiFocusable, UiTabIndex))
+            || match &node.spec {
+                WidgetSpec::Registered(w) => w.type_id() == id,
+                WidgetSpec::Container { .. } => false,
+                WidgetSpec::Label { .. } => is!(Label, TextBuffer, IntrinsicLabelText),
+                WidgetSpec::Tooltip { .. } => is!(TooltipControl),
+                WidgetSpec::PopoverPanel { .. } => is!(PopoverPanel),
+                WidgetSpec::Image { .. } => is!(WidgetImage),
+                WidgetSpec::Button { .. } => is!(Button),
+                WidgetSpec::IconButton { .. } => is!(IconButton),
+                WidgetSpec::IconButtonAsset { .. } => {
+                    is!(IconButton, IconButtonAsset, IconButtonAssetState)
+                }
+                WidgetSpec::Checkbox { .. } => is!(Checkbox),
+                WidgetSpec::RadioGroup { .. } => is!(Label, RadioGroup),
+                WidgetSpec::Number { .. } => is!(Label, NumericField),
+                WidgetSpec::ExactNumber { .. } => is!(Label, NumericField),
+                WidgetSpec::Slider { .. } => is!(Label, Slider),
+                WidgetSpec::SliderRange { .. } => is!(Label, Slider),
+                WidgetSpec::Panel { .. } => is!(Panel, UiContentReveal),
+                WidgetSpec::TextField { .. } => {
+                    is!(Label, TextField, TextBuffer, UiExternalClipboard)
+                }
+                WidgetSpec::InputGroup { .. } => {
+                    is!(InputGroup, TextField, TextBuffer, UiExternalClipboard)
+                }
+                WidgetSpec::TextArea { .. } => is!(
+                    Label,
+                    TextArea,
+                    TextBuffer,
+                    UiWheelHandled,
+                    UiExternalClipboard,
+                    UiMultiline
+                ),
+                WidgetSpec::Dropdown { .. } => is!(Label, Dropdown, UiWheelHandled),
+                WidgetSpec::Menu { .. } => is!(MenuControl),
+                WidgetSpec::FileBrowser { .. } => {
+                    is!(FileBrowser, FileBrowserViewState, UiWheelHandled)
+                }
+                WidgetSpec::ColorRamp { .. } => is!(Label, ColorRamp, ColorRampEditorState),
+                WidgetSpec::HsvColor { .. } => is!(Label, HsvColorEditor, HsvColorEditorState),
+                WidgetSpec::CurveEditor { .. } => is!(Label, CurveEditor, UiWheelHandled),
+                WidgetSpec::List { .. } => is!(
+                    Label,
+                    ListModel<String>,
+                    CollectionEditorState,
+                    UiWheelHandled
+                ),
+                WidgetSpec::Tree { .. } => is!(
+                    Label,
+                    TreeModel<String>,
+                    CollectionEditorState,
+                    UiWheelHandled
+                ),
+                WidgetSpec::PreviewGrid { .. } => {
+                    is!(Label, PreviewGrid, CollectionEditorState, UiWheelHandled)
+                }
+                WidgetSpec::DataTable { .. } => is!(Label, DataTable, UiWheelHandled),
+                WidgetSpec::NodeGraph { .. } => {
+                    is!(Label, NodeGraph, NodeGraphEditorState, UiWheelHandled)
+                }
+                WidgetSpec::Canvas { .. } => is!(Label, Canvas, UiWheelHandled),
+            };
+        if owned
+            || node.attachments[..i]
+                .iter()
+                .any(|other| other.type_id() == id)
+        {
+            return Err(WidgetTreeError::ConflictingAttachment {
+                key: node.key.clone(),
+                component: attachment.type_name(),
+            });
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeError> {
@@ -26,6 +173,31 @@ pub(super) fn validate_sibling_keys(node: &WidgetNode) -> Result<(), WidgetTreeE
 }
 
 pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
+    if let WidgetSpec::Registered(widget) = &node.spec {
+        widget
+            .validate()
+            .map_err(|message| WidgetTreeError::InvalidRegisteredWidget {
+                key: node.key.clone(),
+                widget: widget.type_name(),
+                message,
+            })?;
+    }
+    if let WidgetSpec::Image {
+        asset_id,
+        width,
+        height,
+    } = &node.spec
+        && (*asset_id == 0
+            || !width.is_finite()
+            || *width <= 0.0
+            || !height.is_finite()
+            || *height <= 0.0)
+    {
+        return Err(WidgetTreeError::InvalidLayout {
+            key: node.key.clone(),
+            message: "image asset and dimensions must be positive and finite",
+        });
+    }
     if let WidgetSpec::Container { kind, .. } = &node.spec {
         let invalid = match kind {
             WidgetContainer::Grid { columns: 0 } => Some("grid columns must be positive"),
@@ -35,6 +207,12 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
             WidgetContainer::ResponsiveGrid { max_columns: 0, .. } => {
                 Some("responsive grid maximum columns must be positive")
             }
+            WidgetContainer::BreakpointGrid {
+                narrow_columns: 0, ..
+            } => Some("breakpoint grid narrow columns must be positive"),
+            WidgetContainer::BreakpointGrid {
+                wide_columns: 0, ..
+            } => Some("breakpoint grid wide columns must be positive"),
             _ => None,
         };
         if let Some(message) = invalid {
@@ -43,6 +221,16 @@ pub(super) fn validate_spec(node: &WidgetNode) -> Result<(), WidgetTreeError> {
                 message,
             });
         }
+    }
+    if let WidgetSpec::PopoverPanel { options } = &node.spec
+        && (node.children.len() != 2
+            || options.trigger_size.contains(&0)
+            || options.content_size.contains(&0))
+    {
+        return Err(WidgetTreeError::InvalidLayout {
+            key: node.key.clone(),
+            message: "content popover requires a trigger, content, and positive dimensions",
+        });
     }
     if let WidgetSpec::Number {
         value,
@@ -164,13 +352,19 @@ pub(super) fn spawn_node(
     node: &WidgetNode,
     parent: Option<Entity>,
 ) -> Result<Entity, WidgetTreeError> {
+    if let Some(face) = &node.font_face {
+        bbui_text::register_ui_font_face_if_used(world, face);
+    }
+    if let Some(face) = &node.table_header_face {
+        bbui_text::register_ui_font_face_if_used(world, face);
+    }
     let mut layout = node.layout.unwrap_or_else(|| layout_for(&node.spec));
     if node.scrollable {
         layout.clip_contents = true;
     }
     let mut entity = world.spawn((
         UiNode,
-        UiEnabled(true),
+        UiEnabled(node.enabled),
         UiVisible(true),
         layout,
         WidgetElement {
@@ -182,17 +376,20 @@ pub(super) fn spawn_node(
     if let Some(key) = &node.key {
         entity.insert(UiKey(key.clone()));
     }
-    if let Some(text) = &node.palette_action_text {
-        entity.insert(text.clone());
-    }
     if let Some(name) = &node.accessible_name {
         entity.insert(UiAccessibleName(name.clone()));
     }
     if let Some(region) = node.live_region {
         entity.insert(region);
     }
+    if node.submit_on_enter {
+        entity.insert(UiSubmitOnEnter);
+    }
     if let Some(selected) = node.tab_selected {
         entity.insert(UiTab { selected });
+    }
+    if let Some(pressed) = node.toggle_pressed {
+        entity.insert(ToggleButtonPressed(pressed));
     }
     if node.tab_list {
         entity.insert(UiTabList);
@@ -212,48 +409,28 @@ pub(super) fn spawn_node(
     if let Some(style) = &node.style {
         entity.insert(style.clone());
     }
+    if let Some(path) = &node.font_asset {
+        entity.insert(UiFontAsset::new(path.clone()));
+    }
+    if let Some(face) = &node.font_face {
+        entity.insert(face.clone());
+    }
+    if let Some(face) = &node.table_header_face {
+        entity.insert(TableHeaderFace(face.clone()));
+    }
     if let Some(animations) = &node.auto_animations {
         entity.insert(animations.clone());
     }
     if let Some(effects) = &node.visual_effects {
         entity.insert(effects.clone());
     }
-    if let Some(visuals) = &node.switch_visuals {
-        entity.insert(visuals.clone());
-    }
     if node.scrollable {
         entity.insert(UiScroll::new());
     }
-    if matches!(
-        &node.spec,
-        WidgetSpec::Button { .. }
-            | WidgetSpec::IconButton { .. }
-            | WidgetSpec::IconButtonAsset { .. }
-            | WidgetSpec::Checkbox { .. }
-            | WidgetSpec::RadioGroup { .. }
-            | WidgetSpec::ChoiceTabs { .. }
-            | WidgetSpec::Number { .. }
-            | WidgetSpec::ExactNumber { .. }
-            | WidgetSpec::Slider { .. }
-            | WidgetSpec::SliderRange { .. }
-            | WidgetSpec::Panel { .. }
-            | WidgetSpec::TextField { .. }
-            | WidgetSpec::InputGroup { .. }
-            | WidgetSpec::TextArea { .. }
-            | WidgetSpec::Dropdown { .. }
-            | WidgetSpec::Combobox { .. }
-            | WidgetSpec::Menu { .. }
-            | WidgetSpec::FileBrowser { .. }
-            | WidgetSpec::ColorRamp { .. }
-            | WidgetSpec::HsvColor { .. }
-            | WidgetSpec::CurveEditor { .. }
-            | WidgetSpec::List { .. }
-            | WidgetSpec::Tree { .. }
-            | WidgetSpec::PreviewGrid { .. }
-            | WidgetSpec::DataTable { .. }
-            | WidgetSpec::NodeGraph { .. }
-            | WidgetSpec::Canvas { .. }
-    ) {
+    if node.hit_test_exclude {
+        entity.insert(UiHitTestExclude);
+    }
+    if owns_focus(node) {
         entity.insert((UiFocusable, UiTabIndex(0)));
     }
     let id = entity.id();
@@ -261,10 +438,38 @@ pub(super) fn spawn_node(
         set_parent(world, id, parent).map_err(WidgetTreeError::Hierarchy)?;
     }
     insert_control(world, id, &node.spec)?;
+    if let Some(pixels) = node.letter_spacing {
+        if let Some(mut layout) = world.get_mut::<UiTextLayout>(id) {
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+        } else {
+            let mut layout = UiTextLayout::default();
+            layout.letter_spacing = LetterSpacing::Px(pixels);
+            world.entity_mut(id).insert(layout);
+        }
+    }
+    if let Some(scale) = node.label_horizontal_scale
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.horizontal_scale = scale;
+    }
+    if let Some(inset) = node.text_inset
+        && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
+    {
+        layout.inset = inset;
+    }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.
     if let Some(role) = &node.role {
         world.entity_mut(id).insert(UiRole::new(role.clone()));
+    }
+    if let Some(visuals) = &node.switch_visuals {
+        world.entity_mut(id).insert(visuals.clone());
+    }
+    if let Some(text) = &node.palette_action_text {
+        world.entity_mut(id).insert(text.clone());
+    }
+    for attachment in &node.attachments {
+        attachment.insert(world, id);
     }
     if let WidgetSpec::Menu { tree, .. } = &node.spec {
         spawn_menu_items(world, id, tree);
@@ -278,6 +483,13 @@ pub(super) fn spawn_node(
                 ..
             }
         ) {
+            world.entity_mut(child_id).insert(UiVisible(false));
+        }
+        if matches!(&node.spec, WidgetSpec::PopoverPanel { .. })
+            && world
+                .get::<UiChildren>(id)
+                .is_some_and(|children| children.0.len() == 2)
+        {
             world.entity_mut(child_id).insert(UiVisible(false));
         }
     }
@@ -317,6 +529,7 @@ pub(super) fn spawn_menu_items(world: &mut World, owner: Entity, tree: &MenuTree
 
 pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
     match spec {
+        WidgetSpec::Registered(widget) => widget.default_layout(),
         WidgetSpec::Container { kind, gap } => UiLayoutNode {
             mode: match kind {
                 WidgetContainer::Row | WidgetContainer::MenuBar => UiLayoutMode::Row,
@@ -330,6 +543,15 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
                     min_cell_width: *min_cell_width,
                     max_columns: *max_columns,
                 },
+                WidgetContainer::BreakpointGrid {
+                    breakpoint,
+                    narrow_columns,
+                    wide_columns,
+                } => UiLayoutMode::BreakpointGrid {
+                    breakpoint: *breakpoint,
+                    narrow_columns: *narrow_columns,
+                    wide_columns: *wide_columns,
+                },
                 WidgetContainer::Flex { direction, wrap } => UiLayoutMode::Flex {
                     direction: *direction,
                     wrap: *wrap,
@@ -341,24 +563,22 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             gap: if gap.is_finite() { gap.max(0.0) } else { 0.0 },
             ..UiLayoutNode::default()
         },
+        WidgetSpec::Label { wrap: true, .. } => {
+            UiLayoutNode::leaf(UiLength::Fill(1.0), UiLength::Auto)
+        }
         WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
-        WidgetSpec::Tag { tag } => UiLayoutNode::leaf(
-            UiLength::Px((tag.text.chars().count() as f32 * 8.0 + 20.0).max(32.0)),
-            UiLength::Px(22.0),
-        ),
-        WidgetSpec::Badge { badge } => UiLayoutNode::leaf(
-            UiLength::Px(if matches!(badge.content, crate::BadgeContent::Count(0)) {
-                0.0
-            } else {
-                (badge.label().chars().count() as f32 * 8.0 + 12.0).max(18.0)
-            }),
-            UiLength::Px(18.0),
-        ),
-        WidgetSpec::KeyboardHint { hint } => UiLayoutNode::leaf(
-            UiLength::Px((hint.display().chars().count() as f32 * 8.0 + 16.0).max(24.0)),
-            UiLength::Px(22.0),
-        ),
+        WidgetSpec::Image { width, height, .. } => {
+            UiLayoutNode::leaf(UiLength::Px(*width), UiLength::Px(*height))
+        }
         WidgetSpec::Tooltip { .. } => UiLayoutNode::column(0.0),
+        WidgetSpec::PopoverPanel { options } => UiLayoutNode {
+            mode: UiLayoutMode::Overlay,
+            size: bbui_layout::UiSize {
+                width: UiLength::Px(f32::from(options.trigger_size[0])),
+                height: UiLength::Px(f32::from(options.trigger_size[1])),
+            },
+            ..UiLayoutNode::default()
+        },
         WidgetSpec::Panel { .. } => UiLayoutNode {
             mode: UiLayoutMode::Column,
             gap: 4.0,
@@ -374,9 +594,6 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             UiLength::Px(220.0),
             UiLength::Px(24.0 * (group.options.len().max(1) as f32 + 1.0)),
         ),
-        WidgetSpec::ChoiceTabs { .. } => {
-            UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(34.0))
-        }
         WidgetSpec::Slider { slider, .. } if slider.value_text().chars().count() > 14 => {
             UiLayoutNode::leaf(UiLength::Px(260.0), UiLength::Px(48.0))
         }
@@ -397,7 +614,6 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
             align_items: bbui_layout::UiAlign::Center,
             ..UiLayoutNode::row(0.0)
         },
-        WidgetSpec::Combobox { .. } => UiLayoutNode::leaf(UiLength::Px(300.0), UiLength::Px(36.0)),
         WidgetSpec::FileBrowser { .. } => {
             UiLayoutNode::leaf(UiLength::Px(480.0), UiLength::Px(320.0))
         }
@@ -430,17 +646,23 @@ pub(super) fn insert_control(
     spec: &WidgetSpec,
 ) -> Result<(), WidgetTreeError> {
     match spec {
+        WidgetSpec::Registered(widget) => widget.insert(world, entity),
         WidgetSpec::Container { .. } => {}
-        WidgetSpec::Tooltip { text } => {
+        WidgetSpec::Tooltip { text, options } => {
             world
                 .entity_mut(entity)
-                .insert(TooltipControl::new(text.clone()));
+                .insert(TooltipControl::new(text.clone()).with_options(*options));
         }
-        WidgetSpec::Label { text } => {
+        WidgetSpec::PopoverPanel { options } => {
+            world.entity_mut(entity).insert(PopoverPanel::new(*options));
+        }
+        WidgetSpec::Label { text, wrap } => {
             let mut text_layout = UiTextLayout::default();
             // Labels paint from their layout origin, so intrinsic measurement should not reserve
             // the editor inset used by text fields.
             text_layout.inset = [0.0, 0.0];
+            text_layout.multiline = *wrap;
+            text_layout.wrap = *wrap;
             world.entity_mut(entity).insert((
                 Label::new(text.clone()),
                 TextBuffer::new(text.clone()),
@@ -448,38 +670,10 @@ pub(super) fn insert_control(
                 IntrinsicLabelText,
             ));
         }
-        WidgetSpec::Tag { tag } => {
-            world
-                .entity_mut(entity)
-                .insert((tag.clone(), UiRole::new("tag")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(tag.text.clone()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
-        }
-        WidgetSpec::Badge { badge } => {
-            world
-                .entity_mut(entity)
-                .insert((badge.clone(), UiRole::new("badge")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(badge.accessible_name()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
-        }
-        WidgetSpec::KeyboardHint { hint } => {
-            world
-                .entity_mut(entity)
-                .insert((hint.clone(), UiRole::new("keyboard-hint")));
-            if world.get::<UiAccessibleName>(entity).is_none() {
-                world.entity_mut(entity).insert((
-                    UiAccessibleName(hint.display()),
-                    crate::indicators::IndicatorAutoName,
-                ));
-            }
+        WidgetSpec::Image { asset_id, .. } => {
+            world.entity_mut(entity).insert(WidgetImage {
+                asset_id: *asset_id,
+            });
         }
         WidgetSpec::Button { label } => {
             world.entity_mut(entity).insert(Button::new(label.clone()));
@@ -516,9 +710,6 @@ pub(super) fn insert_control(
                 UiRole::new("radio-group"),
             ));
         }
-        WidgetSpec::ChoiceTabs { tabs } => {
-            world.entity_mut(entity).insert(tabs.clone());
-        }
         WidgetSpec::Number {
             label,
             value,
@@ -539,6 +730,9 @@ pub(super) fn insert_control(
                 .insert((Label::new(label.clone()), field.clone()));
         }
         WidgetSpec::Slider { label, slider } => {
+            if let Some(face) = &slider.value_face {
+                bbui_text::register_ui_font_face_if_used(world, face);
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider.clone(),
@@ -552,9 +746,14 @@ pub(super) fn insert_control(
             max,
             step,
             kind,
+            value_face,
         } => {
-            let slider = Slider::with_kind(*value, *min, *max, *step, *kind)
+            let mut slider = Slider::with_kind(*value, *min, *max, *step, *kind)
                 .map_err(|message| WidgetTreeError::InvalidSlider { key: None, message })?;
+            if let Some(face) = value_face {
+                bbui_text::register_ui_font_face_if_used(world, face);
+                slider.value_face = Some(face.clone());
+            }
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 slider,
@@ -608,14 +807,22 @@ pub(super) fn insert_control(
                 text_layout,
             ));
         }
-        WidgetSpec::TextArea { label, value } => {
+        WidgetSpec::TextArea {
+            label,
+            value,
+            placeholder,
+        } => {
+            let mut area = TextArea::new(value.clone());
+            area.field.placeholder = placeholder.clone();
+            let mut text_layout = UiTextLayout::text_area(label.clone(), true);
+            text_layout.placeholder = placeholder.clone();
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
-                TextArea::new(value.clone()),
+                area,
                 TextBuffer::new(value.clone()),
                 UiExternalClipboard,
                 UiMultiline,
-                UiTextLayout::text_area(label.clone(), true),
+                text_layout,
                 UiWheelHandled,
             ));
         }
@@ -627,21 +834,6 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 Dropdown::new(options.clone(), *selected),
-                UiWheelHandled,
-            ));
-        }
-        WidgetSpec::Combobox { combo } => {
-            let mut field = TextField::new("");
-            field.placeholder = combo.placeholder.clone();
-            let mut layout = UiTextLayout::text_field("");
-            layout.inset = [12.0, 7.0];
-            world.entity_mut(entity).insert((
-                combo.clone(),
-                Dropdown::new(combo.options.clone(), None),
-                field,
-                TextBuffer::new(""),
-                UiExternalClipboard,
-                layout,
                 UiWheelHandled,
             ));
         }
@@ -660,9 +852,6 @@ pub(super) fn insert_control(
                 MenuControl::new(label.clone(), tree.clone(), *display),
                 UiRole::new(role),
             ));
-        }
-        WidgetSpec::Progress { progress } => {
-            world.entity_mut(entity).insert(progress.clone());
         }
         WidgetSpec::FileBrowser { directory } => {
             let mut browser =
@@ -738,12 +927,19 @@ pub(super) fn insert_control(
             ));
         }
         WidgetSpec::DataTable { label, model } => {
-            world.entity_mut(entity).insert((
-                Label::new(label.clone()),
-                model.clone(),
-                UiRole::new("table"),
-                UiWheelHandled,
-            ));
+            if world
+                .get::<Label>(entity)
+                .is_none_or(|current| current.text != *label)
+            {
+                world.entity_mut(entity).insert(Label::new(label.clone()));
+            }
+            world.entity_mut(entity).insert(model.clone());
+            if world.get::<UiRole>(entity).is_none() {
+                world.entity_mut(entity).insert(UiRole::new("table"));
+            }
+            if world.get::<UiWheelHandled>(entity).is_none() {
+                world.entity_mut(entity).insert(UiWheelHandled);
+            }
         }
         WidgetSpec::NodeGraph { label, model } => {
             world.entity_mut(entity).insert((

@@ -32,6 +32,23 @@ pub fn ui_default_text_font(font_size: f32) -> TextFont {
     }
 }
 
+/// An inherited, registered font family and weight for a UI subtree.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct UiFontFace {
+    pub family: String,
+    pub weight: u16,
+}
+
+impl UiFontFace {
+    pub fn new(family: impl Into<String>, weight: u16) -> Self {
+        Self {
+            family: family.into(),
+            weight: weight.clamp(1, 1000),
+        }
+    }
+}
+
 /// Register BBUI's embedded text and symbol faces in Bevy's shared font database.
 ///
 /// The operation is idempotent, so both `TextPlugin` and `BbuiRenderPlugin` can call it. It runs
@@ -81,6 +98,7 @@ pub struct UiFontAssetState {
 /// strong handle and allows Bevy to cancel an unfinished load or release the asset when no other
 /// owners remain. Until the file is ready, text uses its normal Bevy/default font fallback.
 #[derive(Component, Debug, Clone)]
+#[component(summary_tick)]
 pub struct UiFontAsset {
     /// Asset path relative to the configured Bevy asset root.
     pub path: String,
@@ -138,8 +156,20 @@ pub fn resolve_text_font(world: &World, entity: Entity, fallback: TextFont) -> T
             return TextFont {
                 font: FontSource::list([
                     FontSource::Handle(handle),
+                    FontSource::Family(UI_DEFAULT_FONT_FAMILY.into()),
                     FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
                 ]),
+                ..fallback
+            };
+        }
+        if let Some(face) = world.get::<UiFontFace>(at) {
+            return TextFont {
+                font: FontSource::list([
+                    FontSource::Family(face.family.clone().into()),
+                    FontSource::Family(UI_DEFAULT_FONT_FAMILY.into()),
+                    FontSource::Family(UI_SYMBOL_FONT_FAMILY.into()),
+                ]),
+                weight: bevy_text::FontWeight(face.weight),
                 ..fallback
             };
         }

@@ -198,6 +198,34 @@ pub struct CheckboxPaintChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WidgetEvent {
+    /// Emitted whenever a range handle moves, including during a drag.
+    RangeChanged {
+        target: Entity,
+        before: [f64; 2],
+        after: [f64; 2],
+    },
+    /// One undoable transaction for a completed two-handle drag.
+    RangeCommitted {
+        target: Entity,
+        before: [f64; 2],
+        after: [f64; 2],
+    },
+    RangeCancelled {
+        target: Entity,
+        restored: [f64; 2],
+    },
+    /// A slider's live value during a pointer drag. History records only the
+    /// final `NumericCommitted` transaction, not each intermediate sample.
+    NumericChanging {
+        target: Entity,
+        before: crate::NumericValue,
+        after: crate::NumericValue,
+    },
+    /// The host should publish a new controlled content-popover snapshot.
+    PopoverOpenRequested {
+        target: Entity,
+        open: bool,
+    },
     ComboboxSelectionChanged {
         target: Entity,
         before: Vec<usize>,

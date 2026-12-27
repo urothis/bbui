@@ -74,6 +74,13 @@ fn install_ui(world: &mut World, window: Entity) {
             UiVisualEffects::default().with_border(UiBorderEffect::gradient(palette, 1.5, 8.0)),
         )
         .view();
+    let narrow = Attachment::new(
+        "quarterly-review-with-a-long-filename.pdf",
+        "PDF · 18.7 MB · archived copy",
+    )
+    .id("narrow")
+    .action(WidgetNode::button("Open"))
+    .view();
     let tree = WidgetTree::new(
         WidgetNode::column([
             WidgetNode::label("ATTACHMENTS  /  LIVE PREVIEW").with_height(UiLength::Px(32.0)),
@@ -86,11 +93,14 @@ fn install_ui(world: &mut World, window: Entity) {
                     upload,
                     failed,
                 ])
+                .with_width(UiLength::Px(440.0))
                 .with_gap(18.0),
                 WidgetNode::column([
                     WidgetNode::label("Vertical media tile").with_height(UiLength::Px(30.0)),
                     preview,
+                    narrow,
                 ])
+                .with_width(UiLength::Px(244.0))
                 .with_gap(18.0),
             ])
             .with_gap(36.0),

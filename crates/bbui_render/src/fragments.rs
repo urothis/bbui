@@ -1,5 +1,121 @@
 use super::*;
 
+type PositionedTextFields<'a> = (
+    &'a [f32; 2],
+    &'a String,
+    &'a Rgba,
+    &'a f32,
+    &'a bool,
+    Option<&'a TextRenderStyle>,
+);
+
+fn positioned_text_fields(primitive: &Primitive) -> Option<PositionedTextFields<'_>> {
+    match primitive {
+        Primitive::TextWrapped {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style,
+        } => Some((origin, text, color, max_width, wrap, style.as_ref())),
+        Primitive::TextShared {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style,
+        } => Some((origin, text, color, max_width, wrap, Some(style.as_ref()))),
+        _ => None,
+    }
+}
+
+fn same_positioned_text_style(previous: &Primitive, next: &Primitive) -> bool {
+    match (previous, next) {
+        (Primitive::TextShared { style: a, .. }, Primitive::TextShared { style: b, .. }) => a == b,
+        _ => {
+            let old_style = positioned_text_fields(previous).and_then(|fields| fields.5);
+            let new_style = positioned_text_fields(next).and_then(|fields| fields.5);
+            old_style == new_style
+        }
+    }
+}
+
+/// Keep shaped text nodes when only their screen position changes. A UI
+/// transform moves their glyphs without invalidating layout or reshaping text.
+fn reuse_positioned_text(
+    cached: &mut CachedItem,
+    next: &DrawItem,
+    target_camera: Option<Entity>,
+    clip_group: Option<ClipGroupKey>,
+    text_font_size: f32,
+    text_line_height: f32,
+    commands: &mut Commands,
+) -> bool {
+    if cached.item.clip != next.clip
+        || cached.item.z != next.z
+        || cached.target_camera != target_camera
+        || cached.clip_group != clip_group
+        || cached.text_font_size != uses_theme_font_size(&next.primitive).then_some(text_font_size)
+        || cached.text_line_height
+            != uses_theme_line_height(&next.primitive).then_some(text_line_height)
+    {
+        return false;
+    }
+    let Some((old_origin, old_text, old_color, old_width, old_wrap, old_style)) =
+        positioned_text_fields(&cached.item.primitive)
+    else {
+        return false;
+    };
+    let Some((origin, text, color, max_width, wrap, _)) = positioned_text_fields(&next.primitive)
+    else {
+        return false;
+    };
+    if old_text != text
+        || old_color != color
+        || old_width != max_width
+        || old_wrap != wrap
+        || !same_positioned_text_style(&cached.item.primitive, &next.primitive)
+        || old_style.as_ref().is_some_and(|style| {
+            style.effect.is_some() || style.transform.is_some() || style.horizontal_scale != 1.0
+        })
+    {
+        return false;
+    }
+    let Some(node) = cached.nodes.first() else {
+        return false;
+    };
+    if old_origin != origin {
+        let base = cached.text_base_origin.unwrap_or(*old_origin);
+        commands.entity(node).insert(UiTransform {
+            translation: bevy::ui::Val2::new(
+                Val::Px(origin[0] - base[0]),
+                Val::Px(origin[1] - base[1]),
+            ),
+            ..UiTransform::IDENTITY
+        });
+    }
+    match (&mut cached.item.primitive, &next.primitive) {
+        (
+            Primitive::TextWrapped {
+                origin: previous, ..
+            },
+            Primitive::TextWrapped { origin, .. },
+        )
+        | (
+            Primitive::TextShared {
+                origin: previous, ..
+            },
+            Primitive::TextShared { origin, .. },
+        ) => {
+            *previous = *origin;
+        }
+        _ => cached.item = next.clone(),
+    }
+    true
+}
+
 pub(super) fn sync_widget_fragments(
     sync: RendererSync,
     fragment_entities: Vec<Entity>,
@@ -18,6 +134,7 @@ pub(super) fn sync_widget_fragments(
         theme,
         camera_query,
         paint_query,
+        visual_scales,
         mut cache,
         mut stats,
         ..
@@ -61,7 +178,45 @@ pub(super) fn sync_widget_fragments(
     });
     old_keys.dedup();
     stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(old_keys.len());
+    let mut reused_items = HashSet::new();
     for key in old_keys {
+        let visual_scope = match key {
+            RenderKey::WidgetFragment(entity, _) => {
+                visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales)
+            }
+            _ => None,
+        };
+        if let RenderKey::WidgetFragment(entity, index) = key
+            && let Some(fragment) = display_list.widget_fragments.get(&entity)
+            && let Some(next) = fragment.items.get(index)
+            && let Some(cached) = cache.items.get_mut(&key)
+        {
+            let clip_group = valid_clip(next.clip).then(|| {
+                ClipGroupKey::new(next.clip, fragment.target_camera).with_visual_scope(visual_scope)
+            });
+            let exact = cached.item == *next
+                && cached.target_camera == fragment.target_camera
+                && cached.clip_group == clip_group
+                && cached.text_font_size
+                    == uses_theme_font_size(&next.primitive).then_some(text_font_size)
+                && cached.text_line_height
+                    == uses_theme_line_height(&next.primitive).then_some(text_line_height)
+                && cached.image == image_handle(&images, &next.primitive).cloned();
+            if exact
+                || reuse_positioned_text(
+                    cached,
+                    next,
+                    fragment.target_camera,
+                    clip_group,
+                    text_font_size,
+                    text_line_height,
+                    &mut commands,
+                )
+            {
+                reused_items.insert(key);
+                continue;
+            }
+        }
         if remove_cached_item(
             key,
             &mut commands,
@@ -75,6 +230,7 @@ pub(super) fn sync_widget_fragments(
 
     for entity in fragment_entities {
         if let Some(fragment) = display_list.widget_fragments.get(&entity) {
+            let visual_scope = visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales);
             if display_list.widget_fragment_batch_group(entity).is_some()
                 && bezier_batch_materials.is_some()
                 && shader_buffers.is_some()
@@ -95,6 +251,7 @@ pub(super) fn sync_widget_fragments(
                     target_camera: fragment.target_camera,
                     hierarchy_depth: 0,
                     fragment_order: Some(fragment.order),
+                    visual_scope,
                 })
                 .collect();
             desired.sort_unstable_by(|first, second| {
@@ -131,13 +288,21 @@ pub(super) fn sync_widget_fragments(
                         start += 1;
                         continue;
                     };
-                    let Some(clip) = valid_clip(first_item.clip)
-                        .then(|| ClipGroupKey::new(first_item.clip, desired[start].target_camera))
-                    else {
+                    let Some(clip) = valid_clip(first_item.clip).then(|| {
+                        ClipGroupKey::new(first_item.clip, desired[start].target_camera)
+                            .with_visual_scope(desired[start].visual_scope)
+                    }) else {
                         start += 1;
                         continue;
                     };
-                    if !matches!(first_item.primitive, Primitive::Bezier { .. }) {
+                    if !matches!(
+                        first_item.primitive,
+                        Primitive::Bezier { .. }
+                            | Primitive::BezierGradient { .. }
+                            | Primitive::Line { .. }
+                            | Primitive::SlantedBar { .. }
+                            | Primitive::PolygonBar { .. }
+                    ) {
                         start += 1;
                         continue;
                     }
@@ -148,9 +313,18 @@ pub(super) fn sync_widget_fragments(
                         };
                         if desired[end].target_camera != desired[start].target_camera
                             || next_item.z != first_item.z
-                            || !matches!(next_item.primitive, Primitive::Bezier { .. })
+                            || !matches!(
+                                next_item.primitive,
+                                Primitive::Bezier { .. }
+                                    | Primitive::BezierGradient { .. }
+                                    | Primitive::Line { .. }
+                                    | Primitive::SlantedBar { .. }
+                                    | Primitive::PolygonBar { .. }
+                            )
                             || !valid_clip(next_item.clip)
-                            || ClipGroupKey::new(next_item.clip, desired[end].target_camera) != clip
+                            || ClipGroupKey::new(next_item.clip, desired[end].target_camera)
+                                .with_visual_scope(desired[end].visual_scope)
+                                != clip
                         {
                             break;
                         }
@@ -221,20 +395,38 @@ pub(super) fn sync_widget_fragments(
                     continue;
                 };
                 if !batched.contains(&entry.key) {
-                    spawn_incremental_item(
-                        entry.key,
-                        entry,
-                        item,
-                        &mut commands,
-                        &mut cache,
-                        &images,
-                        &mut hsv_wheel_materials,
-                        &mut bezier_materials,
-                        text_font_size,
-                        text_line_height,
-                        &default_text_font,
-                    );
-                    stats.updated_render_entries = stats.updated_render_entries.saturating_add(1);
+                    if reused_items.contains(&entry.key) {
+                        let local_z = desired_local_z(
+                            &entry,
+                            &cache.layout_order,
+                            &cache.layout_order_labels,
+                            &cache.widget_order_labels,
+                        );
+                        let generation = cache.generation;
+                        if let Some(cached) = cache.items.get_mut(&entry.key) {
+                            if cached.local_z != local_z {
+                                cached.nodes.set_local_z(&mut commands, local_z);
+                                cached.local_z = local_z;
+                            }
+                            cached.generation = generation;
+                        }
+                    } else {
+                        spawn_incremental_item(
+                            entry.key,
+                            entry,
+                            item,
+                            &mut commands,
+                            &mut cache,
+                            &images,
+                            &mut hsv_wheel_materials,
+                            &mut bezier_materials,
+                            text_font_size,
+                            text_line_height,
+                            &default_text_font,
+                        );
+                        stats.updated_render_entries =
+                            stats.updated_render_entries.saturating_add(1);
+                    }
                 }
                 keys.push(entry.key);
                 stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(1);
@@ -274,6 +466,7 @@ pub(super) fn sync_widget_fragments(
                 &mut commands,
                 &mut cache,
                 &mut stats,
+                &visual_scales,
                 &mut bezier_batch_materials,
                 &mut shader_buffers,
                 &mut hsv_wheel_materials,
@@ -379,6 +572,12 @@ pub(super) fn sync_widget_fragments(
                     target_camera,
                     hierarchy_depth,
                     fragment_order,
+                    visual_scope: match key {
+                        RenderKey::WidgetFragment(entity, _) => {
+                            visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales)
+                        }
+                        _ => None,
+                    },
                 };
                 CurrentBezierEntry {
                     order: order_for_desired(&desired),
@@ -397,10 +596,17 @@ pub(super) fn sync_widget_fragments(
         stats.scanned_draw_keys = stats.scanned_draw_keys.saturating_add(entries.len());
         let entries_are_compatible = entries.iter().all(|entry| {
             entry.item.as_ref().is_some_and(|item| {
-                matches!(item.primitive, Primitive::Bezier { .. })
-                    && item.z == batch.first_z
+                matches!(
+                    item.primitive,
+                    Primitive::Bezier { .. }
+                        | Primitive::BezierGradient { .. }
+                        | Primitive::Line { .. }
+                        | Primitive::SlantedBar { .. }
+                        | Primitive::PolygonBar { .. }
+                ) && item.z == batch.first_z
                     && entry.desired.target_camera == old_batch_key.clip.target_camera
                     && ClipGroupKey::new(item.clip, entry.desired.target_camera)
+                        .with_visual_scope(entry.desired.visual_scope)
                         == old_batch_key.clip
             })
         });
@@ -502,24 +708,39 @@ pub(super) fn sync_widget_fragments(
                 start += 1;
                 continue;
             };
-            let clip = ClipGroupKey::new(item.clip, entries[start].desired.target_camera);
+            let clip = ClipGroupKey::new(item.clip, entries[start].desired.target_camera)
+                .with_visual_scope(entries[start].desired.visual_scope);
             let first_z = item.z;
             let mut end = start + 1;
             while end < entries.len() {
                 let Some(next_item) = entries[end].item.as_ref() else {
                     break;
                 };
-                if !matches!(next_item.primitive, Primitive::Bezier { .. })
-                    || next_item.z != first_z
+                if !matches!(
+                    next_item.primitive,
+                    Primitive::Bezier { .. }
+                        | Primitive::BezierGradient { .. }
+                        | Primitive::Line { .. }
+                        | Primitive::SlantedBar { .. }
+                        | Primitive::PolygonBar { .. }
+                ) || next_item.z != first_z
                     || entries[end].desired.target_camera != clip.target_camera
-                    || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera) != clip
+                    || ClipGroupKey::new(next_item.clip, entries[end].desired.target_camera)
+                        .with_visual_scope(entries[end].desired.visual_scope)
+                        != clip
                 {
                     break;
                 }
                 end += 1;
             }
-            if !matches!(item.primitive, Primitive::Bezier { .. })
-                || !valid_clip(item.clip)
+            if !matches!(
+                item.primitive,
+                Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::Line { .. }
+                    | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
+            ) || !valid_clip(item.clip)
                 || end - start < 2
             {
                 if let Some(item) = entries[start].item.as_ref()
@@ -642,6 +863,7 @@ pub(super) fn sync_widget_fragments(
                 target_camera: target,
                 hierarchy_depth: hierarchy_depth(entity, &cache.parents_by_entity),
                 fragment_order: None,
+                visual_scope: visual_scale_scope(entity, &cache.parents_by_entity, &visual_scales),
             };
             let local_z = desired_local_z(
                 &desired,
@@ -649,7 +871,9 @@ pub(super) fn sync_widget_fragments(
                 &cache.layout_order_labels,
                 &cache.widget_order_labels,
             );
-            let clip_group = valid_clip(item.clip).then(|| ClipGroupKey::new(item.clip, target));
+            let clip_group = valid_clip(item.clip).then(|| {
+                ClipGroupKey::new(item.clip, target).with_visual_scope(desired.visual_scope)
+            });
             let resolved_image = image_handle(&images, &item.primitive).cloned();
             let resolved_image_asset_id = image_asset_id(&item.primitive);
             let item_font_size = uses_theme_font_size(&item.primitive).then_some(text_font_size);
@@ -662,9 +886,14 @@ pub(super) fn sync_widget_fragments(
                 _ => None,
             };
             let bezier_values = match (&item.primitive, clip_group) {
-                (Primitive::Bezier { .. } | Primitive::BezierGradient { .. }, Some(_)) => {
-                    bezier_material_values(&item)
-                }
+                (
+                    Primitive::Bezier { .. }
+                    | Primitive::BezierGradient { .. }
+                    | Primitive::SlantedBar { .. }
+                    | Primitive::PolygonBar { .. }
+                    | Primitive::BezierArea { .. },
+                    Some(_),
+                ) => bezier_material_values(&item),
                 _ => None,
             };
             let unchanged = cache.items.get(&key).is_some_and(|cached| {
@@ -736,4 +965,7 @@ pub(super) fn sync_widget_fragments(
         }
     }
     stats.incremental_syncs = stats.incremental_syncs.saturating_add(1);
+    if !visual_scales.is_empty() {
+        commands.queue(sync_visual_groups);
+    }
 }

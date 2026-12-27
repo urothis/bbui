@@ -73,6 +73,21 @@ pub(super) fn apply_action(
                         after: WidgetValue::from(slider.typed_value()),
                     });
                 }
+            } else if let Some(mut range) = world.get_mut::<RangeSlider>(target) {
+                let before = range.values();
+                if range.set_active_value(value).unwrap_or(false) {
+                    let after = range.values();
+                    emitted.push(WidgetEvent::RangeChanged {
+                        target,
+                        before,
+                        after,
+                    });
+                    emitted.push(WidgetEvent::RangeCommitted {
+                        target,
+                        before,
+                        after,
+                    });
+                }
             }
         }
         WidgetActionKind::SetNumeric(value) => {
@@ -113,6 +128,22 @@ pub(super) fn apply_action(
                         target,
                         before: WidgetValue::from(before),
                         after: WidgetValue::from(slider.typed_value()),
+                    });
+                }
+            } else if let Some(mut range) = world.get_mut::<RangeSlider>(target) {
+                let before = range.values();
+                let next = range.active_value() + range.step() * f64::from(steps);
+                if range.set_active_value(next).unwrap_or(false) {
+                    let after = range.values();
+                    emitted.push(WidgetEvent::RangeChanged {
+                        target,
+                        before,
+                        after,
+                    });
+                    emitted.push(WidgetEvent::RangeCommitted {
+                        target,
+                        before,
+                        after,
                     });
                 }
             }

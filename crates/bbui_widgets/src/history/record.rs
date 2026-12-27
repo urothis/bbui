@@ -21,6 +21,21 @@ pub fn record_widget_edits(world: &mut World) {
 
     for event in queued.into_iter().skip(start) {
         match event {
+            WidgetEvent::RangeCommitted {
+                target,
+                before,
+                after,
+            } => {
+                commit_transaction(
+                    world,
+                    "Edit range",
+                    vec![(
+                        target,
+                        UiValue::Numbers(before.to_vec()),
+                        UiValue::Numbers(after.to_vec()),
+                    )],
+                );
+            }
             WidgetEvent::ValueChanged {
                 target,
                 before,

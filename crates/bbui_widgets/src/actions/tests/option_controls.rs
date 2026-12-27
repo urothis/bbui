@@ -244,13 +244,64 @@ pub(super) fn radio_group_materializes_stable_option_controls_for_pointer_and_ac
 }
 
 #[test]
+pub(super) fn eva_radio_options_hit_the_painted_source_rows() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let mut group = RadioGroup::new(["INTERNAL", "EXTERNAL"], Some(0));
+    group.options[1].trailing_label = Some("外部".into());
+    group.row_metrics = Some(crate::RadioRowMetrics::new(20, 41, 8));
+    let owner = WidgetTree::new(WidgetNode::radio_group("POWER", group))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    let rect = Rect::new(10.0, 20.0, 240.0, 110.0);
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 2,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.0,
+    });
+    app.update();
+    let mut query = app.world_mut().query::<(Entity, &RadioOptionControl)>();
+    let rows: Vec<_> = query
+        .iter(app.world())
+        .filter(|(_, option)| option.owner == owner)
+        .map(|(entity, option)| (entity, option.clone()))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.label, "EXTERNAL 外部");
+    for (index, (entity, _)) in rows.iter().enumerate() {
+        let hit = app.world().get::<UiHitBox>(*entity).unwrap();
+        let expected = crate::RadioRowMetrics::new(20, 41, 8).rect(rect, index, 2);
+        assert_eq!(
+            hit.rect,
+            UiRect::new(expected.x, expected.y, expected.width, expected.height)
+        );
+    }
+    app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Click {
+        window,
+        target: rows[1].0,
+        button: UiPointerButton::Primary,
+        click_count: 1,
+        position: [24.0, 100.0],
+    }];
+    app.update();
+    assert_eq!(
+        app.world().get::<RadioGroup>(owner).unwrap().selected,
+        Some(1)
+    );
+}
+
+#[test]
 pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
     let mut world = World::new();
     world.init_resource::<Theme>();
     world.init_resource::<WidgetControlOptionItems>();
     let window = world.spawn_empty().id();
     let viewport = Rect::new(0.0, 0.0, 500.0, 320.0);
-    world.spawn(UiLayoutRoot::new(window, viewport, 1.0));
+    let root = world.spawn(UiLayoutRoot::new(window, viewport, 1.0)).id();
     let dropdown_rect = Rect::new(20.0, 20.0, 180.0, 24.0);
     let mut dropdown = Dropdown::new(["First", "Second", "Third"], Some(0));
     dropdown.open();
@@ -342,6 +393,15 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
         radio_ticks,
         "idle radio sync must not rewrite option components"
     );
+    let scans = world.resource::<OptionSyncGate>().scans;
+    sync_control_option_views(&mut world);
+    assert_eq!(world.resource::<OptionSyncGate>().scans, scans);
+    let unrelated_layout = *world.get::<UiLayoutResult>(dropdown_owner).unwrap();
+    let unrelated = world.spawn(unrelated_layout).id();
+    world.increment_change_tick();
+    world.get_mut::<UiLayoutResult>(unrelated).unwrap().rect.x += 1.0;
+    sync_control_option_views(&mut world);
+    assert_eq!(world.resource::<OptionSyncGate>().scans, scans);
 
     world.get_mut::<Dropdown>(dropdown_owner).unwrap().selected = Some(1);
     world.get_mut::<RadioGroup>(radio_owner).unwrap().selected = Some(1);
@@ -358,4 +418,152 @@ pub(super) fn option_views_skip_idle_rows_and_track_direct_model_writes() {
             .unwrap()
             .selected
     );
+    let scans = world.resource::<OptionSyncGate>().scans;
+    world.add_observer(mark_widget_view_input_removed::<UiLayoutRoot>);
+    world.despawn(root);
+    world.clear_trackers();
+    sync_control_option_views(&mut world);
+    assert!(world.resource::<OptionSyncGate>().scans > scans);
+}
+
+#[test]
+pub(super) fn choice_tab_motion_does_not_rebuild_accessible_options() {
+    let mut app = App::new();
+    app.init_resource::<Theme>()
+        .init_resource::<UiDirty>()
+        .insert_resource(bbui_style::UiReducedMotion(true))
+        .add_systems(Update, crate::choice_tabs::advance_choice_tabs);
+    let window = app.world_mut().spawn_empty().id();
+    let rect = Rect::new(0.0, 0.0, 180.0, 32.0);
+    let owner = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            ChoiceTabs::new(["Grid", "List"], 0),
+            UiLayoutResult {
+                window,
+                rect,
+                clip: None,
+                z: 1,
+                content_size: [rect.width, rect.height],
+                dpi_scale: 1.0,
+            },
+        ))
+        .id();
+    sync_control_option_views(app.world_mut());
+    app.world_mut()
+        .get_mut::<ChoiceTabs>(owner)
+        .unwrap()
+        .select(1);
+    sync_control_option_views(app.world_mut());
+    let option = app
+        .world()
+        .resource::<WidgetControlOptionItems>()
+        .choice_tabs[&owner][1];
+    let option_tick = entity_component_changed_tick::<RadioOptionControl>(app.world(), option);
+    let model_tick = entity_component_changed_tick::<ChoiceTabs>(app.world(), owner);
+    app.update();
+    assert_eq!(
+        app.world().get::<ChoiceTabs>(owner).unwrap().visual_index,
+        1.0
+    );
+    assert_eq!(
+        entity_component_changed_tick::<ChoiceTabs>(app.world(), owner),
+        model_tick
+    );
+    sync_control_option_views(app.world_mut());
+    assert_eq!(
+        entity_component_changed_tick::<RadioOptionControl>(app.world(), option),
+        option_tick
+    );
+
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = false;
+    app.world_mut()
+        .insert_resource(bevy_time::Time::<()>::default());
+    app.world_mut()
+        .get_mut::<ChoiceTabs>(owner)
+        .unwrap()
+        .select(0);
+    sync_control_option_views(app.world_mut());
+    let model_tick = entity_component_changed_tick::<ChoiceTabs>(app.world(), owner);
+    let option_tick = entity_component_changed_tick::<RadioOptionControl>(app.world(), option);
+    for _ in 0..2 {
+        app.world_mut()
+            .resource_mut::<bevy_time::Time>()
+            .advance_by(std::time::Duration::from_millis(16));
+        app.update();
+        assert!(
+            app.world()
+                .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
+                .is_some()
+        );
+        assert_eq!(
+            entity_component_changed_tick::<ChoiceTabs>(app.world(), owner),
+            model_tick
+        );
+        sync_control_option_views(app.world_mut());
+        assert_eq!(
+            entity_component_changed_tick::<RadioOptionControl>(app.world(), option),
+            option_tick
+        );
+    }
+    app.world_mut()
+        .resource_mut::<bbui_style::UiReducedMotion>()
+        .0 = true;
+    app.update();
+    assert!(
+        app.world()
+            .get::<crate::choice_tabs::ChoiceTabAnimating>(owner)
+            .is_none()
+    );
+}
+
+#[test]
+fn dropdown_popup_metrics_control_bounds_without_a_theme_role() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, WidgetPlugin));
+    let window = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn(UiLayoutRoot::new(
+        window,
+        Rect::new(0.0, 0.0, 500.0, 320.0),
+        1.0,
+    ));
+    let owner = WidgetTree::new(
+        WidgetNode::dropdown("UNIT", ["A", "B"], Some(0))
+            .with_component(crate::DropdownPopupMetrics::new(30.0, 2.0, 4.0, 230.0)),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    app.world_mut().entity_mut(owner).insert(UiLayoutResult {
+        window,
+        rect: Rect::new(20.0, 30.0, 220.0, 36.0),
+        clip: None,
+        z: 2,
+        content_size: [220.0, 36.0],
+        dpi_scale: 1.0,
+    });
+    app.world_mut().get_mut::<Dropdown>(owner).unwrap().open();
+    app.update();
+    let bounds = app
+        .world()
+        .get::<DropdownPopupState>(owner)
+        .unwrap()
+        .popup
+        .bounds;
+    assert_eq!(bounds.width, 230.0);
+    assert_eq!(bounds.height, 70.0);
+    let rows: Vec<_> = app
+        .world()
+        .iter_entities()
+        .filter_map(|entry| {
+            entry
+                .get::<DropdownOptionControl>()
+                .filter(|option| option.owner == owner)
+                .map(|option| (option.index, entry.get::<UiHitBox>().unwrap().rect))
+        })
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].1.height, 30.0);
 }

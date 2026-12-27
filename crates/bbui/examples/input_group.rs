@@ -57,6 +57,7 @@ fn install(world: &mut World) {
             InputGroup {
                 leading_icon: None,
                 clearable: true,
+                clear_label: None,
                 shortcut_hint: None,
             },
         )

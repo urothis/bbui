@@ -1,12 +1,97 @@
 use super::*;
+use crate::DataTableTreatment;
+use bevy_ecs::query::QueryState;
+
+pub(super) fn compact_table_treatment(world: &World, owner: Entity) -> Option<bool> {
+    match world.get::<DataTable>(owner)?.treatment {
+        DataTableTreatment::Standard => None,
+        DataTableTreatment::Framed => Some(false),
+        DataTableTreatment::Underlined => Some(true),
+    }
+}
+
+pub(super) fn table_header_heights(world: &World, owner: Entity, theme: &Theme) -> (f32, f32) {
+    if compact_table_treatment(world, owner).is_some() {
+        let density = world
+            .get::<DataTable>(owner)
+            .map_or(1.0, |table| table.row_height as f32 / 36.0);
+        (0.0, 30.0 * density)
+    } else {
+        (
+            theme.control_height.max(1.0),
+            theme.spacing.table.header_height.max(1.0),
+        )
+    }
+}
+
+#[derive(Resource, Default)]
+pub(super) struct TableSyncGate {
+    components: Vec<ComponentId>,
+    layout_changes: Option<QueryState<Entity, With<DataTable>>>,
+    last: Tick,
+    initialized: bool,
+    pub(super) removed: bool,
+    pub(super) scans: u64,
+}
+
+fn table_views_need_scan(world: &mut World) -> bool {
+    world.init_resource::<TableSyncGate>();
+    let changed = world.resource_scope(|world, mut gate: Mut<TableSyncGate>| {
+        if !gate.initialized {
+            gate.components = vec![
+                world.register_component::<DataTable>(),
+                world.register_component::<UiComputedStyle>(),
+                world.register_component::<UiKey>(),
+            ];
+            gate.layout_changes = Some(world.query_filtered::<Entity, With<DataTable>>());
+            gate.initialized = true;
+            gate.removed = false;
+            gate.last = world.read_change_tick();
+            return true;
+        }
+        let now = world.read_change_tick();
+        let removed_owner = {
+            // Row virtualization removes many child components; only an owner
+            // removal can invalidate this cache.
+            let cache = world.resource::<WidgetDataTableItems>();
+            gate.components.iter().any(|component| {
+                world.removed_with_id(*component).any(|entity| {
+                    cache.stamps.contains_key(&entity) || cache.items.contains_key(&entity)
+                })
+            })
+        };
+        let removed = std::mem::take(&mut gate.removed);
+        let last = gate.last;
+        let layout_changed = gate
+            .layout_changes
+            .as_mut()
+            .is_some_and(|query| widget_owner_layout_changed(world, query, last));
+        let changed = ui_components_changed_since(world, &gate.components, gate.last)
+            || layout_changed
+            || removed_owner
+            || removed
+            || world
+                .get_resource_change_ticks::<Theme>()
+                .is_some_and(|ticks| ticks.is_changed(gate.last, now));
+        gate.last = now;
+        changed
+    });
+    let needs_scan = changed;
+    if needs_scan {
+        world.resource_mut::<TableSyncGate>().scans += 1;
+    }
+    world.increment_change_tick();
+    needs_scan
+}
 
 /// Materialize only table columns and rows intersecting the laid out viewport.
 /// Child entities remain keyed by column index and stable row ID as sorting and
 /// scrolling change their positions.
 pub fn sync_data_table_views(world: &mut World) {
+    if !table_views_need_scan(world) {
+        return;
+    }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
-    let title_height = theme.control_height.max(1.0);
-    let column_header_height = theme.spacing.table.header_height.max(1.0);
 
     let mut query = world.query::<(Entity, &DataTable, Option<&UiLayoutResult>)>();
     let owners = query
@@ -48,6 +133,7 @@ pub fn sync_data_table_views(world: &mut World) {
         let Some(table) = world.get::<DataTable>(owner) else {
             continue;
         };
+        let (title_height, column_header_height) = table_header_heights(world, owner, &theme);
         let viewport_only = viewport_ticks.get(&owner) == Some(&stamp.model_changed)
             && previous.contains_key(&owner)
             && stamps.get(&owner).is_some_and(|old| {
@@ -290,7 +376,12 @@ pub fn sync_data_table_views(world: &mut World) {
                     set_ui_style_state(world, entity, UiStyleState::ACTIVE, cell.active);
                     remove_component_if_present::<DataTableHeaderControl>(world, entity);
                 }
-                let _ = set_parent(world, entity, view.owner);
+                if world
+                    .get::<UiParent>(entity)
+                    .is_none_or(|parent| parent.0 != view.owner)
+                {
+                    let _ = set_parent(world, entity, view.owner);
+                }
                 current_items.insert(view_item.key, entity);
             }
         }

@@ -5,6 +5,24 @@ use super::*;
 pub struct Rgba(pub f32, pub f32, pub f32, pub f32);
 
 impl Rgba {
+    /// Relative luminance of sRGB channels. Composite translucent colors first.
+    pub fn relative_luminance(self) -> f32 {
+        let linear = |channel: f32| {
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(self.0) + 0.7152 * linear(self.1) + 0.0722 * linear(self.2)
+    }
+
+    /// Contrast between two opaque sRGB colors, from 1 to 21.
+    pub fn contrast_ratio(self, other: Self) -> f32 {
+        let a = self.relative_luminance();
+        let b = other.relative_luminance();
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
     pub const TRANSPARENT: Self = Self(0.0, 0.0, 0.0, 0.0);
 
     pub fn new(red: f32, green: f32, blue: f32, alpha: f32) -> Self {
@@ -40,6 +58,10 @@ pub enum ThemeColorToken {
     HoverSurface,
     PressedSurface,
     SelectedSurface,
+    AssistantUserSurface,
+    AssistantMessageSurface,
+    AssistantSectionSurface,
+    AssistantSectionBorder,
     DisabledSurface,
     Text,
     MutedText,
@@ -102,12 +124,16 @@ pub enum ThemeColorToken {
 impl ThemeColorToken {
     /// Every built-in semantic color token. Keep this list in sync with
     /// [`Theme::color`] so theme completeness can be checked exhaustively.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 66] = [
         Self::Background,
         Self::Surface,
         Self::HoverSurface,
         Self::PressedSurface,
         Self::SelectedSurface,
+        Self::AssistantUserSurface,
+        Self::AssistantMessageSurface,
+        Self::AssistantSectionSurface,
+        Self::AssistantSectionBorder,
         Self::DisabledSurface,
         Self::Text,
         Self::MutedText,
@@ -417,7 +443,7 @@ pub enum ThemeKind {
     Light,
 }
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Resource, Debug, Clone, PartialEq)]
 pub struct Theme {
     pub kind: ThemeKind,
     pub background: Rgba,
@@ -519,6 +545,10 @@ impl Theme {
             ThemeColorToken::HoverSurface => self.surface_hover,
             ThemeColorToken::PressedSurface => self.surface_pressed,
             ThemeColorToken::SelectedSurface => self.selection,
+            ThemeColorToken::AssistantUserSurface => self.accent.mix(self.surface, 0.88),
+            ThemeColorToken::AssistantMessageSurface => self.surface.mix(self.background, 0.52),
+            ThemeColorToken::AssistantSectionSurface => self.surface.mix(self.background, 0.14),
+            ThemeColorToken::AssistantSectionBorder => self.border.mix(self.surface, 0.65),
             ThemeColorToken::DisabledSurface => self.disabled_surface,
             ThemeColorToken::Text => self.text,
             ThemeColorToken::MutedText => self.text_muted,

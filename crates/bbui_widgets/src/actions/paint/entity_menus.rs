@@ -28,6 +28,33 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if role.as_deref() == Some("input-group-clear") {
+            let clear_label = world
+                .get::<UiParent>(entity)
+                .and_then(|parent| world.get::<InputGroup>(parent.0))
+                .and_then(|group| group.clear_label.clone());
+            if let Some(clear_label) = clear_label {
+                let width = measured_text_width(world, entity, &clear_label, theme);
+                camera_items.push(item(
+                    clip,
+                    z,
+                    styled_text_primitive_for_entity(
+                        world,
+                        entity,
+                        clip,
+                        TextPlacement {
+                            origin: [
+                                rect.x + (rect.width - width) * 0.5,
+                                rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5,
+                            ],
+                            text: clear_label,
+                        },
+                        theme.text_muted,
+                        theme,
+                        false,
+                    ),
+                ));
+                return true;
+            }
             let center = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
             for slope in [-1.0, 1.0] {
                 camera_items.push(item(
@@ -56,6 +83,8 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     radius: theme.corner_radius,
                     color: if !enabled || !button.enabled {
                         theme.disabled_surface
+                    } else if button.status == crate::WidgetStatus::Pressed {
+                        theme.surface_pressed
                     } else if button.status == crate::WidgetStatus::Hovered {
                         theme.surface_hover
                     } else {
@@ -162,6 +191,8 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         }
         let background = if !enabled || !button.enabled {
             theme.color(ThemeColorToken::ButtonDisabledSurface)
+        } else if button.status == crate::WidgetStatus::Pressed {
+            theme.color(ThemeColorToken::PressedSurface)
         } else if button.status == crate::WidgetStatus::Hovered {
             theme.color(ThemeColorToken::ButtonHoverSurface)
         } else {
@@ -357,20 +388,36 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
             }
             return true;
         }
-        if palette_action
+        let trailing = world.get::<crate::TrailingButtonCaption>(entity).is_some();
+        if (palette_action || trailing)
             && world
                 .get_resource::<UiFocus>()
                 .and_then(|focus| focus.state(layout.window))
                 .is_some_and(|state| state.focused == Some(entity))
         {
+            // Inset the ring on filled keys so the surrounding panel cannot hide it.
+            let inset = if trailing {
+                2.0_f32.min(rect.width * 0.25).min(rect.height * 0.25)
+            } else {
+                0.
+            };
             camera_items.push(item(
                 clip,
                 z.saturating_add(2),
                 Primitive::RoundedBorder {
-                    rect: ClipRect::from(rect),
-                    radius: theme.corner_radius,
+                    rect: ClipRect {
+                        x: rect.x + inset,
+                        y: rect.y + inset,
+                        width: rect.width - 2. * inset,
+                        height: rect.height - 2. * inset,
+                    },
+                    radius: (theme.corner_radius - inset).max(0.),
                     width: 2.0,
-                    color: theme.color(ThemeColorToken::Accent),
+                    color: if trailing {
+                        theme.text
+                    } else {
+                        theme.color(ThemeColorToken::Accent)
+                    },
                 },
             ));
         }
@@ -704,6 +751,21 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 }
             }
         } else {
+            let (origin, text) = if trailing {
+                let inset = theme
+                    .spacing
+                    .control
+                    .padding_x
+                    .max(theme.corner_radius.min(rect.height * 0.5) * 0.8);
+                let available = (rect.width - 2. * inset).max(0.);
+                let text = fit_text_to_width(world, entity, &button.label, theme, available);
+                let width = measured_text_width(world, entity, &text, theme);
+                let x = rect.x + inset + (available - width).max(0.);
+                let y = rect.y + (rect.height - theme.font_size * theme.line_height - 2.).max(0.);
+                ([x, y], text)
+            } else {
+                (origin, button.label)
+            };
             camera_items.push(item(
                 clip,
                 z.saturating_add(1),
@@ -711,10 +773,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     world,
                     entity,
                     clip,
-                    TextPlacement {
-                        origin,
-                        text: button.label.clone(),
-                    },
+                    TextPlacement { origin, text },
                     text_color,
                     theme,
                     false,
@@ -985,15 +1044,57 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     ),
                 ));
             } else {
-                push_popup_surface(
-                    popup,
-                    popup_clip,
-                    shadow_clip,
-                    popup_z,
-                    theme,
-                    base_theme,
-                    camera_items,
-                );
+                if menu.display == MenuDisplay::Popover {
+                    let style = world.get::<UiComputedStyle>(entity);
+                    let surface = style
+                        .and_then(|style| style.color(UiStyleProperty::Background))
+                        .unwrap_or(theme.surface);
+                    let border = style
+                        .and_then(|style| style.color(UiStyleProperty::BorderColor))
+                        .unwrap_or(base_theme.color(ThemeColorToken::MenuBorder));
+                    let radius = style
+                        .and_then(|style| style.scalar(UiStyleProperty::CornerRadius))
+                        .unwrap_or(theme.corner_radius);
+                    let width = style
+                        .and_then(|style| style.scalar(UiStyleProperty::BorderWidth))
+                        .unwrap_or(1.0);
+                    push_popup_shadow(
+                        popup,
+                        radius,
+                        surface,
+                        shadow_clip,
+                        popup_z.saturating_sub(1),
+                        theme,
+                        camera_items,
+                    );
+                    camera_items.push(item(
+                        popup_clip,
+                        popup_z,
+                        Primitive::RoundedRect {
+                            rect: ClipRect::from(popup),
+                            radius,
+                            color: surface,
+                        },
+                    ));
+                    push_rect_outline_with_width(
+                        popup,
+                        border,
+                        popup_clip,
+                        popup_z.saturating_add(12),
+                        width,
+                        camera_items,
+                    );
+                } else {
+                    push_popup_surface(
+                        popup,
+                        popup_clip,
+                        shadow_clip,
+                        popup_z,
+                        theme,
+                        base_theme,
+                        camera_items,
+                    );
+                }
             }
         }
         camera_items.push(item(
@@ -1141,12 +1242,21 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
         let mut selected_path = menu_item.parent_path.clone();
         selected_path.push(menu_item.index);
         let selected = menu.session.path == selected_path;
+        let owner_style = (menu.display == MenuDisplay::Popover)
+            .then(|| world.get::<UiComputedStyle>(menu_item.owner))
+            .flatten();
+        let popup_surface = owner_style
+            .and_then(|style| style.color(UiStyleProperty::Background))
+            .unwrap_or(theme.surface);
+        let popup_foreground = owner_style
+            .and_then(|style| style.color(UiStyleProperty::Foreground))
+            .unwrap_or(theme.text);
         let color = if !enabled || !menu_item.enabled {
             theme.color(ThemeColorToken::MenuDisabledSurface)
         } else if selected {
             theme.color(ThemeColorToken::MenuSelectedSurface)
         } else {
-            theme.surface
+            popup_surface
         };
         if !menu_item.separator {
             camera_items.push(item(
@@ -1235,7 +1345,7 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                         if !enabled || !menu_item.enabled {
                             theme.color(ThemeColorToken::MenuDisabledText)
                         } else {
-                            theme.text
+                            popup_foreground
                         },
                         opacity,
                     ),

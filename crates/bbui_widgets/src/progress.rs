@@ -3,6 +3,20 @@
 use crate::{UiBorderEffect, UiEdgeGlow, UiEffectColor};
 use bevy_ecs::prelude::Component;
 
+/// Numeric reading exposed as an AccessKit meter on any visual widget node.
+/// The host owns updates; this component has no timer or painting path.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct MeterValue {
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+}
+
+/// Human-readable meter value announced alongside its numeric range.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[component(summary_tick)]
+pub struct MeterValueText(pub String);
+
 /// Colors across the filled part of a progress bar.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum ProgressFill {
@@ -51,12 +65,30 @@ impl ProgressCorners {
 pub struct ProgressStyle {
     pub fill: ProgressFill,
     pub track: Option<UiEffectColor>,
+    pub track_border: Option<UiBorderEffect>,
+    /// Short pattern strokes along the bottom edge of the track.
+    pub track_pattern: Option<UiEffectColor>,
     pub corners: ProgressCorners,
     /// Number of equal segments. Reduced to fit narrow bars; `None` paints a continuous fill.
     pub segments: Option<usize>,
+    /// Paint inactive cells separately when `segments` is set.
+    pub segment_track: bool,
+    /// Border around each inactive segment cell.
+    pub segment_track_border: Option<UiBorderEffect>,
+    /// Fill complete cells by rounding the reading to the nearest cell.
+    pub segment_snap: bool,
     /// The border radius follows `corners`; the border's own radius is ignored here.
     pub fill_border: Option<UiBorderEffect>,
     pub fill_glow: Option<UiEdgeGlow>,
+    /// Number of equal tick intervals below the track. Capped during paint.
+    pub ticks: Option<usize>,
+    /// Threshold positions in normalized track coordinates.
+    pub marks: [Option<f32>; 2],
+    pub marker_color: Option<UiEffectColor>,
+    /// Optional fill height within the track, in logical pixels.
+    pub fill_height: Option<f32>,
+    /// Sweep an indeterminate block through the track with an eased motion curve.
+    pub sweep_through: bool,
 }
 
 impl ProgressStyle {
@@ -98,6 +130,21 @@ impl ProgressStyle {
         self.fill_glow = Some(glow);
         self
     }
+
+    pub fn with_ticks(mut self, intervals: usize) -> Self {
+        self.ticks = Some(intervals);
+        self
+    }
+
+    pub fn with_marks(mut self, marks: [Option<f32>; 2]) -> Self {
+        self.marks = marks;
+        self
+    }
+
+    pub fn with_marker_color(mut self, color: impl Into<UiEffectColor>) -> Self {
+        self.marker_color = Some(color.into());
+        self
+    }
 }
 
 /// A value from zero to one, or an indeterminate moving indicator.
@@ -108,9 +155,20 @@ pub struct Progress {
     pub indeterminate: bool,
     /// The indeterminate sweep position, measured in turns.
     pub phase: f32,
+    /// When true, the host supplies each sweep phase; the built-in motion system skips it.
+    pub manual_phase: bool,
     /// Rotation of a gradient fill palette, measured in turns.
     pub palette_phase: f32,
     pub style: ProgressStyle,
+}
+
+impl crate::WidgetDefinition for Progress {
+    fn default_layout(&self) -> bbui_layout::UiLayoutNode {
+        bbui_layout::UiLayoutNode::leaf(
+            bbui_layout::UiLength::Px(160.0),
+            bbui_layout::UiLength::Px(24.0),
+        )
+    }
 }
 
 impl Progress {
@@ -123,6 +181,7 @@ impl Progress {
             },
             indeterminate: false,
             phase: 0.0,
+            manual_phase: false,
             palette_phase: 0.0,
             style: ProgressStyle::default(),
         }

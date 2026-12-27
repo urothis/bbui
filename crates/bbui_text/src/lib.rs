@@ -11,8 +11,13 @@ use bevy_text::{Font, FontCx, LayoutCx, TextPipeline};
 use bevy_time::Time;
 use std::collections::HashSet;
 
+mod embedded_fonts;
 pub mod expression;
 pub mod font_assets;
+pub use embedded_fonts::{
+    UiEmbeddedFontCatalog, barlow_condensed_medium, register_barlow_condensed_medium,
+    register_embedded_ui_font, register_ui_font_face_if_used,
+};
 pub mod formatting;
 pub mod layout;
 pub mod text_buffer;
@@ -20,8 +25,8 @@ pub mod ui_layout;
 
 pub use font_assets::{
     UI_DEFAULT_FONT_DATA, UI_DEFAULT_FONT_FAMILY, UI_SYMBOL_FONT_DATA, UI_SYMBOL_FONT_FAMILY,
-    UiFontAsset, UiFontAssetState, UiFontAssetStatus, register_default_ui_font, resolve_text_font,
-    sync_ui_font_assets, ui_default_text_font,
+    UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace, register_default_ui_font,
+    resolve_text_font, sync_ui_font_assets, ui_default_text_font,
 };
 pub use formatting::format_float;
 pub use layout::{
@@ -30,7 +35,7 @@ pub use layout::{
 };
 pub use text_buffer::{
     CaretAffinity, ImeComposition, TextBuffer, TextCaretPosition, TextRange, UiExternalClipboard,
-    UiMultiline, UiReadOnly, UiTextBuffer,
+    UiMultiline, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
 };
 pub use ui_layout::{
     UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
@@ -92,6 +97,7 @@ impl Plugin for TextPlugin {
                     .in_set(UiSystems::Text),
             );
         register_default_ui_font(app.world_mut());
+        app.add_observer(embedded_fonts::register_ui_font_face_on_insert);
         macro_rules! register_text_removals {
             ($($component:ty),+ $(,)?) => {
                 $(app.add_observer(mark_text_component_removed::<$component>);)+
@@ -195,6 +201,13 @@ fn process_key(
     edit_time: Option<f64>,
 ) {
     let primary = modifiers.control || modifiers.super_key;
+    if key == UiKeyCode::Enter
+        && !modifiers.shift
+        && !primary
+        && world.get::<UiSubmitOnEnter>(target).is_some()
+    {
+        return;
+    }
     let read_only = is_read_only(world, target);
     let external_clipboard = world.get::<UiExternalClipboard>(target).is_some();
     let mut text_layout = world.get::<UiTextLayout>(target).cloned();
@@ -363,6 +376,40 @@ mod tests {
             repeat: false,
             modifiers,
         }
+    }
+
+    #[test]
+    fn submit_on_enter_preserves_shift_enter_newline() {
+        let mut world = World::new();
+        world.init_resource::<UiRoutedEvents>();
+        let target = world
+            .spawn((
+                UiTextBuffer(TextBuffer::new("hello")),
+                UiMultiline,
+                UiSubmitOnEnter,
+            ))
+            .id();
+        world.resource_mut::<UiRoutedEvents>().events =
+            vec![key(target, UiKeyCode::Enter, UiModifiers::default())];
+        process_text_events(&mut world);
+        assert_eq!(
+            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
+            "hello"
+        );
+
+        world.resource_mut::<UiRoutedEvents>().events = vec![key(
+            target,
+            UiKeyCode::Enter,
+            UiModifiers {
+                shift: true,
+                ..UiModifiers::default()
+            },
+        )];
+        process_text_events(&mut world);
+        assert_eq!(
+            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
+            "hello\n"
+        );
     }
 
     #[test]

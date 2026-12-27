@@ -92,14 +92,21 @@ pub(super) fn activate_target(
                 after: WidgetValue::Bool(checkbox.is_checked()),
             });
         }
-    } else if let Some(mut panel) = world.get_mut::<Panel>(target) {
-        let before = panel.state.target_expanded;
-        if panel.toggle() {
-            emitted.push(WidgetEvent::ValueChanged {
-                target,
-                before: WidgetValue::Bool(before),
-                after: WidgetValue::Bool(panel.state.target_expanded),
-            });
+    } else if world.get::<Panel>(target).is_some() {
+        if world
+            .get::<Panel>(target)
+            .is_some_and(|panel| panel.exclusive)
+        {
+            toggle_exclusive_panel(world, target, emitted);
+        } else if let Some(mut panel) = world.get_mut::<Panel>(target) {
+            let before = panel.state.target_expanded;
+            if panel.toggle() {
+                emitted.push(WidgetEvent::ValueChanged {
+                    target,
+                    before: WidgetValue::Bool(before),
+                    after: WidgetValue::Bool(panel.state.target_expanded),
+                });
+            }
         }
     } else if let Some(mut dropdown) = world.get_mut::<Dropdown>(target) {
         if dropdown.open {
@@ -187,6 +194,71 @@ pub(super) fn handle_slider_key(
     }
 }
 
+pub(super) fn handle_range_slider_key(
+    world: &mut World,
+    target: Entity,
+    key: UiKeyCode,
+    modifiers: UiModifiers,
+    emitted: &mut Vec<WidgetEvent>,
+) {
+    let Some(mut range) = world.get_mut::<RangeSlider>(target) else {
+        return;
+    };
+    if !range.enabled || range.read_only {
+        return;
+    }
+    if key == UiKeyCode::Space {
+        range.active_thumb = match range.active_thumb {
+            RangeThumb::Lower => RangeThumb::Upper,
+            RangeThumb::Upper => RangeThumb::Lower,
+        };
+        return;
+    }
+    let before = range.values();
+    let [min, max] = range.bounds();
+    let [lower, upper] = range.normalized_values();
+    let position = match range.active_thumb {
+        RangeThumb::Lower => lower,
+        RangeThumb::Upper => upper,
+    };
+    let step = if max > min {
+        (range.step() / (max - min)).abs()
+    } else {
+        0.0
+    };
+    let delta = if modifiers.control || matches!(key, UiKeyCode::PageUp | UiKeyCode::PageDown) {
+        step * 10.0
+    } else if modifiers.shift {
+        step * 0.1
+    } else {
+        step
+    };
+    let next = match key {
+        UiKeyCode::ArrowLeft | UiKeyCode::ArrowDown | UiKeyCode::PageDown => position - delta,
+        UiKeyCode::ArrowRight | UiKeyCode::ArrowUp | UiKeyCode::PageUp => position + delta,
+        UiKeyCode::Home => 0.0,
+        UiKeyCode::End => 1.0,
+        _ => return,
+    };
+    let active_thumb = range.active_thumb;
+    if range
+        .set_thumb_normalized(active_thumb, next)
+        .unwrap_or(false)
+    {
+        let after = range.values();
+        emitted.push(WidgetEvent::RangeChanged {
+            target,
+            before,
+            after,
+        });
+        emitted.push(WidgetEvent::RangeCommitted {
+            target,
+            before,
+            after,
+        });
+    }
+}
+
 pub(super) fn handle_key(
     world: &mut World,
     target: Entity,
@@ -194,6 +266,23 @@ pub(super) fn handle_key(
     modifiers: UiModifiers,
     emitted: &mut Vec<WidgetEvent>,
 ) {
+    if key == UiKeyCode::Enter
+        && !modifiers.shift
+        && !modifiers.control
+        && !modifiers.super_key
+        && world.get::<UiSubmitOnEnter>(target).is_some()
+    {
+        let composing = world
+            .get::<UiTextBuffer>(target)
+            .is_some_and(|buffer| buffer.0.composition().is_some())
+            || world
+                .get::<TextBuffer>(target)
+                .is_some_and(|buffer| buffer.composition().is_some());
+        if !composing {
+            emitted.push(WidgetEvent::Activated { target });
+        }
+        return;
+    }
     if let Some(tabs) = world.get::<ChoiceTabs>(target) {
         if tabs.options.is_empty() {
             return;
@@ -297,6 +386,10 @@ pub(super) fn handle_key(
     }
     if world.get::<Slider>(target).is_some() {
         handle_slider_key(world, target, key, modifiers, emitted);
+        return;
+    }
+    if world.get::<RangeSlider>(target).is_some() {
+        handle_range_slider_key(world, target, key, modifiers, emitted);
         return;
     }
     if world.get::<TextBuffer>(target).is_some() {
@@ -564,5 +657,45 @@ pub(super) fn handle_key(
                 after: WidgetValue::Option(radio.selected),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod submit_tests {
+    use super::*;
+
+    #[test]
+    fn enter_submits_only_when_composition_is_idle() {
+        let mut world = World::new();
+        let target = world
+            .spawn((UiTextBuffer(TextBuffer::new("draft")), UiSubmitOnEnter))
+            .id();
+        let mut emitted = Vec::new();
+        handle_key(
+            &mut world,
+            target,
+            UiKeyCode::Enter,
+            UiModifiers::default(),
+            &mut emitted,
+        );
+        assert!(matches!(
+            emitted.as_slice(),
+            [WidgetEvent::Activated { .. }]
+        ));
+
+        emitted.clear();
+        world
+            .get_mut::<UiTextBuffer>(target)
+            .unwrap()
+            .0
+            .set_composition("candidate", None);
+        handle_key(
+            &mut world,
+            target,
+            UiKeyCode::Enter,
+            UiModifiers::default(),
+            &mut emitted,
+        );
+        assert!(emitted.is_empty());
     }
 }

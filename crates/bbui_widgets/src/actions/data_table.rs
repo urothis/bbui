@@ -297,7 +297,8 @@ pub(super) fn move_data_table_active_row(
 
 pub(super) fn data_table_page_size(world: &World, owner: Entity) -> usize {
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
-    let header_heights = theme.control_height + theme.spacing.table.header_height;
+    let (title_height, column_height) = table_header_heights(world, owner, &theme);
+    let header_heights = title_height + column_height;
     let height = world
         .get::<UiLayoutResult>(owner)
         .map_or(240.0, |layout| layout.rect.height - header_heights);
@@ -384,3 +385,4 @@ pub(super) fn handle_data_table_key(
         _ => {}
     }
 }
+use super::table_sync::table_header_heights;

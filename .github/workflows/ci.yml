@@ -10,6 +10,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  eva-source-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install 'Pillow>=11,<13'
+      - name: Check Eva source inventory, audit, and 60 Hz media
+        run: python3 scripts/eva/check_coverage.py
+      - name: Check LCARS inventory and 60 Hz media
+        run: python3 -B scripts/check_lcars.py
+
   terminal-wasm-check:
     runs-on: ubuntu-latest
     steps:
@@ -20,6 +33,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Check terminal-enabled browser library
         run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
+      - name: Check assistant browser showcase
+        run: cargo check -p bbui --example assistant_showcase --target wasm32-unknown-unknown --locked
 
   mobile-library-checks:
     strategy:
@@ -106,7 +121,7 @@ jobs:
       - name: Install Mesa software Vulkan adapter
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libfontconfig-dev libx11-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers
+          sudo apt-get install -y pkg-config libfontconfig-dev libx11-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers xvfb openbox x11-utils python3-xlib python3-pil libxtst6
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.99.0
@@ -132,6 +147,28 @@ jobs:
         run: >-
           cargo test -p bbui --features terminal --example terminal_demo --locked
           -- --ignored --nocapture --test-threads=1
+      - name: Exercise assistant and text-effect benchmark invariants
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test -p bbui --example assistant_showcase --locked benchmark_assistant_frames -- --ignored --nocapture --test-threads=1
+          cargo test -p bbui --example text_effects --locked benchmark_ -- --ignored --nocapture --test-threads=1
+      - name: Render Eva terrain scan shader
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test -p bbui --example eva_topography_gallery --locked terrain_scan_shader_renders_surface -- --ignored --nocapture --test-threads=1
+          cargo test -p bbui --example eva_topography_gallery --locked gallery_expand_shows_only_selected_map_and_restores_all_cards -- --ignored --nocapture --test-threads=1
+      - name: Verify LCARS console rendering and gallery window lifecycle
+        env:
+          WGPU_BACKEND: vulkan
+          BBUI_LCARS_CAPTURE_DIR: ${{ runner.temp }}/lcars
+          CARGO_PROFILE_DEV_DEBUG: 0
+          BBUI_GALLERY_BIN_DIR: target/debug/examples
+        run: |
+          cargo test --locked -p bbui_lcars --example console capture_console -- --ignored --test-threads=1
+          cargo build --locked -p bbui -p bbui_lcars --example console --example eva_waveform_gallery
+          /usr/bin/python3 -B scripts/check_gallery_window.py
       - name: Upload NodeGraph GPU review captures
         if: always()
         uses: actions/upload-artifact@v4
