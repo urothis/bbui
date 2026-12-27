@@ -45,12 +45,15 @@ def check(env, example, scale, mode):
         geometry = window.get_geometry()
         return geometry.width, geometry.height
 
-    def grab(region=None):
-        time.sleep(.45)
+    def client_image():
         pos = root.translate_coords(w, 0, 0)
         width, height = size(w)
-        frame = ImageGrab.grab(xdisplay=env["DISPLAY"]).crop(
+        return ImageGrab.grab(xdisplay=env["DISPLAY"]).crop(
             (pos.x, pos.y, pos.x + width, pos.y + height))
+
+    def grab(region=None):
+        time.sleep(.45)
+        frame = client_image()
         if not frame.getbbox():
             raise RuntimeError("blank client")
         return (frame.crop(region) if region else frame).tobytes()
@@ -59,27 +62,32 @@ def check(env, example, scale, mode):
         wait(clients)
         w = d.create_resource_object("window", clients()[0])
         wait(lambda: w.get_attributes().map_state == X.IsViewable)
-        time.sleep(.5)
+        # Mapping precedes the first GPU presentation. Start the resize
+        # sequence only once the gallery has painted its initial frame.
+        wait(lambda: client_image().getbbox())
         children = w.query_tree().children
-        if len(children) != (3 if mode == "buffered" else 0):
+        if len(children) != (5 if mode == "buffered" else 0):
             raise RuntimeError("unexpected backing window")
-        # The 1920 × 1440 display has proportionally more vertical room.
+
         def prepared():
-            return any(size(c) == (1536, 1216) for c in children)
+            return {size(c) for c in children} == {
+                (1120, 832), (896, 960), (1536, 1088), (1536, 1440), (1920, 1440),
+            }
 
         switched = []
-        for width, height in [(773, 617), (1279, 1219), (853, 785), (1120, 720)]:
+        for width, height in [(773, 617), (1280, 960), (1279, 1219), (853, 785), (1120, 720)]:
             w.configure(width=width, height=height)
             wait(lambda: size(w) == (width, height))
             time.sleep(.2)
             if children:
                 def covers_client():
                     visible = [c for c in children if c.get_attributes().map_state == X.IsViewable]
-                    return (len(visible) == 1 and size(visible[0])[0] >= width
-                            and size(visible[0])[1] >= height)
+                    fitting = [(w, h) for w, h in map(size, children)
+                               if w >= width and h >= height]
+                    return (len(visible) == 1 and bool(fitting)
+                            and size(visible[0]) == min(fitting, key=lambda s: s[0] * s[1]))
                 wait(covers_client)
-                if width == 773:
-                    wait(prepared)
+                wait(prepared)
             if example == "console" and scale == 1:
                 switched.append(grab())
         send("WM_CHANGE_STATE", [3])
@@ -91,6 +99,11 @@ def check(env, example, scale, mode):
             send("_NET_WM_STATE", [1] + flags)
             wait(lambda: size(w)[0] > 1800)
             time.sleep(.4)
+            if children:
+                wait(prepared)
+                wait(lambda: any(size(c) == (1920, 1440) and
+                                 c.get_attributes().map_state == X.IsViewable
+                                 for c in children))
             send("_NET_WM_STATE", [0] + flags)
             wait(lambda: size(w) == (1120, 720))
         time.sleep(1.4)
@@ -167,7 +180,7 @@ if __name__ == "__main__":
                     direct = check(env, example, scale, "direct")
                     for name, buffered, reference in zip(
                         ("science", "archive", "scroll", "selection", "drag", "tooltip",
-                         "tall", "expanded", "narrow", "restored"),
+                         "tall", "medium", "expanded", "narrow", "restored"),
                         frames, direct
                     ):
                         if buffered != reference:

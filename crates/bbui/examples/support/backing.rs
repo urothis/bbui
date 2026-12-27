@@ -17,18 +17,19 @@ use x11rb::protocol::{
 // to draw and present. Only the largest target can grow.
 // Include 1080p client height in the initial allocation (64-pixel alignment).
 const INITIAL: UVec2 = UVec2::new(1536, 1088);
+const LARGE: UVec2 = UVec2::new(1536, 1440);
 const COMPACT: UVec2 = UVec2::new(1120, 832);
 const TALL: UVec2 = UVec2::new(896, 960);
 
 #[derive(Component)]
-struct Compact;
+struct Fixed(UVec2);
 
 #[derive(Component)]
 struct Expandable;
 
-type AnySurface = Or<(With<Expandable>, With<Compact>)>;
-type ClientWindow = (With<PrimaryWindow>, Without<Expandable>, Without<Compact>);
-type CompactWindow = (With<Compact>, Without<Expandable>);
+type AnySurface = Or<(With<Expandable>, With<Fixed>)>;
+type ClientWindow = (With<PrimaryWindow>, Without<Expandable>, Without<Fixed>);
+type FixedWindow = (With<Fixed>, Without<Expandable>);
 
 pub(super) fn install(app: &mut App) {
     if !app.is_plugin_added::<PipelinedRenderingPlugin>() {
@@ -37,16 +38,34 @@ pub(super) fn install(app: &mut App) {
     // Configure the swapchains at startup. Bevy skips acquisition for the
     // inactive surfaces after their initial presentation. Keep them hidden
     // until X11 accepts reparenting and input passthrough.
-    for size in [COMPACT, TALL] {
-        app.world_mut().spawn((surface(size), Compact));
+    let cold = std::env::var("BBUI_RESIZE_MODE").as_deref() == Ok("cold");
+    let fixed = if cold {
+        &[COMPACT, TALL][..]
+    } else {
+        &[COMPACT, TALL, INITIAL, LARGE][..]
+    };
+    for &size in fixed {
+        app.world_mut().spawn((surface(size), Fixed(size)));
     }
     app.world_mut()
         .spawn((surface(INITIAL), Expandable, Reserve(INITIAL)));
-    if std::env::var("BBUI_RESIZE_MODE").as_deref() != Ok("cold") {
+    if !cold {
         app.add_systems(PreUpdate, prepare_hidden.after(resize).before(close_child));
     }
-    app.add_systems(PostStartup, attach)
+    app.add_systems(PostStartup, (attach, fix_physical_sizes).chain())
         .add_systems(PreUpdate, (resize, close_child).chain());
+}
+
+// Winit scales initial dimensions as logical units. Keep the camera's DPI
+// but restore the backing sizes in physical pixels before extraction.
+fn fix_physical_sizes(mut windows: Query<(&Fixed, &mut Window)>) {
+    for (fixed, mut window) in &mut windows {
+        if window.physical_size() != fixed.0 {
+            window
+                .resolution
+                .set_physical_resolution(fixed.0.x, fixed.0.y);
+        }
+    }
 }
 
 fn surface(size: UVec2) -> Window {
@@ -100,7 +119,7 @@ fn attach(
     mut commands: Commands,
     primary: Single<(Entity, &RawHandleWrapper), With<PrimaryWindow>>,
     child: Single<(Entity, &RawHandleWrapper, &mut Window), With<Expandable>>,
-    small: Query<(Entity, &RawHandleWrapper), With<Compact>>,
+    small: Query<(Entity, &RawHandleWrapper), With<Fixed>>,
     target: Single<(Entity, &mut RenderTarget), With<Camera2d>>,
 ) {
     let (parent, ph) = *primary;
@@ -139,16 +158,15 @@ fn capacity(old: UVec2, size: UVec2) -> UVec2 {
     UVec2::new(grow_axis(old.x, size.x), grow_axis(old.y, size.y))
 }
 
-// Reserve up to 1/8 more pixels on the axis with more relative headroom.
-// Growing both axes also increases the cost of every subsequent frame.
+// Keep ordinary windowed drags and fullscreen inside a single monitor.
+// Bound speculative allocation even on very large X11 virtual desktops.
 fn reserve(display: UVec2) -> UVec2 {
-    let mut size = INITIAL;
-    let axis = usize::from(
-        u64::from(display.y) * u64::from(INITIAL.x) >= u64::from(display.x) * u64::from(INITIAL.y),
-    );
-    let extra = (INITIAL[axis] / 8) / 64 * 64;
-    size[axis] += extra.min(display[axis].saturating_sub(INITIAL[axis]));
-    size
+    let limit = if display.y > display.x {
+        UVec2::new(2160, 4096)
+    } else {
+        UVec2::new(4096, 2160)
+    };
+    display.clamp(INITIAL, limit)
 }
 
 // Bevy's pipelined render app configures the hidden window while the main
@@ -174,7 +192,13 @@ fn prepare_hidden(
     }
     if !window.visible {
         let old = window.resolution.physical_size();
-        let size = old.max(next);
+        // Avoid combining the width of a landscape monitor with the
+        // height of a portrait one after a monitor switch.
+        let size = if !floor.is_added() && old.cmpge(next).all() {
+            old
+        } else {
+            next
+        };
         if old != size {
             window.resolution.set_physical_resolution(size.x, size.y);
         }
@@ -189,7 +213,7 @@ fn resize(
     clock: Res<Time<Real>>,
     mut changed: Local<std::time::Duration>,
     primary: Query<&Window, ClientWindow>,
-    mut small: Query<(Entity, &mut Window), CompactWindow>,
+    mut small: Query<(Entity, &mut Window), FixedWindow>,
     mut child: Single<(Entity, &mut Window, &Reserve), With<Expandable>>,
     view: Single<(&mut Camera, &mut RenderTarget), With<Camera2d>>,
 ) {
@@ -227,16 +251,26 @@ fn resize(
             ..default()
         });
     }
-    // Keep headroom throughout a drag. Reclaim a large allocation only after
-    // the viewport has settled, never in response to a minimized zero size.
-    let mut next = capacity(old, size);
+    // A fixed target may be taller than the monitor (e.g. on 1080p).
+    // Never grow an unused swapchain just because the client fits that target.
+    let mut next = if active == child.0 {
+        capacity(old, size)
+    } else {
+        old
+    };
+    // Reclaim only after a stable second. Rounding the fit or changing
+    // monitor orientation must never turn reclamation into growth.
     if next == old
         && clock.elapsed().saturating_sub(*changed).as_secs() >= 1
         && window.resolution.physical_size().min_element() > 0
     {
-        let fit = INITIAL.max(size.map(|axis| axis.next_multiple_of(64)));
+        let fit = if active == child.0 {
+            INITIAL.max(size.map(|axis| axis.next_multiple_of(64)))
+        } else {
+            INITIAL
+        };
         if 2 * old.x as u64 * old.y as u64 >= 3 * fit.x as u64 * fit.y as u64 {
-            next = fit.max(child.2.0);
+            next = fit.max(child.2.0).min(old);
         }
     }
     if next != old {
@@ -257,7 +291,7 @@ mod tests {
             .add_systems(Last, close_when_requested);
         let parent = app.world_mut().spawn(PrimaryWindow).id();
         let child = app.world_mut().spawn(Expandable).id();
-        let compact = app.world_mut().spawn(Compact).id();
+        let compact = app.world_mut().spawn(Fixed(COMPACT)).id();
         app.world_mut()
             .write_message(WindowCloseRequested { window: parent });
         app.update();
@@ -271,14 +305,16 @@ mod tests {
     #[test]
     fn reserve_is_bounded_and_only_prepared_when_hidden() {
         assert_eq!(reserve(UVec2::new(1280, 720)), INITIAL);
-        assert_eq!(reserve(UVec2::new(1920, 1080)), UVec2::new(1728, 1088));
+        assert_eq!(reserve(UVec2::new(1920, 1080)), UVec2::new(1920, 1088));
+        assert_eq!(reserve(UVec2::new(7680, 4320)), UVec2::new(4096, 2160));
+        assert_eq!(reserve(UVec2::new(2160, 3840)), UVec2::new(2160, 3840));
         let mut app = App::new();
         app.add_systems(Update, prepare_hidden);
         app.world_mut().spawn(PrimaryWindow);
         app.world_mut().spawn(Monitor {
             name: None,
-            physical_width: 3840,
-            physical_height: 2880,
+            physical_width: 1920,
+            physical_height: 1440,
             physical_position: IVec2::ZERO,
             refresh_rate_millihertz: None,
             scale_factor: 2.,
@@ -301,7 +337,7 @@ mod tests {
         assert_eq!(size(&app), INITIAL);
         app.world_mut().get_mut::<Window>(id).unwrap().visible = false;
         app.update();
-        assert_eq!(size(&app), UVec2::new(1536, 1216));
+        assert_eq!(size(&app), UVec2::new(1920, 1440));
         app.world_mut()
             .get_mut::<Window>(id)
             .unwrap()
@@ -344,8 +380,11 @@ mod tests {
             .world_mut()
             .spawn((surface(INITIAL), Expandable, Reserve(INITIAL)))
             .id();
-        let small = app.world_mut().spawn((surface(COMPACT), Compact)).id();
-        let tall = app.world_mut().spawn((surface(TALL), Compact)).id();
+        let small = app
+            .world_mut()
+            .spawn((surface(COMPACT), Fixed(COMPACT)))
+            .id();
+        let tall = app.world_mut().spawn((surface(TALL), Fixed(TALL))).id();
         let camera = app.world_mut().spawn(Camera2d).id();
         let resize_to = |app: &mut App, scale, w, h| {
             let mut window = app.world_mut().get_mut::<Window>(primary).unwrap();
@@ -390,6 +429,10 @@ mod tests {
                 Some(RenderTarget::Window(WindowRef::Entity(id))) if *id == active
             ));
         }
+        let large_target = app.world_mut().spawn((surface(LARGE), Fixed(LARGE))).id();
+        resize_to(&mut app, 1., 1480, 1320);
+        assert!(app.world().get::<Window>(large_target).unwrap().visible);
+        assert_eq!(allocated(&app), INITIAL);
         resize_to(&mut app, 2., 3840, 2160);
         let large = allocated(&app);
         assert!(large.cmpge(UVec2::new(3840, 2160)).all());

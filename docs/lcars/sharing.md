@@ -152,7 +152,7 @@ The test warms every station for 20 ticks after activation, then advances the si
 
 On Linux X11 the LCARS console and EVA waveform gallery share [backing windows](../../crates/bbui/examples/support/backing.rs) and pipelined rendering. The primary window takes input. X11 clips the visible input-transparent child to the client area. The camera viewport follows the exact physical size, with MSAA off for the 2D UI. A 773 × 617 window draws 773 × 617 pixels.
 
-The shared gallery code configures three child surfaces at startup. At 100% scaling their minimum sizes are 1120 × 832, 896 × 960 and 1536 × 1088. The camera uses the smallest compact surface that covers the client. If neither fits, it uses the expandable one. Bevy skips acquisition on an inactive target after its initial presentation. All are released before the primary window closes. This trades startup work and additional swapchain memory for fewer blocking reconfigurations during a drag. At four bytes per pixel, one color image per surface takes 13.21–14.01 MiB in total, compared with 4.5 MiB for one image on the old 1152 × 1024 surface. The actual image count and driver memory overhead vary.
+The camera chooses the smallest fixed target that covers the client from 1120 × 832, 896 × 960, 1536 × 1088 and 1536 × 1440. Larger clients use the expandable surface. Its initial minimum is 1536 × 1088. When monitor information is available, the hidden surface reserves the physical monitor dimensions up to 4096 × 2160 in landscape or 2160 × 4096 in portrait. These bounds limit advance allocation only. Bevy skips acquisition on inactive targets after their initial presentation. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
 
 If the client outgrows the largest surface, only the exhausted axes expand. Each grows to the larger of the requested size or its old extent plus one eighth (allowance capped at 256 pixels), rounded up to a multiple of 64. After a second at a stable nonzero size, the expandable allocation shrinks if it covers at least 1.5 times the rounded area needed, subject to the monitor reserve. Only allocations are rounded. Leave `BBUI_RESIZE_STEP` unset. Use `BBUI_RESIZE_MODE=direct` for the original path. Wayland and other platforms keep direct rendering.
 
@@ -160,20 +160,28 @@ LCARS now evaluates console breakpoints before layout and hit testing. Previousl
 
 ### Resize latency and allocation limits
 
-Both galleries use the monitor’s physical dimensions to prepare the hidden expandable surface through Bevy’s pipelined renderer. Advance preparation grows only the axis with more proportional headroom. The 1920 × 1800 test display gets 1536 × 1216, while 1920 × 1080 gets 1728 × 1088. This adds at most 0.80 MiB per four-byte color image over the initial allocation. Window size and input remain pixel-exact. GPU configuration stays serialized with submission because concurrent submissions can invalidate wgpu’s idle wait.
+EVA and LCARS share four fixed X11 targets and one expandable target. The renderer prepares the expandable target for the current monitor while it is hidden. Selecting a fixed target no longer triggers growth of the inactive one. The viewport tracks exact client pixels throughout the drag.
 
-| Gallery | Drag | Surface changes | Request gap p99 | Longest gap | Over 8.33 ms | Matched motion p95 |
+| Gallery | Drag | Surface changes | Request gap p99 | Longest gap | Over 8.33 ms | Motion p95 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| LCARS | 1200 px, cold | 1 | 7.64 ms | 23.50 ms | 11/1936 | 14.46 ms |
-| LCARS | 1200 px, prepared | 0 | 6.13 ms | 9.99 ms | 6/2108 | 12.34 ms |
-| LCARS | 1320 px, overflow | 1 | 7.88 ms | 26.14 ms | 10/1773 | 15.24 ms |
-| EVA | 1200 px, cold | 1 | 6.84 ms | 24.86 ms | 5/1890 | 13.95 ms |
-| EVA | 1200 px, prepared | 0 | 7.88 ms | 14.52 ms | 12/1854 | 15.21 ms |
-| EVA | 1320 px, overflow | 1 | 7.80 ms | 24.70 ms | 10/1729 | 15.58 ms |
+| LCARS | 1320 px, previous | 1 | 7.88 ms | 26.14 ms | 10/1773 | 15.24 ms |
+| EVA | 1320 px, previous | 1 | 7.80 ms | 24.70 ms | 10/1729 | 15.58 ms |
+| LCARS | 1320 px | 0 | 8.63 ms | 12.86 ms | 24/1878 | 15.82 ms |
+| EVA | 1320 px | 0 | 8.24 ms | 10.23 ms | 10/1639 | 16.88 ms |
+| LCARS | 1440 px | 0 | 6.13 ms | 12.29 ms | 6/2109 | 13.87 ms |
+| EVA | 1440 px | 0 | 8.32 ms | 11.43 ms | 17/1721 | 17.73 ms |
+| LCARS | 1320 px, 60 s | 0 | 7.69 ms | 12.92 ms | 85/14699 | 15.20 ms |
+| EVA | 1320 px, 60 s | 0 | 7.40 ms | 12.81 ms | 72/14803 | 15.18 ms |
 
-Each row is one eight-second release drag from 1120 × 720 toward 1480 pixels wide on NVIDIA GB10 Vulkan under Xvfb and Openbox. Cold mode retains the previous 1536 × 1088 reserve. The 1200-pixel run avoids reconfiguration with preparation enabled. EVA’s longest gap fell, though its p99 and late interval count rose. The 1320-pixel path on a 1920 × 2048 display deliberately exceeds the reserve and still blocks on growth. The measurements cover presentation requests. Physical scanout remains unverified.
+Runs lasted eight seconds unless marked 60 s. The earlier 1320-pixel runs spent 20.19 ms (LCARS) and 18.44 ms (EVA) in surface configuration. The current runs recorded no surface changes or skipped requests. The worst gaps fell on both galleries, but the eight-second 1320-pixel p99 rose for both. Some intervals still exceed the 8.33 ms budget. The tests measure presentation requests on NVIDIA GB10 Vulkan under Xvfb and Openbox. Physical 120 Hz scanout remains unverified.
 
-When the monitor is known before extraction, Bevy creates the larger swapchain on the first frame. Later monitor changes can grow the reserve while a compact target is active. This can still delay the next presentation. The benchmark reports size changes during warmup separately. A prototype creating a fourth swapchain during the drag hit a 90 ms gap and was discarded. Set `BBUI_RESIZE_MODE=cold` to disable advance preparation.
+The two additional fixed surfaces and monitor reserve increase startup work and memory. On a 1920 × 2048 display, one four-byte color image per surface totals 36.65 MiB, up from 13.96 MiB. The actual swapchain image count and driver overhead vary. Windows spanning monitors or exceeding the reserve can still block on growth.
+
+Each row is one release drag from 1120 × 720 toward 1480 pixels wide with movement injected at 120 Hz. The 1320-pixel path uses a 1920 × 2048 display and the 1440-pixel path uses 1920 × 2304. The [previous measurements](https://github.com/urothis/bbui/blob/4748e27ddb0d0c2b5fb441cf0cb45ac0d879ac9a/docs/lcars/sharing.md#resize-latency-and-allocation-limits) used a 1536 × 1216 reserve.
+
+An intermediate 1536 × 1344 target kept the 1320-pixel path stable, but crossing to the monitor target on the 1440-pixel path raised p99 to 9.20 ms for LCARS and 11.48 ms for EVA. Extending the intermediate target to 1440 pixels reduced that cost. It also increased the area drawn during smaller drags. The earlier 1344-pixel variant recorded p99 values of 6.34 ms (LCARS) and 7.67 ms (EVA) over 60 seconds on the 1320-pixel path. These single runs include host scheduling variation. A four-surface configuration with a 1440-pixel intermediate target recorded 7.64 ms and 10.45 ms respectively. Adding a separate 1536 × 1088 target limits the pixels drawn in smaller windows. The renderer retains a queue depth request of one frame. Fixed targets restore their physical sizes at startup while keeping the camera’s scale factor.
+
+The new `--require-stable` check fails if the renderer reports any surface size changes during the measured drag. Startup configuration is outside that interval. Use `BBUI_RESIZE_MODE=cold` for the original compact pair and unprepared expandable target.
 
 ### Earlier style and allocation measurements
 
@@ -234,12 +242,14 @@ for gallery in lcars eva; do
     python3 -B scripts/benchmark_window_drag.py "$gallery" --oversize --seconds 60
     BBUI_RESIZE_MODE=cold python3 -B scripts/benchmark_window_drag.py "$gallery" --allocate
     python3 -B scripts/benchmark_window_drag.py "$gallery" --allocate
-    python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow --require-stable
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --deep --require-stable
+    python3 -B scripts/benchmark_window_drag.py "$gallery" --overflow --seconds 60 --require-stable
 done
 python3 -B scripts/check_gallery_window.py
 ```
 
-The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It checks for X11 and event-loop errors even on a successful process exit. All backing windows are released before Bevy closes the primary window to avoid destroying an active drawable. It exercises odd sizes, minimize and restore, maximize, fullscreen, backing reclamation and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
+The [lifecycle check](../../scripts/check_gallery_window.py) opens a fresh process per scale (100%, 125%, 150%, 200%) under Xvfb. It checks for X11 and event-loop errors even on a successful process exit. All backing windows are released before Bevy closes the primary window to avoid destroying an active drawable. It exercises odd sizes, minimize and restore, maximize, fullscreen, stable backing sizes and close for both galleries. It compares the static LCARS client against direct rendering at each scale. At 100% it also compares archive navigation, wheel scrolling, keyboard text selection, scrollbar dragging and tooltip display. The tooltip comparison samples the popup region to exclude the animated loading indicator. EVA is continuously animated, so the check requires nonblank content and correct geometry without comparing different animation frames. Live changes between physical monitors and native Wayland remain untested.
 
 ## Live window resizing
 

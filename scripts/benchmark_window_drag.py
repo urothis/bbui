@@ -102,7 +102,11 @@ def main():
     direction.add_argument("--allocate", action="store_true",
                            help="repeat the 1480 × 1200 growth test")
     direction.add_argument("--overflow", action="store_true",
-                           help="force growth past the reserve with a 1480 × 1320 drag")
+                           help="repeat the 1480 × 1320 growth test")
+    direction.add_argument("--deep", action="store_true",
+                           help="reach the largest fixed backing with a 1480 × 1440 drag")
+    parser.add_argument("--require-stable", action="store_true",
+                        help="fail if any backing changes size during the drag")
     args = parser.parse_args()
     delta, height, threshold = (-4, 2), 1440, None
     if args.grow:
@@ -113,6 +117,8 @@ def main():
         delta, height, threshold = (3, 4), 1800, 1088
     elif args.overflow:
         delta, height, threshold = (3, 5), 2048, 1216
+    elif args.deep:
+        delta, height, threshold = (3, 6), 2304, 1344
     examples = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples"
     if args.gallery == "lcars":
         command = [examples / "console", "--diagnostics"]
@@ -125,7 +131,7 @@ def main():
         env.update(BBUI_DRAG_TRACE=str(trace), BBUI_DRAG_SECONDS=str(args.seconds),
                    BBUI_WINDOW_BENCH="drag")
         with running(command, env=env, stdout=subprocess.PIPE, text=True) as app:
-            valid = False
+            valid = stable = False
             motions = []
             for line in app.stdout:
                 print(line, end="", flush=True)
@@ -133,12 +139,15 @@ def main():
                     motions = drag(env, title, args.seconds, delta)
                 if line.startswith("resize requests:"):
                     valid = bool(re.search(r"\b[1-9]\d* size changes", line))
+                    stable = bool(re.search(r"\b0 surface resizes,", line))
             if app.wait() or not valid or not motions:
                 raise RuntimeError("No valid resize measurement")
             if threshold is not None:
                 if not any(int(line.split()[2]) > threshold for line in trace.read_text().splitlines()):
                     raise RuntimeError("Drag did not cross the expected height boundary")
             analyze(trace, motions)
+            if args.require_stable and not stable:
+                raise RuntimeError("Surface resized during the drag")
 
 
 @contextmanager
