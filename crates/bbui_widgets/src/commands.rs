@@ -26,7 +26,13 @@ impl CommandShortcut {
     }
 
     pub fn matches(self, key: UiKeyCode, modifiers: UiModifiers) -> bool {
-        self.key == key && self.modifiers == modifiers
+        fn normalized(key: UiKeyCode) -> UiKeyCode {
+            match key.key_value() {
+                UiKeyCode::Character(c) => UiKeyCode::Character(c.to_ascii_lowercase()),
+                other => other,
+            }
+        }
+        self.modifiers == modifiers && normalized(self.key) == normalized(key)
     }
 }
 
@@ -124,14 +130,7 @@ impl CommandRegistry {
         if self.commands.iter().any(|entry| entry.id == command.id) {
             return Err(CommandError::DuplicateId);
         }
-        if let Some(shortcut) = command.shortcut
-            && self
-                .commands
-                .iter()
-                .any(|entry| entry.shortcut == Some(shortcut))
-        {
-            return Err(CommandError::ShortcutConflict);
-        }
+        self.check_shortcut(&command.id, command.shortcut)?;
         self.commands.push(command);
         Ok(())
     }
@@ -168,6 +167,24 @@ impl CommandRegistry {
         true
     }
 
+    fn check_shortcut(
+        &self,
+        id: &str,
+        shortcut: Option<CommandShortcut>,
+    ) -> Result<(), CommandError> {
+        if shortcut.is_some_and(|shortcut| {
+            self.commands.iter().any(|command| {
+                command.id != id
+                    && command
+                        .shortcut
+                        .is_some_and(|existing| existing.matches(shortcut.key, shortcut.modifiers))
+            })
+        }) {
+            return Err(CommandError::ShortcutConflict);
+        }
+        Ok(())
+    }
+
     /// Update a shortcut without allowing two commands to claim the same chord.
     pub fn set_shortcut(
         &mut self,
@@ -175,13 +192,7 @@ impl CommandRegistry {
         shortcut: Option<CommandShortcut>,
         hint: Option<String>,
     ) -> Result<bool, CommandError> {
-        if shortcut.is_some_and(|shortcut| {
-            self.commands
-                .iter()
-                .any(|command| command.id != id && command.shortcut == Some(shortcut))
-        }) {
-            return Err(CommandError::ShortcutConflict);
-        }
+        self.check_shortcut(id, shortcut)?;
         let Some(command) = self.commands.iter_mut().find(|command| command.id == id) else {
             return Ok(false);
         };
@@ -847,6 +858,41 @@ mod tests {
             return Some(node);
         }
         node.children.iter().find_map(|child| by_key(child, key))
+    }
+
+    #[test]
+    fn equivalent_shortcuts_share_dispatch_and_conflict_checks() {
+        let modifiers = UiModifiers {
+            control: true,
+            ..Default::default()
+        };
+        for (named, alias) in [
+            (UiKeyCode::F12, UiKeyCode::Function(12)),
+            (UiKeyCode::N, UiKeyCode::Character('N')),
+            (UiKeyCode::Slash, UiKeyCode::Character('/')),
+        ] {
+            let mut registry = CommandRegistry::default();
+            let original = CommandShortcut::new(alias, modifiers);
+            let duplicate = CommandShortcut::new(named, modifiers);
+            registry
+                .register(Command::new("first", "First").with_shortcut(original, "hint"))
+                .unwrap();
+            assert_eq!(registry.resolve_shortcut(named, modifiers), Some("first"));
+            assert_eq!(
+                registry.resolve_shortcut(named, UiModifiers::default()),
+                None
+            );
+            assert_eq!(
+                registry
+                    .register(Command::new("second", "Second").with_shortcut(duplicate, "hint")),
+                Err(CommandError::ShortcutConflict)
+            );
+            registry.register(Command::new("second", "Second")).unwrap();
+            assert_eq!(
+                registry.set_shortcut("second", Some(duplicate), None),
+                Err(CommandError::ShortcutConflict)
+            );
+        }
     }
 
     #[test]
