@@ -763,6 +763,19 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 let x = rect.x + inset + (available - width).max(0.);
                 let y = rect.y + (rect.height - theme.font_size * theme.line_height - 2.).max(0.);
                 ([x, y], text)
+            } else if let Some(align) = world.get::<crate::ButtonCaptionAlign>(entity).copied() {
+                let inset = theme.spacing.control.padding_x.min(rect.width * 0.12);
+                let available = (rect.width - 2. * inset).max(0.);
+                let text = fit_text_to_width(world, entity, &button.label, theme, available);
+                let x = match align {
+                    crate::ButtonCaptionAlign::Start => rect.x + inset,
+                    crate::ButtonCaptionAlign::Center => {
+                        rect.x
+                            + (rect.width - measured_text_width(world, entity, &text, theme)) * 0.5
+                    }
+                };
+                let y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+                ([x, y], text)
             } else {
                 (origin, button.label)
             };

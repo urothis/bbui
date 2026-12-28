@@ -29,7 +29,7 @@ pages! {
 ],
 "COMPONENTS"=>[
  ("markdown","Markdown",doc!("documents")),
- ("buttons","Buttons","Activate a command with a click, Space or Enter. Try the counter below.\n\n```bbui-example\nbuttons\n```\n\n## Usage\n\n```rust\nWidgetNode::button(\"Add one\").with_key(\"increment\")\n```\n\n## Events\n\nRead `WidgetEvent::Activated` after the widget systems run. Use the target entity to find its stable key. See [Widget basics](widgets.md)."),
+ ("buttons","Buttons","Activate a command with a click, Space or Enter. Try the counter below.\n\n```bbui-example\nbuttons\n```\n\n## Usage\n\n```rust\nWidgetNode::centered_button(\"Add one\").with_key(\"increment\")\n```\n\n## Events\n\nRead `WidgetEvent::Activated` after the widget systems run. Use the target entity to find its stable key. See [Widget basics](widgets.md)."),
  ("inputs","Text inputs","Edit the single-line and multiline values. Use Tab to move focus.\n\n```bbui-example\ninputs\n```\n\n## Usage\n\n```rust\nWidgetNode::text_field_with_placeholder(\"Search\", \"\")\n```"),
  ("selection","Selection","Choose a view, flip the switch or check an option.\n\n```bbui-example\nselection\n```\n\n## Usage\n\n```rust\nWidgetNode::switch(\"Notifications\", true)\n```"),
  ("sliders","Sliders","Drag the handle or adjust the numeric value.\n\n```bbui-example\nsliders\n```\n\n## Usage\n\n```rust\nWidgetNode::slider_range(\"Opacity\", 0.65, 0., 1., 0.01)\n```"),

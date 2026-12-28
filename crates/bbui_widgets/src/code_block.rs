@@ -240,10 +240,14 @@ fn code(block: &CodeBlock, w: f32) -> N {
         "" => "Text",
         other => other,
     };
-    let mut header = vec![text(title, 14., c.muted).with_width(Fill(1.))];
+    let mut header = vec![
+        text(title, 14., c.muted)
+            .with_height(Px(19.))
+            .with_width(Fill(1.)),
+    ];
     if block.copy_button {
         header.push(
-            N::button("Copy")
+            N::centered_button("Copy")
                 .with_accessible_name("Copy code")
                 .with_component(CopySource(source.clone()))
                 .with_style(style(c.accent, c.selected, 14., 6.))

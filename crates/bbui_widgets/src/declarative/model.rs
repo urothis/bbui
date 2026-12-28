@@ -763,6 +763,11 @@ impl WidgetNode {
     pub fn keyboard_hint(hint: KeyboardHint) -> Self {
         Self::widget(hint)
     }
+    /// An action button with a measured, centered caption.
+    pub fn centered_button(label: impl Into<String>) -> Self {
+        Self::button(label).with_component(crate::ButtonCaptionAlign::Center)
+    }
+
     pub fn button(label: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Button {
             label: label.into(),

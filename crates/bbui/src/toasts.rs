@@ -737,7 +737,7 @@ impl ToastCenter {
         Alert::new(severity, &toast.message)
             .title(title)
             .dismiss(
-                WidgetNode::button(&appearance.dismiss_label)
+                WidgetNode::centered_button(&appearance.dismiss_label)
                     .with_key(format!("toast:dismiss:{}", toast.id))
                     .with_style(appearance.dismiss_style.clone())
                     .with_width(UiLength::Px(dismiss_width))

@@ -77,7 +77,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     .with_height(Px(36.)),
                 );
             }
-            items.push(c.button("Replay growth", "replay", false));
+            items.push(c.button("Replay growth", "replay", true));
         }
         "eva" => {
             let mut field = EvaHexField::new(EvaTheme::new(EvaPreset::Original, c.kind));
@@ -136,8 +136,10 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         "buttons" => items.push(
             row([
                 c.button("Add one", "increment", true).with_width(Px(88.)),
-                c.button("Reset", "reset", false).with_width(Px(72.)),
-                text(format!("{}", s.count), 20., c.accent),
+                c.button("Reset", "reset", false)
+                    .with_style(view::style(c.fg, c.line, 14., 6.))
+                    .with_width(Px(80.)),
+                text(s.count.to_string(), 20., c.accent).with_height(Px(26.)),
             ])
             .with_height(Px(42.)),
         ),

@@ -32,7 +32,7 @@ impl Hyperlink {
         style.set(P::BorderWidth, V::Scalar(0.));
         style.set_color_token(P::Foreground, Token::Accent);
         style.set(P::FontSize, V::Scalar(14.));
-        N::button(&self.label)
+        N::centered_button(&self.label)
             .with_accessible_name(&self.label)
             .with_style(style)
             .with_component(self.clone())
@@ -703,7 +703,7 @@ mod tests {
                     Embed::Fence {
                         language: "demo",
                         source,
-                    } => Some(N::button(source).with_key("demo")),
+                    } => Some(N::centered_button(source).with_key("demo")),
                     Embed::Image {
                         alt: "plot",
                         url: "figure",

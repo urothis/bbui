@@ -1209,3 +1209,78 @@ fn trailing_caption_repaints_and_only_shortens_display_text() {
     assert!(text(&app).1.ends_with('…'));
     assert_eq!(app.world().get::<Button>(entity).unwrap().label, long);
 }
+
+#[test]
+fn button_caption_alignment_tracks_bounds_and_repaints_on_change_and_removal() {
+    use crate::ButtonCaptionAlign;
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let window = app.world_mut().spawn_empty().id();
+    let theme = app.world().resource::<Theme>().clone();
+    let entity = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            Button::new("Copy"),
+            ButtonCaptionAlign::Center,
+            UiLayoutResult {
+                window,
+                rect: UiRect::new(20., 30., 140., 40.),
+                clip: None,
+                z: 0,
+                content_size: [140., 40.],
+                dpi_scale: 1.,
+            },
+        ))
+        .id();
+    let origin = |app: &App| {
+        app.world().resource::<DisplayList>().widget_fragments()[&entity]
+            .items
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { origin, .. } => Some(*origin),
+                _ => None,
+            })
+            .unwrap()
+    };
+    app.update();
+    let width = crate::actions::measured_text_width_with_font(
+        app.world_mut(),
+        Some(entity),
+        "Copy",
+        &bbui_text::ui_default_text_font(theme.font_size),
+        Default::default(),
+        theme.font_size,
+    );
+    let center = [
+        90. - width / 2.,
+        50. - theme.font_size * theme.line_height / 2.,
+    ];
+    for (actual, expected) in origin(&app).into_iter().zip(center) {
+        assert!((actual - expected).abs() < 0.01);
+    }
+    app.world_mut()
+        .get_mut::<UiLayoutResult>(entity)
+        .unwrap()
+        .rect = UiRect::new(20., 30., 180., 60.);
+    app.update();
+    assert!((origin(&app)[0] - center[0] - 20.).abs() < 0.01);
+    assert!((origin(&app)[1] - center[1] - 10.).abs() < 0.01);
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(ButtonCaptionAlign::Start);
+    app.update();
+    assert_eq!(origin(&app)[0], 20. + theme.spacing.control.padding_x);
+    assert!((origin(&app)[1] - center[1] - 10.).abs() < 0.01);
+    app.world_mut()
+        .entity_mut(entity)
+        .remove::<ButtonCaptionAlign>();
+    app.update();
+    assert_eq!(
+        origin(&app),
+        [
+            20. + theme.spacing.control.padding_x,
+            30. + theme.spacing.control.padding_y
+        ]
+    );
+}

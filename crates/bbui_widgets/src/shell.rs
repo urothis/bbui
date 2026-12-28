@@ -255,6 +255,7 @@ impl NavigationSidebar {
 }
 fn nav_button(label: &str, key: &str, active: bool, c: CodeBlockPalette) -> N {
     N::button(label)
+        .with_component(crate::ButtonCaptionAlign::Start)
         .with_key(key)
         .with_height(Px(31.))
         .with_width(Fill(1.))

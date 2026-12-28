@@ -59,7 +59,7 @@ impl Skin {
         }
     }
     pub fn button(&self, name: &str, key: &str, selected: bool) -> N {
-        N::button(name)
+        N::centered_button(name)
             .with_key(key.to_owned())
             .with_accessible_name(name)
             .with_style(style(
@@ -144,11 +144,14 @@ fn sidebar(s: &Site, c: &Skin) -> N {
 }
 fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     let intro=N::column([
- text("BEVY    /    RUST    /    WEBGPU",12.,c.accent),
- text("BBUI",if w<500.{52.}else{72.},c.fg),
- prose("Build interfaces in Rust. Compose native controls, editors and procedural visuals in one Bevy application.",c.fg),
- row([c.button("Get started","go:getting-started",true).with_width(Px(122.)),c.link("Widgets","widgets").with_width(Px(100.))]).with_height(Px(42.))
- ]).with_gap(10.).with_width(Fill(1.));
+        text("BEVY    /    RUST    /    WEBGPU",12.,c.accent),
+        text("BBUI",if w<500.{52.}else{72.},c.fg),
+        prose("Build interfaces in Rust. Compose native controls, editors and procedural visuals in one Bevy application.",c.fg),
+        row([
+            c.button("Get started","go:getting-started",true).with_width(Px(126.)).with_height(Px(40.)),
+            c.link("Widgets","widgets").with_width(Px(104.)).with_height(Px(40.))
+        ]).with_height(Px(42.))
+    ]).with_gap(10.).with_width(Fill(1.));
     let hero = if w > 668. {
         let width = (w * 0.52).min(530.);
         row([intro, art(s, width * 0.72).with_width(Px(width))])
@@ -190,10 +193,15 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
             box_of(
                 [
                     text(n, 20., ink),
-                    prose(desc, c.muted),
+                    prose(desc, c.muted).with_height(Px(if w > 660. && w < 970. {
+                        64.
+                    } else {
+                        44.
+                    })),
                     c.link("Open example", path)
                         .with_style(style(ink, c.bg, 14., 5.))
-                        .with_height(Px(33.)),
+                        .with_width(Px(136.))
+                        .with_height(Px(36.)),
                 ],
                 c.panel,
                 18.,
@@ -206,7 +214,9 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
         box_of([], c.line, 0.).with_height(Px(1.)),
         text("Live examples", 26., c.fg),
         if w > 660. {
-            N::row(cards).with_gap(14.).with_height(Px(181.))
+            N::row(cards)
+                .with_gap(14.)
+                .with_height(Px(if w < 970. { 192. } else { 172. }))
         } else {
             N::column(cards).with_gap(10.)
         },
@@ -238,7 +248,11 @@ pub fn tree(s: &mut Site) -> WidgetTree {
                 .with_style(style(c.accent, c.panel, 25., 0.))
                 .with_width(Px(105.)),
         );
-        top.push(text("Documentation", 15., c.muted).with_width(Px(135.)));
+        top.push(
+            text("Documentation", 15., c.muted)
+                .with_height(Px(20.))
+                .with_width(Px(135.)),
+        );
     }
     top.push(
         N::text_field_with_placeholder(

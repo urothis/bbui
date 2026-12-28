@@ -238,7 +238,7 @@ impl ModalDialog {
         }
         let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
-            let mut button = WidgetNode::button(action.label.clone())
+            let mut button = WidgetNode::centered_button(action.label.clone())
                 .with_key(format!("modal:action:{index}"))
                 .with_style(
                     appearance

@@ -30,6 +30,15 @@ pub enum ControlFrameTreatment {
 #[component(summary_tick)]
 pub struct TrailingButtonCaption;
 
+/// Vertically center a button caption and fit it to the available width.
+/// Without this component, buttons retain the theme's fixed control insets.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[component(summary_tick)]
+pub enum ButtonCaptionAlign {
+    Start,
+    Center,
+}
+
 /// Center a single-line label, shrinking it only when it exceeds the
 /// available fraction of its box. Short words retain their natural width.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
