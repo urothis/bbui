@@ -5,14 +5,64 @@ use bbui_widgets::actions::{ClipboardRequest, ClipboardRequestQueue};
 use bevy::clipboard::Clipboard;
 use bevy::prelude::*;
 
+#[derive(Default)]
+pub struct CopyFeedback {
+    pending: std::collections::HashMap<Entity, (String, f64)>,
+    #[cfg(target_arch = "wasm32")]
+    replies: std::sync::Arc<std::sync::Mutex<Vec<(Entity, bool)>>>,
+}
+
 pub fn process_clipboard_requests(
+    time: Res<Time>,
+    mut feedback: Local<CopyFeedback>,
+    mut buttons: Query<&mut bbui_widgets::Button>,
     mut requests: ResMut<ClipboardRequestQueue>,
     mut clipboard: ResMut<Clipboard>,
     focus: Res<UiFocus>,
     mut input: ResMut<UiInputQueue>,
 ) {
+    let now = time.elapsed_secs_f64();
+    feedback.pending.retain(|&target, (label, expires)| {
+        let Ok(mut button) = buttons.get_mut(target) else {
+            return false;
+        };
+        if button.label != *label {
+            return false;
+        }
+        if now >= *expires {
+            button.label = "Copy".into();
+            return false;
+        }
+        true
+    });
+    #[cfg(target_arch = "wasm32")]
+    let replies = std::mem::take(&mut *feedback.replies.lock().unwrap());
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut replies = vec![];
     for request in requests.drain() {
         match request {
+            ClipboardRequest::CopyCode { target, text } => {
+                #[cfg(not(target_arch = "wasm32"))]
+                replies.push((target, clipboard.set_text(text).is_ok()));
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let replies = feedback.replies.clone();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let ok = if let Some(window) =
+                            web_sys::window().filter(|w| w.is_secure_context())
+                        {
+                            wasm_bindgen_futures::JsFuture::from(
+                                window.navigator().clipboard().write_text(&text),
+                            )
+                            .await
+                            .is_ok()
+                        } else {
+                            false
+                        };
+                        replies.lock().unwrap().push((target, ok));
+                    });
+                }
+            }
             ClipboardRequest::Write(text) => {
                 if let Err(error) = clipboard.set_text(text) {
                     warn!("BBUI clipboard write failed: {error}");
@@ -34,6 +84,14 @@ pub fn process_clipboard_requests(
                     _ => {}
                 }
             }
+        }
+    }
+    for (target, ok) in replies {
+        if let Ok(mut button) = buttons.get_mut(target) {
+            button.label = if ok { "Copied" } else { "Retry" }.into();
+            feedback
+                .pending
+                .insert(target, (button.label.clone(), now + 1.6));
         }
     }
 }

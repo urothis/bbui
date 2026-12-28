@@ -33,9 +33,30 @@ pub fn measure_text_intrinsics(world: &mut World) {
                         else {
                             continue;
                         };
+                        let caption = world.get::<UiCaption>(target.entity);
+                        let previous_inset = text_layout.inset;
+                        if let Some(caption) = caption {
+                            let spacing = &theme.spacing.control;
+                            text_layout.inset = caption
+                                .inset
+                                .unwrap_or([spacing.padding_x * 1.5, spacing.padding_y * 1.5]);
+                        }
                         let visible_text = text_layout.visible_text(&target.buffer);
                         let display_text = visible_text.text;
-                        let max_width = intrinsic_width(&text_layout, target.node, target.result);
+                        // An inline run can outgrow its old rectangle after text or font changes.
+                        // Only the parent constrains its natural preferred width.
+                        let available =
+                            if target.node.is_some_and(|n| n.size.width == UiLength::Auto)
+                                && text_layout.wrap
+                            {
+                                world
+                                    .get::<UiParent>(target.entity)
+                                    .and_then(|p| world.get::<UiLayoutResult>(p.0))
+                                    .copied()
+                            } else {
+                                target.result
+                            };
+                        let max_width = intrinsic_width(&text_layout, target.node, available);
                         let computed_style = world.get::<UiComputedStyle>(target.entity).cloned();
                         let (viewport, scale_factor) =
                             logical_viewport_metrics(world, target.entity, None);
@@ -55,9 +76,26 @@ pub fn measure_text_intrinsics(world: &mut World) {
                                 viewport_size: viewport,
                             },
                         );
-                        if text_layout.intrinsic_key.as_ref() == Some(&key)
-                            && text_layout.intrinsic_bounds.is_some()
+                        let minimum = if caption.is_some_and(|c| c.inset.is_none()) {
+                            theme.control_height
+                        } else {
+                            0.
+                        };
+                        let measured_size = |bounds| {
+                            let mut size =
+                                intrinsic_size(bounds, &text_layout, target.node, key.scale_factor);
+                            size[1] = size[1].max(minimum);
+                            UiIntrinsicSize(size)
+                        };
+                        if previous_inset == text_layout.inset
+                            && text_layout.intrinsic_key.as_ref() == Some(&key)
+                            && let Some(bounds) = text_layout.intrinsic_bounds
                         {
+                            // Padding and minimum height can change independently of shaping.
+                            let size = measured_size(bounds);
+                            if world.get::<UiIntrinsicSize>(target.entity) != Some(&size) {
+                                world.entity_mut(target.entity).insert(size);
+                            }
                             sync_baseline(world, target.entity, &text_layout, scale_factor);
                             continue;
                         }
@@ -73,19 +111,14 @@ pub fn measure_text_intrinsics(world: &mut World) {
                         match shaped {
                             Ok(shaped) => {
                                 let bounds = shaped.bounds();
-                                let intrinsic = intrinsic_size(
-                                    bounds,
-                                    &text_layout,
-                                    target.node,
-                                    key.scale_factor,
-                                );
+                                let size = measured_size(bounds);
                                 text_layout.intrinsic_key = Some(key);
                                 text_layout.intrinsic_bounds = Some(bounds);
                                 text_layout.intrinsic_baseline = shaped.first_baseline();
                                 text_layout.last_error = None;
                                 sync_baseline(world, target.entity, &text_layout, scale_factor);
                                 world.entity_mut(target.entity).insert(text_layout);
-                                let size = UiIntrinsicSize(intrinsic);
+
                                 if world.get::<UiIntrinsicSize>(target.entity) != Some(&size) {
                                     world.entity_mut(target.entity).insert(size);
                                 }

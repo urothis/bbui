@@ -17,7 +17,14 @@ pub(super) fn text_entities(
         return subset
             .iter()
             .filter_map(|entity| {
-                let buffer = world.get::<TextBuffer>(*entity)?;
+                let buffer = world.get::<TextBuffer>(*entity).cloned().or_else(|| {
+                    if require_layout {
+                        return None;
+                    }
+                    world
+                        .get::<UiCaption>(*entity)
+                        .map(|c| TextBuffer::new(c.text.clone()))
+                })?;
                 world.get::<UiTextLayout>(*entity)?;
                 let result = world.get::<UiLayoutResult>(*entity).copied();
                 if require_layout && result.is_none() {
@@ -25,24 +32,35 @@ pub(super) fn text_entities(
                 }
                 Some(TextEntity {
                     entity: *entity,
-                    buffer: buffer.clone(),
+                    buffer,
                     node: world.get::<UiLayoutNode>(*entity).copied(),
                     result,
                 })
             })
             .collect();
     }
-    let mut query = world.query::<(Entity, &TextBuffer, &UiTextLayout)>();
+    let mut query = world.query::<(
+        Entity,
+        Option<&TextBuffer>,
+        Option<&UiCaption>,
+        &UiTextLayout,
+    )>();
     query
         .iter(world)
-        .filter_map(|(entity, buffer, _)| {
+        .filter_map(|(entity, buffer, caption, _)| {
+            let buffer = buffer.cloned().or_else(|| {
+                if require_layout {
+                    return None;
+                }
+                caption.map(|c| TextBuffer::new(c.text.clone()))
+            })?;
             let result = world.get::<UiLayoutResult>(entity).copied();
             if require_layout && result.is_none() {
                 return None;
             }
             Some(TextEntity {
                 entity,
-                buffer: buffer.clone(),
+                buffer,
                 node: world.get::<UiLayoutNode>(entity).copied(),
                 result,
             })
@@ -61,6 +79,7 @@ pub(super) fn intrinsic_width(
     let width = match node.size.width {
         UiLength::Px(width) => Some(width),
         UiLength::Fill(_) | UiLength::Percent(_) => result.map(|result| result.rect.width),
+        UiLength::Auto if layout.multiline && layout.wrap => result.map(|r| r.rect.width),
         UiLength::Auto => None,
     };
     match width {

@@ -36,6 +36,17 @@ pub(super) fn route_key(
         is_interactable_in_window(world, *target, window)
             && has_visible_focus_geometry(world, *target)
     });
+    let target = target.or_else(|| {
+        if !matches!(key, UiKeyCode::PageUp | UiKeyCode::PageDown) {
+            return None;
+        }
+        world
+            .query_filtered::<Entity, With<crate::UiPageTarget>>()
+            .iter(world)
+            .find(|&e| {
+                is_interactable_in_window(world, e, window) && has_visible_focus_geometry(world, e)
+            })
+    });
     if let Some(target) = target {
         emit(
             world,

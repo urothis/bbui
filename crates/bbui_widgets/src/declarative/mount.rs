@@ -91,7 +91,7 @@ pub(super) fn validate_attachments(node: &WidgetNode) -> Result<(), WidgetTreeEr
                 WidgetSpec::Tooltip { .. } => is!(TooltipControl),
                 WidgetSpec::PopoverPanel { .. } => is!(PopoverPanel),
                 WidgetSpec::Image { .. } => is!(WidgetImage),
-                WidgetSpec::Button { .. } => is!(Button),
+                WidgetSpec::Button { .. } => is!(Button, bbui_text::UiCaption),
                 WidgetSpec::IconButton { .. } => is!(IconButton),
                 WidgetSpec::IconButtonAsset { .. } => {
                     is!(IconButton, IconButtonAsset, IconButtonAssetState)
@@ -456,6 +456,9 @@ pub(super) fn spawn_node(
         && let Some(mut layout) = world.get_mut::<UiTextLayout>(id)
     {
         layout.inset = inset;
+        if let Some(mut caption) = world.get_mut::<bbui_text::UiCaption>(id) {
+            caption.inset = Some(inset);
+        }
     }
     // An explicit role describes the caller's chosen presentation. Control defaults must not
     // replace it when the node is mounted.
@@ -565,7 +568,9 @@ pub(super) fn layout_for(spec: &WidgetSpec) -> UiLayoutNode {
         WidgetSpec::Label { wrap: true, .. } => {
             UiLayoutNode::leaf(UiLength::Fill(1.0), UiLength::Auto)
         }
-        WidgetSpec::Label { .. } => UiLayoutNode::leaf(UiLength::Auto, UiLength::Px(24.0)),
+        WidgetSpec::Label { .. } | WidgetSpec::Button { .. } => {
+            UiLayoutNode::leaf(UiLength::Auto, UiLength::Auto)
+        }
         WidgetSpec::Image { width, height, .. } => {
             UiLayoutNode::leaf(UiLength::Px(*width), UiLength::Px(*height))
         }
@@ -675,7 +680,14 @@ pub(super) fn insert_control(
             });
         }
         WidgetSpec::Button { label } => {
-            world.entity_mut(entity).insert(Button::new(label.clone()));
+            world.entity_mut(entity).insert((
+                Button::new(label.clone()),
+                bbui_text::UiCaption {
+                    text: label.clone(),
+                    inset: None,
+                },
+                UiTextLayout::default(),
+            ));
         }
         WidgetSpec::IconButton {
             icon,
@@ -980,8 +992,20 @@ pub(crate) fn sync_intrinsic_label_text(
             )>,
         ),
     >,
+    mut buttons: Query<
+        (Entity, &Button, &mut bbui_text::UiCaption),
+        Or<(Changed<Button>, Changed<bbui_text::UiCaption>)>,
+    >,
     mut dirty: Option<ResMut<UiDirty>>,
 ) {
+    for (entity, button, mut caption) in &mut buttons {
+        if caption.text != button.label {
+            caption.text.clone_from(&button.label);
+        }
+        if let Some(dirty) = dirty.as_deref_mut() {
+            dirty.mark(UiDirtyDomain::TextMeasure, entity);
+        }
+    }
     for (entity, label, mut buffer) in &mut labels {
         if buffer.as_str() != label.text {
             *buffer = TextBuffer::new(label.text.clone());

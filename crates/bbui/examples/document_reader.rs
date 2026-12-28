@@ -37,7 +37,7 @@ struct Reader {
 
 fn view(reader: &Reader) -> WidgetTree {
     let [w, h] = reader.size;
-    let colors = CodeBlockPalette::dark();
+    let colors = ShellPalette::default();
     let nav = NavigationSidebar::new()
         .section("GUIDE")
         .item("intro", "Introduction")

@@ -56,3 +56,5 @@ With the server running, use the browser test's `--documents` option to exercise
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --documents
 python3 scripts/document_tour.py FRAME_COUNT
 ```
+
+[Shared widget defaults, screenshot comparisons and resize tour](defaults-audit.md)

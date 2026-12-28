@@ -135,11 +135,10 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         }
         "buttons" => items.push(
             row([
-                c.button("Add one", "increment", true).with_width(Px(88.)),
+                c.button("Add one", "increment", true),
                 c.button("Reset", "reset", false)
-                    .with_style(view::style(c.fg, c.line, 14., 6.))
-                    .with_width(Px(80.)),
-                text(s.count.to_string(), 20., c.accent).with_height(Px(26.)),
+                    .with_style(view::style(c.fg, c.line, 14., 6.)),
+                text(s.count.to_string(), 20., c.accent),
             ])
             .with_height(Px(42.)),
         ),

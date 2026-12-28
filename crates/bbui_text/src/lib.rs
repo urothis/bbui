@@ -45,7 +45,7 @@ pub use text_buffer::{
     UiMultiline, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
 };
 pub use ui_layout::{
-    UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
+    UiCaption, UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
     update_text_layouts, update_text_layouts_if_dirty,
 };
 

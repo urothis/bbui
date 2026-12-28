@@ -37,10 +37,6 @@ impl Hyperlink {
             .with_style(style)
             .with_component(self.clone())
             .with_text_inset(0., 0.)
-            .with_height(Px(22.))
-            .with_width(Px(
-                (self.label.chars().count() as f32 * 8.25 + 12.).clamp(24., 320.)
-            ))
     }
 }
 
@@ -112,7 +108,7 @@ impl RichText {
     pub fn view(&self, width: f32) -> N {
         self.render(&Markdown::new(""), width, 0, &mut 0)
     }
-    fn render(&self, doc: &Markdown, width: f32, heading: u8, ordinal: &mut usize) -> N {
+    fn render(&self, doc: &Markdown, _width: f32, heading: u8, ordinal: &mut usize) -> N {
         let role = if heading > 0 { "heading" } else { "paragraph" };
         let size = match heading {
             0 => doc.size,
@@ -169,6 +165,9 @@ impl RichText {
                 let mut link = Hyperlink::new(label, url)
                     .view()
                     .with_role(doc.role("markdown-link"));
+                if let Some(style) = &mut link.style {
+                    style.set(P::FontSize, V::Scalar(span.size.unwrap_or(size)));
+                }
                 if let Some(prefix) = &doc.namespace {
                     link = link.with_key(format!("markdown-link-{prefix}-{ordinal}"));
                 }
@@ -188,17 +187,12 @@ impl RichText {
             let mut chunk = String::new();
             let mut count = 0;
             let mut emit = |value: String| {
-                let len = value.chars().count();
                 let value = if span.strike {
                     value.chars().flat_map(|c| [c, '\u{336}']).collect()
                 } else {
                     value
                 };
-                let mut n = if len as f32 * size * 0.58 > width * 0.86 {
-                    N::wrapped_label(value).with_width(Px(width))
-                } else {
-                    N::label(value)
-                };
+                let mut n = N::wrapped_label(value).with_width(bbui_layout::UiLength::Auto);
                 if span.emphasis {
                     n = n.with_component(bbui_text::font_assets::UiItalic);
                 }
@@ -296,7 +290,7 @@ pub struct Markdown<'a> {
     pub namespace: Option<String>,
     pub size: f32,
     pub foreground: Option<Rgba>,
-    pub palette: CodeBlockPalette,
+    pub palette: Option<CodeBlockPalette>,
     pub hide_title: bool,
     pub anchors: bool,
     pub role_prefix: String,
@@ -307,7 +301,7 @@ impl<'a> Markdown<'a> {
             source,
             size: 15.,
             foreground: None,
-            palette: CodeBlockPalette::dark(),
+            palette: None,
             namespace: None,
             hide_title: false,
             anchors: false,
@@ -323,7 +317,7 @@ impl<'a> Markdown<'a> {
         self
     }
     pub fn with_code_palette(mut self, palette: CodeBlockPalette) -> Self {
-        self.palette = palette;
+        self.palette = Some(palette);
         self
     }
     /// Copy across inline styles and paragraphs in a read-only plain-text view.
@@ -599,9 +593,10 @@ impl<'a> Markdown<'a> {
                             source: &source,
                         })
                         .unwrap_or_else(|| {
-                            let block = CodeBlock::new(&lang, &source)
-                                .with_palette(self.palette)
-                                .view(width)
+                            let mut snippet = CodeBlock::new(&lang, &source);
+                            snippet.palette = self.palette;
+                            let block = snippet
+                                .responsive_with_hint(Some(width))
                                 .with_role(self.role("code-block"));
                             if lang == "mermaid" {
                                 block.with_component(Media(RichMediaKind::Mermaid, source, width))

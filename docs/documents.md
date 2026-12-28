@@ -64,7 +64,7 @@ Run the [document reader](../crates/bbui/examples/document_reader.rs) with `carg
 AppShell takes a header, a navigation view, the main content, an optional inspector and a footer. Its Drawer shows navigation alongside the document at desktop widths. Below its breakpoint the host toggles drawer.open to switch between the two. Card adds a rounded surface around ordinary nodes.
 
 ```rust
-let palette = CodeBlockPalette::dark();
+let palette = ShellPalette::default();
 let sidebar = NavigationSidebar::new()
     .section("GUIDE")
     .item("overview", "Overview")

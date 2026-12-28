@@ -211,29 +211,6 @@ fn update_site(world: &mut World, s: &mut Site) {
             go = hit.key.strip_prefix("go:").map(str::to_owned);
         }
     }
-    let paging = i32::from(keys.just_pressed(KeyCode::PageDown))
-        - i32::from(keys.just_pressed(KeyCode::PageUp));
-    let mut delta = paging as f32 * (size.y - 110.).max(1.);
-    let mut pane = if size.x < 800. && s.drawer && s.query.is_empty() {
-        "navigation"
-    } else {
-        "reading"
-    };
-    if let Some(touch) = world.resource::<Touches>().iter().next() {
-        let movement = touch.position() - touch.start_position();
-        if movement.y.abs() > movement.x.abs().max(8.) {
-            if size.x >= 800. && touch.start_position().x < 218. {
-                pane = "navigation";
-            }
-            delta -= touch.delta().y;
-        }
-    }
-    if delta != 0.
-        && let Some(entity) = keyed(world, pane)
-        && let Some(mut scroll) = world.get_mut::<UiScroll>(entity)
-    {
-        scroll.offset[1] = (scroll.offset[1] + delta).max(0.);
-    }
     let events = world.resource_mut::<WidgetEventQueue>().take();
     if s.current() == "toasts" {
         let before = s.toasts.generation();
@@ -401,7 +378,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     if !restoring
         && s.pending.is_none()
-        && s.size.x > 1140.
+        && keyed(world, "outline").is_some()
         && !s.current().is_empty()
         && s.query.is_empty()
         && let Some(body) = keyed(world, "reading")

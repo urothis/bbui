@@ -759,7 +759,11 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                     .get::<crate::ButtonCaptionAlign>(entity)
                     .copied()
                     .unwrap_or_default();
-                let inset = theme.spacing.control.padding_x.min(rect.width * 0.12);
+                let inset = world
+                    .get::<bbui_text::UiCaption>(entity)
+                    .and_then(|c| c.inset)
+                    .map_or(theme.spacing.control.padding_x, |v| v[0])
+                    .min(rect.width * 0.12);
                 let available = (rect.width - 2. * inset).max(0.);
                 let text = fit_text_to_width(world, entity, &button.label, theme, available);
                 let x = match align {

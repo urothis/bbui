@@ -418,8 +418,15 @@ impl WidgetEventQueue {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardRequest {
+    /// Acknowledge this write only once the platform reports its outcome.
+    CopyCode {
+        target: Entity,
+        text: String,
+    },
     Write(String),
-    Read { target: Entity },
+    Read {
+        target: Entity,
+    },
 }
 
 /// One-shot platform clipboard requests, separate from the app-visible event history.

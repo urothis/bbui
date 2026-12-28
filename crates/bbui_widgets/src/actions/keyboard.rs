@@ -76,9 +76,6 @@ pub(super) fn activate_target(
                     target,
                     text: source.0.clone(),
                 });
-                if let Some(mut button) = world.get_mut::<Button>(target) {
-                    button.label = "Copied".into();
-                }
             }
             if let Some((field, direction)) = stepper_target(world, target) {
                 apply_action(

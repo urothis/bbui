@@ -144,6 +144,8 @@ pub(in crate::actions) fn collect_widget_paint_full(
                         | "assistant-composer"
                         | "assistant-tool"
                         | "assistant-code-block"
+                        | "code-block"
+                        | "assistant-code"
                 )
             );
         let editor_frame = role.is_some_and(|role| {

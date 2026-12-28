@@ -519,6 +519,8 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "stats_alloc",
+ "wasm-bindgen-futures",
+ "web-sys",
  "x11rb",
 ]
 

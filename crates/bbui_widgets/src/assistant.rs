@@ -1271,7 +1271,8 @@ impl ConversationView {
     }
 
     pub fn set_viewport_width(&mut self, width: f32) {
-        let reading_width = (width - 44.0).clamp(220.0, 800.0);
+        // Allow compact panes to use the whole transcript instead of reserving desktop gutters.
+        let reading_width = (width - (width - 380.).clamp(0., 44.)).clamp(1., 800.);
         if (self.reading_width - reading_width).abs() >= 1.0 {
             self.reading_width = reading_width;
             self.structure_dirty = true;
@@ -2197,8 +2198,7 @@ fn thread_node(
         children.push(
             WidgetNode::button("Load earlier messages")
                 .with_key("load-earlier")
-                .with_role("assistant-load-earlier")
-                .with_width(UiLength::Px(200.0)),
+                .with_role("assistant-load-earlier"),
         );
         children.extend(messages);
         children
@@ -2248,17 +2248,13 @@ fn thread_node(
     let mut toolbar = vec![
         WidgetNode::button(if compact { "+" } else { "+ Attach" })
             .with_key("attach")
-            .with_accessible_name("Attach a file")
-            .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
-            .with_height(UiLength::Px(30.0)),
+            .with_accessible_name("Attach a file"),
     ];
     if !empty {
         toolbar.push(
             WidgetNode::button(if compact { "↓" } else { "↓ Latest" })
                 .with_key("latest")
-                .with_accessible_name("Jump to latest message")
-                .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
-                .with_height(UiLength::Px(30.0)),
+                .with_accessible_name("Jump to latest message"),
         );
     }
     toolbar.push(WidgetNode::label(" ").with_width(UiLength::Fill(1.0)));
@@ -2275,16 +2271,10 @@ fn thread_node(
             WidgetNode::button(label)
                 .with_key("voice")
                 .with_role("assistant-voice-control")
-                .with_enabled(enabled)
-                .with_width(UiLength::Px(96.0))
-                .with_height(UiLength::Px(30.0)),
+                .with_enabled(enabled),
         );
     }
-    toolbar.push(
-        primary_action
-            .with_width(UiLength::Px(if compact { 56.0 } else { 68.0 }))
-            .with_height(UiLength::Px(30.0)),
-    );
+    toolbar.push(primary_action);
     composer_children.push(
         WidgetNode::row(toolbar)
             .with_layout(toolbar_layout)
@@ -2456,7 +2446,6 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                 .with_key("heading")
                 .with_role("assistant-message-heading")
                 .with_live_region(UiLiveRegion::polite())
-                .with_height(UiLength::Px(20.0))
                 .with_style(heading_style),
         );
     }
@@ -2502,37 +2491,27 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         );
     }
     if !is_user && message.status != MessageStatus::Streaming {
-        let mut actions = vec![
-            WidgetNode::button("Copy")
-                .with_key(format!("copy-{}", message.id.0))
-                .with_width(UiLength::Px(68.0))
-                .with_height(UiLength::Px(30.0)),
-        ];
+        let mut actions =
+            vec![WidgetNode::button("Copy").with_key(format!("copy-{}", message.id.0))];
         if message.role == MessageRole::Assistant {
-            actions.push(
-                WidgetNode::button("Retry")
-                    .with_key(format!("retry-{}", message.id.0))
-                    .with_width(UiLength::Px(68.0))
-                    .with_height(UiLength::Px(30.0)),
-            );
+            actions.push(WidgetNode::button("Retry").with_key(format!("retry-{}", message.id.0)));
             if let Some((index, total)) = branch {
                 actions.push(
                     WidgetNode::button(format!("Response {index}/{total}"))
-                        .with_key(format!("branch-{}", message.id.0))
-                        .with_width(UiLength::Px(116.0))
-                        .with_height(UiLength::Px(30.0)),
+                        .with_key(format!("branch-{}", message.id.0)),
                 );
             }
             if voice_state == VoiceState::Idle && message.status == MessageStatus::Complete {
                 actions.push(
-                    WidgetNode::button("Read aloud")
-                        .with_key(format!("speak-{}", message.id.0))
-                        .with_width(UiLength::Px(110.0))
-                        .with_height(UiLength::Px(30.0)),
+                    WidgetNode::button("Read aloud").with_key(format!("speak-{}", message.id.0)),
                 );
             }
         }
-        children.push(WidgetNode::row(actions).with_key("actions").with_gap(6.0));
+        children.push(
+            WidgetNode::action_row(actions)
+                .with_key("actions")
+                .with_gap(6.0),
+        );
     }
     let user_width = (reading_width * 0.7).max(reading_width - 40.0).min(550.0);
     let content = WidgetNode::column(children)
@@ -2552,17 +2531,14 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         } else {
             UiLength::Fill(1.0)
         })
-        .with_padding(UiEdges::horizontal_vertical(16.0, 12.0))
+        .with_padding(UiEdges::horizontal_vertical(MESSAGE_PADDING, 12.0))
         .with_gap(if is_user { 4.0 } else { 10.0 });
     let body = if is_user && editing.is_none() {
         WidgetNode::column([
             content,
             WidgetNode::row([
                 WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
-                WidgetNode::button("Edit")
-                    .with_key(format!("edit-{}", message.id.0))
-                    .with_width(UiLength::Px(58.0))
-                    .with_height(UiLength::Px(24.0)),
+                WidgetNode::button("Edit").with_key(format!("edit-{}", message.id.0)),
             ])
             .with_width(UiLength::Px(user_width)),
         ])
@@ -2571,7 +2547,10 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
     } else {
         content
     };
-    let leading = if is_user {
+    let compact_message = !is_user && reading_width < COMPACT_MESSAGE;
+    let leading = if compact_message {
+        WidgetNode::column([]).with_width(UiLength::Px(0.))
+    } else if is_user {
         WidgetNode::column([]).with_width(UiLength::Fill(1.0))
     } else {
         let mut avatar_style = UiInlineStyle::default();
@@ -2587,7 +2566,11 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         .with_key(format!("message-{}", message.id.0))
         .with_role("assistant-message-row")
         .with_width(UiLength::Px(reading_width))
-        .with_gap(if is_user { 0.0 } else { 12.0 })
+        .with_gap(if is_user || compact_message {
+            0.0
+        } else {
+            12.0
+        })
 }
 
 fn message_node_with_media(
@@ -2626,7 +2609,7 @@ fn message_node_with_media(
                 .min(550.0)
                 - 32.0
         } else {
-            presentation.reading_width - 28.0 - 12.0 - 32.0 - 24.0
+            response_content_width(presentation.reading_width)
         };
         let scale = (available_width.max(1.0) / rendered.width as f32).min(1.0);
         let image = WidgetNode::image(
@@ -2679,7 +2662,7 @@ fn part_surface(
         .with_role("assistant-response-part")
         .with_style(appearance.section.clone())
         .with_width(UiLength::Fill(1.0))
-        .with_padding(UiEdges::all(12.0))
+        .with_padding(UiEdges::all(SECTION_PADDING))
 }
 
 fn part_node(
@@ -2751,10 +2734,9 @@ fn part_node(
                 .with_role("assistant-reasoning-summary-block")
                 .with_gap(4.0)
         }
-        PartContent::Code { language, source } => {
-            WidgetNode::code_block(language, source, (reading_width - 100.).max(120.))
-                .with_role("assistant-code")
-        }
+        PartContent::Code { language, source } => crate::CodeBlock::new(language, source)
+            .responsive()
+            .with_role("assistant-code"),
         PartContent::Math { source, .. } => {
             WidgetNode::label(source.clone()).with_role("assistant-math")
         }
@@ -2896,11 +2878,24 @@ fn generated_tree_node(
     widget.with_key(key)
 }
 
+const COMPACT_MESSAGE: f32 = 400.;
+const MESSAGE_PADDING: f32 = 16.;
+const SECTION_PADDING: f32 = 12.;
+
+fn response_content_width(width: f32) -> f32 {
+    let avatar_and_gap = if width < COMPACT_MESSAGE {
+        0.
+    } else {
+        28. + 12.
+    };
+    (width - avatar_and_gap - 2. * (MESSAGE_PADDING + SECTION_PADDING)).max(1.)
+}
+
 fn markdown_node(source: &str, part_id: PartId, reading_width: f32) -> WidgetNode {
     let mut doc = Markdown::new(source).with_namespace(part_id.0.to_string());
     doc.role_prefix = "assistant-".into();
     doc.size = 14.;
-    doc.view((reading_width - 100.).max(120.))
+    doc.view(response_content_width(reading_width))
         .with_role("assistant-markdown")
         .with_gap(5.)
 }

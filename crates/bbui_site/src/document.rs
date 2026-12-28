@@ -63,9 +63,7 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
     ) {
         out.push(examples::preview(p.path, s, c, w));
     }
-    let mut md = Markdown::new(p.source)
-        .with_heading_anchors(true)
-        .with_code_palette(c.palette());
+    let mut md = Markdown::new(p.source).with_heading_anchors(true);
     md.hide_title = true;
     md.foreground = Some(c.fg);
     md.size = 16.;

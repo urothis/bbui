@@ -545,3 +545,42 @@ fn bevy_backspace_does_not_insert_its_control_character() {
 
 #[path = "plugin_integration/world_surface.rs"]
 mod world_surface;
+
+#[test]
+fn quick_copy_preserves_modifier_order_and_does_not_type_c() {
+    let mut app = test_app();
+    let scene = spawn_scene(&mut app);
+    app.update();
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(scene.window)
+        .focused = Some(scene.text_field);
+    app.world_mut()
+        .get_mut::<TextBuffer>(scene.text_field)
+        .unwrap()
+        .select_all();
+    for (key_code, state) in [
+        (KeyCode::ControlLeft, ButtonState::Pressed),
+        (KeyCode::KeyC, ButtonState::Pressed),
+        (KeyCode::KeyC, ButtonState::Released),
+        (KeyCode::ControlLeft, ButtonState::Released),
+    ] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: bevy::input::keyboard::Key::Character("c".into()),
+            state,
+            text: (key_code == KeyCode::KeyC).then(|| "c".into()),
+            repeat: false,
+            window: scene.window,
+        });
+    }
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<TextBuffer>(scene.text_field)
+            .unwrap()
+            .as_str(),
+        "draft"
+    );
+    assert_eq!(app.world().resource::<WidgetEventQueue>().0.iter().filter(|event|matches!(event,WidgetEvent::ClipboardWrite{target,text} if *target==scene.text_field && text=="draft")).count(),1);
+}

@@ -769,6 +769,80 @@ fn intrinsic_label_sync_skips_idle_buffers_and_reconciles_changed_or_new_labels(
 }
 
 #[test]
+fn button_intrinsics_follow_glyphs_theme_and_runtime_changes() {
+    let mut app = App::new();
+    app.add_plugins((TextPlugin, crate::WidgetPlugin));
+    let entity = WidgetTree::new(WidgetNode::button("iiii"))
+        .spawn(app.world_mut(), None)
+        .unwrap();
+    app.update();
+    let size = |app: &App| app.world().get::<UiIntrinsicSize>(entity).unwrap().0;
+    let narrow = size(&app);
+    assert!(narrow[0] > 0. && narrow[0] < 100.);
+    assert!(app.world().get::<TextBuffer>(entity).is_none());
+    app.world_mut().get_mut::<Button>(entity).unwrap().label = "WWWW".into();
+    app.update();
+    let wide = size(&app);
+    assert!(wide[0] > narrow[0]);
+    app.world_mut().resource_mut::<Theme>().font_size = 24.;
+    app.update();
+    assert!(size(&app)[1] > wide[1]);
+    let before = size(&app);
+    app.world_mut()
+        .resource_mut::<Theme>()
+        .spacing
+        .control
+        .padding_x += 5.;
+    app.update();
+    assert!(size(&app)[0] > before[0]);
+    app.world_mut().resource_mut::<Theme>().control_height = 80.;
+    app.update();
+    assert_eq!(size(&app)[1], 80.);
+    app.world_mut().resource_mut::<Theme>().control_height = 24.;
+    app.update();
+    assert!(size(&app)[1] < 80.);
+}
+
+#[test]
+fn action_row_wraps_and_keeps_explicit_dimensions() {
+    use bbui_layout::{LayoutPlugin, Rect, UiLayoutResult, UiLayoutRoot};
+    let mut app = App::new();
+    app.add_plugins((
+        bbui_core::CorePlugin,
+        LayoutPlugin,
+        TextPlugin,
+        crate::WidgetPlugin,
+    ));
+    let window = app.world_mut().spawn_empty().id();
+    let parent = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutRoot::new(window, Rect::new(0., 0., 180., 260.), 1.),
+            UiLayoutNode::column(0.),
+        ))
+        .id();
+    let row = WidgetTree::new(WidgetNode::action_row([
+        WidgetNode::button("Copy")
+            .with_width(UiLength::Px(100.))
+            .with_height(UiLength::Px(33.)),
+        WidgetNode::button("Read aloud"),
+    ]))
+    .spawn(app.world_mut(), Some(parent))
+    .unwrap();
+    app.update();
+    app.update();
+    let bounds = |index: usize| {
+        app.world()
+            .get::<UiLayoutResult>(app.world().get::<UiChildren>(row).unwrap().0[index])
+            .unwrap()
+            .rect
+    };
+    assert_eq!([bounds(0).width, bounds(0).height], [100., 33.]);
+    assert!(bounds(1).y >= bounds(0).y + 33.);
+}
+
+#[test]
 fn label_intrinsic_width_uses_shared_font_and_tracks_theme_size() {
     let text = "NodeGraph · typed sockets — Ωmega";
     let mut app = App::new();

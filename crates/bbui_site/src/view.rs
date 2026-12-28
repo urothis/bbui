@@ -25,12 +25,26 @@ fn rgb(n: u32) -> Rgba {
     )
 }
 impl Skin {
-    pub fn palette(&self) -> CodeBlockPalette {
-        if self.kind == ThemeKind::Light {
-            CodeBlockPalette::light()
-        } else {
-            CodeBlockPalette::dark()
+    fn theme(&self) -> Theme {
+        Theme {
+            background: self.bg,
+            surface: self.panel,
+            selection: self.selected,
+            surface_hover: self.line,
+            surface_pressed: self.selected,
+            text: self.fg,
+            text_muted: self.muted,
+            accent: self.accent,
+            border: self.line,
+            focus: self.accent,
+            disabled_surface: self.line,
+            disabled: self.muted,
+            corner_radius: 6.,
+            ..Theme::new(self.kind)
         }
+    }
+    pub fn palette(&self) -> ShellPalette {
+        ShellPalette::from(&self.theme())
     }
     fn new(light: bool) -> Self {
         let [fg, bg, panel, muted, accent, selected, line] = if light {
@@ -68,7 +82,6 @@ impl Skin {
                 14.,
                 6.,
             ))
-            .with_height(Px(34.))
     }
     pub fn link(&self, text: &str, path: &str) -> N {
         self.button(text, &format!("go:{path}"), false)
@@ -88,9 +101,7 @@ pub fn style(fg: Rgba, bg: Rgba, size: f32, radius: f32) -> UiInlineStyle {
     s
 }
 pub fn text(value: impl Into<String>, size: f32, color: Rgba) -> N {
-    N::label(value)
-        .with_style(style(color, Rgba(0., 0., 0., 0.), size, 0.))
-        .with_height(Px((size * 1.4).ceil() + 3.))
+    N::label(value).with_style(style(color, Rgba(0., 0., 0., 0.), size, 0.))
 }
 pub fn prose(value: impl Into<String>, color: Rgba) -> N {
     N::wrapped_label(value)
@@ -147,10 +158,10 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
         text("BEVY    /    RUST    /    WEBGPU",12.,c.accent),
         text("BBUI",if w<500.{52.}else{72.},c.fg),
         prose("Build interfaces in Rust. Compose native controls, editors and procedural visuals in one Bevy application.",c.fg),
-        row([
-            c.button("Get started","go:getting-started",true).with_width(Px(126.)).with_height(Px(40.)),
-            c.link("Widgets","widgets").with_width(Px(104.)).with_height(Px(40.))
-        ]).with_height(Px(42.))
+        N::action_row([
+            c.button("Get started","go:getting-started",true).with_height(Px(40.)),
+            c.link("Widgets","widgets").with_height(Px(40.))
+        ])
     ]).with_gap(10.).with_width(Fill(1.));
     let hero = if w > 668. {
         let width = (w * 0.52).min(530.);
@@ -240,19 +251,14 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     let content = (shell.content_width(outline) - 2. * pad).max(150.);
     let mut top = vec![];
     if small {
-        top.push(c.button("Menu", "menu", s.drawer).with_width(Px(60.)));
+        top.push(c.button("Menu", "menu", s.drawer));
     }
     if !mobile {
         top.push(
             c.button("BBUI", "go:", true)
-                .with_style(style(c.accent, c.panel, 25., 0.))
-                .with_width(Px(105.)),
+                .with_style(style(c.accent, c.panel, 25., 0.)),
         );
-        top.push(
-            text("Documentation", 15., c.muted)
-                .with_height(Px(20.))
-                .with_width(Px(135.)),
-        );
+        top.push(text("Documentation", 15., c.muted));
     }
     top.push(
         N::text_field_with_placeholder(
@@ -267,15 +273,9 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         .with_width(Fill(1.))
         .with_height(Px(34.)),
     );
-    top.push(
-        c.button(if s.light { "Dark" } else { "Light" }, "theme", false)
-            .with_width(Px(66.)),
-    );
+    top.push(c.button(if s.light { "Dark" } else { "Light" }, "theme", false));
     if !mobile {
-        top.push(
-            c.button("GitHub", "url:https://github.com/urothis/bbui", false)
-                .with_width(Px(82.)),
-        );
+        top.push(c.button("GitHub", "url:https://github.com/urothis/bbui", false));
     }
     let header = row(top)
         .with_paint(surface(c.panel, 0.))
@@ -296,13 +296,10 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             text(format!("Results   ·   {}", results.hits.len()), 22., c.fg).with_width(Fill(1.)),
         ];
         if start > 0 {
-            controls.push(
-                c.button("Previous", "previous-results", true)
-                    .with_width(Px(81.)),
-            );
+            controls.push(c.button("Previous", "previous-results", true));
         }
         if start + size < results.hits.len() {
-            controls.push(c.button("Next", "next-results", true).with_width(Px(64.)));
+            controls.push(c.button("Next", "next-results", true));
         }
         vec![row(controls), results.view(c.palette(), content, size)]
     } else if s.current().is_empty() {
@@ -337,6 +334,6 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         shell
             .view(reading)
             .with_style(style(c.fg, c.bg, 15., 0.))
-            .with_theme_scope(UiThemeScope::new(Theme::new(c.kind))),
+            .with_theme_scope(UiThemeScope::new(c.theme())),
     )
 }

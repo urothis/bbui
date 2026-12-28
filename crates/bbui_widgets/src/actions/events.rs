@@ -741,9 +741,19 @@ pub fn process_routed_widget_events(world: &mut World) {
 
 pub(super) fn publish_events(world: &mut World, emitted: Vec<WidgetEvent>) {
     {
-        let mut requests = world.resource_mut::<ClipboardRequestQueue>();
+        let mut requests = Vec::new();
         for event in &emitted {
             match event {
+                WidgetEvent::ClipboardWrite { target, text }
+                    if world
+                        .get::<crate::code_block::CopySource>(*target)
+                        .is_some() =>
+                {
+                    requests.push(ClipboardRequest::CopyCode {
+                        target: *target,
+                        text: text.clone(),
+                    })
+                }
                 WidgetEvent::ClipboardWrite { text, .. } => {
                     requests.push(ClipboardRequest::Write(text.clone()))
                 }
@@ -752,6 +762,12 @@ pub(super) fn publish_events(world: &mut World, emitted: Vec<WidgetEvent>) {
                 }
                 _ => {}
             }
+        }
+        if !requests.is_empty() {
+            world
+                .resource_mut::<ClipboardRequestQueue>()
+                .0
+                .extend(requests);
         }
     }
     world.resource_mut::<WidgetEventQueue>().0.extend(emitted);

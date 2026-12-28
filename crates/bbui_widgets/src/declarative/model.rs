@@ -440,6 +440,12 @@ impl WidgetNode {
     ) -> Self {
         Self::container(WidgetContainer::Flex { direction, wrap }, children)
     }
+    /// Wrap actions at the parent boundary in source and keyboard order.
+    pub fn action_row(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::inline(children)
+            .with_gap(8.)
+            .with_width(UiLength::Fill(1.))
+    }
     pub fn inline(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Inline, children)
     }

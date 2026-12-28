@@ -30,6 +30,8 @@ bevy = { workspace = true, features = ["android-native-activity"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { workspace = true, default-features = false, features = ["web", "webgpu"] }
+web-sys = {version = "=0.3.107", features = ["Window","Navigator","Clipboard"]}
+wasm-bindgen-futures = "=0.4.80"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 image.workspace = true

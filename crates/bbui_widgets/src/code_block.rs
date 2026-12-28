@@ -4,7 +4,9 @@ use bbui_layout::{
     UiAlign, UiEdges,
     UiLength::{Fill, Px},
 };
-use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V};
+use bbui_style::{
+    Rgba, ThemeColorToken as Token, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V,
+};
 use bbui_text::UiFontFace;
 use bevy_ecs::component::Component;
 
@@ -64,12 +66,12 @@ impl CodeBlockPalette {
     }
 }
 
-/// A read-only snippet. Rebuild with the available logical width when its container resizes.
+/// A read-only snippet. Use responsive() to follow the parent content box.
 #[derive(Debug, Clone)]
 pub struct CodeBlock {
     pub language: String,
     pub source: String,
-    pub palette: CodeBlockPalette,
+    pub palette: Option<CodeBlockPalette>,
     /// Use None to show numbers automatically on wide samples of five or more lines.
     pub line_numbers: Option<bool>,
     pub copy_button: bool,
@@ -79,13 +81,13 @@ impl CodeBlock {
         Self {
             language: language.into(),
             source: source.into(),
-            palette: CodeBlockPalette::dark(),
+            palette: None,
             line_numbers: None,
             copy_button: true,
         }
     }
     pub fn with_palette(mut self, palette: CodeBlockPalette) -> Self {
-        self.palette = palette;
+        self.palette = Some(palette);
         self
     }
     pub fn with_line_numbers(mut self, visible: bool) -> Self {
@@ -98,11 +100,18 @@ impl CodeBlock {
     }
     /// Build the subtree. Copy sends the original source through BBUI's clipboard bridge.
     pub fn view(&self, width: f32) -> N {
-        code(self, width.max(1.))
+        code(self, width.max(1.), false)
+    }
+    /// Use native inline layout to wrap syntax runs in the parent content box.
+    pub fn responsive(&self) -> N {
+        self.responsive_with_hint(None)
+    }
+    pub(crate) fn responsive_with_hint(&self, width: Option<f32>) -> N {
+        code(self, width.unwrap_or(0.), true)
     }
 }
 impl N {
-    /// Build a dark code block. For customization use [CodeBlock].
+    /// Build a themed code block. For customization use [CodeBlock].
     pub fn code_block(language: impl Into<String>, source: impl Into<String>, width: f32) -> Self {
         CodeBlock::new(language, source).view(width)
     }
@@ -129,28 +138,46 @@ fn style(fg: Rgba, bg: Rgba, size: f32, radius: f32) -> UiInlineStyle {
     }
     s
 }
-fn text(value: impl Into<String>, size: f32, color: Rgba) -> N {
-    N::label(value)
-        .with_style(style(color, Rgba(0., 0., 0., 0.), size, 0.))
-        .with_height(Px((size * 1.4).ceil() + 3.))
-}
-fn surface(color: Rgba, radius: f32) -> bbui_render::Primitive {
-    bbui_render::Primitive::RoundedRect {
-        rect: bbui_render::ClipRect {
-            x: 0.,
-            y: 0.,
-            width: 1.,
-            height: 1.,
-        },
-        color,
-        radius,
+fn ink_style(palette: Option<CodeBlockPalette>, ink: Ink, size: f32) -> UiInlineStyle {
+    let c = palette.unwrap_or_else(CodeBlockPalette::dark);
+    let (fg, token) = match ink {
+        Ink::Plain => (c.fg, Token::Text),
+        Ink::Comment => (c.muted, Token::MutedText),
+        Ink::Keyword => (c.keyword, Token::CodeKeyword),
+        Ink::Literal => (c.literal, Token::CodeLiteral),
+        Ink::Type => (c.ty, Token::CodeType),
+    };
+    let mut s = style(fg, Rgba::TRANSPARENT, size, 0.);
+    if palette.is_none() {
+        s.set_color_token(P::Foreground, token);
     }
+    s
 }
-fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N {
-    N::column(children)
-        .with_paint(surface(color, 8.))
-        .with_gap(12.)
-        .with_padding(UiEdges::all(pad))
+fn panel(
+    children: impl IntoIterator<Item = N>,
+    palette: Option<CodeBlockPalette>,
+    divider: bool,
+) -> N {
+    let c = palette.unwrap_or_else(CodeBlockPalette::dark);
+    let mut s = style(
+        c.fg,
+        if divider { c.line } else { c.panel },
+        14.,
+        if divider { 0. } else { 8. },
+    );
+    if palette.is_none() {
+        s.set_color_token(
+            P::Background,
+            if divider {
+                Token::Border
+            } else {
+                Token::Surface
+            },
+        );
+    }
+    N::boxed(children)
+        .with_style(s)
+        .with_padding(UiEdges::all(if divider { 0. } else { 14. }))
 }
 fn row(children: impl IntoIterator<Item = N>) -> N {
     N::row(children)
@@ -210,17 +237,18 @@ fn highlight(line: &str, lang: &str) -> Vec<(char, Ink)> {
     out
 }
 
-fn mono(value: String, size: f32, color: bbui_style::Rgba, width: f32) -> N {
-    text(value, size, color)
+fn mono(value: String, size: f32, palette: Option<CodeBlockPalette>, ink: Ink, width: f32) -> N {
+    N::label(value)
+        .with_style(ink_style(palette, ink, size))
         .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
         .with_width(Px(width))
         .with_height(Px(22.))
 }
 
-fn code(block: &CodeBlock, w: f32) -> N {
+fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
     let lang = block.language.as_str();
     let source = &block.source;
-    let c = &block.palette;
+    let c = block.palette.unwrap_or_else(CodeBlockPalette::dark);
     let size = if w < 500. { 13. } else { 14. };
     // DejaVu Sans Mono has a 1233-unit advance on a 2048-unit em.
     let cell = size * 1233. / 2048.;
@@ -232,7 +260,11 @@ fn code(block: &CodeBlock, w: f32) -> N {
     } else {
         0.
     };
-    let columns = (((w - 44. - gutter) / cell) as usize).max(8);
+    let columns = if responsive {
+        usize::MAX
+    } else {
+        (((w - 44. - gutter) / cell) as usize).max(8)
+    };
     let title = match lang {
         "rust" => "Rust",
         "toml" => "TOML",
@@ -241,24 +273,27 @@ fn code(block: &CodeBlock, w: f32) -> N {
         other => other,
     };
     let mut header = vec![
-        text(title, 14., c.muted)
-            .with_height(Px(19.))
+        N::label(title)
+            .with_style(ink_style(block.palette, Ink::Comment, 14.))
             .with_width(Fill(1.)),
     ];
     if block.copy_button {
+        let mut copy_style = style(c.accent, c.selected, 14., 6.);
+        if block.palette.is_none() {
+            copy_style.set_color_token(P::Foreground, Token::Text);
+            copy_style.set_color_token(P::Background, Token::SelectedSurface);
+        }
         header.push(
             N::button("Copy")
                 .with_accessible_name("Copy code")
                 .with_component(CopySource(source.clone()))
-                .with_style(style(c.accent, c.selected, 14., 6.))
-                .with_width(Px(80.))
-                .with_height(Px(34.)),
+                .with_style(copy_style),
         );
     }
     let header = row(header).with_height(Px(34.));
     let mut lines = vec![
         header,
-        box_of([], c.line, 0.)
+        panel([], block.palette, true)
             .with_height(Px(1.))
             .with_width(Fill(1.)),
     ];
@@ -277,12 +312,18 @@ fn code(block: &CodeBlock, w: f32) -> N {
                 } else {
                     String::new()
                 };
-                runs.push(mono(number, 12., c.muted, gutter));
+                runs.push(mono(number, 12., block.palette, Ink::Comment, gutter));
             }
             let available = if first {
                 columns
             } else {
-                runs.push(mono(String::new(), size, c.fg, cell * continuation as f32));
+                runs.push(mono(
+                    String::new(),
+                    size,
+                    block.palette,
+                    Ink::Plain,
+                    cell * continuation as f32,
+                ));
                 columns - continuation
             };
             let limit = available.min(rest.len());
@@ -302,21 +343,31 @@ fn code(block: &CodeBlock, w: f32) -> N {
                 limit
             };
             for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
-                let color = match run[0].1 {
-                    Ink::Plain => c.fg,
-                    Ink::Keyword => c.keyword,
-                    Ink::Comment => c.muted,
-                    Ink::Literal => c.literal,
-                    Ink::Type => c.ty,
-                };
-                runs.push(mono(
-                    run.iter().map(|v| v.0).collect(),
-                    size,
-                    color,
-                    cell * run.len() as f32,
-                ));
+                if responsive {
+                    let value: String = run.iter().map(|v| v.0).collect();
+                    for word in value.split_inclusive(char::is_whitespace) {
+                        runs.push(
+                            N::wrapped_label(word)
+                                .with_width(bbui_layout::UiLength::Auto)
+                                .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
+                                .with_style(ink_style(block.palette, run[0].1, size)),
+                        );
+                    }
+                } else {
+                    runs.push(mono(
+                        run.iter().map(|v| v.0).collect(),
+                        size,
+                        block.palette,
+                        run[0].1,
+                        cell * run.len() as f32,
+                    ));
+                }
             }
-            body.push(N::row(runs).with_gap(0.).with_height(Px(22.)));
+            body.push(if responsive && !runs.is_empty() {
+                N::inline(runs).with_gap(0.).with_width(Fill(1.))
+            } else {
+                N::row(runs).with_gap(0.).with_height(Px(22.))
+            });
             rest = &rest[end..];
             if rest.is_empty() {
                 break;
@@ -325,12 +376,36 @@ fn code(block: &CodeBlock, w: f32) -> N {
         }
     }
     lines.push(N::column(body).with_gap(0.));
-    box_of(lines, c.panel, 14.).with_gap(10.).with_width(Px(w))
+    panel(lines, block.palette, false)
+        .with_gap(10.)
+        .with_width(if responsive { Fill(1.) } else { Px(w) })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn responsive_code_preserves_text_and_honors_explicit_palette() {
+        let source = "let example = 42;";
+        let build = |block: CodeBlock| block.responsive();
+        let themed = build(CodeBlock::new("rust", source));
+        let fixed = build(CodeBlock::new("rust", source).with_palette(CodeBlockPalette::light()));
+        assert_eq!(themed.layout.unwrap().size.width, Fill(1.));
+        assert_ne!(
+            themed.children[2].children[0].children[0].style,
+            fixed.children[2].children[0].children[0].style
+        );
+        let text: String = themed.children[2].children[0]
+            .children
+            .iter()
+            .map(|run| match &run.spec {
+                crate::declarative::WidgetSpec::Label { text, .. } => text.as_str(),
+                _ => panic!("expected syntax run"),
+            })
+            .collect();
+        assert_eq!(text, source);
+    }
 
     #[test]
     fn tokens_keep_spacing_and_quoted_comment_markers() {
@@ -382,12 +457,16 @@ mod widget_tests {
             .resource_mut::<WidgetActionQueue>()
             .push(WidgetAction::new(button, WidgetActionKind::Activate));
         crate::actions::apply_widget_actions(world);
+        assert_eq!(world.get::<crate::Button>(button).unwrap().label, "Copy");
         assert_eq!(
             world
                 .resource_mut::<ClipboardRequestQueue>()
                 .drain()
                 .collect::<Vec<_>>(),
-            vec![ClipboardRequest::Write(source.into())]
+            vec![ClipboardRequest::CopyCode {
+                target: button,
+                text: source.into()
+            }]
         );
     }
 

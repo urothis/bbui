@@ -45,6 +45,50 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--defaults')) {
+    const dir = 'target/defaults';
+    fs.mkdirSync(dir, {recursive:true});
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    let index = 0;
+    async function captureFrame(name, duration = 125) {
+      await wait(120);
+      const png = await page.screenshot();
+      fs.writeFileSync(dir + '/' + String(index++).padStart(3,'0') + '-' + duration + '.png', png);
+      if (name) fs.writeFileSync(dir + '/' + name + '.png', png);
+      assert.deepEqual(errors, []);
+    }
+    await go('buttons');
+    await captureFrame('buttons', 1100);
+    for (let n=0;n<3;n++) {
+      await page.mouse.move(310,285);
+      await page.mouse.down();
+      await captureFrame();
+      await page.mouse.up();
+      await captureFrame(null,300);
+    }
+    await page.mouse.move(30,50);
+    await go('assistant');
+    await captureFrame('assistant',1050);
+    await page.mouse.click(1030,416);
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('WidgetNode::button("Save")'));
+    await captureFrame(null,950);
+    await wait(1750);
+    await page.mouse.click(1260,35);
+    await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
+    await page.mouse.move(30,50);
+    await wait(450);
+    await captureFrame('light',1350);
+    await go('markdown');
+    await captureFrame('markdown',1100);
+    await go('assistant');
+    for (const width of [1250,1140,980,800,768,660,570,500,460,420,390,350,320]) {
+      await page.setViewportSize({width,height:844});
+      await wait(220);
+      await captureFrame('width-' + width, [768,390,320].includes(width) ? 1000 : 160);
+    }
+    assert.equal(downloads,1);
+    return;
+  }
   if (documents) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const click = async (x, y) => {
@@ -61,14 +105,14 @@ async function test(browser) {
     await click(300, 403);
     await shot('markdown');
     await record(6);
-    await click(884, 236);
+    await click(870, 217);
     await check('assistant');
     await shot('assistant');
     await record(9);
-    await click(1019, 438);
+    await click(1030, 416);
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /WidgetNode::button\("Save"\)/);
     await record(5);
-    await click(476, 551);
+    await click(476, 517);
     await check('markdown');
     await record(4);
     await click(1260, 235);
@@ -82,9 +126,7 @@ async function test(browser) {
     }
     await page.mouse.up();
     await wait(150);
-    await page.keyboard.down('Control');
-    await page.keyboard.press('c', {delay:100});
-    await page.keyboard.up('Control');
+    await page.keyboard.press('Control+c');
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('original text available'), null, {timeout:3000});
     await shot('selection');
     await record(8);
@@ -95,6 +137,9 @@ async function test(browser) {
       await wait(100);
       await record(1);
     }
+    // Markdown, Widget basics, Assistant.
+    await page.keyboard.press('ArrowDown');
+    await wait(150);
     await page.keyboard.press('ArrowDown');
     await wait(350);
     await shot('document-search');

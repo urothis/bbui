@@ -230,6 +230,10 @@ before mounting or updating the tree.
 The public `switch_visuals` and `palette_action_text` fields are also available
 through `component` and `component_mut`. Both access paths edit the same value.
 
+## Button sizing
+
+`WidgetNode::button` uses the shaped caption, theme padding and control height. Give it an explicit width or height for uniform controls. Use `WidgetNode::action_row([WidgetNode::button("Copy"), WidgetNode::button("Read aloud")])` to wrap actions in keyboard order when space runs out. For navigation rows, use `ButtonCaptionAlign::Start` and a fill width.
+
 ## Code blocks
 
 Use a read-only code block anywhere a widget node is accepted. The last argument is the available width in logical pixels. The widget calculates its height from the wrapped lines.
@@ -251,8 +255,8 @@ let sample = CodeBlock::new("toml", "[window]\nwidth = 760")
     .with_key("window-config");
 ```
 
-The default dark palette and the light palette both expose their colors for customization. Line numbers appear automatically for five or more lines above 550 logical pixels. Highlighting is a lightweight, line-based approximation. Wrapping uses monospace cells and assumes one cell per character, so wide glyphs and combining marks may be misaligned.
+Code and Markdown inherit the current theme. An explicit palette overrides it. Use `CodeBlock::new("rust", source).responsive()` for a parent-sized snippet that wraps syntax runs during layout. Use `.with_line_numbers(true)` for a gutter in this mode. Markdown and fixed-width previews show numbers automatically for five or more lines above 550 logical pixels. Highlighting is a lightweight, line-based approximation. Fixed-width wrapping assumes one monospace cell per character, so wide glyphs and combining marks may be misaligned.
 
-Copy sends the original source, including tabs and line breaks, through the BBUI clipboard bridge. The Copied label indicates a request, which the platform can deny. Custom hosts without that bridge can consume the clipboard request queue. The font loads on first use and requires no terminal feature.
+Copy sends the original source, including tabs and line breaks, through the BBUI clipboard bridge. The desktop and browser bridges show Copied after a successful write or Retry on failure. Custom hosts can handle `ClipboardRequest::CopyCode { target, text }` and update the target after the platform responds. The font loads on first use and requires no terminal feature.
 
 Run the [standalone example](../crates/bbui/examples/code_block.rs) with `cargo run -p bbui --example code_block`.

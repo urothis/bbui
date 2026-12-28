@@ -178,7 +178,7 @@ pub mod prelude {
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::shell::{
         AppShell, Card, DocumentOutline, Drawer, NavItem, NavigationSidebar, ScrollAnchor,
-        SearchHit, SearchResults,
+        SearchHit, SearchResults, ShellPalette,
     };
     pub use bbui_widgets::telemetry::{ChartSeries, LevelChannel, MeterReading};
     pub use bbui_widgets::{

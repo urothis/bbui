@@ -1,5 +1,5 @@
 //! Controlled navigation and responsive application layouts. The host owns routing and focus.
-use crate::{CodeBlockPalette, Heading, RichText, TextSpan, WidgetNode as N};
+use crate::{Heading, RichText, TextSpan, WidgetNode as N};
 use bbui_core::UiKey;
 use bbui_layout::{
     UiEdges, UiLayoutResult,
@@ -9,6 +9,35 @@ use bbui_layout::{
 use bbui_render::{ClipRect, Primitive};
 use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V};
 use bevy_ecs::prelude::*;
+
+/// Navigation and search colors, independent of syntax highlighting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShellPalette {
+    pub fg: Rgba,
+    pub panel: Rgba,
+    pub muted: Rgba,
+    pub accent: Rgba,
+    pub selected: Rgba,
+    pub line: Rgba,
+}
+impl From<&bbui_style::Theme> for ShellPalette {
+    fn from(t: &bbui_style::Theme) -> Self {
+        use bbui_style::ThemeColorToken::*;
+        Self {
+            fg: t.color(Text),
+            panel: t.color(Surface),
+            muted: t.color(MutedText),
+            accent: t.color(Accent),
+            selected: t.color(SelectedSurface),
+            line: t.color(Border),
+        }
+    }
+}
+impl Default for ShellPalette {
+    fn default() -> Self {
+        Self::from(&bbui_style::Theme::default())
+    }
+}
 
 fn surface(color: Rgba, radius: f32) -> Primitive {
     Primitive::RoundedRect {
@@ -70,7 +99,9 @@ impl Drawer {
     pub fn view(self, width: f32, sidebar: N, content: N) -> N {
         if self.collapsed(width) {
             if self.open {
-                sidebar.with_width(Fill(1.))
+                sidebar
+                    .with_component(bbui_core::UiPageTarget)
+                    .with_width(Fill(1.))
             } else {
                 content
             }
@@ -139,6 +170,7 @@ impl AppShell {
     }
     pub fn view(self, content: N) -> N {
         let mut blocks = Vec::from_iter(self.header);
+        let content = content.with_component(bbui_core::UiPageTarget);
         let body = if let Some(nav) = self.navigation {
             self.drawer.view(self.width, nav, content)
         } else {
@@ -204,7 +236,7 @@ impl NavigationSidebar {
         }
         self
     }
-    pub fn view(&self, selected: &str, c: CodeBlockPalette) -> N {
+    pub fn view(&self, selected: &str, c: ShellPalette) -> N {
         let mut links = vec![];
         let filter = self.filter.to_lowercase();
         for (name, items) in &self.sections {
@@ -253,7 +285,7 @@ impl NavigationSidebar {
         panel(links, c).with_accessible_name("Navigation")
     }
 }
-fn nav_button(label: &str, key: &str, active: bool, c: CodeBlockPalette) -> N {
+fn nav_button(label: &str, key: &str, active: bool, c: ShellPalette) -> N {
     N::button(label)
         .with_component(crate::ButtonCaptionAlign::Start)
         .with_key(key)
@@ -265,7 +297,7 @@ fn nav_button(label: &str, key: &str, active: bool, c: CodeBlockPalette) -> N {
             style(c.fg, c.panel, 14.)
         })
 }
-fn panel(children: Vec<N>, c: CodeBlockPalette) -> N {
+fn panel(children: Vec<N>, c: ShellPalette) -> N {
     N::scroll(children)
         .with_paint(surface(c.panel, 0.))
         .with_style(style(c.fg, c.panel, 14.))
@@ -278,7 +310,7 @@ pub struct DocumentOutline<'a> {
     pub active: Option<&'a str>,
 }
 impl DocumentOutline<'_> {
-    pub fn view(&self, prefix: &str, c: CodeBlockPalette) -> N {
+    pub fn view(&self, prefix: &str, c: ShellPalette) -> N {
         let mut nodes = vec![
             N::label("ON THIS PAGE")
                 .with_height(Px(19.))
@@ -287,10 +319,7 @@ impl DocumentOutline<'_> {
         ];
         for h in self.headings {
             let indent = "  ".repeat(h.level.saturating_sub(2) as usize);
-            let mut caption = format!("{indent}{}", h.title);
-            if caption.chars().count() > 22 {
-                caption = caption.chars().take(21).collect::<String>() + "…";
-            }
+            let caption = format!("{indent}{}", h.title);
             nodes.push(
                 nav_button(
                     &caption,
@@ -431,7 +460,7 @@ impl SearchResults {
         self.hits.get(self.selected)
     }
     /// Render only the requested page. Selection is an absolute index.
-    pub fn view(&self, c: CodeBlockPalette, width: f32, page_size: usize) -> N {
+    pub fn view(&self, c: ShellPalette, width: f32, page_size: usize) -> N {
         let size = page_size.max(1);
         let start = self.selected / size * size;
         let mut cards = vec![];
@@ -515,7 +544,7 @@ mod tests {
         assert_eq!(results.current().unwrap().key, "a");
         assert_eq!(
             results
-                .view(CodeBlockPalette::dark(), 400., 2)
+                .view(ShellPalette::default(), 400., 2)
                 .children
                 .len(),
             1
