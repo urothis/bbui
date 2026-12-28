@@ -284,7 +284,7 @@ pub(in crate::actions) fn paint_text_editor(
     };
     if let Some(buffer) = world.get::<TextBuffer>(target) {
         let selection_color = theme.color(ThemeColorToken::TextSelectionOverlay);
-        for selection in text_layout.selection_rects(buffer) {
+        for selection in text_layout.selection_rects(buffer.selection()) {
             let selection = Rect {
                 x: selection.x,
                 y: selection.y,

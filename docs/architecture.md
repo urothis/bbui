@@ -7,7 +7,8 @@
 | `bbui_core` | Logical hierarchy, focus, input routing, history, and dirty journal |
 | `bbui_layout` | Measurement, scrolling, clipping, and hit boxes |
 | `bbui_style` | Dark/Light themes, semantic tokens, and style cascade |
-| `bbui_text` | Shaping, text editing, IME, and numeric expressions |
+| `bbui_text` | Public documents, text metrics, editor state and numeric expressions |
+| `bbui_text_internal` | Shared implementation of shaping, live anchors, IME and local history for the text and widget plugins |
 | `bbui_motion` | Typed keyframe clips and bindings |
 | `bbui_widgets` | Controls, editors, declarative trees, and actions |
 | `bbui_render` | GPU draw data, Bevy UI entities, image ownership, and world surfaces |

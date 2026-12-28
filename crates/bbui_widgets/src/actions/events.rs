@@ -811,6 +811,7 @@ pub fn process_routed_widget_events(world: &mut World) {
             _ => {}
         }
     }
+    selection::advance_copy(world, &mut emitted);
     selection::tick(world);
     publish_events(world, emitted);
 }

@@ -72,11 +72,19 @@ impl SourceMap {
 // blank line. Blank lines inside nested lists and fences are not boundaries.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Restart {
-    byte: usize,
+    origin: Option<bbui_text::TextAnchor>,
     block: usize,
     ordinal: usize,
     headings: imbl::HashSet<String>,
     paragraph: bool,
+}
+impl Restart {
+    fn byte(&self, source: &TextDocument) -> usize {
+        self.origin
+            .as_ref()
+            .and_then(|a| source.resolve_anchor(a))
+            .unwrap_or_default()
+    }
 }
 #[derive(Component, Clone, Debug, PartialEq)]
 struct MarkdownView {
@@ -91,25 +99,25 @@ impl MarkdownView {
     fn isolated(&mut self, changed: usize, rev: u64) -> Option<(usize, Document, bool)> {
         let source = self.markdown.document.clone();
         let (range, inserted) = source.splice_since(self.revision)?;
-        if self.restarts.back()?.byte <= changed {
+        if self.restarts.back()?.byte(&source) <= changed {
             return None;
         }
         let i = self
             .restarts
-            .binary_search_by_key(&changed, |p| p.byte)
+            .binary_search_by_key(&changed, |p| p.byte(&source))
             .unwrap_or_else(|i| i.saturating_sub(1));
         let start = self.restarts.get(i)?;
         let next = self.restarts.get(i + 1)?;
         if !start.paragraph
             || next.block != start.block + 1
             || next.ordinal != start.ordinal
-            || range.start < start.byte
-            || range.end > next.byte.saturating_sub(2)
+            || range.start <= start.byte(&source)
+            || range.start + inserted + 2 > next.byte(&source)
         {
             return None;
         }
-        let end = next.byte - range.len() + inserted;
-        let input = source.snapshot_range(start.byte..end, rev)?;
+        let end = next.byte(&source);
+        let input = source.snapshot_range(start.byte(&source)..end, rev)?;
         let text = input.as_ref();
         let line = text.strip_suffix("\n\n")?;
         if line.contains(['\r', '\n', '[', ']', '<', '>', '$'])
@@ -127,11 +135,6 @@ impl MarkdownView {
             return None;
         }
         let first = start.block;
-        if inserted != range.len() {
-            for p in self.restarts.iter_mut().skip(i + 1) {
-                p.byte = p.byte - range.len() + inserted;
-            }
-        }
         self.revision = rev;
         Some((first, doc, true))
     }
@@ -142,11 +145,15 @@ impl MarkdownView {
         if let Some(result) = self.isolated(changed, rev) {
             return result;
         }
-        while self.restarts.back().is_some_and(|p| p.byte > changed) {
+        while self
+            .restarts
+            .back()
+            .is_some_and(|p| p.byte(&source) >= changed)
+        {
             self.restarts.pop_back();
         }
         let mut start = self.restarts.pop_back().unwrap_or_default();
-        let mut input = source.snapshot_from(start.byte, rev);
+        let mut input = source.snapshot_from(start.byte(&source), rev);
         // Reference definitions may change links anywhere. Restart globally
         // on a racing edit, too, so offsets always describe one revision.
         if input.as_ref().is_none_or(|text| text.contains("]:")) {
@@ -278,10 +285,10 @@ pub(crate) fn sync_documents(world: &mut World) {
         } else {
             world.entity_mut(entity).insert(runs);
         }
-        if let Some(mut buffer) = world.get_mut::<bbui_text::__private::TextBuffer>(entity)
+        if let Some(mut buffer) = world.get_mut::<bbui_text_internal::TextBuffer>(entity)
             && buffer.as_str() != text
         {
-            *buffer = bbui_text::__private::TextBuffer::new(text.clone());
+            *buffer = bbui_text_internal::TextBuffer::new(text.clone());
         }
         publish_label(world, entity, &text);
     }
@@ -789,12 +796,16 @@ impl Markdown {
             };
         }
         let mut depth = 0usize;
+        let base = start.byte(&self.document);
+        // A subsequent edit may extend a preceding list or container.
+        let mut independent = true;
 
         for (event, local) in Self::events(input).into_offset_iter() {
-            let range = local.start + start.byte..local.end + start.byte;
+            let range = local.start + base..local.end + base;
             match &event {
                 Event::Start(tag) => {
                     if depth == 0
+                        && independent
                         && matches!(
                             tag,
                             Tag::Paragraph
@@ -806,7 +817,10 @@ impl Markdown {
                         && rich.spans.is_empty()
                     {
                         restarts.push_back(Restart {
-                            byte: range.start,
+                            origin: Some(
+                                self.document
+                                    .create_anchor(range.start, bbui_text::AnchorBias::Before),
+                            ),
                             block: start.block + doc.blocks.len(),
                             ordinal,
                             headings: ids.clone(),
@@ -815,7 +829,13 @@ impl Markdown {
                     }
                     depth += 1;
                 }
-                Event::End(_) => depth = depth.saturating_sub(1),
+                Event::End(end) => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        independent = matches!(end, TagEnd::Paragraph | TagEnd::Heading(_));
+                    }
+                }
+                _ if depth == 0 => independent = false,
                 _ => {}
             }
             match event {
@@ -1103,7 +1123,7 @@ mod tests {
         app.update();
         assert_eq!(
             app.world()
-                .get::<bbui_text::__private::TextBuffer>(entity)
+                .get::<bbui_text_internal::TextBuffer>(entity)
                 .unwrap()
                 .as_str(),
             "after"
@@ -1142,6 +1162,8 @@ mod tests {
             }
         }
         for token in [
+            "1. first\n\n1",
+            ". second\n\n",
             "# Same\n\n",
             "one **two",
             "** and `cat`",
@@ -1159,14 +1181,35 @@ mod tests {
         ] {
             source.append(token);
             let (first, doc, isolated) = view.update();
-            assert!(!isolated);
-            blocks.truncate(first);
-            blocks.extend(doc.blocks);
+            let end = if isolated { first + 1 } else { blocks.len() };
+            blocks.splice(first..end, doc.blocks);
             let mut actual = vec![];
             let mut expected = vec![];
             flattened(&blocks, &mut actual);
             flattened(&markdown.render(450., |_| None).blocks, &mut expected);
             assert_eq!(actual, expected, "after {token:?}");
+        }
+        let mut seed = 73usize;
+        for i in 0..400 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let len = source.text().len();
+            let at = seed % (len + 1);
+            let token = [
+                "\n\n", "1. ", "# ", "~~~", "x", "[id]", "> ", "", "**", "\n",
+            ][i % 10];
+            source
+                .apply_edits(&[bbui_text::TextEdit::new(
+                    bbui_text::TextRange::new(at, (at + (seed >> 8) % 6).min(len)),
+                    token,
+                )])
+                .unwrap();
+            let (first, doc, isolated) = view.update();
+            let end = if isolated { first + 1 } else { blocks.len() };
+            blocks.splice(first..end, doc.blocks);
+            let (mut actual, mut expected) = (vec![], vec![]);
+            flattened(&blocks, &mut actual);
+            flattened(&markdown.render(450., |_| None).blocks, &mut expected);
+            assert_eq!(actual, expected, "edit {i} {:?}", source.text());
         }
     }
     #[test]
@@ -1266,7 +1309,7 @@ mod tests {
                 .any(|r| r.font.weight.0 == 700 && r.font.style == bevy_text::FontStyle::Italic)
         );
         assert!(runs.0.iter().any(|r| r.strike));
-        let mut buffer = bbui_text::__private::TextBuffer::new(text.clone());
+        let mut buffer = bbui_text_internal::TextBuffer::new(text.clone());
         buffer.set_selection(text.len() - 1, text.find('β').unwrap());
         assert_eq!(buffer.copy().as_deref(), Some("β, old and code.\nNext"));
     }

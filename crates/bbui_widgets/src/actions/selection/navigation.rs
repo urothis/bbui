@@ -16,7 +16,7 @@ impl SelectionModel {
             return Some(world.get::<TextBuffer>(e)?.as_str().to_owned());
         }
         self.source(world)?
-            .fragments(p.0)
+            .fragments(p.0)?
             .into_iter()
             .nth(p.1)
             .map(|f| f.0)
@@ -24,7 +24,7 @@ impl SelectionModel {
     fn row_edge(&self, world: &World, mut row: usize, forward: bool) -> Option<Point> {
         let source = self.source(world)?;
         while row < source.count {
-            let fragments = source.fragments(row);
+            let fragments = source.fragments(row)?;
             if let Some((last, _)) = fragments.last() {
                 return Some(if forward {
                     (row, 0, 0)

@@ -532,9 +532,51 @@ impl GeneratedNodeKind {
     }
 }
 
+/// A message owns its Markdown document. Cloning a conversation snapshots
+/// its contents, while mounted views share the original document.
+#[derive(Debug)]
+pub struct MessageText(bbui_text::TextDocument);
+impl MessageText {
+    pub fn text(&self) -> String {
+        self.0.text()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.text_equals("")
+    }
+}
+impl From<String> for MessageText {
+    fn from(s: String) -> Self {
+        Self(bbui_text::TextDocument::markdown(s))
+    }
+}
+impl From<&str> for MessageText {
+    fn from(s: &str) -> Self {
+        s.to_owned().into()
+    }
+}
+impl Clone for MessageText {
+    fn clone(&self) -> Self {
+        self.text().into()
+    }
+}
+impl PartialEq for MessageText {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.text_equals(&other.text())
+    }
+}
+impl Serialize for MessageText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.text())
+    }
+}
+impl<'de> Deserialize<'de> for MessageText {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(Into::into)
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PartContent {
-    Text(String),
+    Text(MessageText),
     Reasoning(String),
     ReasoningSummary(ReasoningSummary),
     Code { language: String, source: String },
@@ -567,7 +609,11 @@ pub enum ReasoningStatus {
 impl PartContent {
     fn append_text(&mut self, text: &str) -> bool {
         match self {
-            Self::Text(value) | Self::Reasoning(value) => {
+            Self::Text(value) => {
+                value.0.append(text);
+                true
+            }
+            Self::Reasoning(value) => {
                 value.push_str(text);
                 true
             }
@@ -977,29 +1023,8 @@ impl GeneratedCatalog {
     }
 }
 
-#[derive(Debug, Default)]
-struct PartDocuments(std::sync::Mutex<HashMap<PartId, bbui_text::TextDocument>>);
-// A cloned conversation is an independent branch of the input stream.
-impl Clone for PartDocuments {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-impl PartDocuments {
-    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<PartId, bbui_text::TextDocument>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
-    fn document(&self, id: PartId, text: &str) -> bbui_text::TextDocument {
-        self.entries()
-            .entry(id)
-            .or_insert_with(|| bbui_text::TextDocument::markdown(text))
-            .clone()
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct ConversationView {
-    documents: PartDocuments,
     snapshot: ConversationSnapshot,
     pub draft: String,
     pub follow_output: bool,
@@ -1059,7 +1084,6 @@ impl Default for AssistantAppearance {
 
 #[derive(Clone, Copy)]
 struct MessagePresentation<'a> {
-    documents: &'a PartDocuments,
     catalog: &'a GeneratedCatalog,
     editing: Option<&'a str>,
     branch: Option<(usize, usize)>,
@@ -1076,7 +1100,6 @@ impl ConversationView {
         catalog: &'a GeneratedCatalog,
     ) -> MessagePresentation<'a> {
         MessagePresentation {
-            documents: &self.documents,
             catalog,
             editing: self
                 .editing
@@ -1129,7 +1152,6 @@ impl ConversationView {
             message_index,
             part_index,
             dirty_messages: HashSet::new(),
-            documents: Default::default(),
             structure_dirty: true,
             media_dirty: false,
             visible_limit: HISTORY_PAGE_SIZE,
@@ -1245,7 +1267,6 @@ impl ConversationView {
                     self.editing = None;
                     self.visible_limit = HISTORY_PAGE_SIZE;
                 }
-                self.documents.entries().clear();
                 self.snapshot = snapshot;
                 self.selected_branches.clear();
                 self.expanded_reasoning.clear();
@@ -1326,7 +1347,6 @@ impl ConversationView {
                         .flatten();
                     for part in previous.parts {
                         self.part_index.remove(&part.id);
-                        self.documents.entries().remove(&part.id);
                     }
                     for (part_index, part) in self.snapshot.messages[index].parts.iter().enumerate()
                     {
@@ -1369,7 +1389,6 @@ impl ConversationView {
                     message.parts.push(part);
                     self.part_index.insert(part_id, (message_id, index));
                 }
-                self.documents.entries().remove(&part_id);
                 self.dirty_messages.insert(message_id);
                 self.media_dirty = true;
             }
@@ -1384,14 +1403,11 @@ impl ConversationView {
                     return Err(StreamError::StaleRun);
                 }
                 let part = self.part_mut(message_id, part_id)?;
+                let live = matches!(&part.content,PartContent::Text(t) if !t.is_empty());
                 if !part.content.append_text(&text) {
                     return Err(StreamError::InvalidTarget);
                 }
-                if matches!(part.content, PartContent::Text(_))
-                    && let Some(doc) = self.documents.entries().get(&part_id)
-                {
-                    doc.append(&text);
-                } else {
+                if !live {
                     // A previously empty part may need to replace the thinking indicator.
                     self.dirty_messages.insert(message_id);
                 }
@@ -1462,9 +1478,6 @@ impl ConversationView {
                 self.branches = branch_index(&self.snapshot);
                 self.selected_branches
                     .retain(|_, selected| self.message_index.contains_key(selected));
-                self.documents
-                    .entries()
-                    .retain(|id, _| self.part_index.contains_key(id));
                 self.expanded_reasoning
                     .retain(|part_id| self.part_index.contains_key(part_id));
                 self.structure_dirty = true;
@@ -1717,7 +1730,7 @@ impl ConversationView {
                 let PartContent::Text(source) = &part.content else {
                     return None;
                 };
-                let url = Markdown::new(source).destination(ordinal)?;
+                let url = Markdown::from_document(&source.0).destination(ordinal)?;
                 Some(ConversationAction::OpenLink {
                     thread_id,
                     message_id,
@@ -1754,7 +1767,7 @@ impl ConversationView {
                             return None;
                         }
                         let text = message.parts.iter().find_map(|part| match &part.content {
-                            PartContent::Text(text) => Some(text.clone()),
+                            PartContent::Text(text) => Some(text.text()),
                             _ => None,
                         })?;
                         self.editing = Some((MessageId(id), text));
@@ -2225,9 +2238,8 @@ fn thread_node(
 
 fn has_visible_part(part: &MessagePart) -> bool {
     match &part.content {
-        PartContent::Text(text) | PartContent::Reasoning(text) | PartContent::Mermaid(text) => {
-            !text.is_empty()
-        }
+        PartContent::Text(text) => !text.is_empty(),
+        PartContent::Reasoning(text) | PartContent::Mermaid(text) => !text.is_empty(),
         PartContent::Code { source, .. } | PartContent::Math { source, .. } => !source.is_empty(),
         PartContent::ReasoningSummary(reasoning) => {
             !reasoning.summary.is_empty() || reasoning.status != ReasoningStatus::Thinking
@@ -2275,7 +2287,6 @@ fn thinking_indicator(message_id: MessageId) -> WidgetNode {
 
 fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> WidgetNode {
     let MessagePresentation {
-        documents,
         catalog,
         editing,
         branch,
@@ -2350,7 +2361,6 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                 })
                 .map(|part| {
                     let node = part_node(
-                        documents,
                         part,
                         catalog,
                         expanded_reasoning.contains(&part.id),
@@ -2540,16 +2550,13 @@ fn part_surface(
 }
 
 fn part_node(
-    documents: &PartDocuments,
     part: &MessagePart,
     catalog: &GeneratedCatalog,
     reasoning_expanded: bool,
     reading_width: f32,
 ) -> WidgetNode {
     let node = match &part.content {
-        PartContent::Text(text) => {
-            markdown_node(&documents.document(part.id, text), part.id, reading_width)
-        }
+        PartContent::Text(text) => markdown_node(&text.0, part.id, reading_width),
         PartContent::Reasoning(text) => {
             let mut children = vec![
                 WidgetNode::button(if reasoning_expanded {
@@ -2893,7 +2900,7 @@ mod tests {
                     },
                     MessagePart {
                         id: PartId(2),
-                        content: PartContent::Text(String::new()),
+                        content: PartContent::Text("".into()),
                     },
                 ],
             }],
@@ -2941,7 +2948,7 @@ mod tests {
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(3),
-                    content: PartContent::Text(String::new()),
+                    content: PartContent::Text("".into()),
                 }],
             }],
         });
@@ -2984,7 +2991,7 @@ mod tests {
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(1),
-                    content: PartContent::Text(String::new()),
+                    content: PartContent::Text("".into()),
                 }],
             }],
         });
@@ -3037,7 +3044,16 @@ mod tests {
         let catalog = GeneratedCatalog::default();
         let root = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
         let mut mount = ConversationMount::new(root, &mut view, &mut world);
-        let document = view.documents.entries()[&PartId(1)].clone();
+        let message_document = |view: &ConversationView| {
+            view.part(PartId(1))
+                .and_then(|(_, part)| match &part.content {
+                    PartContent::Text(text) => Some(text.0.clone()),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let document = message_document(&view);
+
         let entity = world
             .query::<(bevy_ecs::entity::Entity, &crate::Label)>()
             .iter(&world)
@@ -3086,7 +3102,7 @@ mod tests {
                 &mut world,
             )
             .unwrap();
-        assert_eq!(view.documents.entries()[&PartId(1)], document);
+        assert_eq!(message_document(&view), document);
         assert_eq!(
             world
                 .get::<crate::document::SourceMap>(entity)
@@ -3397,7 +3413,7 @@ mod tests {
                 parts: vec![
                     MessagePart {
                         id: PartId(1),
-                        content: PartContent::Text(String::new()),
+                        content: PartContent::Text("".into()),
                     },
                     MessagePart {
                         id: PartId(2),
@@ -3625,7 +3641,7 @@ mod tests {
             parent_id: None,
             parts: vec![MessagePart {
                 id: PartId(1),
-                content: PartContent::Text(String::new()),
+                content: PartContent::Text("".into()),
             }],
         };
         assert_eq!(

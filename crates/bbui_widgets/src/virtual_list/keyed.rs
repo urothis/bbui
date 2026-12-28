@@ -1,8 +1,8 @@
 use super::{Arc, ListHandle, N, RowKeys};
 use super::{Mutex, lock};
 use imbl::Vector;
-type Records<T> = Arc<Mutex<Vector<Arc<T>>>>;
-type Fetch<T> = Arc<dyn Fn(usize) -> Arc<T> + Send + Sync>;
+
+type Fetch<T> = Arc<dyn Fn(usize) -> Option<Arc<T>> + Send + Sync>;
 
 /// Records awaiting a stable identity declaration.
 pub struct ListItems<T> {
@@ -14,9 +14,17 @@ type Extract<T> = Arc<dyn Fn(&T) -> String + Send + Sync>;
 /// first visible record and the offset within it unless following the end.
 pub struct VirtualList<T> {
     pub(super) list: ListHandle,
-    records: Records<T>,
-    extract: Option<Extract<T>>,
-    fetch: Option<Fetch<T>>,
+    data: Arc<Data<T>>,
+}
+enum Data<T> {
+    Owned {
+        records: Mutex<Vector<Arc<T>>>,
+        extract: Extract<T>,
+    },
+    External {
+        fetch: Fetch<T>,
+        invalidate: Option<Box<dyn Fn() + Send + Sync>>,
+    },
 }
 impl<T> ListItems<T> {
     /// Keys must be unique and stable. The extractor also runs on insertion
@@ -36,9 +44,10 @@ impl<T> ListItems<T> {
         list.state().keys = Arc::new(order);
         VirtualList {
             list,
-            records: Arc::new(Mutex::new(records)),
-            extract: Some(Arc::new(move |item| key(item).to_string())),
-            fetch: None,
+            data: Arc::new(Data::Owned {
+                records: Mutex::new(records),
+                extract: Arc::new(move |item| key(item).to_string()),
+            }),
         }
     }
 }
@@ -65,9 +74,63 @@ impl<T> VirtualList<T> {
         Arc::make_mut(&mut list.state().keys).indexed(count);
         Self {
             list,
-            records: Arc::new(Mutex::new(Vector::new())),
-            extract: None,
-            fetch: Some(Arc::new(fetch)),
+            data: Arc::new(Data::External {
+                fetch: Arc::new(move |i| Some(fetch(i))),
+                invalidate: None,
+            }),
+        }
+    }
+    /// Fetch fixed, index-identified pages on demand. Each request must
+    /// return one record per index in order. A missing page reserves space
+    /// at the estimated height until the loader completes.
+    pub fn paged<F>(
+        count: usize,
+        estimate: f32,
+        page_size: usize,
+        load: impl Fn(std::ops::Range<usize>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        T: Send + Sync + 'static,
+        F: Future<Output = Vec<T>> + Send + 'static,
+    {
+        let list = ListHandle::new(estimate);
+        Arc::make_mut(&mut list.state().keys).indexed(count);
+        let owner = Arc::downgrade(&list.0);
+        let size = page_size.max(1);
+        let load = Arc::new(load);
+        let cache = Arc::new(Mutex::new(super::pages::Pages::new()));
+        let reset = cache.clone();
+        let fetch = move |index: usize| {
+            let first = index - index % size;
+            let owner = owner.upgrade()?;
+            let bound = 32 + lock(&owner).visible().len().div_ceil(size);
+            let generation = {
+                let mut pages = lock(&cache);
+                if let Some(row) = pages.get(first, index - first) {
+                    return Some(row);
+                }
+                pages.request(first, bound)?
+            };
+            let cache = cache.clone();
+            let load = load.clone();
+            let range = first..first.saturating_add(size).min(count);
+            bevy_tasks::IoTaskPool::get_or_init(bevy_tasks::TaskPool::new)
+                .spawn(async move {
+                    let len = range.len();
+                    let rows = load(range).await;
+                    if lock(&cache).complete(generation, first, len, rows) {
+                        lock(&owner).dirty = true;
+                    }
+                })
+                .detach();
+            None
+        };
+        Self {
+            list,
+            data: Arc::new(Data::External {
+                fetch: Arc::new(fetch),
+                invalidate: Some(Box::new(move || lock(&reset).clear())),
+            }),
         }
     }
     fn order(&self) -> Arc<RowKeys> {
@@ -83,10 +146,10 @@ impl<T> VirtualList<T> {
         self.order().position(key)
     }
     pub fn get(&self, index: usize) -> Option<Arc<T>> {
-        if let Some(fetch) = &self.fetch {
-            return (index < self.len()).then(|| fetch(index));
+        match self.data.as_ref() {
+            Data::External { fetch, .. } => (index < self.len()).then(|| fetch(index)).flatten(),
+            Data::Owned { records, .. } => lock(records).get(index).cloned(),
         }
-        lock(&self.records).get(index).cloned()
     }
     pub fn overscan(mut self, pixels: f32) -> Self {
         self.list = self.list.overscan(pixels);
@@ -97,6 +160,13 @@ impl<T> VirtualList<T> {
         self
     }
     pub fn invalidate(&mut self) {
+        if let Data::External {
+            invalidate: Some(clear),
+            ..
+        } = self.data.as_ref()
+        {
+            clear();
+        }
         self.list.invalidate()
     }
     pub fn scroll_to(&mut self, index: usize) {
@@ -114,17 +184,21 @@ impl<T> VirtualList<T> {
         let mut list = self.list.state();
         let i = list.index(list.offset);
         let local = list.offset - list.prefix(i);
-        let bottom = list.follow && list.offset + list.viewport[1] >= list.total_height() - 1.;
+        let bottom =
+            list.follow && list.offset + f64::from(list.viewport[1]) >= list.total_height() - 1.;
         let focused = list.focused;
         let keys = &mut list.keys;
         let anchor = keys.key(i).map(|v| v.into_owned());
         let focus = focused.and_then(|i| keys.key(i)).map(|v| v.into_owned());
-        change(Arc::make_mut(keys), &mut lock(&self.records));
+        let Data::Owned { records, .. } = self.data.as_ref() else {
+            return;
+        };
+        change(Arc::make_mut(keys), &mut lock(records));
         let next_focus = focus.and_then(|k| keys.position(&k));
         let target = anchor.and_then(|k| keys.position(&k)).unwrap_or(i);
         list.focused = next_focus;
         list.dirty = true;
-        let max = (list.total_height() - list.viewport[1]).max(0.);
+        let max = (list.total_height() - f64::from(list.viewport[1])).max(0.);
         list.offset = if bottom {
             max
         } else {
@@ -134,7 +208,7 @@ impl<T> VirtualList<T> {
     }
     /// Return false for a duplicate identity or invalid insertion point.
     pub fn insert(&mut self, index: usize, item: T) -> bool {
-        let Some(extract) = &self.extract else {
+        let Data::Owned { extract, .. } = self.data.as_ref() else {
             return false;
         };
         let key: Arc<str> = extract(&item).into();
@@ -148,7 +222,7 @@ impl<T> VirtualList<T> {
         true
     }
     pub fn remove(&mut self, index: usize) -> Option<Arc<T>> {
-        if self.fetch.is_some() || index >= self.len() {
+        if matches!(self.data.as_ref(), Data::External { .. }) || index >= self.len() {
             return None;
         }
         let mut prev = None;
@@ -160,7 +234,10 @@ impl<T> VirtualList<T> {
     }
     /// Move to the final zero-based index, retaining the measured height.
     pub fn move_row(&mut self, from: usize, to: usize) -> bool {
-        if self.fetch.is_some() || from >= self.len() || to >= self.len() {
+        if matches!(self.data.as_ref(), Data::External { .. })
+            || from >= self.len()
+            || to >= self.len()
+        {
             return false;
         }
         if from != to {
@@ -174,7 +251,10 @@ impl<T> VirtualList<T> {
     }
     pub fn replace(&mut self, index: usize, item: T) -> Option<Arc<T>> {
         let old = self.order().key(index)?.into_owned();
-        let key: Arc<str> = (self.extract.as_ref()?)(&item).into();
+        let Data::Owned { extract, .. } = self.data.as_ref() else {
+            return None;
+        };
+        let key: Arc<str> = extract(&item).into();
         if old != *key && self.position(&key).is_some() {
             return None;
         }
@@ -194,21 +274,18 @@ impl<T> VirtualList<T> {
 }
 impl<T: Send + Sync + 'static> VirtualList<T> {
     pub fn view(&self, render: impl Fn(&T) -> N + Send + Sync + 'static) -> N {
-        let fetch = self.fetch.clone();
-        let records = self.records.clone();
+        let data = self.data.clone();
         let render = Arc::new(render);
         self.list.bind(Arc::new(move |_| {
-            let fetch = fetch.clone();
-            let snapshot = lock(&records).clone();
-            let render = render.clone();
-            Arc::new(move |i| {
-                if let Some(fetch) = &fetch {
-                    return render(&fetch(i));
+            let fetch: Fetch<T> = match data.as_ref() {
+                Data::Owned { records, .. } => {
+                    let snapshot = lock(records).clone();
+                    Arc::new(move |i| snapshot.get(i).cloned())
                 }
-                snapshot
-                    .get(i)
-                    .map_or_else(|| N::column([]), |row| render(row))
-            })
+                Data::External { fetch, .. } => fetch.clone(),
+            };
+            let render = render.clone();
+            Arc::new(move |i| fetch(i).map(|row| render(&row)))
         }))
     }
 }
@@ -327,7 +404,7 @@ mod tests {
                 assert_eq!(rows.list.state().index(y), i);
                 y += h;
             }
-            assert_eq!(rows.total_height(), y);
+            assert_eq!(rows.total_height() as f64, y);
         }
     }
 

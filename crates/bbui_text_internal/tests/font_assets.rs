@@ -5,8 +5,8 @@ use std::{
 
 use bbui_core::{UiNode, set_parent};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
-use bbui_text::__private::TextBuffer;
-use bbui_text::{
+use bbui_text_internal::TextBuffer;
+use bbui_text_internal::{
     TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace,
     UiTextLayout, resolve_text_font, sync_ui_font_assets,
 };
@@ -39,7 +39,7 @@ fn registered_family_and_weight_inherit_until_face_is_removed() {
     assert_eq!(resolve_text_font(&world, child, fallback.clone()), fallback);
 }
 
-const SYMBOL_FONT: &[u8] = bbui_text::UI_SYMBOL_FONT_DATA;
+const SYMBOL_FONT: &[u8] = bbui_text_internal::UI_SYMBOL_FONT_DATA;
 
 #[derive(Resource, Default)]
 struct FontChangeObservation {

@@ -246,7 +246,7 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                         .state(paint.layout.window)
                         .is_some_and(|state| state.focused == Some(entity)))
             {
-                for selection in layout.selection_rects(buffer) {
+                for selection in layout.selection_rects(buffer.selection()) {
                     if let Some(bounds) =
                         Rect::new(selection.x, selection.y, selection.width, selection.height)
                             .intersection(rect)

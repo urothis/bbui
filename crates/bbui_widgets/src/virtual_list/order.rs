@@ -339,7 +339,7 @@ impl RowKeys {
     pub fn row_height(&self, index: usize) -> f64 {
         self.at(index).map_or(0., |(i, _)| self.height(i))
     }
-    pub fn prefix(&self, mut count: usize) -> f32 {
+    pub fn prefix(&self, mut count: usize) -> f64 {
         let mut sum = 0.;
         let mut p = self.root;
         while let Some(i) = p {
@@ -354,7 +354,7 @@ impl RowKeys {
                 p = n.right;
             }
         }
-        sum as f32
+        sum
     }
     pub fn index(&self, mut y: f64) -> usize {
         let mut rank = 0;

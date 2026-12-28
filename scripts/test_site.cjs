@@ -82,9 +82,12 @@ async function test(browser) {
     await page.mouse.click(503,318,{clickCount:2,delay:75});
     await wait(350);
     await frame(1300);
+    const samples = [];
     for (const key of ['m','v','i','v','m','d','m','r']) {
-      await page.keyboard.press(key,{delay:100});
+      const start = performance.now();
+      await page.keyboard.press(key);
       await painted();
+      samples.push(Math.round(performance.now()-start));
       await wait(350);
       await page.evaluate(() => navigator.clipboard.writeText(''));
       await page.keyboard.press('Control+c',{delay:120});
@@ -97,6 +100,7 @@ async function test(browser) {
       }
       await frame(key==='r'?1900:key==='v'||key==='i'?1650:1100);
     }
+    console.log('Key dispatch through double rAF (ms)', samples);
     assert.equal(downloads,1);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(dir+'/durations.json',JSON.stringify(durations));

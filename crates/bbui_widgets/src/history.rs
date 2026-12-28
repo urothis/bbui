@@ -4,8 +4,8 @@ use bbui_core::{
     TextSelection, UiEditContext, UiFocus, UiFocusable, UiHistory, UiHistoryDelegate,
     UiHistoryRestore, UiKey, UiParent, UiSelectionSnapshot, UiValue, is_interactable_in_window,
 };
-use bbui_text::__private::TextBuffer;
 use bbui_text::{UiExternalClipboard, UiReadOnly, UiTextUndoFallback};
+use bbui_text_internal::TextBuffer;
 use bevy_ecs::prelude::*;
 
 use crate::actions::{WidgetEvent, WidgetEventQueue, WidgetValue};

@@ -332,7 +332,7 @@ fn settle_text_cursor(world: &mut World) {
 
 /// Text drawing and editing state shared by layout, widgets, and paint.
 ///
-/// Add this to an entity with a [`TextBuffer`]. BBUI shapes the visible text
+/// Add this to an entity with [`crate::TextDocument::bind_editor`]. BBUI shapes the visible text
 /// using Bevy's text pipeline, stores the shared [`TextLayout`], and publishes
 /// absolute logical-pixel caret/selection geometry. `prefix` supports widgets
 /// that paint a label before their editable value; `placeholder` is drawn only
@@ -668,26 +668,13 @@ impl UiTextLayout {
     }
 
     /// Selection geometry in absolute logical window pixels.
-    #[doc(hidden)]
-    pub fn selection_rects(&self, buffer: &TextBuffer) -> Vec<TextRect> {
-        let (Some(layout), Some(origin)) = (&self.text_layout, self.text_origin) else {
-            return Vec::new();
-        };
-        if self.preedit_range.is_some() {
-            return Vec::new();
-        }
-        let range = buffer.selection();
-        if range.is_empty() {
+    pub fn selection_rects(&self, range: TextRange) -> Vec<TextRect> {
+        if self.preedit_range.is_some() || range.is_empty() {
             return Vec::new();
         }
         let start = self.prefix_bytes + range.start.min(self.value_len);
         let end = self.prefix_bytes + range.end.min(self.value_len);
-        let mut rects = layout.selection_rects(start..end);
-        for rect in &mut rects {
-            scale_rect(rect, 1.0 / self.layout_scale_factor());
-            translate(rect, origin);
-        }
-        rects
+        self.range_rects(start..end)
     }
 
     /// Logical window rectangles occupied by the active IME preedit text.

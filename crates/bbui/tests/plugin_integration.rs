@@ -8,7 +8,7 @@ use bbui_core::{
 };
 use bbui_layout::{Rect, UiAlign, UiLayoutMode, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_render::{DisplayList, Primitive, UiPaint, UiWorldSurface};
-use bbui_text::__private::TextBuffer;
+use bbui_text::TextDocument;
 use bbui_text::UiTextLayout;
 use bbui_widgets::{
     Button, ClipboardRequestQueue, CursorCaptureRequest, CursorCaptureRequestQueue, TextField,
@@ -413,8 +413,8 @@ fn ime_and_external_clipboard_requests_reach_the_focused_text_field() {
         cursor: Some((0, 6)),
     });
     app.update();
-    let text = app.world().get::<TextBuffer>(scene.text_field).unwrap();
-    let composition = text.composition().unwrap();
+    let text = TextDocument::editor_state(app.world(), scene.text_field).unwrap();
+    let composition = text.composition.unwrap();
     assert_eq!(composition.text, "漢字");
     assert_eq!(
         composition.cursor_range,
@@ -428,19 +428,21 @@ fn ime_and_external_clipboard_requests_reach_the_focused_text_field() {
     app.update();
     assert_eq!(
         app.world()
-            .get::<TextBuffer>(scene.text_field)
+            .get::<TextDocument>(scene.text_field)
             .unwrap()
-            .as_str(),
+            .text(),
         "draft漢字"
     );
     assert_eq!(
         app.world().get::<TextField>(scene.text_field).unwrap().text,
         "draft漢字"
     );
-    app.world_mut()
-        .get_mut::<TextBuffer>(scene.text_field)
-        .unwrap()
-        .select_all();
+    assert!(TextDocument::select(
+        app.world_mut(),
+        scene.text_field,
+        0,
+        usize::MAX
+    ));
 
     app.world_mut()
         .resource_mut::<UiInputQueue>()
@@ -494,16 +496,15 @@ fn bevy_keyboard_and_ime_messages_preserve_composition_text() {
 
     assert_eq!(
         app.world()
-            .get::<TextBuffer>(scene.text_field)
+            .get::<TextDocument>(scene.text_field)
             .unwrap()
-            .as_str(),
+            .text(),
         "draft"
     );
     assert_eq!(
-        app.world()
-            .get::<TextBuffer>(scene.text_field)
+        TextDocument::editor_state(app.world(), scene.text_field)
             .unwrap()
-            .composition()
+            .composition
             .unwrap()
             .text,
         "に"
@@ -520,10 +521,12 @@ fn bevy_backspace_does_not_insert_its_control_character() {
         .resource_mut::<UiFocus>()
         .state_mut(scene.window)
         .focused = Some(scene.text_field);
-    app.world_mut()
-        .get_mut::<TextBuffer>(scene.text_field)
-        .unwrap()
-        .select_all();
+    assert!(TextDocument::select(
+        app.world_mut(),
+        scene.text_field,
+        0,
+        usize::MAX
+    ));
 
     app.world_mut().write_message(KeyboardInput {
         key_code: KeyCode::Backspace,
@@ -537,9 +540,9 @@ fn bevy_backspace_does_not_insert_its_control_character() {
 
     assert_eq!(
         app.world()
-            .get::<TextBuffer>(scene.text_field)
+            .get::<TextDocument>(scene.text_field)
             .unwrap()
-            .as_str(),
+            .text(),
         ""
     );
 }
@@ -556,10 +559,12 @@ fn quick_copy_preserves_modifier_order_and_does_not_type_c() {
         .resource_mut::<UiFocus>()
         .state_mut(scene.window)
         .focused = Some(scene.text_field);
-    app.world_mut()
-        .get_mut::<TextBuffer>(scene.text_field)
-        .unwrap()
-        .select_all();
+    assert!(TextDocument::select(
+        app.world_mut(),
+        scene.text_field,
+        0,
+        usize::MAX
+    ));
     for (key_code, state) in [
         (KeyCode::ControlLeft, ButtonState::Pressed),
         (KeyCode::KeyC, ButtonState::Pressed),
@@ -578,9 +583,9 @@ fn quick_copy_preserves_modifier_order_and_does_not_type_c() {
     app.update();
     assert_eq!(
         app.world()
-            .get::<TextBuffer>(scene.text_field)
+            .get::<TextDocument>(scene.text_field)
             .unwrap()
-            .as_str(),
+            .text(),
         "draft"
     );
     assert_eq!(app.world().resource::<WidgetEventQueue>().0.iter().filter(|event|matches!(event,WidgetEvent::ClipboardWrite{target,text} if *target==scene.text_field && text=="draft")).count(),1);

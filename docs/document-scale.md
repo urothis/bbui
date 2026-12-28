@@ -1,6 +1,28 @@
 # Document and list benchmarks
 
-These results compare `7f050b9` with the document and virtualization changes in PR #60. The benchmark uses the existing `WidgetNode::document` and `VirtualList::items(...).with_key(...).view(...)` paths. Neither requires a performance flag.
+The full application benchmark compares against `317111b`. The earlier widget measurements below compare against `7f050b9`. The benchmark uses the existing `WidgetNode::document` and `VirtualList::items(...).with_key(...).view(...)` paths. Neither requires a performance flag.
+
+## Full application updates compared with `317111b`
+
+The `document_pipeline` example runs `BbuiPlugin` with Bevy font shaping, layout, an editable field, 100,000 Markdown words plus an open tail paragraph, and CPU display-list generation. It checks that the shaped tail and field reflect the edits, that the tail has height, and that the field produced paint commands. Both builds produced 1,005 paint items. The headless run excludes GPU submission.
+
+| Development build, milliseconds | Before | After |
+| --- | ---: | ---: |
+| Idle | 1.57 | 1.76 |
+| Append five bytes | 7.09 | 7.71 |
+| Route a text input event | 5.36 | 6.48 |
+| Slowest append observed | 169.50 | 171.85 |
+
+These are medians of five process medians, with 15 updates per workload and the same harness copied to both revisions. We alternated builds on Linux AArch64 using CPUs 5–9. Compilation and browser tests were also running. The after timings were higher across all three workloads, with overlapping ranges between runs. The slowest append on both builds exceeded a 60 Hz frame budget by a wide margin.
+
+A second run pinned to CPU 8 also showed higher medians across three processes per build. Idle went from 1.57 to 1.65 ms, append from 7.20 to 8.00 ms and input from 5.74 to 6.72 ms.
+
+The Chrome `--anchors` tour measured a median of 37.5 ms after the changes and 37 ms before, from key dispatch through two animation frames. This is a browser scheduling measurement over eight actions. The tour also checks the clipboard after each action, including invalidation after replacement. Use a GPU profiler for presentation latency.
+
+```sh
+cargo run --locked -p bbui --example document_pipeline
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --anchors
+```
 
 ## Chrome with release WASM
 
@@ -34,9 +56,9 @@ For this set of keys, owned list construction retained 94.5% fewer bytes. Append
 ## What changed
 
 - A live Markdown view records parser-confirmed boundaries with block positions, link ordinals and heading IDs. A stream resumes from a safe boundary. A simple edit to an isolated paragraph can update just that paragraph. Structural changes can require parsing the remaining suffix. Documents with possible reference definitions fall back to a full parse to resolve earlier references. An unbroken paragraph or open fence can still require parsing the entire block.
-- Documents track the earliest affected byte over 32 revisions and share immutable suffix snapshots. A reader that falls behind refreshes from byte zero. Anchor maintenance depends on the number of live anchors. Length-changing edits can shift later checkpoint offsets even when the later widgets remain untouched.
+- Documents track the earliest affected byte over 32 revisions and share immutable suffix snapshots. A reader that falls behind refreshes from byte zero. A position-ordered tree shifts unaffected suffixes lazily. Anchors in the affected Unicode run still need individual updates. Mounted editors receive exact edits independently of this 32-revision cache.
 - Owned records live in a persistent sequence. The key and height index combines consecutive canonical decimal keys into ranges. Measurements and edits split ranges. Arbitrary IDs still require a per-key index, and all owned records still occupy memory.
-- For a stable external index, `VirtualList::indexed` requests records on demand. A synchronous reader must also serve offscreen selections. This does not manage network fetching. The 10-million-row indexed constructor requested zero records and allocated 5,608 native bytes. That excludes application data, subsequent measurements and viewport rendering.
+- For a stable external index, `VirtualList::indexed` requests records on demand. A synchronous reader must also serve offscreen selections. Use `VirtualList::paged` for asynchronous loading with a bounded cache. The 10-million-row indexed constructor requested zero records and allocated 5,608 native bytes. That excludes application data, subsequent measurements and viewport rendering.
 
 ## Method
 

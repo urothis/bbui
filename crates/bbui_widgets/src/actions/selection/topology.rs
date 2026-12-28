@@ -114,9 +114,12 @@ impl SelectionModel {
             return None;
         }
         let source = source?;
-        source
-            .documents(row)
-            .into_iter()
+        let docs = source.documents(row);
+        // An evicted fixed page keeps its logical bookmark while reloading.
+        if docs.is_empty() && source.fragments(row).is_none() {
+            return Some((row, p.1, p.2));
+        }
+        docs.into_iter()
             .enumerate()
             .find_map(|(index, (doc, map))| {
                 if index != p.1 && !b.mapped {

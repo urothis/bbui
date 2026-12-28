@@ -10,15 +10,20 @@ pub struct DocumentLink {
 }
 
 #[derive(Debug)]
+struct Change {
+    from: usize,
+    splice: Option<(crate::TextRange, usize)>,
+}
+#[derive(Debug)]
 struct State {
+    readers: Vec<std::sync::Weak<Mutex<Vec<TextEdit>>>>,
     buffer: TextBuffer,
     runs: UiTextRuns,
     revision: u64,
     links: Vec<DocumentLink>,
     markdown: bool,
     // Last changed byte ranges, bounded independently of stream length.
-    edits: std::collections::VecDeque<usize>,
-    splice: Option<(crate::TextRange, usize)>,
+    edits: std::collections::VecDeque<Change>,
     snapshot: Option<(usize, Arc<str>)>,
 }
 /// Cloning a document shares its identity, contents, styles and live anchors.
@@ -53,13 +58,13 @@ impl TextDocument {
     pub fn new(text: impl Into<String>) -> Self {
         Self(
             Arc::new(Mutex::new(State {
+                readers: vec![],
                 buffer: TextBuffer::new(text),
                 runs: UiTextRuns::default(),
                 revision: 0,
                 links: Vec::new(),
                 markdown: false,
                 edits: Default::default(),
-                splice: None,
                 snapshot: None,
             })),
             false,
@@ -143,14 +148,19 @@ impl TextDocument {
         if count > s.edits.len() as u64 {
             return Some(0);
         }
-        s.edits.iter().rev().take(count as usize).copied().min()
+        s.edits
+            .iter()
+            .rev()
+            .take(count as usize)
+            .map(|change| change.from)
+            .min()
     }
     /// Return the old range and replacement length for one precise splice.
     /// Compound edits and full replacements require the wider invalidation.
     pub fn splice_since(&self, revision: u64) -> Option<(crate::TextRange, usize)> {
         let s = self.state();
         if s.revision == revision.wrapping_add(1) {
-            s.splice
+            s.edits.back()?.splice
         } else {
             None
         }
@@ -199,12 +209,21 @@ impl TextDocument {
         let mut state = self.state();
         state.buffer.apply_edits(edits)?;
         for edit in edits {
+            state.notify(edit.range, &edit.insert, None);
             state.apply_style_edit(edit);
         }
-        state.changed(edits.iter().map(|e| e.range.start).min().unwrap_or(0));
-        if let [edit] = edits {
-            state.splice = Some((edit.range, edit.insert.len()));
-        }
+        let splice = match edits {
+            [edit] => Some((edit.range, edit.insert.len())),
+            _ => None,
+        };
+        state.changed(
+            edits
+                .iter()
+                .map(|e| e.range.start)
+                .min()
+                .unwrap_or_default(),
+            splice,
+        );
         Ok(())
     }
     /// Append a streaming fragment without copying the existing text.
@@ -223,20 +242,38 @@ impl TextDocument {
         if let Some(last) = state.runs.0.last_mut() {
             last.end += text.len();
         }
-        state.changed(end);
-        state.splice = Some((crate::TextRange::new(end, end), text.len()));
+        state.notify(crate::TextRange::new(end, end), text, None);
+        state.changed(end, Some((crate::TextRange::new(end, end), text.len())));
     }
 }
 
 impl State {
-    fn changed(&mut self, from: usize) {
+    fn notify(
+        &mut self,
+        range: crate::TextRange,
+        insert: &str,
+        writer: Option<&Arc<Mutex<Vec<TextEdit>>>>,
+    ) {
+        self.readers.retain(|weak| {
+            let Some(reader) = weak.upgrade() else {
+                return false;
+            };
+            if !writer.is_some_and(|w| Arc::ptr_eq(w, &reader)) {
+                reader
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(TextEdit::new(range, insert));
+            }
+            true
+        });
+    }
+    fn changed(&mut self, from: usize, splice: Option<(crate::TextRange, usize)>) {
         self.revision = self.revision.wrapping_add(1);
         self.snapshot = None;
-        self.splice = None;
         if self.edits.len() == 32 {
             self.edits.pop_front();
         }
-        self.edits.push_back(from);
+        self.edits.push_back(Change { from, splice });
     }
     fn apply_style_edit(&mut self, edit: &TextEdit) {
         splice_runs(&mut self.runs, edit);
@@ -273,7 +310,13 @@ impl State {
 // A mounted editor owns its caret, IME state and undo stack. The document
 // owns committed content. Copying a buffer never creates a second writer.
 #[derive(Default, Debug)]
-pub(crate) struct EditorBinding(Option<(TextDocument, u64)>);
+pub(crate) struct EditorBinding(Option<Box<Reader>>);
+#[derive(Debug)]
+struct Reader {
+    doc: TextDocument,
+    revision: u64,
+    inbox: Arc<Mutex<Vec<TextEdit>>>,
+}
 impl Clone for EditorBinding {
     fn clone(&self) -> Self {
         Self::default()
@@ -287,21 +330,29 @@ impl PartialEq for EditorBinding {
 impl Eq for EditorBinding {}
 impl EditorBinding {
     pub(crate) fn commit(&mut self, range: crate::TextRange, insert: &str) {
-        let Some((doc, revision)) = &mut self.0 else {
+        let Some(Reader {
+            doc,
+            revision,
+            inbox,
+        }) = self.0.as_deref_mut()
+        else {
             return;
         };
         let mut state = doc.state();
         // An external replacement wins over input using stale byte offsets.
         if state.revision != *revision {
+            drop(state);
+            // Local bytes no longer match the replay base. Rebind on sync.
+            self.0 = None;
             return;
         }
         state.buffer.splice(range, insert);
+        state.notify(range, insert, Some(inbox));
         if !state.runs.0.is_empty() {
             let edit = TextEdit::new(range, insert);
             state.apply_style_edit(&edit);
         }
-        state.changed(range.start);
-        state.splice = Some((range, insert.len()));
+        state.changed(range.start, Some((range, insert.len())));
         *revision = state.revision;
     }
 }
@@ -309,16 +360,46 @@ impl TextDocument {
     /// Replace existing contents and invalidate all anchors, even for equal text.
     pub fn set_text(&self, text: impl Into<String>) {
         let mut s = self.state();
+        s.readers.clear();
         s.buffer = TextBuffer::new(text);
         s.links.clear();
         s.runs.0.clear();
-        s.changed(0);
+        s.changed(0, None);
     }
     fn editor(&self) -> TextBuffer {
-        let state = self.state();
+        let mut state = self.state();
         let mut buffer = TextBuffer::new(state.buffer.as_str());
-        buffer.binding = EditorBinding(Some((self.clone(), state.revision)));
+        let inbox = Arc::new(Mutex::new(Vec::new()));
+        state.readers.retain(|r| r.strong_count() > 0);
+        state.readers.push(Arc::downgrade(&inbox));
+        buffer.binding.0 = Some(Box::new(Reader {
+            doc: self.clone(),
+            revision: state.revision,
+            inbox,
+        }));
         buffer
+    }
+    fn refresh(&self, buffer: &mut TextBuffer) {
+        let state = self.state();
+        if let Some(mut reader) = buffer.binding.0.take()
+            && Arc::ptr_eq(&reader.doc.0, &self.0)
+            && state
+                .readers
+                .iter()
+                .any(|r| r.as_ptr() == Arc::as_ptr(&reader.inbox))
+        {
+            let edits =
+                std::mem::take(&mut *reader.inbox.lock().unwrap_or_else(|e| e.into_inner()));
+            reader.revision = state.revision;
+            drop(state);
+            for edit in edits {
+                buffer.external(&edit);
+            }
+            buffer.binding.0 = Some(reader);
+        } else {
+            drop(state);
+            *buffer = self.editor();
+        }
     }
     /// Mount an editor with independent selection and undo history.
     pub fn editor_bundle(text: impl Into<String>) -> impl bevy_ecs::bundle::Bundle {
@@ -339,6 +420,7 @@ impl TextDocument {
                 byte_index: buffer.caret(),
                 affinity: buffer.caret_affinity(),
             },
+            composition: buffer.composition().cloned(),
             selection: buffer.selection(),
             rect: world
                 .get::<crate::UiTextLayout>(entity)
@@ -366,13 +448,14 @@ impl TextDocument {
             .binding
             .0
             .as_ref()
-            .is_some_and(|(doc, rev)| Arc::ptr_eq(&doc.0, &self.0) && *rev == self.revision())
+            .is_some_and(|r| Arc::ptr_eq(&r.doc.0, &self.0) && r.revision == self.revision())
     }
 }
 
 #[derive(bevy_ecs::component::Component)]
 pub(crate) struct EditorProjection;
 pub struct EditorState {
+    pub composition: Option<crate::ImeComposition>,
     pub caret: crate::TextCaretPosition,
     pub selection: crate::TextRange,
     pub rect: Option<crate::TextRect>,
@@ -385,7 +468,7 @@ pub(crate) fn sync_editors(
 ) {
     for (doc, mut buffer) in &mut editors {
         if !doc.editor_current(&buffer) {
-            *buffer = doc.editor();
+            doc.refresh(&mut buffer);
         }
     }
 }
@@ -455,6 +538,49 @@ mod tests {
         assert_eq!(doc.changed_from(doc.revision()), None);
     }
     #[test]
+    fn shared_editors_replay_past_projection_history_and_keep_direction() {
+        let doc = TextDocument::new("left right");
+        let mut writer = doc.editor();
+        let mut reader = doc.editor();
+        reader.set_selection(10, 5);
+        writer.set_selection(0, 0);
+        assert!(writer.insert_text("猫"));
+        for _ in 0..40 {
+            doc.append(".");
+        }
+        doc.refresh(&mut reader);
+        assert_eq!(reader.selected_text(), Some("right"));
+        assert_eq!((reader.anchor(), reader.caret()), (13, 8));
+        assert_eq!(reader.as_str(), doc.text());
+        reader.set_composition("R", None);
+        doc.apply_edits(&[TextEdit::new(TextRange::new(9, 10), "I")])
+            .unwrap();
+        doc.refresh(&mut reader);
+        assert!(reader.composition().is_none());
+    }
+    #[test]
+    fn external_edits_preserve_local_history_and_composition() {
+        let doc = TextDocument::new("cat");
+        let mut b = doc.editor();
+        b.insert_text("!");
+        b.set_composition("x", None);
+        doc.apply_edits(&[TextEdit::new(TextRange::new(0, 0), "猫")])
+            .unwrap();
+        doc.refresh(&mut b);
+        assert!(b.composition().is_some());
+        assert_eq!(b.caret(), 7);
+        assert!(b.undo());
+        assert_eq!(doc.text(), "猫cat");
+        doc.append("?");
+        doc.refresh(&mut b);
+        assert!(b.redo());
+        assert_eq!(doc.text(), "猫cat!?");
+        doc.apply_edits(&[TextEdit::new(TextRange::new(6, 7), "X")])
+            .unwrap();
+        doc.refresh(&mut b);
+        assert!(!b.undo());
+    }
+    #[test]
     fn editors_commit_undo_and_reject_stale_writes() {
         let doc = TextDocument::new("");
         let mut editor = doc.editor();
@@ -468,6 +594,8 @@ mod tests {
         stale.insert_text("old");
         assert_eq!(doc.text(), "猫");
         assert!(!doc.editor_current(&stale));
+        doc.refresh(&mut stale);
+        assert_eq!(stale.as_str(), "猫");
         doc.set_text("external");
         assert!(!doc.editor_current(&editor));
         assert_eq!(doc.editor().as_str(), "external");

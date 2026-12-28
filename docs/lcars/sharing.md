@@ -4,7 +4,7 @@
 
 ## Reusable theme
 
-The [LCARS package](../../crates/bbui_lcars/README.md) owns the console geometry, color and type tokens. BBUI owns rectangle fills, scoped themes, selection state and input handling. Both plugins use [BBUI’s shared Barlow registration](../../crates/bbui_text/src/embedded_fonts.rs). The original EVA family name stays available for saved typography overrides. Either theme can load the face independently. The [geometry gallery](geometry.png) exercises both default and compact dimensions.
+The [LCARS package](../../crates/bbui_lcars/README.md) owns the console geometry, color and type tokens. BBUI owns rectangle fills, scoped themes, selection state and input handling. Both plugins use [BBUI’s shared Barlow registration](../../crates/bbui_text_internal/src/embedded_fonts.rs). The original EVA family name stays available for saved typography overrides. Either theme can load the face independently. The [geometry gallery](geometry.png) exercises both default and compact dimensions.
 
 ## Science console
 

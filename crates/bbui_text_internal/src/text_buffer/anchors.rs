@@ -1,10 +1,7 @@
 //! Buffer-local anchors follow actual edits. Dropping a handle releases its slot
 //! immediately. Copies of a buffer own independent anchors.
 use super::{TextBuffer, TextRange, ceil_boundary, floor_boundary};
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, Weak},
-};
+use std::sync::{Arc, Mutex, Weak};
 
 /// Which side of text inserted at exactly this position the anchor follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +18,8 @@ impl PartialEq for TextAnchor {
         Arc::ptr_eq(&self.0, &other.0)
     }
 }
-type Index = Mutex<HashMap<usize, (usize, AnchorBias)>>;
+mod index;
+type Index = Mutex<index::Positions>;
 #[derive(Debug)]
 struct Slot {
     owner: Weak<Index>,
@@ -33,7 +31,7 @@ impl Drop for Slot {
             owner
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .remove(&self.id);
+                .remove(self.id);
         }
     }
 }
@@ -132,8 +130,7 @@ impl TextBuffer {
         owner
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&anchor.0.id)
-            .map(|a| a.0)
+            .position(anchor.0.id)
     }
     pub(crate) fn splice(&mut self, range: TextRange, insert: &str) {
         self.binding.commit(range, insert);
@@ -144,9 +141,10 @@ impl TextBuffer {
             return;
         }
         if let Some(index) = &self.anchors.index {
-            for (at, bias) in index.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
-                *at = transform(*at, *bias, range, insert.len(), &self.text);
-            }
+            index
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .splice(range, insert.len(), &self.text);
         }
     }
     /// Apply external edits atomically without creating local undo records.

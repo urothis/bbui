@@ -11,7 +11,7 @@ use bbui_core::{UiChildren, UiFocus};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_render::{ClipRect, DisplayList, Primitive, UiPaint};
 use bbui_style::{Rgba, Theme, ThemeColorToken, ThemeKind};
-use bbui_text::__private::TextBuffer;
+use bbui_text::TextDocument;
 use bbui_text::UiTextLayout;
 use bevy::{
     app::PluginGroup,
@@ -200,10 +200,7 @@ fn offscreen_text_area_shows_wrapped_selection_and_caret_for_dark_light_and_dpi(
         node.size.width = UiLength::Px(420.0);
         node.size.height = UiLength::Px(180.0);
     }
-    app.world_mut()
-        .get_mut::<TextBuffer>(area)
-        .unwrap()
-        .set_selection(0, 4);
+    assert!(TextDocument::select(app.world_mut(), area, 0, 4));
     app.world_mut()
         .resource_mut::<UiFocus>()
         .state_mut(camera)
@@ -246,7 +243,7 @@ fn offscreen_text_area_shows_wrapped_selection_and_caret_for_dark_light_and_dpi(
         assert_eq!(area_result.dpi_scale, dpi_scale);
         let selection_overlay = theme.color(ThemeColorToken::TextSelectionOverlay);
         let (origin, text_draw, line_y, selection_rect, caret_rect, line_count) = {
-            let buffer = app.world().get::<TextBuffer>(area).unwrap();
+            let editor = TextDocument::editor_state(app.world(), area).unwrap();
             let text_layout = app.world().get::<UiTextLayout>(area).unwrap();
             let shaped = text_layout.layout().expect("TextArea should be shaped");
             let first_line_glyph = shaped
@@ -277,11 +274,11 @@ fn offscreen_text_area_shows_wrapped_selection_and_caret_for_dark_light_and_dpi(
                     .expect("renderer display list should contain wrapped editor text"),
                 [first_line_glyph.y, second_line_glyph.y],
                 text_layout
-                    .selection_rects(buffer)
+                    .selection_rects(editor.selection)
                     .into_iter()
                     .next()
                     .expect("selected leading spaces should produce selection geometry"),
-                text_layout.caret_rect(buffer).unwrap(),
+                editor.rect.unwrap(),
                 shaped.line_count(),
             )
         };

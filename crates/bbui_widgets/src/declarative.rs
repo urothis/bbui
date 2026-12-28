@@ -14,10 +14,10 @@ use bbui_style::{
     Rgba, UiAutoAnimations, UiBaseLayoutNode, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue,
     UiThemeScope,
 };
-use bbui_text::__private::TextBuffer;
 use bbui_text::{
     UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter, UiTextLayout,
 };
+use bbui_text_internal::TextBuffer;
 use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, World};
 use bevy_text::LetterSpacing;
 use std::path::PathBuf;

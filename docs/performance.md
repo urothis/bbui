@@ -10,6 +10,8 @@ cargo run -p bbui_widgets --example canvas_stress --release --locked
 
 Criterion writes its HTML report to `target/criterion/report/index.html`. Compare the same benchmark on the same machine and toolchain; inspect confidence intervals and allocation counts, not a single elapsed-time sample. The most important regression checks are idle and `change_one`/`one_changed`: an unrelated control should not cause whole-tree work. The [invalidation contract](invalidation.md) explains the expected update scope.
 
+The [document benchmarks](document-scale.md) cover shaping, layout, routed editing, display-list generation, and isolated widget and list updates.
+
 The `assistant/*` cases cover idle inbox drain, batched text deltas, 100 separate streaming-frame reconciliations with an 8 KiB answer and 10,000-message history, message and part replacement, visible-tree construction, and an explicit unique Mermaid render. The separate-frame case exercises the mounted-label append path; the batched case does not stand in for frame time. These are CPU projection and reconciliation benchmarks. They exclude text shaping, layout, paint, GPU image upload, and browser startup; measure those separately before using the results as an end-to-end frame budget.
 
 On this machine, `assistant/100_stream_frames_8k_answer_10k_history` measured 32.24 µs per 100 update-and-reconcile cycles (Criterion `--quick`, optimized build), or about 0.32 µs per cycle for the measured CPU path. The initial mount is outside the timed loop.

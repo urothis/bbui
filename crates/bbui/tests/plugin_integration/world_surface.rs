@@ -293,9 +293,9 @@ fn world_surface_routes_pointer_wheel_keyboard_text_and_ime_to_its_camera() {
     app.update();
     assert_eq!(
         app.world()
-            .get::<TextBuffer>(scene.text_field)
+            .get::<TextDocument>(scene.text_field)
             .unwrap()
-            .as_str(),
+            .text(),
         "draftx"
     );
 
@@ -306,10 +306,9 @@ fn world_surface_routes_pointer_wheel_keyboard_text_and_ime_to_its_camera() {
     });
     app.update();
     assert_eq!(
-        app.world()
-            .get::<TextBuffer>(scene.text_field)
+        TextDocument::editor_state(app.world(), scene.text_field)
             .unwrap()
-            .composition()
+            .composition
             .unwrap()
             .text,
         "かな"

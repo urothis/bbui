@@ -125,7 +125,24 @@ pub(super) fn consume_scroll_delta(
     };
     let mut next = current.offset;
     let mut remaining = delta;
+    let mut jumped = false;
     for axis in 0..2 {
+        if axis == 1
+            && delta[1].is_finite()
+            && let Some(mut window) = world.get_mut::<UiScrollWindow>(entity)
+        {
+            let before = window
+                .pending
+                .unwrap_or(window.origin + f64::from(current.offset[1]));
+            let target = (before + f64::from(delta[1])).clamp(0., window.maximum);
+            let local = target - window.origin;
+            if window.pending.is_some() || local < 0. || local > f64::from(maximum[1]) {
+                remaining[1] -= (target - before) as f32;
+                jumped = target != before;
+                window.pending = Some(target);
+                continue;
+            }
+        }
         let before = if next[axis].is_finite() {
             next[axis].clamp(0.0, maximum[axis])
         } else {
@@ -145,13 +162,17 @@ pub(super) fn consume_scroll_delta(
     {
         scroll.offset = next;
     }
-    (remaining, next != current.offset)
+    (remaining, jumped || next != current.offset)
 }
 
 pub(super) fn set_scroll_vertical_edge(world: &mut World, entity: Entity, end: bool) -> bool {
     let Some(layout) = world.get::<UiLayoutResult>(entity).copied() else {
         return false;
     };
+    if let Some(mut window) = world.get_mut::<UiScrollWindow>(entity) {
+        window.pending = Some(if end { window.maximum } else { 0. });
+        return true;
+    }
     let maximum = (layout.content_size[1] - layout.rect.height).max(0.0);
     if let Some(mut scroll) = world.get_mut::<UiScroll>(entity) {
         let target = if end { maximum } else { 0.0 };
@@ -163,4 +184,46 @@ pub(super) fn set_scroll_vertical_edge(world: &mut World, entity: Entity, end: b
     } else {
         false
     }
+}
+
+#[test]
+fn large_wheel_and_home_end_use_the_logical_range() {
+    let mut world = World::new();
+    let root = world
+        .spawn((
+            UiScroll::default(),
+            UiScrollWindow {
+                origin: 100000.,
+                maximum: 800000.,
+                pending: None,
+            },
+        ))
+        .id();
+    world.entity_mut(root).insert(UiLayoutResult {
+        window: root,
+        rect: Rect::new(0., 0., 300., 48.),
+        clip: None,
+        z: 0,
+        content_size: [300., 65536.],
+        dpi_scale: 1.,
+    });
+    assert_eq!(
+        consume_scroll_delta(&mut world, root, [0., 452000.]),
+        ([0., 0.], true)
+    );
+    assert_eq!(
+        world.get::<UiScrollWindow>(root).unwrap().pending,
+        Some(552000.)
+    );
+    assert_eq!(
+        consume_scroll_delta(&mut world, root, [0., 300000.]),
+        ([0., 52000.], true)
+    );
+    assert!(set_scroll_vertical_edge(&mut world, root, false));
+    assert_eq!(world.get::<UiScrollWindow>(root).unwrap().pending, Some(0.));
+    assert!(set_scroll_vertical_edge(&mut world, root, true));
+    assert_eq!(
+        world.get::<UiScrollWindow>(root).unwrap().pending,
+        Some(800000.)
+    );
 }

@@ -729,3 +729,12 @@ use math::*;
 #[cfg(test)]
 #[path = "layout/tests.rs"]
 mod tests;
+
+/// Logical vertical range for a scroll area whose children are positioned
+/// in a smaller local window. The list consumes pending jumps after layout.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct UiScrollWindow {
+    pub origin: f64,
+    pub maximum: f64,
+    pub pending: Option<f64>,
+}

@@ -4,7 +4,7 @@ use bbui_core::{UiChildren, UiFocus, UiParent};
 use bbui_layout::{
     UiLayoutResult,
     UiLength::{Fill, Px},
-    UiScroll,
+    UiScroll, UiScrollWindow,
 };
 use bevy_ecs::prelude::*;
 use std::ops::Range;
@@ -33,6 +33,7 @@ impl RevealRow {
 use crate::document::{CodeLine, CodePanel, SelectableText, SelectionScope};
 use std::sync::Arc;
 mod order;
+mod pages;
 use order::RowKeys;
 mod keyed;
 pub use keyed::{ListItems, VirtualList};
@@ -95,17 +96,28 @@ impl RowSource {
     pub fn documents(&self, row: usize) -> Vec<RowDocument> {
         self.parts(row).into_iter().map(|(_, _, d)| d).collect()
     }
-    pub fn fragments(&self, row: usize) -> Vec<(String, usize)> {
-        self.parts(row)
-            .into_iter()
-            .map(|(text, breaks, _)| (text, breaks))
-            .collect()
+    // A loading row is distinct from a loaded row without selectable content.
+    pub fn fragments(&self, row: usize) -> Option<Vec<(String, usize)>> {
+        if row >= self.count {
+            return None;
+        }
+        Some(
+            Self::node_parts((self.render)(row)?)
+                .into_iter()
+                .map(|(text, breaks, _)| (text, breaks))
+                .collect(),
+        )
     }
     fn parts(&self, row: usize) -> Vec<(String, usize, RowDocument)> {
         if row >= self.count {
             return Vec::new();
         }
-        let mut node = (self.render)(row);
+        let Some(node) = (self.render)(row) else {
+            return Vec::new();
+        };
+        Self::node_parts(node)
+    }
+    fn node_parts(mut node: N) -> Vec<(String, usize, RowDocument)> {
         prepare(&mut node);
         let mut fragments = Vec::new();
         let mut stack = vec![&node];
@@ -142,10 +154,28 @@ impl RowSource {
         }
         fragments
     }
+    #[cfg(test)]
     pub fn copy(&self, start: (usize, usize, usize), end: (usize, usize, usize)) -> String {
         let mut result = String::new();
-        for row in start.0..end.0.saturating_add(1).min(self.count) {
-            for (index, (text, breaks)) in self.fragments(row).into_iter().enumerate() {
+        let mut cursor = start.0;
+        while !self.copy_chunk(start, end, &mut cursor, &mut result) {}
+        result
+    }
+    pub fn copy_chunk(
+        &self,
+        start: (usize, usize, usize),
+        end: (usize, usize, usize),
+        cursor: &mut usize,
+        result: &mut String,
+    ) -> bool {
+        let limit = end.0.saturating_add(1).min(self.count);
+        let initial = result.len();
+        let begin = web_time::Instant::now();
+        for row in *cursor..cursor.saturating_add(512).min(limit) {
+            let Some(node) = (self.render)(row) else {
+                return false;
+            };
+            for (index, (text, breaks, _)) in Self::node_parts(node).into_iter().enumerate() {
                 let key = (row, index);
                 if key < (start.0, start.1) || key > (end.0, end.1) {
                     continue;
@@ -167,8 +197,14 @@ impl RowSource {
                     result.push_str(slice);
                 }
             }
+            *cursor = row + 1;
+            if result.len() - initial >= 65536
+                || begin.elapsed() >= std::time::Duration::from_millis(2)
+            {
+                break;
+            }
         }
-        result
+        *cursor >= limit
     }
 }
 
@@ -177,12 +213,13 @@ struct Layout {
     estimate: f64,
     overscan: f32,
     viewport: [f32; 2],
-    offset: f32,
+    origin: f64,
+    offset: f64,
     follow: bool,
     jump: Option<RevealRow>,
     dirty: bool,
     focused: Option<usize>,
-    pending_offset: Option<f32>,
+    pending_offset: Option<f64>,
     keys: Arc<RowKeys>,
 }
 impl Layout {
@@ -196,6 +233,7 @@ impl Layout {
             estimate: estimate.into(),
             overscan: estimate * 3.,
             viewport: [0., 0.],
+            origin: 0.,
             offset: 0.,
             follow: false,
             jump: None,
@@ -217,14 +255,14 @@ impl Layout {
     pub fn scroll_to(&mut self, index: usize) {
         self.jump = Some(RevealRow::new(self.keys.key(index).map(|v| v.into_owned())));
     }
-    pub fn total_height(&self) -> f32 {
+    pub fn total_height(&self) -> f64 {
         self.prefix(self.len())
     }
-    fn prefix(&self, count: usize) -> f32 {
+    fn prefix(&self, count: usize) -> f64 {
         self.keys.prefix(count.min(self.len()))
     }
-    fn index(&self, y: f32) -> usize {
-        self.keys.index(y.max(0.).into())
+    fn index(&self, y: f64) -> usize {
+        self.keys.index(y.max(0.))
     }
     fn measure(&mut self, index: usize, height: f32) -> bool {
         if !height.is_finite() || height <= 0. || index >= self.len() {
@@ -240,9 +278,10 @@ impl Layout {
     pub fn visible(&self) -> Range<usize> {
         let top = self
             .offset
-            .min((self.total_height() - self.viewport[1]).max(0.));
-        self.index(top - self.overscan)
-            ..(self.index(top + self.viewport[1] + self.overscan) + 1).min(self.len())
+            .min((self.total_height() - f64::from(self.viewport[1])).max(0.));
+        self.index(top - f64::from(self.overscan))
+            ..(self.index(top + f64::from(self.viewport[1]) + f64::from(self.overscan)) + 1)
+                .min(self.len())
     }
     /// Observe the mounted scroll node after layout. Reconcile when this returns true.
     pub fn sync(&mut self, world: &mut World, root: Entity) -> bool {
@@ -286,8 +325,12 @@ impl Layout {
             })
             .filter(|&i| i < self.len());
         let old_focus = std::mem::replace(&mut self.focused, focused);
-        let target = self.pending_offset.take().unwrap_or(offset);
-        let at_bottom = self.follow && target + rect.height >= self.total_height() - 1.;
+        let target = self
+            .pending_offset
+            .take()
+            .or_else(|| world.get::<UiScrollWindow>(root)?.pending)
+            .unwrap_or(self.origin + f64::from(offset));
+        let at_bottom = self.follow && target + f64::from(rect.height) >= self.total_height() - 1.;
         let anchor = self.index(target);
         let local = target - self.prefix(anchor);
         let mut changed = self.viewport[0] != rect.width;
@@ -305,7 +348,7 @@ impl Layout {
                 }
             }
         }
-        let max = (self.total_height() - rect.height).max(0.);
+        let max = (self.total_height() - f64::from(rect.height)).max(0.);
         self.offset = self
             .jump
             .take()
@@ -315,14 +358,29 @@ impl Layout {
                 if at_bottom {
                     max
                 } else {
-                    self.prefix(anchor) + local.min(self.height(anchor) as f32)
+                    self.prefix(anchor) + local.min(self.height(anchor))
                 }
             })
             .clamp(0., max);
-        if (offset - self.offset).abs() > 0.01
+        // Keep layout and wheel deltas in a small local coordinate system.
+        let local = self.offset - self.origin;
+        if local > 32768. || (self.origin > 0. && local < 4096.) {
+            self.origin = (self.offset - 16384.).max(0.);
+            changed = true;
+        }
+        let window = UiScrollWindow {
+            origin: self.origin,
+            maximum: max,
+            pending: None,
+        };
+        if world.get::<UiScrollWindow>(root) != Some(&window) {
+            world.entity_mut(root).insert(window);
+        }
+        let physical = (self.offset - self.origin) as f32;
+        if (offset - physical).abs() > 0.01
             && let Some(mut scroll) = world.get_mut::<UiScroll>(root)
         {
-            scroll.offset[1] = self.offset;
+            scroll.offset[1] = physical;
         }
         std::mem::take(&mut self.dirty)
             || changed
@@ -346,7 +404,10 @@ impl Layout {
             indices.sort_unstable();
         }
         let mut children = Vec::with_capacity(indices.len() + 3);
+        let mut placed = 0.;
         let mut cursor = 0;
+        let physical =
+            |i| (self.prefix(i) - self.origin).clamp(0., 65536. + f64::from(self.viewport[1]));
         let spacer = |key: &str, h: f32| N::column([]).with_key(key).with_height(Px(h.max(0.)));
         for i in indices {
             let Some(key) = source.key_at(i) else {
@@ -359,7 +420,7 @@ impl Layout {
                     } else {
                         "virtual-gap"
                     },
-                    self.prefix(i) - self.prefix(cursor),
+                    (physical(i) - placed) as f32,
                 ));
             }
 
@@ -372,11 +433,12 @@ impl Layout {
                     .with_gap(0.)
                     .with_width(Fill(1.)),
             );
+            placed = physical(i) + self.height(i);
             cursor = i + 1;
         }
         children.push(spacer(
             "virtual-bottom",
-            self.total_height() - self.prefix(cursor),
+            (physical(self.len()) - placed) as f32,
         ));
         N::scroll(children)
             .with_component(SelectionScope)
@@ -397,7 +459,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Persistent list handle. Keep one handle per independently scrolling viewport.
 #[derive(Clone, Debug)]
 struct ListHandle(Arc<Mutex<Layout>>);
-type Render = Arc<dyn Fn(usize) -> N + Send + Sync>;
+type Render = Arc<dyn Fn(usize) -> Option<N> + Send + Sync>;
 type Factory = Arc<dyn Fn(&Layout) -> Render + Send + Sync>;
 #[derive(Component, Clone)]
 struct Binding(ListHandle, Factory);
@@ -421,7 +483,9 @@ impl Binding {
         };
         for wrapper in &mut plan.children {
             if let Some(Row(i)) = wrapper.component::<Row>() {
-                let mut node = render(*i);
+                let mut node = render(*i).unwrap_or_else(|| {
+                    N::column([]).with_height(Px(self.0.state().estimate as f32))
+                });
                 prepare(&mut node);
                 wrapper.children.push(node);
             }
@@ -459,7 +523,7 @@ impl ListHandle {
         self.state().visible()
     }
     pub fn total_height(&self) -> f32 {
-        self.state().total_height()
+        self.state().total_height() as f32
     }
     fn bind(&self, factory: Factory) -> N {
         Binding(self.clone(), factory).build()
@@ -535,6 +599,57 @@ mod tests {
         assert_eq!(calls.load(Relaxed) - before, 3);
         assert!(!list.move_row(0, 1));
         assert_eq!(list.total_height(), 240_000_000.);
+    }
+    #[test]
+    fn precise_jump_and_pixel_scroll_near_ten_million() {
+        let mut list = VirtualList::indexed(10_000_000, 12., Arc::new).overscan(0.);
+        let mut world = World::new();
+        let root = world.spawn(UiScroll::default()).id();
+        world.entity_mut(root).insert(UiLayoutResult {
+            window: root,
+            rect: bbui_layout::Rect::new(0., 0., 320., 48.),
+            clip: None,
+            z: 0,
+            content_size: [320., 65536.],
+            dpi_scale: 1.,
+        });
+        list.scroll_to(9_999_991);
+        list.list.state().sync(&mut world, root);
+        assert_eq!(list.visible().start, 9_999_991);
+        world.get_mut::<UiScroll>(root).unwrap().offset[1] += 1.;
+        list.list.state().sync(&mut world, root);
+        assert_eq!(list.list.state().offset, 119_999_893.);
+    }
+    #[test]
+    fn paged_copy_waits_and_resumes_at_page_boundaries() {
+        let list = VirtualList::paged(
+            145,
+            20.,
+            70,
+            |range| async move { range.collect::<Vec<_>>() },
+        );
+        let node = list.view(|i| N::label(i.to_string()));
+        let source = node.component::<RowSource>().unwrap();
+        let mut cursor = 0;
+        let mut text = String::new();
+        let start = std::time::Instant::now();
+        loop {
+            let before = cursor;
+            let done = source.copy_chunk((0, 0, 0), (144, 0, 3), &mut cursor, &mut text);
+            assert!(cursor - before <= 512);
+            if done {
+                break;
+            }
+            assert!(start.elapsed().as_secs() < 5);
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            text,
+            (0..145)
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
     }
     #[test]
     fn automatic_refresh_releases_snapshots_and_skips_idle_builds() {

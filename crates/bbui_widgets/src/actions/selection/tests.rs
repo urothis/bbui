@@ -484,3 +484,36 @@ fn indexed_selection_refetches_evicted_rows_and_remounts_the_endpoint() {
     }
     assert_ne!(selection.owner, root);
 }
+
+impl SelectionModel {
+    fn copy(&self, world: &World) -> String {
+        let Some(mut job) = self.virtual_copy(world) else {
+            return self.mounted_copy(world);
+        };
+        while !job.advance() {}
+        job.text
+    }
+}
+
+#[test]
+fn virtual_clipboard_publishes_once_and_only_after_the_last_chunk() {
+    let mut world = World::new();
+    let list = VirtualList::indexed(1100, 20., std::sync::Arc::new);
+    let root = WidgetTree::new(list.view(|i| N::label(i.to_string())))
+        .spawn(&mut world, None)
+        .unwrap();
+    let mut s = start(&mut world, root);
+    s.anchor = (0, 0, 0);
+    s.extend(&mut world, (1099, 0, 4));
+    world.insert_resource(s.virtual_copy(&world).unwrap());
+    let mut events = vec![];
+    advance_copy(&mut world, &mut events);
+    assert!(events.is_empty());
+    while world.contains_resource::<CopyJob>() {
+        assert!(events.is_empty());
+        advance_copy(&mut world, &mut events);
+    }
+    assert!(
+        matches!(events.as_slice(),[WidgetEvent::ClipboardWrite{target,text}] if *target==root && text.lines().count()==1100 && text.ends_with("1099"))
+    );
+}

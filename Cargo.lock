@@ -710,6 +710,22 @@ version = "0.1.0"
 dependencies = [
  "bbui_core",
  "bbui_layout",
+ "bbui_text_internal",
+ "bevy",
+ "bevy_app",
+ "bevy_asset",
+ "bevy_ecs",
+ "bevy_math",
+ "bevy_text",
+ "ttf-parser",
+]
+
+[[package]]
+name = "bbui_text_internal"
+version = "0.1.0"
+dependencies = [
+ "bbui_core",
+ "bbui_layout",
  "bbui_style",
  "bevy",
  "bevy_app",
@@ -737,6 +753,7 @@ dependencies = [
  "bbui_render",
  "bbui_style",
  "bbui_text",
+ "bbui_text_internal",
  "bevy_app",
  "bevy_asset",
  "bevy_camera",
@@ -756,6 +773,7 @@ dependencies = [
  "stats_alloc",
  "unicode-segmentation",
  "web-sys",
+ "web-time",
 ]
 
 [[package]]

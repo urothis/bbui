@@ -96,7 +96,61 @@ pub struct TextBuffer {
     last_edit_millis: Option<u64>,
 }
 
+// Walk history from the current revision toward older snapshots. Each
+// disjoint record maps the incoming edit into the next coordinate space.
+fn rebase(history: &mut Vec<EditRecord>, edit: &TextEdit, undo: bool) {
+    let mut range = edit.range;
+    let len = edit.insert.len();
+    let adjust = |snapshot: &mut Snapshot, r: TextRange| {
+        for pos in [&mut snapshot.anchor, &mut snapshot.caret] {
+            if *pos > r.start {
+                *pos = (*pos).max(r.end) - r.len() + len;
+            }
+        }
+    };
+    for i in (0..history.len()).rev() {
+        let record = &mut history[i];
+        let (current, prior, after, before) = if undo {
+            (
+                record.inserted.len(),
+                record.deleted.len(),
+                &mut record.after,
+                &mut record.before,
+            )
+        } else {
+            (
+                record.deleted.len(),
+                record.inserted.len(),
+                &mut record.before,
+                &mut record.after,
+            )
+        };
+        adjust(after, range);
+        if range.start >= record.start + current {
+            range = TextRange::new(range.start - current + prior, range.end - current + prior);
+        } else if range.end <= record.start {
+            record.start = record.start - range.len() + len;
+        } else {
+            history.drain(..=i);
+            break;
+        }
+        adjust(before, range);
+    }
+}
 impl TextBuffer {
+    pub(crate) fn external(&mut self, edit: &TextEdit) {
+        self.break_undo_group();
+        self.preferred_column = None;
+        if edit.range.start <= self.anchor.max(self.caret)
+            && edit.range.end >= self.anchor.min(self.caret)
+        {
+            self.composition = None;
+        }
+        rebase(&mut self.undo, edit, true);
+        rebase(&mut self.redo, edit, false);
+        (self.anchor, self.caret) = self.transformed_selection(edit.range, &edit.insert);
+    }
+
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();
         let end = text.len();
@@ -503,8 +557,8 @@ impl TextBuffer {
     }
 
     fn restore_selection(&mut self, snapshot: &Snapshot) {
-        self.anchor = snapshot.anchor;
-        self.caret = snapshot.caret;
+        self.anchor = floor_boundary(&self.text, snapshot.anchor);
+        self.caret = floor_boundary(&self.text, snapshot.caret);
         self.anchor_affinity = snapshot.anchor_affinity;
         self.caret_affinity = snapshot.caret_affinity;
         self.composition = None;

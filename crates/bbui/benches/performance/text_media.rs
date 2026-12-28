@@ -3,7 +3,7 @@ use bbui_media::{
     decode_gif_thumbnail, decode_image, decode_image_thumbnail, decode_mp4_h264_thumbnail,
     decode_svg, decode_webm_vp8_thumbnail,
 };
-use bbui_text::__private::TextBuffer;
+use bbui_text::TextDocument;
 use bbui_text::{TextLayout, TextPlugin, expression, ui_default_text_font};
 use bbui_widgets::NumericField;
 use bevy::{
@@ -114,12 +114,38 @@ pub fn bench(c: &mut Criterion) {
     });
     group.bench_function("text_insert_undo_redo", |b| {
         b.iter_batched(
-            || TextBuffer::new("BBUI text field"),
-            |mut buffer| {
-                buffer.insert_text(black_box(" · edited"));
-                buffer.undo();
-                buffer.redo();
-                black_box(buffer.as_str().len());
+            || {
+                use bbui_core::{UiKeyCode, UiModifiers, UiRoutedEvent, UiRoutedEvents};
+                let mut world = bevy::prelude::World::new();
+                let doc = TextDocument::new("BBUI text field");
+                let target = world.spawn(doc.bind_editor()).id();
+                let key = |key| UiRoutedEvent::Key {
+                    target,
+                    window: target,
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: UiModifiers {
+                        control: true,
+                        ..Default::default()
+                    },
+                };
+                world.insert_resource(UiRoutedEvents {
+                    events: vec![
+                        UiRoutedEvent::Text {
+                            window: target,
+                            target,
+                            text: " · edited".into(),
+                        },
+                        key(UiKeyCode::Z),
+                        key(UiKeyCode::Y),
+                    ],
+                });
+                (world, doc)
+            },
+            |(mut world, doc)| {
+                bbui_text::process_text_events(&mut world);
+                black_box(doc.text());
             },
             BatchSize::SmallInput,
         );

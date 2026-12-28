@@ -134,7 +134,9 @@ Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the a
 
 Keep one `TextDocument::markdown` handle per live source and mount it with `WidgetNode::document(&doc)` or `Markdown::from_document(&doc).view(width)`. Call `append` or `apply_edits` on the handle. BBUI reuses the unchanged prefix and maps selection through edits. A resolved reference definition can affect earlier links, so reference syntax can trigger a full parse. Calling `render` directly with a custom embed callback produces a snapshot.
 
-For low-level editor integration, mount `doc.bind_editor()` with the desired layout components. Use `TextDocument::editor_state(world, entity)` and `TextDocument::select(world, entity, anchor, caret)` for per-view selection. Widget fields create the binding automatically.
+For low-level editor integration, mount `doc.bind_editor()` with the desired layout components. Use `TextDocument::editor_state(world, entity)` and `TextDocument::select(world, entity, anchor, caret)` for per-view selection. Widget fields create the binding automatically. Each mounted editor has independent selection, IME preedit and undo history. `apply_edits` and `append` transform those positions as external changes arrive. An overlapping edit cancels composition and drops conflicting history. `set_text` starts a new document revision with a fresh editor state and invalidates the old anchors.
+
+Assistant text parts own their Markdown source. Use `PartContent::Text(message.into())` for an owned string or a string literal. The serialized value is still a string. Cloning the conversation takes an independent snapshot.
 
 ### Virtual row identity and text
 
@@ -161,7 +163,18 @@ let rows = VirtualList::indexed(10_000_000, 24., std::sync::Arc::new);
 let view = rows.view(|index| WidgetNode::label(index.to_string()));
 ```
 
-Anchor lookup uses a hash index. Each splice updates the live anchors in that document. Single edits validate in place and batches validate against a temporary preview. Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
+For asynchronous data, `VirtualList::paged` takes the same count and height estimate, a page size and a loader. The loader returns a future that resolves to one record per requested index in order, including the shorter final page. Handle network errors inside the loader, for example by returning error rows. BBUI reserves estimated space, coalesces concurrent requests, caches recently used pages and discards stale completions after `invalidate()`.
+
+```rust
+let rows = VirtualList::paged(10_000_000, 24., 128, |range| async move {
+    range.map(|i| format!("Row {i}")).collect::<Vec<_>>()
+});
+let view = rows.view(|label| WidgetNode::label(label.clone()));
+```
+
+List offsets and prefix sums use double precision. The layout engine receives coordinates relative to the current window. To jump to a record, call `scroll_to(index)`. Copying a virtual selection runs in chunks, pauses at missing pages and writes to the clipboard once the range is complete. A new virtual copy replaces the pending job.
+
+Document anchors and Markdown checkpoints share a position index. An edit shifts unaffected suffixes together and resolves anchors around the edit individually. Single edits validate in place and batches validate against a temporary preview. Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
 
 ```sh
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --keyboard

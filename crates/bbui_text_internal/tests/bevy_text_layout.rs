@@ -3,8 +3,8 @@ use bbui_layout::{Rect, UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutR
 use bbui_style::{
     StylePlugin, UiAnimationSpec, UiAutoAnimations, UiInlineStyle, UiStyleProperty, UiStyleValue,
 };
-use bbui_text::__private::TextBuffer;
-use bbui_text::{
+use bbui_text_internal::TextBuffer;
+use bbui_text_internal::{
     BevyTextLayoutConfig, TextLayout, TextRange, TextRect, UiTextLayout, measure_text_intrinsics,
     ui_default_text_font, update_text_layouts,
 };
@@ -42,7 +42,9 @@ fn bevy_shaping_drives_unicode_wrapping_hit_testing_and_selection() {
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     app.update();
 
     let text = "AV🙂 café e\u{301} wraps UI";
@@ -109,7 +111,9 @@ fn ui_text_layout_keeps_hit_testing_and_caret_geometry_logical_at_dpi_scale() {
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     app.update();
 
     let mut text_layout = UiTextLayout::default();
@@ -165,11 +169,15 @@ fn wrapped_selection_caret_and_hit_testing_match_across_dpi_scales() {
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     let fallback_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_SYMBOL_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_SYMBOL_FONT_DATA.to_vec(),
+        ));
     app.update();
 
     let text = "The quick brown fox wraps over several lines \u{1F7D5}".to_string();
@@ -257,8 +265,8 @@ fn wrapped_selection_caret_and_hit_testing_match_across_dpi_scales() {
     assert!((caret_1x.y - caret_2x.y).abs() <= 0.51);
     assert!((caret_1x.height - caret_2x.height).abs() < 0.1);
 
-    let selection_1x = ui_1x.selection_rects(buffer_1x);
-    let selection_2x = ui_2x.selection_rects(buffer_2x);
+    let selection_1x = ui_1x.selection_rects(buffer_1x.selection());
+    let selection_2x = ui_2x.selection_rects(buffer_2x.selection());
     let shaped_selection_1x = shaped_1x.selection_rects(selection.start..selection.end);
     let shaped_selection_2x = shaped_2x.selection_rects(selection.start..selection.end);
     assert!(selection_1x.len() > 1, "selection crosses wrapped lines");
@@ -318,11 +326,15 @@ fn wrapped_intrinsic_measurement_matches_final_layout_with_fallback_at_different
     let primary = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     let fallback = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_SYMBOL_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_SYMBOL_FONT_DATA.to_vec(),
+        ));
     app.update();
 
     let mut font = TextFont::from_font_size(16.0).with_font(primary.clone());
@@ -408,7 +420,9 @@ fn ui_text_layout_shapes_preedit_replacing_selection_and_exposes_underline_geome
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     app.update();
 
     let mut buffer = TextBuffer::new("abXYz");
@@ -439,7 +453,7 @@ fn ui_text_layout_shapes_preedit_replacing_selection_and_exposes_underline_geome
     let ui_text = world.get::<UiTextLayout>(widget).unwrap();
     assert_eq!(ui_text.display_text(), Some("N: ab🙂z"));
     assert_eq!(ui_text.preedit_range(), Some(5..9));
-    assert!(ui_text.selection_rects(buffer).is_empty());
+    assert!(ui_text.selection_rects(buffer.selection()).is_empty());
     let preedit_rects = ui_text.preedit_rects();
     assert!(!preedit_rects.is_empty());
     assert!(
@@ -475,7 +489,9 @@ fn focused_text_fields_and_areas_scroll_caret_into_view() {
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     app.update();
     let window = app.world_mut().spawn_empty().id();
     let mut field_layout = UiTextLayout::default();
@@ -568,7 +584,7 @@ fn text_metrics_follow_interpolated_computed_font_and_line_height() {
         .resource_mut::<Assets<Font>>()
         .insert(
             AssetId::default(),
-            Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()),
+            Font::from_bytes(bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec()),
         )
         .expect("the default font asset slot is empty");
     app.update();

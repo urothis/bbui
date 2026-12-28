@@ -324,7 +324,7 @@ pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text:
         parent_id: None,
         parts: vec![chat::MessagePart {
             id: chat::PartId(seq),
-            content: chat::PartContent::Text(text),
+            content: chat::PartContent::Text(text.into()),
         }],
     };
     if let Err(e) = view.apply(chat::ConversationInput::Update(chat::ConversationUpdate {

@@ -64,7 +64,7 @@ pub fn bench(c: &mut Criterion) {
                     message_id: MessageId(9999),
                     part: MessagePart {
                         id: PartId(9999),
-                        content: PartContent::Text(String::new()),
+                        content: PartContent::Text(String::new().into()),
                     },
                 },
             }));
@@ -116,7 +116,7 @@ pub fn bench(c: &mut Criterion) {
         let Some(last) = history.messages.last_mut() else {
             return;
         };
-        last.parts[0].content = PartContent::Text("x".repeat(8_192));
+        last.parts[0].content = PartContent::Text("x".repeat(8_192).into());
         let mut world = World::new();
         let mut view = ConversationView::new(history);
         let catalog = GeneratedCatalog::default();
@@ -153,7 +153,7 @@ pub fn bench(c: &mut Criterion) {
                         message_id: MessageId(9999),
                         part: MessagePart {
                             id: PartId(9999),
-                            content: PartContent::Text("x".repeat(8_192)),
+                            content: PartContent::Text("x".repeat(8_192).into()),
                         },
                     },
                 }))
@@ -237,7 +237,7 @@ pub fn bench(c: &mut Criterion) {
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(1),
-                    content: PartContent::Text(source),
+                    content: PartContent::Text(source.into()),
                 }],
             }],
         });

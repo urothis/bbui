@@ -43,6 +43,7 @@ pub(super) struct SelectionModel {
     cache: bbui_core::UiComponentSummaryCache,
     last: Tick,
     reveal: bool,
+    awaiting_edges: bool,
     bookmarks: [Option<topology::Bookmark>; 2],
     columns: [bevy_ecs::component::ComponentId; 8],
 }
@@ -180,6 +181,7 @@ impl SelectionModel {
         }
     }
     fn extend(&mut self, world: &mut World, end: Point) {
+        self.awaiting_edges = false;
         self.end = end;
         let lo = self.anchor.min(end);
         self.bookmarks = [self.anchor, end].map(|p| {
@@ -242,12 +244,29 @@ impl SelectionModel {
         }
         best.1
     }
-    fn copy(&self, world: &World) -> String {
+    fn virtual_copy(&self, world: &World) -> Option<CopyJob> {
+        let root = self.scope?;
+        let source = world.get::<RowSource>(root)?.clone();
+        let (start, end) = if self.awaiting_edges {
+            (
+                (0, 0, 0),
+                (source.count.saturating_sub(1), usize::MAX, usize::MAX),
+            )
+        } else {
+            (self.anchor.min(self.end), self.anchor.max(self.end))
+        };
+        Some(CopyJob {
+            source,
+            root,
+            start,
+            end,
+            cursor: start.0,
+            text: String::new(),
+        })
+    }
+    fn mounted_copy(&self, world: &World) -> String {
         let mut text = String::new();
         let mut previous = None;
-        if let Some(source) = self.scope.and_then(|root| world.get::<RowSource>(root)) {
-            return source.copy(self.anchor.min(self.end), self.anchor.max(self.end));
-        }
         for leaf in &self.leaves {
             let e = leaf.entity;
             let (lo, hi) = (self.anchor.min(self.end), self.anchor.max(self.end));
@@ -325,6 +344,7 @@ pub(super) fn begin(
         cache: Default::default(),
         last: world.read_change_tick(),
         reveal: false,
+        awaiting_edges: false,
         bookmarks: [None, None],
         columns: [
             world.register_component::<UiChildren>(),
@@ -423,6 +443,39 @@ pub(super) fn multi_click(
     true
 }
 
+#[derive(bevy_ecs::resource::Resource)]
+struct CopyJob {
+    source: RowSource,
+    root: Entity,
+    start: Point,
+    end: Point,
+    cursor: usize,
+    text: String,
+}
+impl CopyJob {
+    fn advance(&mut self) -> bool {
+        self.source
+            .copy_chunk(self.start, self.end, &mut self.cursor, &mut self.text)
+    }
+}
+pub(super) fn advance_copy(world: &mut World, out: &mut Vec<WidgetEvent>) {
+    let Some(mut job) = world.remove_resource::<CopyJob>() else {
+        return;
+    };
+    if world.get::<RowSource>(job.root).is_none() {
+        return;
+    }
+    if job.advance() {
+        if !job.text.is_empty() {
+            out.push(WidgetEvent::ClipboardWrite {
+                target: job.root,
+                text: job.text,
+            });
+        }
+    } else {
+        world.insert_resource(job);
+    }
+}
 pub(super) fn shortcut(
     world: &mut World,
     w: Entity,
@@ -439,15 +492,23 @@ pub(super) fn shortcut(
     };
     let primary = m.control || m.super_key;
     let handled = if primary && key == UiKeyCode::C {
-        let text = s.copy(world);
-        if !text.is_empty() {
-            out.push(WidgetEvent::ClipboardWrite { target: e, text });
+        world.remove_resource::<CopyJob>();
+        if let Some(job) = s.virtual_copy(world) {
+            world.insert_resource(job);
+        } else {
+            let text = s.mounted_copy(world);
+
+            if !text.is_empty() {
+                out.push(WidgetEvent::ClipboardWrite { target: e, text });
+            }
         }
         true
     } else if primary && key == UiKeyCode::A {
         if let (Some(first), Some(last)) = (s.edge(world, false), s.edge(world, true)) {
             s.anchor = first;
             s.extend(world, last);
+        } else {
+            s.awaiting_edges = s.scope.is_some_and(|r| world.get::<RowSource>(r).is_some());
         }
         true
     } else {
@@ -463,12 +524,18 @@ pub(super) fn tick(world: &mut World) {
         .resource::<WidgetInteractionState>()
         .selections
         .iter()
-        .filter_map(|(&w, s)| (s.reveal || s.pointer.is_some()).then_some(w))
+        .filter_map(|(&w, s)| (s.awaiting_edges || s.reveal || s.pointer.is_some()).then_some(w))
         .collect();
     for w in windows {
         let Some(mut s) = take(world, w) else {
             continue;
         };
+        if s.awaiting_edges
+            && let (Some(first), Some(last)) = (s.edge(world, false), s.edge(world, true))
+        {
+            s.anchor = first;
+            s.extend(world, last);
+        }
         if s.reveal {
             s.reveal_end(world);
         }

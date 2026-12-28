@@ -49,11 +49,11 @@ use bbui_style::{
     UiInlineStyle, UiRole, UiStylePaintOnlyOutputs, UiStyleProperty, UiStyleSheet, UiStyleState,
     UiStyleValue, set_ui_style_state,
 };
-use bbui_text::__private::TextBuffer;
 use bbui_text::{
     BevyTextLayoutConfig, TextLayout, UiFontAsset, UiFontFace, UiReadOnly, UiSubmitOnEnter,
     UiTextLayout, resolve_text_font, ui_default_text_font,
 };
+use bbui_text_internal::TextBuffer;
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
 use bevy_ecs::change_detection::Mut;
