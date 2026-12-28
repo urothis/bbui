@@ -20,7 +20,7 @@ Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://1
 
 ## Explore
 
-Use Ctrl or Cmd with K or F to search page titles and Markdown content. Enter opens the first match. Escape dismisses search. Heading links use fragments such as `#/widgets/read-edits`. Back and Forward restore routes. Page Up and Page Down scroll the document. The theme is saved in browser storage when available.
+Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and Down change the selection. Enter opens the selected match. Escape dismisses search. Heading links use fragments such as `#/widgets/read-edits`. Back and Forward restore routes. Page Up and Page Down scroll the document. The theme is saved in browser storage when available.
 
 The outline appears above 1140 logical pixels on documentation pages. Below 800 pixels the Menu button opens navigation. Growth and EVA motion respect the browser's reduced-motion setting at launch. The terminal replays local output and the assistant responds locally.
 
@@ -32,7 +32,7 @@ Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/s
 buttons
 ```
 
-Use unique widget keys on a page. Keep the browser bridge in browser.rs. The Markdown reader uses BBUI text, tables and link buttons. It simplifies inline formatting and links out to image files. Browser text selection and screen reader access to individual paragraphs remain limited on the canvas. Copy buttons use the browser clipboard and require permission.
+Use unique widget keys on a page. Keep the browser bridge in browser.rs. The [shared Markdown renderer](documents.md) also powers completed Assistant messages. Images without a host resolver appear as links. Read-only selection surfaces support copying across inline styles. Browser text selection and screen reader access to individual paragraphs remain limited on the canvas. Copy buttons use the browser clipboard and require permission.
 
 ## Browser checks
 
@@ -44,3 +44,15 @@ NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs
 ```
 
 The test checks the canvas, module request count, every catalog route, navigation history, clipboard, keyboard search, theme and narrow menu. Supplying `--capture` also writes screenshots to docs/visuals/site and tour frames to target/site-frames. These are Chromium captures. A narrow desktop viewport does not establish performance or touch behavior on a phone.
+
+
+## Shared widget tour
+
+[Watch the recording](visuals/site/documents.webp) · [Markdown](visuals/site/markdown.png) · [Assistant](visuals/site/assistant.png) · [Selection](visuals/site/selection.png) · [Search](visuals/site/document-search.png) · [Mobile](visuals/site/document-mobile.png) · [Drawer](visuals/site/drawer.png)
+
+With the server running, use the browser test's `--documents` option to exercise the embedded example, follow links between Markdown and the Assistant, copy a code sample, drag-select text, search with the keyboard and open mobile navigation. It writes screenshots and a frame sequence under target/document-frames. To rebuild the animated WebP, pass the printed frame count to the encoder with Pillow installed.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --documents
+python3 scripts/document_tour.py FRAME_COUNT
+```

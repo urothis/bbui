@@ -6,6 +6,7 @@ const catalog = fs.readFileSync('crates/bbui_site/src/catalog.rs', 'utf8');
 const routes = new Map([...catalog.matchAll(/^\s*\("([^"]*)",\s*"([^"]+)",/gm)]
   .map(([, path, title]) => [path, title]));
 assert(routes.size >= 30);
+const documents = process.argv.includes('--documents');
 const capture = process.argv.includes('--capture');
 
 async function test(browser) {
@@ -36,7 +37,7 @@ async function test(browser) {
   async function record(count) {
     for (let i = 0; i < count; i++) {
       const start = Date.now();
-      await page.screenshot({ path: 'target/site-frames/' + String(frame++).padStart(4, '0') + '.png' });
+      await page.screenshot({ path: (documents ? 'target/document-frames/' : 'target/site-frames/') + String(frame++).padStart(4, '0') + '.png' });
       await wait(Math.max(0, 125 - (Date.now() - start)));
     }
   }
@@ -44,6 +45,74 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (documents) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const click = async (x, y) => {
+      await page.mouse.move(x, y);
+      await record(2);
+      await page.mouse.down();
+      await record(1);
+      await page.mouse.up();
+      await wait(300);
+    };
+    await go('markdown');
+    await record(7);
+    await click(300, 403);
+    await click(300, 403);
+    await shot('markdown');
+    await record(6);
+    await click(884, 236);
+    await check('assistant');
+    await shot('assistant');
+    await record(9);
+    await click(1019, 438);
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /WidgetNode::button\("Save"\)/);
+    await record(5);
+    await click(476, 551);
+    await check('markdown');
+    await record(4);
+    await click(1260, 235);
+    assert.equal(new URL(page.url()).hash, '#/markdown/select-and-copy');
+    await page.mouse.move(275, 221);
+    await page.mouse.down();
+    await wait(120);
+    for (const x of [360, 455, 540, 635, 755]) {
+      await page.mouse.move(x, 221);
+      await record(1);
+    }
+    await page.mouse.up();
+    await wait(150);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('c', {delay:100});
+    await page.keyboard.up('Control');
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('original text available'), null, {timeout:3000});
+    await shot('selection');
+    await record(8);
+    await page.keyboard.press('Control+k');
+    await wait(300);
+    for (const c of 'markdown') {
+      await page.keyboard.type(c);
+      await wait(100);
+      await record(1);
+    }
+    await page.keyboard.press('ArrowDown');
+    await wait(350);
+    await shot('document-search');
+    await record(6);
+    await page.keyboard.press('Enter');
+    await check('assistant');
+    await record(7);
+    await go('markdown');
+    await page.setViewportSize({width:390,height:844});
+    await wait(650);
+    await shot('document-mobile');
+    await page.mouse.click(30, 30);
+    await wait(500);
+    await shot('drawer');
+    assert.equal(downloads, 1);
+    console.log('Document tour frames', frame);
+    return;
+  }
   if (capture) {
     await record(26);
     await shot('home');

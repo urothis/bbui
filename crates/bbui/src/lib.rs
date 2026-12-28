@@ -172,7 +172,14 @@ pub mod prelude {
         UiFontFace, UiTextLayout, resolve_text_font, ui_default_text_font,
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
+    pub use bbui_widgets::document::{
+        Document, Embed, Heading, Hyperlink, Markdown, RichText, TextSpan,
+    };
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
+    pub use bbui_widgets::shell::{
+        AppShell, Card, DocumentOutline, Drawer, NavItem, NavigationSidebar, ScrollAnchor,
+        SearchHit, SearchResults,
+    };
     pub use bbui_widgets::telemetry::{ChartSeries, LevelChannel, MeterReading};
     pub use bbui_widgets::{
         Badge, BadgeContent, Button, Canvas, CenteredTextFit, Checkbox, ChoiceTabs,

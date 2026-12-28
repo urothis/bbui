@@ -662,7 +662,6 @@ dependencies = [
  "bbui_render",
  "bbui_style",
  "bevy",
- "pulldown-cmark",
  "web-sys",
 ]
 

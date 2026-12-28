@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
 use crate::declarative::{WidgetElement, WidgetSpec};
+use crate::document::Markdown;
 use crate::{
     EmptyState, Label, UiTextEffects, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError,
     WidgetValue,
@@ -27,7 +28,6 @@ use bbui_style::{
 };
 use bbui_text::TextBuffer;
 use bevy_ecs::world::World;
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 macro_rules! id {
     ($name:ident) => {
@@ -1826,12 +1826,7 @@ impl ConversationView {
                 let PartContent::Text(source) = &part.content else {
                     return None;
                 };
-                let url = Parser::new(source)
-                    .filter_map(|event| match event {
-                        Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
-                        _ => None,
-                    })
-                    .nth(ordinal)?;
+                let url = Markdown::new(source).destination(ordinal)?;
                 Some(ConversationAction::OpenLink {
                     thread_id,
                     message_id,
@@ -2602,6 +2597,7 @@ fn message_node_with_media(
     world: &mut World,
 ) -> WidgetNode {
     let mut node = message_node(message, presentation);
+    crate::document::resolve_document_media(&mut node, world, cache);
     if presentation.editing.is_some() {
         return node;
     }
@@ -2755,11 +2751,10 @@ fn part_node(
                 .with_role("assistant-reasoning-summary-block")
                 .with_gap(4.0)
         }
-        PartContent::Code { language, source } => WidgetNode::boxed([
-            WidgetNode::label(language.clone()),
-            WidgetNode::label(source.clone()),
-        ])
-        .with_role("assistant-code"),
+        PartContent::Code { language, source } => {
+            WidgetNode::code_block(language, source, (reading_width - 100.).max(120.))
+                .with_role("assistant-code")
+        }
         PartContent::Math { source, .. } => {
             WidgetNode::label(source.clone()).with_role("assistant-math")
         }
@@ -2901,345 +2896,13 @@ fn generated_tree_node(
     widget.with_key(key)
 }
 
-#[derive(Default)]
-struct MarkdownRun {
-    text: String,
-    strong: bool,
-    emphasis: bool,
-    code: bool,
-    link: Option<usize>,
-}
-
-fn push_markdown_run(runs: &mut Vec<MarkdownRun>, text: &mut String, strong: bool, emphasis: bool) {
-    if !text.is_empty() {
-        runs.push(MarkdownRun {
-            text: std::mem::take(text),
-            strong,
-            emphasis,
-            ..Default::default()
-        });
-    }
-}
-
-fn markdown_block(
-    runs: &mut Vec<MarkdownRun>,
-    heading: bool,
-    part_id: PartId,
-    max_width: f32,
-) -> Option<WidgetNode> {
-    let runs = std::mem::take(runs);
-    if runs.is_empty() {
-        return None;
-    }
-    let role = if heading {
-        "assistant-heading"
-    } else {
-        "assistant-paragraph"
-    };
-    if runs
-        .iter()
-        .all(|run| !run.strong && !run.emphasis && !run.code && run.link.is_none())
-    {
-        let text: String = runs.into_iter().map(|run| run.text).collect();
-        let text = text.trim();
-        if text.is_empty() {
-            return None;
-        }
-        let mut style = UiInlineStyle::default();
-        if heading {
-            style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(18.0));
-        }
-        return Some(
-            WidgetNode::wrapped_label(text)
-                .with_style(style)
-                .with_role(role)
-                .with_width(UiLength::Fill(1.0)),
-        );
-    }
-    let total_chars: usize = runs.iter().map(|run| run.text.chars().count()).sum();
-    let target_chars = total_chars
-        .div_ceil(128)
-        .max((max_width * 0.6 / 8.0) as usize)
-        .max(16);
-    let mut nodes = Vec::new();
-    for run in runs {
-        if let Some(index) = run.link {
-            let mut style = UiInlineStyle::default();
-            style.set(
-                UiStyleProperty::Background,
-                UiStyleValue::Color(bbui_style::Rgba::TRANSPARENT),
-            );
-            style.set(UiStyleProperty::BorderWidth, UiStyleValue::Scalar(0.0));
-            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
-            nodes.push(
-                WidgetNode::button(run.text.trim().to_owned())
-                    .with_key(format!("markdown-link-{}-{index}", part_id.0))
-                    .with_role("assistant-markdown-link")
-                    .with_style(style)
-                    .with_width(UiLength::Px(
-                        (run.text.chars().count() as f32 * 8.0 + 12.0).clamp(48.0, 320.0),
-                    )),
-            );
-            continue;
-        }
-        let mut style = UiInlineStyle::default();
-        if heading || run.strong {
-            style.set(
-                UiStyleProperty::FontSize,
-                UiStyleValue::Scalar(if heading { 18.0 } else { 14.0 }),
-            );
-        }
-        if run.strong {
-            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::Accent);
-        } else if run.emphasis {
-            style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
-        }
-        if run.code {
-            style.set_color_token(UiStyleProperty::Background, ThemeColorToken::Surface);
-        }
-        let role = if run.strong {
-            "assistant-markdown-strong"
-        } else if run.emphasis {
-            "assistant-markdown-emphasis"
-        } else if run.code {
-            "assistant-markdown-code"
-        } else {
-            "assistant-markdown-word"
-        };
-        let mut chunk = String::new();
-        let mut chunk_chars = 0;
-        for word in run.text.split_inclusive(char::is_whitespace) {
-            let word_chars = word.chars().count();
-            if !chunk.is_empty() && chunk_chars + word_chars > target_chars {
-                nodes.push(markdown_text_chunk(
-                    std::mem::take(&mut chunk),
-                    &style,
-                    role,
-                    max_width,
-                ));
-                chunk_chars = 0;
-            }
-            chunk.push_str(word);
-            chunk_chars += word_chars;
-        }
-        if !chunk.is_empty() {
-            nodes.push(markdown_text_chunk(chunk, &style, role, max_width));
-        }
-    }
-    Some(
-        WidgetNode::inline(nodes)
-            .with_role(role)
-            .with_width(UiLength::Fill(1.0)),
-    )
-}
-
-fn markdown_text_chunk(
-    text: String,
-    style: &UiInlineStyle,
-    role: &'static str,
-    max_width: f32,
-) -> WidgetNode {
-    let node = if text.chars().count() as f32 * 8.0 <= max_width * 0.8 {
-        WidgetNode::label(text)
-    } else {
-        WidgetNode::wrapped_label(text).with_width(UiLength::Fill(1.0))
-    };
-    node.with_style(style.clone()).with_role(role)
-}
-
 fn markdown_node(source: &str, part_id: PartId, reading_width: f32) -> WidgetNode {
-    let max_width = (reading_width - 100.0).max(120.0);
-    let mut options = Options::empty();
-    options.insert(Options::ENABLE_TABLES);
-    options.insert(Options::ENABLE_STRIKETHROUGH);
-    options.insert(Options::ENABLE_TASKLISTS);
-    options.insert(Options::ENABLE_MATH);
-    let mut children = Vec::new();
-    let mut text = String::new();
-    let mut runs = Vec::new();
-    let mut code: Option<String> = None;
-    let mut code_language = String::new();
-    let mut heading = false;
-    let mut strong = false;
-    let mut emphasis = false;
-    let mut link_target: Option<(String, usize)> = None;
-    let mut link_index = 0;
-    let mut list_numbers: Vec<Option<u64>> = Vec::new();
-    let mut table_rows = Vec::new();
-    let mut table_cells = Vec::new();
-    let mut in_table = false;
-    for event in Parser::new_ext(source, options) {
-        match event {
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                link_target = Some((dest_url.to_string(), link_index));
-                link_index += 1;
-            }
-            Event::End(TagEnd::Link) => {
-                if let Some((url, index)) = link_target.take() {
-                    runs.push(MarkdownRun {
-                        text: if text.is_empty() {
-                            url
-                        } else {
-                            std::mem::take(&mut text)
-                        },
-                        link: Some(index),
-                        ..Default::default()
-                    });
-                }
-            }
-            Event::Start(Tag::Strong) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                strong = true;
-            }
-            Event::End(TagEnd::Strong) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                strong = false;
-            }
-            Event::Start(Tag::Emphasis) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                emphasis = true;
-            }
-            Event::End(TagEnd::Emphasis) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                emphasis = false;
-            }
-            Event::Start(Tag::List(start)) => list_numbers.push(start),
-            Event::End(TagEnd::List(_)) => {
-                list_numbers.pop();
-            }
-            Event::Start(Tag::Item) => {
-                if let Some(counter) = list_numbers.last_mut() {
-                    if let Some(number) = counter.as_mut() {
-                        text.push_str(&format!("{number}. "));
-                        *number += 1;
-                    } else {
-                        text.push_str("• ");
-                    }
-                }
-            }
-            Event::TaskListMarker(checked) => text.push_str(if checked { "☑ " } else { "☐ " }),
-            Event::Start(Tag::Table(_)) => {
-                in_table = true;
-                table_rows.clear();
-            }
-            Event::End(TagEnd::Table) => {
-                in_table = false;
-                children.push(
-                    WidgetNode::column(std::mem::take(&mut table_rows))
-                        .with_role("assistant-table")
-                        .with_width(UiLength::Fill(1.0))
-                        .with_gap(3.0),
-                );
-            }
-            Event::End(TagEnd::TableCell) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                let cell = markdown_block(&mut runs, false, part_id, max_width.min(160.0))
-                    .unwrap_or_else(|| WidgetNode::label(" "));
-                table_cells.push(
-                    WidgetNode::column([cell])
-                        .with_width(UiLength::Fill(1.0))
-                        .with_padding(UiEdges::all(4.0)),
-                );
-            }
-            Event::End(TagEnd::TableRow) => {
-                table_rows.push(
-                    WidgetNode::row(std::mem::take(&mut table_cells))
-                        .with_width(UiLength::Fill(1.0))
-                        .with_gap(4.0),
-                );
-            }
-            Event::Start(Tag::Heading { .. }) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
-                    children.push(node);
-                }
-                heading = true;
-            }
-            Event::End(TagEnd::Heading(_)) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, true, part_id, max_width) {
-                    children.push(node);
-                }
-                heading = false;
-            }
-            Event::Start(Tag::CodeBlock(kind)) => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
-                    children.push(node);
-                }
-                code_language = match kind {
-                    CodeBlockKind::Fenced(language) => language.to_string(),
-                    CodeBlockKind::Indented => String::new(),
-                };
-                code = Some(String::new());
-            }
-            Event::End(TagEnd::CodeBlock) => {
-                if let Some(source) = code.take() {
-                    children.push(
-                        WidgetNode::boxed([
-                            WidgetNode::label(code_language.clone())
-                                .with_height(UiLength::Px(22.0)),
-                            WidgetNode::wrapped_label(source),
-                        ])
-                        .with_role("assistant-code-block")
-                        .with_padding(UiEdges::all(10.0)),
-                    );
-                }
-            }
-            Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Item) => {
-                if code.is_none() && !in_table {
-                    push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                    if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
-                        children.push(node);
-                    }
-                }
-            }
-            Event::Code(value) | Event::InlineMath(value) | Event::DisplayMath(value)
-                if code.is_none() =>
-            {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                runs.push(MarkdownRun {
-                    text: value.to_string(),
-                    code: true,
-                    ..Default::default()
-                });
-            }
-            Event::Text(value)
-            | Event::Code(value)
-            | Event::InlineMath(value)
-            | Event::DisplayMath(value) => {
-                if let Some(code) = code.as_mut() {
-                    code.push_str(&value);
-                } else {
-                    text.push_str(&value);
-                }
-            }
-            Event::SoftBreak => {
-                if let Some(code) = code.as_mut() {
-                    code.push('\n');
-                } else {
-                    text.push(' ');
-                }
-            }
-            Event::HardBreak => {
-                push_markdown_run(&mut runs, &mut text, strong, emphasis);
-                if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
-                    children.push(node);
-                }
-            }
-            Event::Rule => children.push(WidgetNode::label("────────").with_role("assistant-rule")),
-            _ => {}
-        }
-    }
-    push_markdown_run(&mut runs, &mut text, strong, emphasis);
-    if let Some(node) = markdown_block(&mut runs, heading, part_id, max_width) {
-        children.push(node);
-    }
-    WidgetNode::column(children)
+    let mut doc = Markdown::new(source).with_namespace(part_id.0.to_string());
+    doc.role_prefix = "assistant-".into();
+    doc.size = 14.;
+    doc.view((reading_width - 100.).max(120.))
         .with_role("assistant-markdown")
-        .with_width(UiLength::Fill(1.0))
-        .with_gap(5.0)
+        .with_gap(5.)
 }
 
 #[cfg(test)]

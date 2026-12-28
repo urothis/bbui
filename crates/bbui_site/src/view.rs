@@ -25,6 +25,13 @@ fn rgb(n: u32) -> Rgba {
     )
 }
 impl Skin {
+    pub fn palette(&self) -> CodeBlockPalette {
+        if self.kind == ThemeKind::Light {
+            CodeBlockPalette::light()
+        } else {
+            CodeBlockPalette::dark()
+        }
+    }
     fn new(light: bool) -> Self {
         let [fg, bg, panel, muted, accent, selected, line] = if light {
             [
@@ -103,10 +110,11 @@ fn surface(color: Rgba, radius: f32) -> bbui_render::Primitive {
     }
 }
 pub fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N {
-    N::column(children)
-        .with_paint(surface(color, 8.))
-        .with_gap(12.)
-        .with_padding(UiEdges::all(pad))
+    Card {
+        padding: pad,
+        ..Card::new(color)
+    }
+    .view(children)
 }
 pub fn row(children: impl IntoIterator<Item = N>) -> N {
     N::row(children)
@@ -121,30 +129,18 @@ pub fn art(s: &Site, h: f32) -> N {
         .with_height(Px(h))
         .with_accessible_name("Procedural botanical illustration")
 }
-fn sidebar(s: &Site, c: &Skin, w: f32) -> N {
-    let mut links = vec![];
+fn sidebar(s: &Site, c: &Skin) -> N {
+    let mut nav = NavigationSidebar::new();
     let mut last = "";
-    for p in PAGES {
-        if last != p.section {
-            last = p.section;
-            links.push(text("", 5., c.muted));
-            links.push(text(format!("  {last}"), 11., c.accent));
+    for page in PAGES {
+        if last != page.section {
+            last = page.section;
+            nav = nav.section(last);
         }
-        links.push(
-            c.button(p.title, &format!("go:{}", p.path), s.current() == p.path)
-                .with_height(Px(31.))
-                .with_width(Fill(1.)),
-        );
+        nav = nav.item(format!("go:{}", page.path), page.title);
     }
-    N::scroll(links)
-        .with_paint(surface(c.panel, 0.))
+    nav.view(&format!("go:{}", s.current()), c.palette())
         .with_key("navigation")
-        .with_accessible_name("Documentation navigation")
-        .with_style(style(c.fg, c.panel, 14., 0.))
-        .with_gap(3.)
-        .with_padding(UiEdges::all(14.))
-        .with_width(Px(w))
-        .with_height(Fill(1.))
 }
 fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     let intro=N::column([
@@ -222,49 +218,16 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
         ),
     ]
 }
-fn search(s: &Site, c: &Skin) -> Vec<N> {
-    let q = s.query.to_lowercase();
-    let mut out = vec![text("Search results", 30., c.fg)];
-    for title_only in [true, false] {
-        for p in PAGES {
-            let title = p.title.to_lowercase().contains(&q);
-            if title != title_only {
-                continue;
-            }
-            let Some(line) = p
-                .source
-                .lines()
-                .find(|l| l.to_lowercase().contains(&q))
-                .or(if title { Some(p.section) } else { None })
-            else {
-                continue;
-            };
-            let preview: String = line.chars().take(125).collect();
-            out.push(box_of(
-                [c.link(p.title, p.path), prose(preview, c.muted)],
-                c.panel,
-                12.,
-            ));
-        }
-    }
-    if out.len() == 1 {
-        out.push(prose("No matching pages. Try another search.", c.muted));
-    }
-    out
-}
 pub fn tree(s: &mut Site) -> WidgetTree {
     let c = Skin::new(s.light);
     let w = s.size.x;
-    let small = w < 800.;
+    let mut shell = AppShell::new(w, s.size.y).navigation(sidebar(s, &c));
+    let small = shell.drawer.collapsed(w);
+    shell.drawer.open = s.drawer && s.query.is_empty();
     let mobile = w < 570.;
-    let nav = if small { 0. } else { 218. };
-    let outline = if w > 1140. && !s.current().is_empty() && s.query.is_empty() {
-        210.
-    } else {
-        0.
-    };
+    let outline = !s.current().is_empty() && s.query.is_empty();
     let pad = if mobile { 16. } else { 36. };
-    let content = (w - nav - outline - 2. * pad).max(150.);
+    let content = (shell.content_width(outline) - 2. * pad).max(150.);
     let mut top = vec![];
     if small {
         top.push(c.button("Menu", "menu", s.drawer).with_width(Px(60.)));
@@ -305,68 +268,61 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         .with_padding(UiEdges::all(14.))
         .with_height(Px(64.))
         .with_style(style(c.fg, c.panel, 15., 0.));
-    let header = header.with_height(Px(64.)).with_padding(UiEdges::all(14.));
-    let mut cols = Vec::new();
-    let menu = small && s.drawer && s.query.is_empty();
-    if !small || menu {
-        cols.push(sidebar(s, &c, if menu { w } else { nav }));
-    }
-
+    shell = shell.header(header);
     let mut headings = vec![];
     let current = page(s.current());
     browser::title(current.map_or("Page not found", |p| p.title));
-    if !menu {
-        let nodes = if !s.query.is_empty() {
-            search(s, &c)
-        } else if s.current().is_empty() {
-            home(s, &c, content)
-        } else if let Some(p) = current {
-            document::render(p, s, &c, content, &mut headings)
-        } else {
-            vec![text("Page not found", 26., c.fg), c.link("Go home", "")]
-        };
-        cols.push(
-            N::scroll(nodes)
-                .with_key("reading")
-                .with_accessible_name("Page content")
-                .with_style(style(c.fg, c.bg, 16., 0.))
-                .with_width(Fill(1.))
-                .with_height(Fill(1.))
-                .with_padding(UiEdges::all(pad))
-                .with_gap(18.),
-        );
-        if outline > 0. {
-            let mut toc = vec![
-                text("ON THIS PAGE", 11., c.accent),
-                c.link("Overview", s.current()),
-            ];
-            for (slug, title) in headings {
-                let caption = if title.chars().count() > 22 {
-                    format!("{}…", title.chars().take(21).collect::<String>())
-                } else {
-                    title.clone()
-                };
-                toc.push(
-                    c.link(&caption, &format!("{}/{slug}", s.current()))
-                        .with_accessible_name(title),
-                );
-            }
-            cols.push(
-                N::scroll(toc)
-                    .with_paint(surface(c.panel, 0.))
-                    .with_key("outline")
-                    .with_width(Px(outline))
-                    .with_height(Fill(1.))
-                    .with_gap(6.)
-                    .with_padding(UiEdges::all(14.)),
+    let nodes = if small && shell.drawer.open {
+        vec![]
+    } else if !s.query.is_empty() {
+        let results = s.results();
+        let size = s.page_size();
+        let start = results.selected / size * size;
+        let mut controls = vec![
+            text(format!("Results   ·   {}", results.hits.len()), 22., c.fg).with_width(Fill(1.)),
+        ];
+        if start > 0 {
+            controls.push(
+                c.button("Previous", "previous-results", true)
+                    .with_width(Px(81.)),
             );
         }
+        if start + size < results.hits.len() {
+            controls.push(c.button("Next", "next-results", true).with_width(Px(64.)));
+        }
+        vec![row(controls), results.view(c.palette(), content, size)]
+    } else if s.current().is_empty() {
+        home(s, &c, content)
+    } else if let Some(p) = current {
+        if p.path == "assistant" {
+            s.chat.set_viewport_width(content - 28.);
+        }
+        document::render(p, s, &c, content, &mut headings)
+    } else {
+        vec![text("Page not found", 26., c.fg), c.link("Go home", "")]
+    };
+    let reading = N::scroll(nodes)
+        .with_key("reading")
+        .with_accessible_name("Page content")
+        .with_style(style(c.fg, c.bg, 16., 0.))
+        .with_width(Fill(1.))
+        .with_height(Fill(1.))
+        .with_padding(UiEdges::all(pad))
+        .with_gap(18.);
+    if outline {
+        shell = shell.inspector(
+            DocumentOutline {
+                headings: &headings,
+                active: s.active.as_deref(),
+            }
+            .view(&format!("go:{}", s.current()), c.palette())
+            .with_key("outline"),
+        );
     }
     WidgetTree::new(
-        N::column([header, N::row(cols).with_height(Fill(1.))])
+        shell
+            .view(reading)
             .with_style(style(c.fg, c.bg, 15., 0.))
-            .with_width(Px(w))
-            .with_height(Px(s.size.y))
             .with_theme_scope(UiThemeScope::new(Theme::new(c.kind))),
     )
 }

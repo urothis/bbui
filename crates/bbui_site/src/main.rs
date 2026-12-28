@@ -25,6 +25,9 @@ struct Site {
     light: bool,
     drawer: bool,
     query: String,
+    selected: usize,
+    active: Option<String>,
+    last_scroll: Option<f32>,
     count: usize,
     chat: bbui::widgets::assistant::ConversationView,
     toasts: ToastCenter,
@@ -62,12 +65,19 @@ impl Site {
             ..default()
         }
     }
-    fn result(&self) -> Option<&'static catalog::Page> {
-        let q = self.query.to_lowercase();
-        PAGES
-            .iter()
-            .find(|p| p.title.to_lowercase().contains(&q))
-            .or_else(|| PAGES.iter().find(|p| p.source.to_lowercase().contains(&q)))
+    fn page_size(&self) -> usize {
+        ((self.size.y - 230.) / 135.).floor().clamp(1., 10.) as usize
+    }
+    fn results(&self) -> SearchResults {
+        let mut results = SearchResults::find(
+            &self.query,
+            PAGES.iter().map(|p| (p.path, p.title, p.section, p.source)),
+        );
+        for hit in &mut results.hits {
+            hit.key.insert_str(0, "go:");
+        }
+        results.select(self.selected);
+        results
     }
 }
 fn background(light: bool) -> ClearColor {
@@ -96,6 +106,9 @@ fn setup(world: &mut World) -> Result {
         light: browser::theme(None),
         drawer: false,
         query: String::new(),
+        selected: 0,
+        active: None,
+        last_scroll: None,
         count: 0,
         chat: examples::conversation(),
         toasts: ToastCenter::default(),
@@ -131,21 +144,14 @@ fn restore(world: &mut World, site: &mut Site) {
     let Some(body) = keyed(world, "reading") else {
         return;
     };
-    let Some(layout) = world.get::<UiLayoutResult>(body) else {
-        return;
-    };
-    let y = layout.rect.y;
-    let mut position = site.positions.get(path).copied().unwrap_or_default();
     if let Some((_, anchor)) = path.split_once('/')
         && let Some(e) = keyed(world, &format!("section:{anchor}"))
     {
-        let Some(item) = world.get::<UiLayoutResult>(e) else {
+        if ScrollAnchor::jump(world, body, e, 16.).is_none() {
             return;
-        };
-        position = item.rect.y - y + world.get::<UiScroll>(body).map_or(0., |s| s.offset[1]) - 16.;
-    }
-    if let Some(mut scroll) = world.get_mut::<UiScroll>(body) {
-        scroll.offset[1] = position.max(0.);
+        }
+    } else if let Some(mut scroll) = world.get_mut::<UiScroll>(body) {
+        scroll.offset[1] = site.positions.get(path).copied().unwrap_or_default();
     }
     site.pending = None;
 }
@@ -153,6 +159,7 @@ fn update(world: &mut World) {
     world.resource_scope(|world, mut state: Mut<Site>| update_site(world, &mut state));
 }
 fn update_site(world: &mut World, s: &mut Site) {
+    let restoring = s.pending.is_some();
     restore(world, s);
     let Some(window) = world.get::<Window>(s.window) else {
         return;
@@ -185,11 +192,24 @@ fn update_site(world: &mut World, s: &mut Site) {
         next = s.path.clone();
     }
     let mut go = None;
-    if keys.just_pressed(KeyCode::Enter)
-        && !s.query.is_empty()
-        && let Some(p) = s.result()
+    if !s.query.is_empty()
+        && keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowUp, KeyCode::Enter])
     {
-        go = Some(p.path.to_owned());
+        let mut results = s.results();
+        if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::ArrowUp) {
+            results.select(if keys.just_pressed(KeyCode::ArrowDown) {
+                s.selected + 1
+            } else {
+                s.selected.saturating_sub(1)
+            });
+            s.selected = results.selected;
+            redraw = true;
+        }
+        if keys.just_pressed(KeyCode::Enter)
+            && let Some(hit) = results.current()
+        {
+            go = hit.key.strip_prefix("go:").map(str::to_owned);
+        }
     }
     let paging = i32::from(keys.just_pressed(KeyCode::PageDown))
         - i32::from(keys.just_pressed(KeyCode::PageUp));
@@ -249,6 +269,15 @@ fn update_site(world: &mut World, s: &mut Site) {
             | WidgetEvent::ValueChanged { target, .. } => target,
             _ => continue,
         };
+        if let Some(link) = world.get::<Hyperlink>(target) {
+            let dest = document::link(s.current(), &link.destination);
+            if let Some(url) = dest.strip_prefix("url:") {
+                browser::open(url);
+            } else if let Some(path) = dest.strip_prefix("go:") {
+                go = Some(path.into());
+            }
+            continue;
+        }
         let Some(key) = world.get::<UiKey>(target).map(|k| k.0.clone()) else {
             continue;
         };
@@ -259,10 +288,20 @@ fn update_site(world: &mut World, s: &mut Site) {
             "query" => {
                 if let Some(field) = world.get::<TextField>(target) {
                     s.query = field.text.clone();
+                    s.selected = 0;
                     redraw = true;
                 }
             }
             "search" => focus = true,
+            "previous-results" => {
+                s.selected = s.selected.saturating_sub(s.page_size());
+                redraw = true;
+            }
+            "next-results" => {
+                s.selected =
+                    (s.selected + s.page_size()).min(s.results().hits.len().saturating_sub(1));
+                redraw = true;
+            }
             "menu" => {
                 s.drawer = !s.drawer;
                 redraw = true;
@@ -338,17 +377,43 @@ fn update_site(world: &mut World, s: &mut Site) {
         redraw = true;
     }
     if next != s.path {
-        if let Some(e) = keyed(world, "reading")
+        if s.query.is_empty()
+            && let Some(e) = keyed(world, "reading")
             && let Some(scroll) = world.get::<UiScroll>(e)
         {
             s.positions.insert(s.path.clone(), scroll.offset[1]);
         }
         s.path = next;
+        s.active = None;
+        s.last_scroll = None;
         s.pending = Some(s.path.clone());
         s.elapsed = 0.;
         s.drawer = false;
         s.query.clear();
         redraw = true;
+    }
+    if !s.query.is_empty()
+        && let Some(body) = keyed(world, "reading")
+        && redraw
+        && let Some(mut scroll) = world.get_mut::<UiScroll>(body)
+    {
+        scroll.offset[1] = 0.;
+    }
+    if !restoring
+        && s.pending.is_none()
+        && s.size.x > 1140.
+        && !s.current().is_empty()
+        && s.query.is_empty()
+        && let Some(body) = keyed(world, "reading")
+        && let Some(scroll) = world.get::<UiScroll>(body)
+        && (redraw || s.last_scroll != Some(scroll.offset[1]))
+    {
+        s.last_scroll = Some(scroll.offset[1]);
+        let active = ScrollAnchor::current(world, body, "section:", 24.);
+        if s.active != active {
+            s.active = active;
+            redraw = true;
+        }
     }
     if redraw {
         let tree = view::tree(s);

@@ -13,6 +13,10 @@ use view::{N, Skin, art, box_of, row, text};
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let mut items = Vec::new();
     match id {
+        "selection-surface" => items.push(
+            Markdown::new("**BBUI** keeps the original text available for selection and copying.")
+                .selectable(86.),
+        ),
         "assistant" => {
             items.push(view::prose(
                 "Offline conversation. Send a message for a local sample reply.",
@@ -22,7 +26,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 s.chat
                     .widget_tree(&chat::GeneratedCatalog::default())
                     .root
-                    .with_height(Px(390.)),
+                    .with_height(Px(510.)),
             );
         }
         "terminal" => items.push(
@@ -229,11 +233,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
 
 use bbui::widgets::assistant as chat;
 pub fn conversation() -> chat::ConversationView {
-    chat::ConversationView::new(chat::ConversationSnapshot {
+    let mut chat = chat::ConversationView::new(chat::ConversationSnapshot {
         thread_id: chat::ThreadId(1),
         sequence: 0,
         messages: vec![],
-    })
+    });
+    message(&mut chat,chat::MessageRole::Assistant,"**Ready to build?** Add a button to your widget tree.\n\n```rust\nlet save = WidgetNode::button(\"Save\")\n    .with_key(\"save\");\n```\n\nSee the [Markdown guide](markdown.md) for more examples.".into());
+    chat
 }
 pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text: String) {
     let seq = view.snapshot().sequence + 1;

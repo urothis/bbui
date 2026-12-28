@@ -15,7 +15,6 @@ bbui_layout = { path = "../bbui_layout" }
 bbui_style = { path = "../bbui_style" }
 bbui_render = { path = "../bbui_render" }
 bevy.workspace = true
-pulldown-cmark = {version = "=0.13.6", default-features = false}
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = {version = "=0.3.107", features = ["Window","Location","Storage","Document","Element","MediaQueryList"]}

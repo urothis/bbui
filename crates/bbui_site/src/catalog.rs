@@ -28,6 +28,7 @@ pages! {
  ("lcars","LCARS",include_str!("../../bbui_lcars/README.md")),
 ],
 "COMPONENTS"=>[
+ ("markdown","Markdown",doc!("documents")),
  ("buttons","Buttons","Activate a command with a click, Space or Enter. Try the counter below.\n\n```bbui-example\nbuttons\n```\n\n## Usage\n\n```rust\nWidgetNode::button(\"Add one\").with_key(\"increment\")\n```\n\n## Events\n\nRead `WidgetEvent::Activated` after the widget systems run. Use the target entity to find its stable key. See [Widget basics](widgets.md)."),
  ("inputs","Text inputs","Edit the single-line and multiline values. Use Tab to move focus.\n\n```bbui-example\ninputs\n```\n\n## Usage\n\n```rust\nWidgetNode::text_field_with_placeholder(\"Search\", \"\")\n```"),
  ("selection","Selection","Choose a view, flip the switch or check an option.\n\n```bbui-example\nselection\n```\n\n## Usage\n\n```rust\nWidgetNode::switch(\"Notifications\", true)\n```"),
@@ -65,18 +66,8 @@ pages! {
 pub fn page(path: &str) -> Option<&'static Page> {
     PAGES.iter().find(|p| p.path == path)
 }
-pub fn slug(text: &str) -> String {
-    text.split_whitespace()
-        .map(|w| {
-            w.chars()
-                .filter(|c| c.is_alphanumeric() || *c == '-')
-                .collect::<String>()
-                .to_lowercase()
-        })
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
-}
+#[cfg(test)]
+use bbui::widgets::document::slug;
 
 #[cfg(test)]
 mod tests {
