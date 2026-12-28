@@ -689,6 +689,7 @@ dependencies = [
  "bbui_layout",
  "bbui_render",
  "bbui_style",
+ "bbui_text",
  "bevy",
  "rio-vt",
  "rustc-hash 2.1.3",

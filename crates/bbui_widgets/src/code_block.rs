@@ -1,0 +1,400 @@
+//! Read-only, syntax-colored code samples composed from ordinary BBUI nodes.
+use crate::WidgetNode as N;
+use bbui_layout::{
+    UiAlign, UiEdges,
+    UiLength::{Fill, Px},
+};
+use bbui_style::{Rgba, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V};
+use bbui_text::UiFontFace;
+use bevy_ecs::component::Component;
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub(crate) struct CopySource(pub String);
+
+/// Colors for a code block, including the header, divider and syntax runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CodeBlockPalette {
+    pub fg: Rgba,
+    pub panel: Rgba,
+    pub muted: Rgba,
+    pub accent: Rgba,
+    pub selected: Rgba,
+    pub line: Rgba,
+    pub keyword: Rgba,
+    pub literal: Rgba,
+    pub ty: Rgba,
+}
+
+impl CodeBlockPalette {
+    pub fn dark() -> Self {
+        Self::from_rgb([
+            0xe9f1f5, 0x151d27, 0x9aafbf, 0x79e5cf, 0x173735, 0x293744, 0xcba6ff, 0x84e2bb,
+            0x86caff,
+        ])
+    }
+    pub fn light() -> Self {
+        Self::from_rgb([
+            0x172434, 0xeff4f5, 0x425d6b, 0x006c60, 0xd5eee9, 0xc7d7da, 0x8037a5, 0x006e50,
+            0x165f9b,
+        ])
+    }
+    fn from_rgb(values: [u32; 9]) -> Self {
+        let [
+            fg,
+            panel,
+            muted,
+            accent,
+            selected,
+            line,
+            keyword,
+            literal,
+            ty,
+        ] = values.map(rgb);
+        Self {
+            fg,
+            panel,
+            muted,
+            accent,
+            selected,
+            line,
+            keyword,
+            literal,
+            ty,
+        }
+    }
+}
+
+/// A read-only snippet. Rebuild with the available logical width when its container resizes.
+#[derive(Debug, Clone)]
+pub struct CodeBlock {
+    pub language: String,
+    pub source: String,
+    pub palette: CodeBlockPalette,
+    /// Use None to show numbers automatically on wide samples of five or more lines.
+    pub line_numbers: Option<bool>,
+    pub copy_button: bool,
+}
+impl CodeBlock {
+    pub fn new(language: impl Into<String>, source: impl Into<String>) -> Self {
+        Self {
+            language: language.into(),
+            source: source.into(),
+            palette: CodeBlockPalette::dark(),
+            line_numbers: None,
+            copy_button: true,
+        }
+    }
+    pub fn with_palette(mut self, palette: CodeBlockPalette) -> Self {
+        self.palette = palette;
+        self
+    }
+    pub fn with_line_numbers(mut self, visible: bool) -> Self {
+        self.line_numbers = Some(visible);
+        self
+    }
+    pub fn with_copy_button(mut self, visible: bool) -> Self {
+        self.copy_button = visible;
+        self
+    }
+    /// Build the subtree. Copy sends the original source through BBUI's clipboard bridge.
+    pub fn view(&self, width: f32) -> N {
+        code(self, width.max(1.))
+    }
+}
+impl N {
+    /// Build a dark code block. For customization use [CodeBlock].
+    pub fn code_block(language: impl Into<String>, source: impl Into<String>, width: f32) -> Self {
+        CodeBlock::new(language, source).view(width)
+    }
+}
+
+fn rgb(n: u32) -> Rgba {
+    Rgba(
+        ((n >> 16) & 255) as f32 / 255.,
+        ((n >> 8) & 255) as f32 / 255.,
+        (n & 255) as f32 / 255.,
+        1.,
+    )
+}
+fn style(fg: Rgba, bg: Rgba, size: f32, radius: f32) -> UiInlineStyle {
+    let mut s = UiInlineStyle::default();
+    for (p, v) in [
+        (P::Background, V::Color(bg)),
+        (P::Foreground, V::Color(fg)),
+        (P::FontSize, V::Scalar(size)),
+        (P::BorderWidth, V::Scalar(0.)),
+        (P::CornerRadius, V::Scalar(radius)),
+    ] {
+        s.set(p, v);
+    }
+    s
+}
+fn text(value: impl Into<String>, size: f32, color: Rgba) -> N {
+    N::label(value)
+        .with_style(style(color, Rgba(0., 0., 0., 0.), size, 0.))
+        .with_height(Px((size * 1.4).ceil() + 3.))
+}
+fn surface(color: Rgba, radius: f32) -> bbui_render::Primitive {
+    bbui_render::Primitive::RoundedRect {
+        rect: bbui_render::ClipRect {
+            x: 0.,
+            y: 0.,
+            width: 1.,
+            height: 1.,
+        },
+        color,
+        radius,
+    }
+}
+fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N {
+    N::column(children)
+        .with_paint(surface(color, 8.))
+        .with_gap(12.)
+        .with_padding(UiEdges::all(pad))
+}
+fn row(children: impl IntoIterator<Item = N>) -> N {
+    N::row(children)
+        .with_gap(10.)
+        .with_align_items(UiAlign::Center)
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Ink {
+    Plain,
+    Keyword,
+    Literal,
+    Comment,
+    Type,
+}
+
+// Keep colors alongside characters so a soft wrap can split a long literal.
+fn highlight(line: &str, lang: &str) -> Vec<(char, Ink)> {
+    use Ink::*;
+    let mut out = Vec::new();
+    let mut rest = line;
+    while let Some(ch) = rest.chars().next() {
+        let mut end = ch.len_utf8();
+        let ink = if rest.starts_with("//")
+            || (matches!(lang, "sh" | "bash" | "shell" | "toml" | "yaml") && ch == '#')
+        {
+            end = rest.len();
+            Comment
+        } else if ch == '"' || (ch == '\'' && lang != "rust") {
+            let mut escape = false;
+            for c in rest[end..].chars() {
+                end += c.len_utf8();
+                if !escape && c == ch {
+                    break;
+                }
+                escape = !escape && c == '\\';
+            }
+            Literal
+        } else if ch.is_alphanumeric() || ch == '_' {
+            end = rest
+                .find(|c: char| !c.is_alphanumeric() && c != '_')
+                .unwrap_or(rest.len());
+            match &rest[..end] {
+                "use" | "fn" | "pub" | "let" | "mut" | "struct" | "if" | "else" | "impl"
+                | "return" | "enum" | "match" | "for" | "in" | "while" | "mod" | "const" | "as"
+                | "self" | "async" | "await" | "move" | "trait" => Keyword,
+                "true" | "false" => Literal,
+                _ if ch.is_ascii_digit() => Literal,
+                _ if ch.is_uppercase() || lang == "toml" => Type,
+                _ => Plain,
+            }
+        } else {
+            Plain
+        };
+        out.extend(rest[..end].chars().map(|c| (c, ink)));
+        rest = &rest[end..];
+    }
+    out
+}
+
+fn mono(value: String, size: f32, color: bbui_style::Rgba, width: f32) -> N {
+    text(value, size, color)
+        .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
+        .with_width(Px(width))
+        .with_height(Px(22.))
+}
+
+fn code(block: &CodeBlock, w: f32) -> N {
+    let lang = block.language.as_str();
+    let source = &block.source;
+    let c = &block.palette;
+    let size = if w < 500. { 13. } else { 14. };
+    // DejaVu Sans Mono has a 1233-unit advance on a 2048-unit em.
+    let cell = size * 1233. / 2048.;
+    let gutter = if block
+        .line_numbers
+        .unwrap_or_else(|| source.lines().count() >= 5 && w > 550.)
+    {
+        42.
+    } else {
+        0.
+    };
+    let columns = (((w - 44. - gutter) / cell) as usize).max(8);
+    let title = match lang {
+        "rust" => "Rust",
+        "toml" => "TOML",
+        "sh" | "bash" => "Shell",
+        "" => "Text",
+        other => other,
+    };
+    let mut header = vec![text(title, 14., c.muted).with_width(Fill(1.))];
+    if block.copy_button {
+        header.push(
+            N::button("Copy")
+                .with_accessible_name("Copy code")
+                .with_component(CopySource(source.clone()))
+                .with_style(style(c.accent, c.selected, 14., 6.))
+                .with_width(Px(80.))
+                .with_height(Px(34.)),
+        );
+    }
+    let header = row(header).with_height(Px(34.));
+    let mut lines = vec![
+        header,
+        box_of([], c.line, 0.)
+            .with_height(Px(1.))
+            .with_width(Fill(1.)),
+    ];
+    let mut body = vec![];
+    for (n, line) in source.lines().enumerate() {
+        let chars = highlight(&line.replace('\t', "    "), lang);
+        let indent = chars.iter().take_while(|v| v.0 == ' ').count();
+        let continuation = (indent + 2).min(columns / 4);
+        let mut rest = chars.as_slice();
+        let mut first = true;
+        loop {
+            let mut runs = vec![];
+            if gutter > 0. {
+                let number = if first {
+                    format!("{:>3}", n + 1)
+                } else {
+                    String::new()
+                };
+                runs.push(mono(number, 12., c.muted, gutter));
+            }
+            let available = if first {
+                columns
+            } else {
+                runs.push(mono(String::new(), size, c.fg, cell * continuation as f32));
+                columns - continuation
+            };
+            let limit = available.min(rest.len());
+            let end = if limit < rest.len() {
+                (limit / 3..=limit)
+                    .rev()
+                    .find(|&i| {
+                        let prev = rest[i - 1].0;
+                        let next = rest[i].0;
+                        (prev.is_whitespace() && (!first || i > indent))
+                            || matches!(prev, ',' | '(' | '[' | '<')
+                            || (prev == ':' && rest[i - 2].0 == ':')
+                            || (next == '.' && !prev.is_ascii_digit())
+                    })
+                    .unwrap_or(limit)
+            } else {
+                limit
+            };
+            for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
+                let color = match run[0].1 {
+                    Ink::Plain => c.fg,
+                    Ink::Keyword => c.keyword,
+                    Ink::Comment => c.muted,
+                    Ink::Literal => c.literal,
+                    Ink::Type => c.ty,
+                };
+                runs.push(mono(
+                    run.iter().map(|v| v.0).collect(),
+                    size,
+                    color,
+                    cell * run.len() as f32,
+                ));
+            }
+            body.push(N::row(runs).with_gap(0.).with_height(Px(22.)));
+            rest = &rest[end..];
+            if rest.is_empty() {
+                break;
+            }
+            first = false;
+        }
+    }
+    lines.push(N::column(body).with_gap(0.));
+    box_of(lines, c.panel, 14.).with_gap(10.).with_width(Px(w))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_keep_spacing_and_quoted_comment_markers() {
+        let line = r#"    let url = "https://β"; // note"#;
+        let tokens = highlight(line, "rust");
+        assert_eq!(tokens.iter().map(|v| v.0).collect::<String>(), line);
+        assert!(tokens[4].1 == Ink::Keyword);
+        assert!(
+            tokens
+                .iter()
+                .any(|&(ch, ink)| ch == 'β' && ink == Ink::Literal)
+        );
+        assert!(tokens.last().unwrap().1 == Ink::Comment);
+    }
+}
+
+#[cfg(test)]
+mod widget_tests {
+    use super::*;
+    use crate::{
+        ClipboardRequest, ClipboardRequestQueue, WidgetAction, WidgetActionKind, WidgetActionQueue,
+        WidgetPlugin, WidgetTree,
+    };
+    use bevy_app::App;
+    use bevy_ecs::prelude::*;
+    use bevy_text::FontCx;
+
+    #[test]
+    fn mounting_registers_font_and_reconciled_copy_uses_new_source() {
+        let mut app = App::new();
+        app.add_plugins(WidgetPlugin).init_resource::<FontCx>();
+        let world = app.world_mut();
+        let tree = |source: &str| WidgetTree::new(N::code_block("rust", source, 210.));
+        let root = tree("original").spawn(world, None).unwrap();
+        assert!(
+            world
+                .resource_mut::<FontCx>()
+                .collection
+                .family_id("DejaVu Sans Mono")
+                .is_some()
+        );
+        let source = "\tlet url = \"https://example.org/very/long/path\";\n\n";
+        tree(source).reconcile(world, root).unwrap();
+        let button = world
+            .query_filtered::<Entity, With<CopySource>>()
+            .single(world)
+            .unwrap();
+        world
+            .resource_mut::<WidgetActionQueue>()
+            .push(WidgetAction::new(button, WidgetActionKind::Activate));
+        crate::actions::apply_widget_actions(world);
+        assert_eq!(
+            world
+                .resource_mut::<ClipboardRequestQueue>()
+                .drain()
+                .collect::<Vec<_>>(),
+            vec![ClipboardRequest::Write(source.into())]
+        );
+    }
+
+    #[test]
+    fn read_only_without_copy_wraps_and_keeps_empty_rows() {
+        let block = CodeBlock::new("rust", "let value = WidgetNode::label(\"example\");\n\nend")
+            .with_copy_button(false)
+            .with_line_numbers(false);
+        let wide = block.view(700.);
+        assert_eq!(wide.children[0].children.len(), 1);
+        assert_eq!(wide.children[2].children.len(), 3);
+        assert!(block.view(120.).children[2].children.len() > 3);
+    }
+}

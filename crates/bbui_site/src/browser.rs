@@ -33,11 +33,6 @@ mod web {
             let _ = w.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer");
         }
     }
-    pub fn copy(text: &str) {
-        if let Some(w) = web_sys::window() {
-            let _ = w.navigator().clipboard().write_text(text);
-        }
-    }
     pub fn theme(value: Option<bool>) -> bool {
         let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
         if let Some(store) = storage {
@@ -71,7 +66,7 @@ mod desktop {
     pub fn go(_: &str) {}
     pub fn title(_: &str) {}
     pub fn open(_: &str) {}
-    pub fn copy(_: &str) {}
+
     pub fn theme(_: Option<bool>) -> bool {
         false
     }

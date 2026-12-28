@@ -28,8 +28,6 @@ struct Site {
     count: usize,
     chat: bbui::widgets::assistant::ConversationView,
     toasts: ToastCenter,
-    codes: Vec<String>,
-    copied: Option<usize>,
     positions: HashMap<String, f32>,
     pending: Option<String>,
     design: Design,
@@ -101,8 +99,6 @@ fn setup(world: &mut World) -> Result {
         count: 0,
         chat: examples::conversation(),
         toasts: ToastCenter::default(),
-        codes: Vec::new(),
-        copied: None,
         positions: default(),
         pending: None,
         design: Design::Verdant,
@@ -326,14 +322,6 @@ fn update_site(world: &mut World, s: &mut Site) {
                     };
                     s.elapsed = 0.;
                     redraw = true;
-                } else if let Some(i) = action
-                    .strip_prefix("copy:")
-                    .and_then(|i| i.parse::<usize>().ok())
-                    && let Some(text) = s.codes.get(i)
-                {
-                    browser::copy(text);
-                    s.copied = Some(i);
-                    redraw = true;
                 }
             }
         }
@@ -358,7 +346,6 @@ fn update_site(world: &mut World, s: &mut Site) {
         s.path = next;
         s.pending = Some(s.path.clone());
         s.elapsed = 0.;
-        s.copied = None;
         s.drawer = false;
         s.query.clear();
         redraw = true;

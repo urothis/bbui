@@ -11,6 +11,13 @@ use bevy_text::{Font, FontCx, LayoutCx, TextPipeline};
 use bevy_time::Time;
 use std::collections::HashSet;
 
+/// Regular DejaVu Sans Mono shared by terminal views and code blocks.
+/// See assets/fonts/dejavu/LICENSE-DejaVu.
+pub static UI_MONO_FONT_DATA: &[u8] = &MONO_BYTES;
+// Give the backing array a single symbol even for downstream const slices.
+static MONO_BYTES: [u8; include_bytes!("../../../assets/fonts/dejavu/DejaVuSansMono.ttf").len()] =
+    *include_bytes!("../../../assets/fonts/dejavu/DejaVuSansMono.ttf");
+
 mod embedded_fonts;
 pub mod expression;
 pub mod font_assets;

@@ -16,7 +16,7 @@ pub struct Skin {
     pub line: Rgba,
     pub kind: ThemeKind,
 }
-pub fn rgb(n: u32) -> Rgba {
+fn rgb(n: u32) -> Rgba {
     Rgba(
         ((n >> 16) & 255) as f32 / 255.,
         ((n >> 8) & 255) as f32 / 255.,
@@ -311,7 +311,7 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     if !small || menu {
         cols.push(sidebar(s, &c, if menu { w } else { nav }));
     }
-    s.codes.clear();
+
     let mut headings = vec![];
     let current = page(s.current());
     browser::title(current.map_or("Page not found", |p| p.title));

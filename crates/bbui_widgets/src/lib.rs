@@ -13,6 +13,7 @@ pub mod assistant_media;
 pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;
+pub mod code_block;
 pub mod collections;
 pub mod combobox;
 pub mod commands;
@@ -56,6 +57,7 @@ pub use canvas::{Canvas, CanvasObject, CanvasShape};
 pub use choice_tabs::{
     ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
 };
+pub use code_block::{CodeBlock, CodeBlockPalette};
 pub use collections::{
     DataTable, DataTableTreatment, ListItem, ListModel, ListSelection, PreviewGrid,
     PreviewGridItem, TableColumn, TableRow, TreeModel, TreeNode,
@@ -163,6 +165,11 @@ impl Plugin for WidgetPlugin {
         if !app.is_plugin_added::<bbui_motion::MotionPlugin>() {
             app.add_plugins(bbui_motion::MotionPlugin);
         }
+        bbui_text::register_embedded_ui_font(
+            app.world_mut(),
+            "DejaVu Sans Mono",
+            bbui_text::UI_MONO_FONT_DATA,
+        );
         actions::install_widget_systems(app);
         app.register_widget::<Tag>()
             .register_widget::<Badge>()

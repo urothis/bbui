@@ -71,6 +71,15 @@ pub(super) fn activate_target(
     } else if let Some(mut button) = world.get_mut::<Button>(target) {
         if button.activate() {
             emitted.push(WidgetEvent::Activated { target });
+            if let Some(source) = world.get::<crate::code_block::CopySource>(target) {
+                emitted.push(WidgetEvent::ClipboardWrite {
+                    target,
+                    text: source.0.clone(),
+                });
+                if let Some(mut button) = world.get_mut::<Button>(target) {
+                    button.label = "Copied".into();
+                }
+            }
             if let Some((field, direction)) = stepper_target(world, target) {
                 apply_action(
                     world,

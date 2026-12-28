@@ -10,7 +10,7 @@ pub fn apply_widget_actions(world: &mut World) {
     for action in actions {
         apply_action(world, action, &mut emitted);
     }
-    world.resource_mut::<WidgetEventQueue>().0.extend(emitted);
+    super::events::publish_events(world, emitted);
 }
 
 pub(super) fn apply_action(

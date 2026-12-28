@@ -1,7 +1,7 @@
 use super::*;
-use UiLength::{Fill, Px};
+use UiLength::Fill;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use view::{N, Skin, box_of, prose, row, text};
+use view::{N, Skin, box_of, prose, text};
 
 fn link(path: &str, url: &str) -> String {
     if url.starts_with("https://") || url.starts_with("http://") {
@@ -43,7 +43,7 @@ fn link(path: &str, url: &str) -> String {
         parts.join("/")
     )
 }
-mod snippet;
+
 pub fn render(
     p: &catalog::Page,
     s: &mut Site,
@@ -92,7 +92,13 @@ pub fn render(
                 out.push(if tag == "bbui-example" {
                     examples::preview(buf.trim(), s, c, w)
                 } else {
-                    snippet::code(&tag, &buf, s, c, w)
+                    CodeBlock::new(tag, std::mem::take(&mut buf))
+                        .with_palette(if s.light {
+                            CodeBlockPalette::light()
+                        } else {
+                            CodeBlockPalette::dark()
+                        })
+                        .view(w)
                 });
                 buf.clear();
             }

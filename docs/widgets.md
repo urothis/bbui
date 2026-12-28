@@ -225,3 +225,30 @@ before mounting or updating the tree.
 
 The public `switch_visuals` and `palette_action_text` fields are also available
 through `component` and `component_mut`. Both access paths edit the same value.
+
+## Code blocks
+
+Use a read-only code block anywhere a widget node is accepted. The last argument is the available width in logical pixels. The widget calculates its height from the wrapped lines.
+
+```rust
+use bbui::prelude::*;
+
+let sample = WidgetNode::code_block("rust", "let count = 42;", 480.);
+```
+
+For more control, build a CodeBlock and insert its view into your tree. Rebuild the view and reconcile the tree when the width or source changes. Give repeated samples stable keys when reordering them.
+
+```rust
+let sample = CodeBlock::new("toml", "[window]\nwidth = 760")
+    .with_palette(CodeBlockPalette::light())
+    .with_line_numbers(true)
+    .with_copy_button(false)
+    .view(480.)
+    .with_key("window-config");
+```
+
+The default dark palette and the light palette both expose their colors for customization. Line numbers appear automatically for five or more lines above 550 logical pixels. Highlighting is a lightweight, line-based approximation. Wrapping uses monospace cells and assumes one cell per character, so wide glyphs and combining marks may be misaligned.
+
+Copy sends the original source, including tabs and line breaks, through the BBUI clipboard bridge. The Copied label indicates a request, which the platform can deny. Custom hosts without that bridge can consume the clipboard request queue. The font loads on first use and requires no terminal feature.
+
+Run the [standalone example](../crates/bbui/examples/code_block.rs) with `cargo run -p bbui --example code_block`.

@@ -741,6 +741,10 @@ pub fn process_routed_widget_events(world: &mut World) {
             _ => {}
         }
     }
+    publish_events(world, emitted);
+}
+
+pub(super) fn publish_events(world: &mut World, emitted: Vec<WidgetEvent>) {
     {
         let mut requests = world.resource_mut::<ClipboardRequestQueue>();
         for event in &emitted {
