@@ -68,6 +68,9 @@ pub(super) fn add_base_layout_values(style: &mut UiComputedStyle, layout: UiLayo
 pub(super) fn apply_layout_style(world: &mut World, entity: Entity, computed: &UiComputedStyle) {
     let base = capture_base_layout_node(world, entity);
     let mut layout = base;
+    if let Some(size) = computed.scalar(UiStyleProperty::FontSize) {
+        layout.font_size = size;
+    }
     apply_layout_property(&mut layout, computed, UiStyleProperty::Width);
     apply_layout_property(&mut layout, computed, UiStyleProperty::Height);
     apply_layout_property(&mut layout, computed, UiStyleProperty::MinWidth);

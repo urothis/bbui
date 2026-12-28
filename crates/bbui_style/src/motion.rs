@@ -70,6 +70,7 @@ pub fn style_motion_binding(property: UiStyleProperty) -> MotionBinding<UiStyleV
             let layout_property = matches!(
                 property,
                 UiStyleProperty::Width
+                    | UiStyleProperty::FontSize
                     | UiStyleProperty::Height
                     | UiStyleProperty::MinWidth
                     | UiStyleProperty::MinHeight

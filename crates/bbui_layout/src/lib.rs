@@ -19,6 +19,12 @@ pub enum UiLength {
     Auto,
     Px(f32),
     Percent(f32),
+    /// One unit is one percent of the owning layout root's logical viewport.
+    Vw(f32),
+    Vh(f32),
+    /// Multiples of the computed local or root font size.
+    Em(f32),
+    Rem(f32),
     /// Share available space with sibling `Fill` lengths by weight.
     Fill(f32),
 }
@@ -147,27 +153,61 @@ pub struct UiInsets {
     pub bottom: Option<f32>,
 }
 
-/// Resolve relative lengths when constructing a view for a viewport.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UiUnits {
-    pub viewport: [f32; 2],
-    pub root_font: f32,
-    pub font: f32,
-}
+/// Relative length constructors. Values stay relative until layout.
+pub struct UiUnits;
 impl UiUnits {
-    #[allow(clippy::should_implement_trait)] // CSS root-em units, not the remainder operator.
-    pub fn rem(self, n: f32) -> UiLength {
-        UiLength::Px(n * self.root_font)
+    pub const fn rem(n: f32) -> UiLength {
+        UiLength::Rem(n)
     }
-    pub fn em(self, n: f32) -> UiLength {
-        UiLength::Px(n * self.font)
+    pub const fn em(n: f32) -> UiLength {
+        UiLength::Em(n)
     }
-    pub fn vw(self, n: f32) -> UiLength {
-        UiLength::Px(n * self.viewport[0] / 100.)
+    pub const fn vw(n: f32) -> UiLength {
+        UiLength::Vw(n)
     }
-    pub fn vh(self, n: f32) -> UiLength {
-        UiLength::Px(n * self.viewport[1] / 100.)
+    pub const fn vh(n: f32) -> UiLength {
+        UiLength::Vh(n)
     }
+}
+fn resolve_unit(world: &World, entity: Entity, length: UiLength) -> UiLength {
+    use UiLength::*;
+    let font = |e| world.get::<UiLayoutNode>(e).map_or(16., |n| n.font_size);
+    match length {
+        Em(n) => return Px(nonnegative(n * font(entity))),
+        Vw(_) | Vh(_) | Rem(_) => {}
+        _ => return length,
+    }
+    let mut root = entity;
+    let registry = world.get_resource::<UiViewports>();
+    for _ in 0..world.entities().len() {
+        if world.get::<UiLayoutRoot>(root).is_some()
+            || registry.is_some_and(|v| v.0.contains_key(&root))
+        {
+            break;
+        }
+        let Some(parent) = world.get::<UiParent>(root) else {
+            break;
+        };
+        root = parent.0;
+    }
+    let viewport = registry
+        .and_then(|v| v.0.get(&root))
+        .map(|v| v.rect)
+        .or_else(|| world.get::<UiLayoutRoot>(root).map(|r| r.viewport))
+        .unwrap_or(Rect::ZERO);
+    Px(nonnegative(match length {
+        Vw(n) => n * viewport.width / 100.,
+        Vh(n) => n * viewport.height / 100.,
+        Rem(n) => n * font(root),
+        _ => 0.,
+    }))
+}
+/// Resolve declarative sizes against the active root without modifying the source.
+pub fn resolved_node(world: &World, e: Entity) -> Option<UiLayoutNode> {
+    let mut node = *world.get::<UiLayoutNode>(e)?;
+    node.size.width = resolve_unit(world, e, node.size.width);
+    node.size.height = resolve_unit(world, e, node.size.height);
+    Some(node)
 }
 
 /// Layout rules for one node. `Auto` sizes from its intrinsic size or children;
@@ -175,6 +215,8 @@ impl UiUnits {
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[component(summary_tick)]
 pub struct UiLayoutNode {
+    /// Computed font size for em and rem lengths in logical pixels.
+    pub font_size: f32,
     pub mode: UiLayoutMode,
     pub absolute: Option<UiInsets>,
     pub aspect_ratio: Option<f32>,
@@ -220,6 +262,7 @@ impl UiContentReveal {
 impl Default for UiLayoutNode {
     fn default() -> Self {
         Self {
+            font_size: 16.,
             mode: UiLayoutMode::Column,
             absolute: None,
             aspect_ratio: None,

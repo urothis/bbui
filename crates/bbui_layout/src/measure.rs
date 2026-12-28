@@ -257,11 +257,7 @@ pub(super) fn measured_node_with_available_uncached(
     available: [f32; 2],
     measurements: &mut MeasurementMap,
 ) -> [f32; 2] {
-    let style = world
-        .get::<UiLayoutNode>(entity)
-        .copied()
-        .unwrap_or_default()
-        .sanitized();
+    let style = resolved_node(world, entity).unwrap_or_default().sanitized();
     if let (Some(width), Some(height)) = (
         resolve_exact_length(style.size.width, available[0]),
         resolve_exact_length(style.size.height, available[1]),
@@ -367,8 +363,8 @@ pub(super) fn resolve_flex_basis(length: UiLength, available: f32, measured: f32
     match length {
         UiLength::Fill(_) => 0.0,
         UiLength::Percent(value) if available.is_finite() => available * nonnegative(value),
-        UiLength::Percent(_) | UiLength::Auto => measured,
         UiLength::Px(value) => nonnegative(value),
+        _ => measured,
     }
 }
 
@@ -419,16 +415,13 @@ pub(super) fn measure_flex_content(
     let mut lines: Vec<(f32, f32)> = Vec::new();
     let (mut line_main, mut line_cross, mut line_items) = (0.0_f32, 0.0_f32, 0usize);
     for child in children {
-        let child_style = world
-            .get::<UiLayoutNode>(*child)
-            .copied()
-            .unwrap_or_default()
-            .sanitized();
+        let child_style = resolved_node(world, *child).unwrap_or_default().sanitized();
         let measured = measured_node_with_available(world, *child, inner_available, measurements);
         let margins = child_style.margin;
         let item = world.get::<UiFlexItem>(*child).copied();
         let main_length = item
             .and_then(|item| item.basis)
+            .map(|v| resolve_unit(world, *child, v))
             .unwrap_or(axis_length(child_style.size, main_axis));
         let main_size = resolve_flex_basis(main_length, main_available, measured[main_axis]);
         let outer_main = main_size + axis_margin_sum(margins, main_axis);
@@ -563,10 +556,7 @@ pub(super) fn grid_child_height(
     available: [f32; 2],
     measurements: &mut MeasurementMap,
 ) -> f32 {
-    if let Some(style) = world
-        .get::<UiLayoutNode>(child)
-        .copied()
-        .map(UiLayoutNode::sanitized)
+    if let Some(style) = resolved_node(world, child).map(UiLayoutNode::sanitized)
         && let Some(height) = resolve_exact_length(style.size.height, available[1])
     {
         return constrain_dimension(

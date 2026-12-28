@@ -33,7 +33,7 @@ pub(super) fn text_entities(
                 Some(TextEntity {
                     entity: *entity,
                     buffer,
-                    node: world.get::<UiLayoutNode>(*entity).copied(),
+                    node: bbui_layout::resolved_node(world, *entity),
                     result,
                 })
             })
@@ -61,7 +61,7 @@ pub(super) fn text_entities(
             Some(TextEntity {
                 entity,
                 buffer,
-                node: world.get::<UiLayoutNode>(entity).copied(),
+                node: bbui_layout::resolved_node(world, entity),
                 result,
             })
         })
@@ -78,7 +78,12 @@ pub(super) fn intrinsic_width(
     };
     let width = match node.size.width {
         UiLength::Px(width) => Some(width),
-        UiLength::Fill(_) | UiLength::Percent(_) => result.map(|result| result.rect.width),
+        UiLength::Fill(_)
+        | UiLength::Percent(_)
+        | UiLength::Em(_)
+        | UiLength::Rem(_)
+        | UiLength::Vw(_)
+        | UiLength::Vh(_) => result.map(|result| result.rect.width),
         UiLength::Auto if layout.multiline && layout.wrap => result.map(|r| r.rect.width),
         UiLength::Auto => None,
     };

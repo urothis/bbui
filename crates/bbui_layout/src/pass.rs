@@ -35,11 +35,7 @@ impl LayoutPass {
 
         self.visiting.push(entity);
         self.visited.insert(entity);
-        let style = world
-            .get::<UiLayoutNode>(entity)
-            .copied()
-            .unwrap_or_default()
-            .sanitized();
+        let style = resolved_node(world, entity).unwrap_or_default().sanitized();
         let rect = match assigned {
             AssignedRect::Raw(assigned) => {
                 let mut rect = apply_margins_and_constraints(assigned, style.margin, style);
@@ -196,11 +192,7 @@ pub(super) fn layout_context_changed(
     let Some(previous) = world.get::<UiLayoutResult>(entity) else {
         return true;
     };
-    let style = world
-        .get::<UiLayoutNode>(entity)
-        .copied()
-        .unwrap_or_default()
-        .sanitized();
+    let style = resolved_node(world, entity).unwrap_or_default().sanitized();
     let mut rect = apply_margins_and_constraints(assigned, style.margin, style);
     rect.x += style.translation[0];
     rect.y += style.translation[1];

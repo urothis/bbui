@@ -93,3 +93,67 @@ fn compact_flow_excludes_anchored_badge_and_respects_ratio() {
     assert_eq!(rect(next).y, 44.);
     assert_eq!(rect(badge), Rect::new(172., 94., 20., 20.));
 }
+
+#[test]
+fn mounted_relative_sizes_follow_registered_viewport_and_fonts() {
+    use UiLength::*;
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin));
+    let w = app.world_mut();
+    let win = w.spawn_empty().id();
+    let root = w
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                font_size: 18.,
+                ..UiLayoutNode::column(0.)
+            },
+            UiLayoutRoot::new(win, Rect::new(0., 0., 600., 500.), 1.),
+        ))
+        .id();
+    let wrapper = w.spawn((UiNode, UiLayoutNode::column(0.))).id();
+    let a = w.spawn((UiNode, UiLayoutNode::leaf(Vw(50.), Vh(10.)))).id();
+    let b = w
+        .spawn((
+            UiNode,
+            UiLayoutNode {
+                font_size: 12.,
+                ..UiLayoutNode::leaf(Em(5.), Rem(2.))
+            },
+        ))
+        .id();
+    for (child, parent) in [(wrapper, root), (a, wrapper), (b, wrapper)] {
+        set_parent(w, child, parent).unwrap();
+    }
+    app.update();
+    let size = |app: &App, e| {
+        let r = app.world().get::<UiLayoutResult>(e).unwrap().rect;
+        [r.width, r.height]
+    };
+    assert_eq!(size(&app, a), [300., 50.]);
+    assert_eq!(size(&app, b), [60., 36.]);
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(root)
+        .unwrap()
+        .font_size = 20.;
+    app.update();
+    assert_eq!(size(&app, b), [60., 40.]);
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(b)
+        .unwrap()
+        .font_size = 15.;
+    app.world_mut().resource_mut::<UiViewports>().0.insert(
+        root,
+        UiViewport {
+            rect: Rect::new(0., 0., 800., 700.),
+            dpi_scale: 2.,
+        },
+    );
+    app.update();
+    assert_eq!(size(&app, a), [400., 70.]);
+    assert_eq!(size(&app, b), [75., 40.]);
+    assert_eq!(
+        app.world().get::<UiLayoutNode>(a).unwrap().size.width,
+        Vw(50.)
+    );
+}
