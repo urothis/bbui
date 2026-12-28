@@ -1,16 +1,12 @@
-# Ornament Studio
+# Procedural ornaments
 
-Run `cargo run -p bbui --example ornament_gallery`. The fixed 1278 × 760 gallery uses a single retained material for the preview. Select a design across the top and a generation stage below. Try turning off **Animate** to compare the same layout across styles.
+Run `cargo run -p bbui --example ornament_gallery` to see six static BBUI surfaces. The top row shows Gilded, Porcelain and Verdant. The bottom row shows Nocturne, Circuit and Illuminated.
 
-![Verdant growth in Moss captured in the gallery](visuals/ornament/growth.webp)
+![Six ornament designs](visuals/ornament/gallery.png)
 
-| Gilded | Porcelain |
-| --- | --- |
-| ![Gold on charcoal](visuals/ornament/gilded.png) | ![Cobalt brushwork](visuals/ornament/porcelain.png) |
-| **Verdant** | **Nocturne** |
-| ![Mint foliage and coral flowers](visuals/ornament/verdant.png) | ![Glowing flowers](visuals/ornament/nocturne.png) |
-| **Circuit** | **Illuminated** |
-| ![Pulsing traces](visuals/ornament/circuit.png) | ![Floral drop cap](visuals/ornament/illuminated.png) |
+The material also supports host-driven animation. This capture uses Verdant with the Moss palette.
+
+![Verdant growth](visuals/ornament/growth.webp)
 
 ## Continuous S-curves
 
@@ -32,7 +28,7 @@ Runs of five or more edges bend in alternating directions, aiming for one cycle 
 | --- | --- |
 | ![Before](visuals/ornament/verdant-sprigs.png) | ![After](visuals/ornament/verdant-clusters.png) |
 
-Longer paths carry heavier stems. The shader bends flower stalks toward the side with more room and samples that same curve for the growing bud and its side leaf. Some broad leaf cells grow a spray of small flowers. A secondary fork branches from the midpoint of a lateral stem and opens last. The Flowers slider controls cluster frequency.
+Longer paths carry heavier stems. The shader bends flower stalks toward the side with more room and samples that same curve for the growing bud and its side leaf. Some broad leaf cells grow a spray of small flowers. A secondary fork branches from the midpoint of a lateral stem and opens last. `Ornament.flowers` controls cluster frequency.
 
 The planner connects isolated cells to an existing vine along a path with the fewest polygon edges. It protects occupied endpoints from curling. For roots on an edge, a short bridge joins the straight midpoint to the animated spline. The shader preserves these connections across the gutter around each vine. Tight cells can still clip the edges of a bloom.
 
@@ -60,7 +56,7 @@ These captures use Verdant at seed 42, density 10.5 and Flowers 0.297. The shade
 | --- | --- | --- |
 | ![Plum](visuals/ornament/plum.png) | ![Linen](visuals/ornament/linen.png) | ![Lagoon](visuals/ornament/lagoon.png) |
 
-Use **Palette** to recolor a design without changing its layout. **Base** restores the design’s own colors. **Hue** rotates the selected colors. In Rust, set `Ornament.palette` to `Palette::Original`, `Palette::Plum`, `Palette::Linen`, `Palette::Lagoon`, `Palette::Ember`, `Palette::Iris` or `Palette::Moss`.
+Use `Ornament.hue` to rotate colors without changing the layout. Set `Ornament.palette` to `Palette::Original`, `Palette::Plum`, `Palette::Linen`, `Palette::Lagoon`, `Palette::Ember`, `Palette::Iris` or `Palette::Moss`.
 
 ## Scale and spacing
 
@@ -88,13 +84,7 @@ Watch for the small buds opening at the ends of branches, followed by clusters o
 
 Both captures use seed 42, density 10.5 and Flowers at 0.297. Across seeds 35–49 at density 10.5, the vertical component of the graph fell from 62.8% to 49.8% before the S-curve pass. With that pass enabled it measures 51.1%. The test sums squared vertical displacement divided by edge length, then divides by total length. A balanced graph scores 50%. This measures the unsmoothed graph, excluding the petals and leaves.
 
-## Earlier geometry comparison
-
-Both captures use Gilded, seed 42, density 8 and the same preview dimensions.
-
-| Previous layout | Relaxed cells and Hobby splines |
-| --- | --- |
-| ![Previous Gilded](visuals/ornament/gilded-before.png) | ![Revised Gilded](visuals/ornament/gilded.png) |
+## Visual reference
 
 The color study below uses the [MIT Media Lab project](https://www.media.mit.edu/projects/non-overlapping-floral-patterns/overview/) as a visual reference. The original image is served by MIT. The two layouts use different seeds, shape boundaries and routing.
 
@@ -102,15 +92,11 @@ The color study below uses the [MIT Media Lab project](https://www.media.mit.edu
 | --- | --- |
 | ![Huang’s color example](https://dam-prod.media.mit.edu/thumb/2026/07/21/Screenshot%202026-06-23%20at%206.24.51PM.png.1400x1400.png) | ![Verdant detail](visuals/ornament/verdant-detail.png) |
 
-## Explore the generator
+## Inspect or animate the material
 
-- **Seeds** shows the weighted best-candidate samples. Change Seed to redistribute them or Density to adjust the row count.
-- **Cells** shows the relaxed cell boundaries. The dots mark the original samples.
-- **Branches** follows connected paths from multiple interior roots. Branching narrows the allowed turn window as it increases. Curvature blends the angular path into a Hobby spline. Circuit keeps angular joints.
-- **Placement** distinguishes flower and leaf silhouettes. Flowers adjusts how many planned blooms and buds appear. The largest blooms reach full selection at 0.22. At 0.42 all planned sites appear. Higher values add blooms in spare cells.
-- **Finished** adds veins, petal detail, lighting, palette rotation and the drop cap mask. Move the pointer over Verdant to enlarge nearby motifs.
+Set `Ornament.stage` to `Stage::Seeds`, `Stage::Cells`, `Stage::Branches` or `Stage::Placement` to inspect the generator. The default is `Stage::Finished`.
 
-Growth sets the maximum reveal. Replay growth grows along the branches to that value over four seconds at speed 1. Speed zero freezes replay too. The gallery clock stops when the window loses focus. Pointer interaction still works with animation disabled.
+To animate growth, advance `Ornament.growth` from 0 to 1 and supply the elapsed time in `Ornament.seconds`. Update the material using the same handle each frame.
 
 ## Embed a surface
 
@@ -129,7 +115,7 @@ fn decorate(world: &mut World, node: Entity) -> Handle<OrnamentMaterial> {
 }
 ```
 
-Keep the handle and your Ornament settings. Replace the asset contents with `material.updated(settings)` when parameters change. The host supplies elapsed seconds and optional local pointer coordinates in the unit square. For static artwork leave both at their defaults. See the [gallery source](../crates/bbui/examples/ornament_gallery.rs) for event wiring.
+Keep the handle and your Ornament settings. Replace the asset contents with `material.updated(settings)` when parameters change. The host supplies elapsed seconds and optional local pointer coordinates in the unit square. For static artwork leave both at their defaults. See the [gallery source](../crates/bbui/examples/ornament_gallery.rs) for a static example.
 
 ## Comparison with Huang’s generator
 
