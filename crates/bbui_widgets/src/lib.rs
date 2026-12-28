@@ -23,6 +23,7 @@ pub mod document;
 pub use crate::document::{Document, Embed, Heading, Hyperlink, Markdown, RichText, TextSpan};
 pub mod editor_chrome;
 pub mod editors;
+pub mod element;
 pub mod empty_state;
 pub mod file_browser;
 pub mod file_previews;
@@ -41,10 +42,13 @@ pub mod popover_panel;
 pub mod progress;
 pub mod readouts;
 pub mod shell;
+pub use element::{Element, ElementRegistrationExt, ElementWidget};
+pub mod virtual_list;
 pub use crate::shell::{
     AppShell, Card, DocumentOutline, Drawer, NavItem, NavigationSidebar, ScrollAnchor, SearchHit,
     SearchResults,
 };
+pub use virtual_list::VirtualList;
 pub mod skeleton;
 pub mod sliders;
 pub mod telemetry;
