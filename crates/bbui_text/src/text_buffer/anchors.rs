@@ -1,7 +1,10 @@
 //! Buffer-local anchors follow actual edits. Dropping a handle releases its slot
-//! on the next registration or edit. Copies of a buffer own independent anchors.
+//! immediately. Copies of a buffer own independent anchors.
 use super::{TextBuffer, TextRange, ceil_boundary, floor_boundary};
-use std::sync::{Arc, Weak};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, Weak},
+};
 
 /// Which side of text inserted at exactly this position the anchor follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,7 +15,23 @@ pub enum AnchorBias {
 
 /// A persistent position, resolved only against the buffer that created it.
 #[derive(Clone, Debug)]
-pub struct TextAnchor(Arc<()>);
+pub struct TextAnchor(Arc<Slot>);
+type Index = Mutex<HashMap<usize, (usize, AnchorBias)>>;
+#[derive(Debug)]
+struct Slot {
+    owner: Weak<Index>,
+    id: usize,
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Some(owner) = self.owner.upgrade() {
+            owner
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.id);
+        }
+    }
+}
 
 /// A splice in UTF-8 bytes. Ranges in a transaction address the result of
 /// the preceding splice, and must begin and end on grapheme boundaries.
@@ -36,7 +55,10 @@ pub struct InvalidTextEdit {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Anchors(Vec<(Weak<()>, usize, AnchorBias)>);
+pub(super) struct Anchors {
+    index: Option<Arc<Index>>,
+    next: usize,
+}
 // Observers are neither content nor undo history.
 impl Clone for Anchors {
     fn clone(&self) -> Self {
@@ -50,6 +72,14 @@ impl PartialEq for Anchors {
 }
 impl Eq for Anchors {}
 
+// Most splice positions are already valid. Check locally before walking
+// the complete prefix, including on a long stream with many live anchors.
+fn boundary(text: &str, at: usize) -> bool {
+    text.is_char_boundary(at)
+        && unicode_segmentation::GraphemeCursor::new(at, text.len(), true)
+            .is_boundary(text, 0)
+            .unwrap_or_else(|_| floor_boundary(text, at) == at)
+}
 fn transform(at: usize, bias: AnchorBias, range: TextRange, inserted: usize, text: &str) -> usize {
     let pos = if at < range.start {
         at
@@ -60,6 +90,9 @@ fn transform(at: usize, bias: AnchorBias, range: TextRange, inserted: usize, tex
     } else {
         range.start + inserted
     };
+    if boundary(text, pos) {
+        return pos;
+    }
     match bias {
         AnchorBias::Before => floor_boundary(text, pos),
         AnchorBias::After => ceil_boundary(text, pos),
@@ -68,33 +101,46 @@ fn transform(at: usize, bias: AnchorBias, range: TextRange, inserted: usize, tex
 
 impl TextBuffer {
     pub fn create_anchor(&mut self, byte: usize, bias: AnchorBias) -> TextAnchor {
-        let anchor = TextAnchor(Arc::new(()));
-        let pos = floor_boundary(&self.text, byte.min(self.text.len()));
-        self.anchors.0.retain(|a| a.0.strong_count() != 0);
-        self.anchors.0.push((Arc::downgrade(&anchor.0), pos, bias));
-        anchor
+        let pos = if boundary(&self.text, byte) {
+            byte
+        } else {
+            floor_boundary(&self.text, byte)
+        };
+        let owner = self.anchors.index.get_or_insert_with(Default::default);
+        let id = self.anchors.next;
+        self.anchors.next += 1;
+        owner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, (pos, bias));
+        TextAnchor(Arc::new(Slot {
+            owner: Arc::downgrade(owner),
+            id,
+        }))
     }
     pub fn resolve_anchor(&self, anchor: &TextAnchor) -> Option<usize> {
-        let token = Arc::downgrade(&anchor.0);
-        self.anchors
-            .0
-            .iter()
-            .find(|a| a.0.ptr_eq(&token))
-            .map(|a| a.1)
+        let owner = self.anchors.index.as_ref()?;
+        if !anchor.0.owner.ptr_eq(&Arc::downgrade(owner)) {
+            return None;
+        }
+        owner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&anchor.0.id)
+            .map(|a| a.0)
     }
     pub(super) fn splice(&mut self, range: TextRange, insert: &str) {
         let reset = range.start == 0 && range.end == self.text.len() && !range.is_empty();
         self.text.replace_range(range.start..range.end, insert);
         if reset {
-            self.anchors.0.clear();
+            self.anchors = Anchors::default();
+            return;
         }
-        self.anchors.0.retain_mut(|(token, at, bias)| {
-            if token.strong_count() == 0 {
-                return false;
+        if let Some(index) = &self.anchors.index {
+            for (at, bias) in index.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
+                *at = transform(*at, *bias, range, insert.len(), &self.text);
             }
-            *at = transform(*at, *bias, range, insert.len(), &self.text);
-            true
-        });
+        }
     }
     /// Apply external edits atomically without creating local undo records.
     /// Invalid ranges leave text, anchors and history untouched. A whole-buffer
@@ -103,17 +149,19 @@ impl TextBuffer {
         if edits.is_empty() {
             return Ok(());
         }
-        let mut preview = self.text.clone();
+        let mut preview = std::borrow::Cow::Borrowed(self.text.as_str());
         for (index, edit) in edits.iter().enumerate() {
             let TextRange { start, end } = edit.range;
             if start > end
                 || end > preview.len()
-                || floor_boundary(&preview, start) != start
-                || floor_boundary(&preview, end) != end
+                || !boundary(&preview, start)
+                || !boundary(&preview, end)
             {
                 return Err(InvalidTextEdit { index });
             }
-            preview.replace_range(start..end, &edit.insert);
+            if index + 1 < edits.len() {
+                preview.to_mut().replace_range(start..end, &edit.insert);
+            }
         }
         for edit in edits {
             let (a, b) = self.transformed_selection(edit.range, &edit.insert);
@@ -145,5 +193,57 @@ impl TextBuffer {
             )
         };
         (map(self.anchor, self.caret), map(self.caret, self.anchor))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn live_index_releases_handles_and_resolves_without_replaying_history() {
+        let mut buffer = TextBuffer::new("x".repeat(20_000));
+        let mut anchors: Vec<_> = (0..20_000)
+            .map(|i| buffer.create_anchor(i, AnchorBias::After))
+            .collect();
+        let last = anchors.pop().unwrap();
+        let keep = last.clone();
+        drop(last);
+        buffer
+            .apply_edits(&[TextEdit::new(TextRange::new(0, 0), "猫")])
+            .unwrap();
+        for (i, anchor) in anchors.iter().enumerate().rev() {
+            assert_eq!(buffer.resolve_anchor(anchor), Some(i + 3));
+        }
+        drop(anchors);
+        assert_eq!(buffer.resolve_anchor(&keep), Some(20_002));
+        assert_eq!(
+            buffer.anchors.index.as_ref().unwrap().lock().unwrap().len(),
+            1
+        );
+        drop(keep);
+        assert!(
+            buffer
+                .anchors
+                .index
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn fast_boundary_agrees_with_unicode_segmentation() {
+        use unicode_segmentation::UnicodeSegmentation;
+        for s in ["a\r\nb", "🇺🇸🇯🇵🇧🇷", "👨‍👩‍👧‍👦 café", "a\u{301}b", "नमस्ते"]
+        {
+            for i in 0..=s.len() {
+                assert_eq!(
+                    boundary(s, i),
+                    i == s.len() || s.grapheme_indices(true).any(|(at, _)| at == i)
+                );
+            }
+        }
     }
 }

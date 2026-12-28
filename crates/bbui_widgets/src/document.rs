@@ -14,13 +14,74 @@ use bbui_text::{UiFontFace, UiReadOnly};
 use bevy_ecs::{component::Component, world::World};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
-/// Edit a mounted plain label. Use the returned value in the host model
-/// before reconciling. Styled runs require a fresh declaration.
+use bbui_text::TextDocument;
+
+#[derive(Component, Clone, Debug, PartialEq)]
+struct Projection(u64);
+
+impl N {
+    /// A selectable projection of a persistent plain or styled document.
+    pub fn document(doc: &TextDocument) -> Self {
+        let (text, runs, revision) = doc.snapshot();
+        let mut node = selectable_label(Self::wrapped_label(text))
+            .with_component(doc.clone())
+            .with_component(Projection(revision));
+        if !runs.0.is_empty() {
+            node = node.with_component(runs)
+        }
+        node
+    }
+}
+
+// The Assistant append fast path has already projected the latest revision.
+pub(crate) fn acknowledge_projection(world: &mut World, entity: bevy_ecs::entity::Entity) {
+    if let Some(revision) = world
+        .get::<TextDocument>(entity)
+        .map(TextDocument::revision)
+        && let Some(mut projection) = world.get_mut::<Projection>(entity)
+    {
+        projection.0 = revision;
+    }
+}
+pub(crate) fn sync_documents(world: &mut World) {
+    let pending: Vec<_> = world
+        .query::<(bevy_ecs::entity::Entity, &TextDocument, &Projection)>()
+        .iter(world)
+        .filter(|(_, doc, projected)| doc.revision() != projected.0)
+        .map(|(e, doc, _)| (e, doc.clone()))
+        .collect();
+    for (entity, doc) in pending {
+        project(world, entity, &doc);
+    }
+}
+fn project(world: &mut World, entity: bevy_ecs::entity::Entity, doc: &TextDocument) -> String {
+    let (text, runs, revision) = doc.snapshot();
+    world.entity_mut(entity).insert(Projection(revision));
+    if runs.0.is_empty() {
+        world.entity_mut(entity).remove::<bbui_text::UiTextRuns>();
+    } else {
+        world.entity_mut(entity).insert(runs);
+    }
+    if let Some(mut buffer) = world.get_mut::<bbui_text::TextBuffer>(entity)
+        && buffer.as_str() != text
+    {
+        *buffer = bbui_text::TextBuffer::new(text.clone());
+    }
+    publish_label(world, entity, &text);
+    text
+}
+
+/// Edit a mounted plain label or a document projection. Use the returned value in the host model
+/// before reconciling. Standalone rich declarations require a fresh declaration.
 pub fn edit_label(
     world: &mut World,
     entity: bevy_ecs::entity::Entity,
     edits: &[bbui_text::TextEdit],
 ) -> Result<String, LabelEditError> {
+    if let Some(doc) = world.get::<TextDocument>(entity).cloned() {
+        doc.apply_edits(edits).map_err(LabelEditError::Invalid)?;
+        return Ok(project(world, entity, &doc));
+    }
     if world.get::<bbui_text::UiTextRuns>(entity).is_some()
         || world.get::<crate::Label>(entity).is_none()
         || !matches!(
@@ -35,13 +96,17 @@ pub fn edit_label(
         .ok_or(LabelEditError::NotPlainLabel)?;
     buffer.apply_edits(edits).map_err(LabelEditError::Invalid)?;
     let text = buffer.as_str().to_owned();
+    publish_label(world, entity, &text);
+    Ok(text)
+}
+fn publish_label(world: &mut World, entity: bevy_ecs::entity::Entity, text: &str) {
     if let Some(mut label) = world.get_mut::<crate::Label>(entity) {
-        label.text.clone_from(&text);
+        text.clone_into(&mut label.text);
     }
     if let Some(mut element) = world.get_mut::<crate::WidgetElement>(entity)
         && let crate::WidgetSpec::Label { text: declared, .. } = &mut element.spec
     {
-        declared.clone_from(&text);
+        text.clone_into(declared);
     }
     if let Some(mut dirty) = world.get_resource_mut::<bbui_core::UiDirty>() {
         use bbui_core::UiDirtyDomain::*;
@@ -49,7 +114,6 @@ pub fn edit_label(
             dirty.mark(domain, entity);
         }
     }
-    Ok(text)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +208,20 @@ impl RichText {
     }
     pub fn plain_text(&self) -> String {
         self.spans.iter().map(|s| s.text.as_str()).collect()
+    }
+    /// Create a persistent styled paragraph. Interactive links own separate
+    /// targets, so keep those paragraphs in the declarative renderer.
+    pub fn to_document(&self) -> Option<TextDocument> {
+        if self.spans.iter().any(|s| s.link.is_some()) {
+            return None;
+        }
+        let doc = Markdown::new("");
+        let (text, runs, _) = self.shape_input(&doc, doc.size, &mut 0);
+        if text.is_empty() {
+            Some(TextDocument::new(text))
+        } else {
+            TextDocument::styled(text, runs)
+        }
     }
     /// Select and copy a continuous range in a read-only text surface.
     pub fn selectable(&self, height: f32) -> N {

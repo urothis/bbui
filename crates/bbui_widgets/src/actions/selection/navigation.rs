@@ -203,7 +203,12 @@ impl SelectionModel {
             if let Some(root) = self.scope
                 && world.get::<RowSource>(root).is_some()
             {
-                world.entity_mut(root).insert(RevealRow(self.end.0));
+                let key = world
+                    .get::<RowSource>(root)
+                    .and_then(|s| s.key_at(self.end.0));
+                world
+                    .entity_mut(root)
+                    .insert(RevealRow::new(self.end.0, key));
             }
             return;
         };

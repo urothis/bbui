@@ -183,6 +183,13 @@ impl Plugin for WidgetPlugin {
             bbui_text::UI_MONO_FONT_DATA,
         );
         actions::install_widget_systems(app);
+        app.add_systems(
+            Update,
+            (virtual_list::sync_lists, document::sync_documents)
+                .chain()
+                .in_set(bbui_core::UiSystems::TextMeasure)
+                .before(declarative::sync_intrinsic_label_text),
+        );
         app.register_widget::<Tag>()
             .register_widget::<Badge>()
             .register_widget::<KeyboardHint>()

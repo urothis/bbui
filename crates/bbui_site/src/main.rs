@@ -430,18 +430,10 @@ fn update_site(world: &mut World, s: &mut Site) {
             redraw = true;
         }
     }
-    if s.current() == "foundations" {
-        if let Some(action) = anchor_action {
-            redraw |= s.anchors.apply(world, &action);
-        }
-        if let Some(root) = keyed(world, "anchor-list") {
-            redraw |= s.anchors.list.sync(world, root);
-        }
-    }
     if s.current() == "foundations"
-        && let Some(root) = keyed(world, "demo-list")
+        && let Some(action) = anchor_action
     {
-        redraw |= s.list.sync(world, root);
+        redraw |= s.anchors.apply(world, &action);
     }
     if redraw {
         let tree = view::tree(s);

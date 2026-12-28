@@ -105,7 +105,7 @@ python3 scripts/live_layout_tour.py --interactions
 | Documents | Each Markdown render groups its shaped blocks for selection. Copy preserves code line breaks and skips gutters, buttons and nested documents. | The site resolves routes and embeds. Assistant supplies completed messages and handles their actions. |
 | Text interaction | BBUI tracks the selection per window, interprets pointer gestures and updates the cursor. The normal view supports cross-block dragging. | Use selectable for a single read-only editor with keyboard navigation, or selectable_source for raw markup. |
 | Layout | WidgetNode::toolbar centers the controls and measures their height. The site, Assistant composer and code headers use it. | Hosts choose spacing and theme. Example cards use available space to align their actions without a breakpoint-specific height. |
-| Virtual lists | VirtualList maintains measurements and scroll position and keeps a focused row mounted. Clipped editors do not receive ordinary keystrokes. | Supply stable row order, call sync after layout and reconcile when it returns true. Invalidate measurements when unseen content changes. |
+| Virtual lists | WidgetPlugin measures rows, updates scroll position and retains focused editors. Clipped editors do not receive ordinary keystrokes. | Declare stable keys for changing order. Invalidate estimates when unseen content changes height. |
 | Diagnostics | The inspector uses the style cascade to identify winning declarations and tracks up to eight recent invalidations for the inspected node and global changes. | Enable the inspector plugin in development. The counters describe CPU layout and display-list work. |
 
 ## Continuous selection
@@ -114,11 +114,19 @@ python3 scripts/live_layout_tour.py --interactions
 
 The Assistant transcript is one selection scope. Drag between user and Assistant messages in either direction. Copy includes the selected body text, links and code. Message actions, the composer and independently embedded lists stay outside the range.
 
-One selection model per window owns both endpoints. Text buffers display the selection and supply glyph positions. BBUI checks component change summaries before rebuilding its list of text leaves. Selection endpoints use buffer-local anchors. BBUI clears the range when an endpoint is removed or its buffer is replaced. An unmounted endpoint can reattach to the same keyed row and part only if its text is unchanged.
+One selection model per window owns both endpoints. Text buffers display the selection and supply glyph positions. BBUI checks component change summaries before rebuilding its list of text leaves. For editable content, store a `TextDocument` with the record. Cloning its handle shares text, style runs and anchors. Each mounted label has its own selection and layout. The Assistant keeps streaming parts in documents keyed by part ID. The website moves a selected document offscreen, edits it and brings it back.
+
+```rust
+let body = TextDocument::new("Ready    Ready");
+let row = WidgetNode::document(&body);
+body.apply_edits(&[TextEdit::new(TextRange::new(0, 0), "Ready    ")])?;
+```
+
+Mount the same handle again to recover its anchors. A different document is a different identity, even when the bytes match. Plain string labels without documents can reattach only when the complete leaf text is unchanged. A removed endpoint clears the range.
 
 Use `TextBuffer::create_anchor(byte, bias)` and `resolve_anchor` to track a position. At the insertion point, `AnchorBias::Before` stays before the new text and `After` moves past it. Pass sequential `TextEdit` values to `apply_edits`. Each UTF-8 byte range addresses the result of the preceding edit and must lie on grapheme boundaries. Invalid batches leave the buffer unchanged. Replacing all existing text invalidates anchors even when the new bytes are identical.
 
-For a mounted plain label, `edit_label` applies the batch and returns the updated string. Keep that string in the host model for the next render. Rich runs require redeclaration. [Watch the repeated-text example](visuals/site/anchors.webp).
+Use `TextDocument::styled` for explicit runs, or `RichText::to_document` for a styled paragraph. Insertions inherit the next run at a boundary and the last run at the end. Interactive links still need declarative targets, so conversion returns None for linked paragraphs. `edit_label` updates any bound document. For standalone plain labels, retain its returned string in the host model. [Watch the offscreen edit](visuals/site/anchors.webp).
 
 Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the active endpoint and Shift extends the range. Ctrl or Command with Left and Right moves by word. Home and End move to visual line edges. Add Ctrl or Command to jump to the first or last text in the scope. Escape collapses the selection. Unmounted rows use logical text positions until layout becomes available.
 
@@ -126,11 +134,11 @@ Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the a
 
 For reorderable data, keep a `KeyedList<T>` in application state. Declare identity once on `VirtualList::items(...).with_key(...)`. Each key must be stable and unique after conversion to a string. The list owns the records and supplies the row wrapper's widget key, so the builder only renders content. A key on a child widget stays local to its row. `VirtualList::new(count, estimate)` uses positional identity and suits fixed-order data.
 
-Construct the collection once. Initial indexing reads each record once. Call `insert`, `remove`, `move_row` or `replace` to change it, then reconcile its view. Keep calling `sync` after layout. A move takes a source index and a final index. Invalid indices and duplicate edits return false or None without changing the list. Duplicate keys at construction panic.
+Construct the collection once. Initial indexing reads each record once. Call `insert`, `remove`, `move_row` or `replace` to change it. WidgetPlugin automatically reconciles the visible children and preserves the surrounding widget properties. Keep one handle per scroll viewport. Only bare ECS worlds without the plugin need manual `sync`. A move takes a source index and a final index. Invalid indices and duplicate edits return false or None without changing the list. Duplicate keys at construction panic.
 
 The key index locates records without rendering. A randomized tree tracks ranks and heights in expected logarithmic time per edit or position lookup. The list preserves focus, selection, measurements and the first visible record through moves. Bottom-following takes priority when already at the end. Mounted frames share unchanged data with the next view.
 
-`view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. For expensive rows, `view_with_text` retains only the text callback. The visual builder can borrow local state. Return the nonempty selectable labels in display order, excluding editors, buttons and nested lists.
+`view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. Use `view` for document-backed rows so BBUI can resolve an unmounted document by identity. For expensive string-only rows, `view_with_text` supplies a lightweight copy callback. Both callbacks must now be repeatable, thread-safe and owned because BBUI can invoke them after the host returns. Capture owned data or an Arc. Return the nonempty selectable labels in display order, excluding editors, buttons and nested lists.
 
 ```rust
 let records = [(42_u64, String::from("Ready")), (7, String::from("Queued"))];
@@ -143,7 +151,7 @@ let rows = list.view_with_text(
 );
 ```
 
-Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
+Anchor lookup uses a hash index. Each splice updates the live anchors in that document. Single edits validate in place and batches validate against a temporary preview. Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
 
 ```sh
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --keyboard

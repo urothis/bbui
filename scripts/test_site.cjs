@@ -40,7 +40,7 @@ async function test(browser) {
       const value = await page.evaluate(() => navigator.clipboard.readText());
       if (value) return value;
     } while (Date.now() < deadline);
-    assert.fail('BBUI did not write a nonempty selection to the clipboard');
+    assert.fail('BBUI did not write a nonempty selection to the clipboard. ' + errors.join('\n'));
   }
   async function check(path) {
     await page.waitForFunction(title => document.title === title, routes.get(path) + ' · BBUI',
@@ -75,14 +75,14 @@ async function test(browser) {
     await page.evaluate(() => location.hash = '/foundations/stable-selections');
     await wait(1000);
     async function frame(ms) {
-      await page.screenshot({clip:{x:238,y:74,width:932,height:480},path:dir+'/'+durations.length+'.png'});
+      await page.screenshot({clip:{x:238,y:74,width:932,height:400},path:dir+'/'+durations.length+'.png'});
       durations.push(ms);
     }
     await frame(1000);
     await page.mouse.click(503,318,{clickCount:2,delay:75});
     await wait(350);
     await frame(1300);
-    for (const key of ['i','m','i','m','d','m','d','r']) {
+    for (const key of ['m','v','i','v','m','d','m','r']) {
       await page.keyboard.press(key,{delay:100});
       await wait(350);
       await page.evaluate(() => navigator.clipboard.writeText(''));
@@ -93,7 +93,7 @@ async function test(browser) {
       } else {
         assert.equal(await copiedText(),'Ready');
       }
-      await frame(key==='r'?1900:1150);
+      await frame(key==='r'?1900:key==='v'||key==='i'?1650:1100);
     }
     assert.equal(downloads,1);
     assert.deepEqual(errors,[]);
@@ -159,10 +159,7 @@ async function test(browser) {
       return copiedText();
     }
     async function drag(x,y,X,Y,steps) {
-      await page.mouse.move(x,y);
-      await wait(120);
-      await page.mouse.down();
-      await wait(100);
+      await beginDrag(x,y);
       for (let i=1;i<=steps;i++) {
         await page.mouse.move(x+(X-x)*i/steps,y+(Y-y)*i/steps);
         await snap();
@@ -259,9 +256,7 @@ async function test(browser) {
       return text;
     }
     async function drag(x,y,X,Y,steps) {
-      await page.mouse.move(x,y);
-      await page.mouse.down();
-      await wait(100);
+      await beginDrag(x,y);
       for (let i=1;i<=steps;i++) {
         await page.mouse.move(x+(X-x)*i/steps,y+(Y-y)*i/steps);
         await snap();
@@ -292,10 +287,7 @@ async function test(browser) {
     await page.keyboard.up('Shift');
     await snap(850);
     await copy(/Live example\nThis control/);
-    await page.mouse.move(300,217);
-    await wait(120);
-    await page.mouse.down();
-    await wait(120);
+    await beginDrag(300,217);
     await page.mouse.move(460,867,{steps:15});
     for (let i=0;i<7;i++) await snap(140);
     await page.mouse.up();

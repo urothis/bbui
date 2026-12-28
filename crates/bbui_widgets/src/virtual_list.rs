@@ -1,4 +1,4 @@
-//! Windowed arbitrary subtrees. The host keeps this state across reconciliations.
+//! Windowed subtrees. WidgetPlugin measures and reconciles mounted lists automatically.
 use crate::WidgetNode as N;
 use bbui_core::{UiChildren, UiFocus, UiParent};
 use bbui_layout::{
@@ -13,8 +13,22 @@ use std::ops::Range;
 pub(crate) struct Row(pub usize);
 
 /// Keyboard navigation may jump to an unmounted row before the next sync.
-#[derive(Component)]
-pub(crate) struct RevealRow(pub usize);
+#[derive(Component, Debug, Clone)]
+pub(crate) enum RevealRow {
+    Index(usize),
+    Key(String),
+}
+impl RevealRow {
+    pub fn new(index: usize, key: Option<String>) -> Self {
+        key.map_or(Self::Index(index), Self::Key)
+    }
+    fn resolve(&self, keys: Option<&RowKeys>) -> Option<usize> {
+        match self {
+            Self::Index(i) => Some(*i),
+            Self::Key(key) => keys?.position(key),
+        }
+    }
+}
 
 use crate::document::{CodeLine, CodePanel, SelectableText, SelectionScope};
 use std::sync::Arc;
@@ -91,7 +105,19 @@ impl RowSource {
     pub fn positional(&self) -> bool {
         self.keys.is_none()
     }
+    pub fn document_at(&self, row: usize, leaf: usize) -> Option<bbui_text::TextDocument> {
+        if matches!(self.content, Content::Text(_)) {
+            return None;
+        }
+        self.parts(row).into_iter().nth(leaf)?.2
+    }
     pub fn fragments(&self, row: usize) -> Vec<(String, usize)> {
+        self.parts(row)
+            .into_iter()
+            .map(|(text, breaks, _)| (text, breaks))
+            .collect()
+    }
+    fn parts(&self, row: usize) -> Vec<(String, usize, Option<bbui_text::TextDocument>)> {
         if row >= self.count {
             return Vec::new();
         }
@@ -100,7 +126,7 @@ impl RowSource {
                 return text(row)
                     .into_iter()
                     .filter(|s| !s.is_empty())
-                    .map(|s| (s, 1))
+                    .map(|s| (s, 1, None))
                     .collect();
             }
             Content::Automatic(render) => render,
@@ -127,7 +153,11 @@ impl RowSource {
                     (Some((g, i)), Some((h, j))) if g == h && j >= i => j - i,
                     _ => 1,
                 };
-                fragments.push((text.clone(), breaks));
+                fragments.push((
+                    text.clone(),
+                    breaks,
+                    n.component::<bbui_text::TextDocument>().cloned(),
+                ));
                 previous = line;
             } else {
                 stack.extend(n.children.iter().rev());
@@ -167,7 +197,7 @@ impl RowSource {
 
 /// Fenwick prefix sums support measurement changes and pixel lookup in logarithmic time.
 #[derive(Debug, Clone)]
-pub struct VirtualList {
+struct Layout {
     heights: Vec<f64>,
     sums: Vec<f64>,
     estimate: f64,
@@ -175,12 +205,13 @@ pub struct VirtualList {
     viewport: [f32; 2],
     offset: f32,
     follow: bool,
-    jump: Option<usize>,
+    jump: Option<RevealRow>,
+    dirty: bool,
     focused: Option<usize>,
     pending_offset: Option<f32>,
     keys: Option<Arc<RowKeys>>,
 }
-impl VirtualList {
+impl Layout {
     pub fn new(count: usize, estimate: f32) -> Self {
         let estimate = if estimate.is_finite() {
             estimate.max(1.)
@@ -196,28 +227,13 @@ impl VirtualList {
             offset: 0.,
             follow: false,
             jump: None,
+            dirty: true,
             focused: None,
             pending_offset: None,
             keys: None,
         };
         list.resize(count);
         list
-    }
-    pub fn overscan(mut self, pixels: f32) -> Self {
-        self.overscan = pixels.max(0.);
-        self
-    }
-    pub fn anchor_bottom(mut self) -> Self {
-        self.follow = true;
-        self.jump = Some(usize::MAX);
-        self
-    }
-    /// Declare record identity once with ListItems::with_key.
-    pub fn items<T>(items: impl IntoIterator<Item = T>, estimate: f32) -> ListItems<T> {
-        ListItems {
-            items: items.into_iter().collect(),
-            estimate,
-        }
     }
     fn len(&self) -> usize {
         self.keys.as_ref().map_or(self.heights.len(), |k| k.len())
@@ -249,7 +265,7 @@ impl VirtualList {
             }
         }
         if self.follow && was_end && self.jump.is_none() {
-            self.jump = Some(usize::MAX);
+            self.jump = Some(RevealRow::Index(usize::MAX));
         }
     }
     pub fn invalidate(&mut self) {
@@ -261,7 +277,13 @@ impl VirtualList {
         self.resize(self.len());
     }
     pub fn scroll_to(&mut self, index: usize) {
-        self.jump = Some(index);
+        self.jump = Some(RevealRow::new(
+            index,
+            self.keys
+                .as_ref()
+                .and_then(|k| k.key(index))
+                .map(str::to_owned),
+        ));
     }
     pub fn total_height(&self) -> f32 {
         self.prefix(self.len())
@@ -331,8 +353,8 @@ impl VirtualList {
             return false;
         };
         let previous = self.visible();
-        if let Some(RevealRow(i)) = world.entity_mut(root).take::<RevealRow>() {
-            self.scroll_to(i);
+        if let Some(target) = world.entity_mut(root).take::<RevealRow>() {
+            self.jump = Some(target);
         }
         let prior_keys = world.get::<RowSource>(root).and_then(|s| s.keys.clone());
         let next_keys = self.keys.clone();
@@ -350,6 +372,10 @@ impl VirtualList {
                     .focused
             })
             .and_then(|mut node| {
+                // Document endpoints can outlive labels. Editors still need a mounted subtree.
+                if world.get::<bbui_text::TextDocument>(node).is_some() {
+                    return None;
+                }
                 for _ in 0..world.entities().len() {
                     let parent = world.get::<UiParent>(node)?.0;
                     if parent == root {
@@ -384,6 +410,7 @@ impl VirtualList {
         self.offset = self
             .jump
             .take()
+            .and_then(|target| target.resolve(self.keys.as_deref()))
             .map(|i| self.prefix(i))
             .unwrap_or_else(|| {
                 if at_bottom {
@@ -398,7 +425,8 @@ impl VirtualList {
         {
             scroll.offset[1] = self.offset;
         }
-        changed
+        std::mem::take(&mut self.dirty)
+            || changed
             || match (&prior_keys, &self.keys) {
                 (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
                 (None, None) => false,
@@ -407,22 +435,7 @@ impl VirtualList {
             || previous != self.visible()
             || old_focus.is_some_and(|i| Some(i) != focused && !previous.contains(&i))
     }
-    /// Render rows on demand. The callback must be repeatable, including for
-    /// unmounted rows requested by Copy. Capture owned data or an Arc.
-    pub fn view(&self, render: impl Fn(usize) -> N + Send + Sync + 'static) -> N {
-        let render = Arc::new(render);
-        self.build(|i| render(i), Content::Automatic(render.clone()))
-    }
-    /// Supply selectable label strings in display order, excluding controls.
-    /// Only the text provider is retained. The visual builder may borrow local state.
-    pub fn view_with_text(
-        &self,
-        render: impl FnMut(usize) -> N,
-        text: impl Fn(usize) -> Vec<String> + Send + Sync + 'static,
-    ) -> N {
-        self.build(render, Content::Text(Arc::new(text)))
-    }
-    fn build(&self, mut render: impl FnMut(usize) -> N, content: Content) -> N {
+    fn plan(&self, content: Content) -> N {
         let source = RowSource {
             count: self.len(),
             keys: self.keys.clone(),
@@ -451,14 +464,13 @@ impl VirtualList {
                     self.prefix(i) - self.prefix(cursor),
                 ));
             }
-            let mut node = render(i);
-            prepare(&mut node);
+
             let identity = source.key_at(i).map_or_else(
                 || format!("virtual-{i}"),
                 |key| format!("virtual-key-{key}"),
             );
             children.push(
-                N::column([node])
+                N::column([])
                     .with_key(identity)
                     .with_component(Row(i))
                     .with_component(bbui_core::UiRetainFocus)
@@ -473,15 +485,196 @@ impl VirtualList {
         ));
         N::scroll(children)
             .with_component(SelectionScope)
+            .with_component(bbui_core::UiFocusable)
+            .with_component(bbui_core::UiTabIndex(-1))
             .with_component(source)
             .with_width(Fill(1.))
             .with_height(Fill(1.))
             .with_gap(0.)
     }
 }
+
+use std::sync::{Mutex, MutexGuard};
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Persistent list handle. Keep one handle per independently scrolling viewport.
+#[derive(Clone, Debug)]
+pub struct VirtualList(Arc<Mutex<Layout>>);
+type Render = Arc<dyn Fn(usize) -> N + Send + Sync>;
+type Factory = Arc<dyn Fn(&Layout) -> (Render, Content) + Send + Sync>;
+#[derive(Component, Clone)]
+struct Binding(VirtualList, Factory);
+impl std::fmt::Debug for Binding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("VirtualList")
+    }
+}
+impl PartialEq for Binding {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0.0, &other.0.0) && Arc::ptr_eq(&self.1, &other.1)
+    }
+}
+impl Binding {
+    fn build(&self) -> N {
+        // Never invoke application row builders under the layout lock.
+        let (mut plan, render) = {
+            let layout = self.0.state();
+            let (render, content) = (self.1)(&layout);
+            (layout.plan(content), render)
+        };
+        for wrapper in &mut plan.children {
+            if let Some(Row(i)) = wrapper.component::<Row>() {
+                let mut node = render(*i);
+                prepare(&mut node);
+                wrapper.children.push(node);
+            }
+        }
+        plan.with_component(self.clone())
+    }
+}
+impl VirtualList {
+    fn state(&self) -> MutexGuard<'_, Layout> {
+        lock(&self.0)
+    }
+    pub fn new(count: usize, estimate: f32) -> Self {
+        Self(Arc::new(Mutex::new(Layout::new(count, estimate))))
+    }
+    /// Declare record identity once with ListItems::with_key.
+    pub fn items<T>(items: impl IntoIterator<Item = T>, estimate: f32) -> ListItems<T> {
+        ListItems {
+            items: items.into_iter().collect(),
+            estimate,
+        }
+    }
+
+    pub fn overscan(self, pixels: f32) -> Self {
+        self.state().overscan = pixels.max(0.);
+        self
+    }
+    pub fn anchor_bottom(self) -> Self {
+        let mut s = self.state();
+        s.follow = true;
+        s.scroll_to(usize::MAX);
+        drop(s);
+        self
+    }
+    pub fn resize(&mut self, count: usize) {
+        let mut s = self.state();
+        s.resize(count);
+        s.dirty = true;
+    }
+    pub fn invalidate(&mut self) {
+        let mut s = self.state();
+        s.invalidate();
+        s.dirty = true;
+    }
+    pub fn scroll_to(&mut self, index: usize) {
+        self.state().scroll_to(index)
+    }
+    pub fn visible(&self) -> Range<usize> {
+        self.state().visible()
+    }
+    pub fn total_height(&self) -> f32 {
+        self.state().total_height()
+    }
+    /// Only needed in bare ECS worlds without WidgetPlugin.
+    pub fn sync(&mut self, world: &mut World, root: Entity) -> bool {
+        self.state().sync(world, root)
+    }
+    fn bind(&self, factory: Factory) -> N {
+        Binding(self.clone(), factory).build()
+    }
+    pub fn view(&self, render: impl Fn(usize) -> N + Send + Sync + 'static) -> N {
+        let render: Render = Arc::new(render);
+        self.bind(Arc::new(move |_| {
+            (render.clone(), Content::Automatic(render.clone()))
+        }))
+    }
+    pub fn view_with_text(
+        &self,
+        render: impl Fn(usize) -> N + Send + Sync + 'static,
+        text: impl Fn(usize) -> Vec<String> + Send + Sync + 'static,
+    ) -> N {
+        let render: Render = Arc::new(render);
+        let content = Content::Text(Arc::new(text));
+        self.bind(Arc::new(move |_| (render.clone(), content.clone())))
+    }
+}
+pub(crate) fn sync_lists(world: &mut World) {
+    let roots: Vec<_> = world
+        .query_filtered::<Entity, With<Binding>>()
+        .iter(world)
+        .collect();
+    for root in roots {
+        let Some(binding) = world.get::<Binding>(root).cloned() else {
+            continue;
+        };
+        if !binding.0.state().sync(world, root) {
+            continue;
+        }
+        let plan = binding.build();
+        if let Err(error) = crate::declarative::refresh_rows(world, root, &plan) {
+            eprintln!("BBUI virtual row reconciliation failed {error:?}");
+            continue;
+        }
+        // Keep the cached declaration in step with the live source. Otherwise
+        // WidgetProps retains removed records until the next host redraw.
+        if let Some(source) = plan
+            .attachments
+            .iter()
+            .find(|a| a.get::<RowSource>().is_some())
+        {
+            if let Some(mut props) = world.get_mut::<crate::declarative::WidgetProps>(root)
+                && let Some(slot) = props
+                    .attachments
+                    .iter_mut()
+                    .find(|a| a.get::<RowSource>().is_some())
+            {
+                *slot = source.clone();
+            }
+            if let Some(rows) = source.get::<RowSource>() {
+                world.entity_mut(root).insert(rows.clone());
+            }
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_refresh_releases_snapshots_and_skips_idle_builds() {
+        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        let mut world = World::new();
+        let mut list = VirtualList::items(0..100, 20.).with_key(|id| *id);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let record = Arc::downgrade(&list.get(0).unwrap());
+        let root = crate::WidgetTree::new(list.view(move |id| {
+            counter.fetch_add(1, Relaxed);
+            N::label(id.to_string())
+        }))
+        .spawn(&mut world, None)
+        .unwrap();
+        world.entity_mut(root).insert(UiLayoutResult {
+            window: root,
+            rect: bbui_layout::Rect::new(0., 0., 320., 80.),
+            clip: None,
+            z: 0,
+            content_size: [320., 2000.],
+            dpi_scale: 1.,
+        });
+        sync_lists(&mut world);
+        list.remove(0);
+        sync_lists(&mut world);
+        assert!(record.upgrade().is_none());
+        let before = calls.load(Relaxed);
+        for _ in 0..100 {
+            sync_lists(&mut world);
+        }
+        assert_eq!(calls.load(Relaxed), before);
+    }
     #[test]
     fn measured_overscan_preserves_first_visible_row() {
         let mut list = VirtualList::new(100, 20.).overscan(0.);
@@ -543,11 +736,12 @@ mod tests {
     #[test]
     fn million_rows_keep_bounded_mounts_and_stable_prefixes() {
         let mut list = VirtualList::new(1_000_000, 12.).overscan(80.);
-        list.viewport = [800., 400.];
+        list.state().viewport = [800., 400.];
         for i in (0..1_000_000).step_by(997) {
-            list.measure(i, 36.);
-            list.offset = list.prefix(i);
-            assert_eq!(list.index(list.offset), i);
+            list.state().measure(i, 36.);
+            let y = list.state().prefix(i);
+            list.state().offset = y;
+            assert_eq!(list.state().index(y), i);
             assert!(list.visible().len() < 52);
         }
         assert_eq!(list.total_height(), 12_000_000. + 24. * 1004.);
@@ -628,10 +822,10 @@ mod tests {
     #[test]
     fn prefix_and_viewport_follow_changed_heights() {
         let mut list = VirtualList::new(100000, 20.).overscan(0.);
-        list.viewport = [320., 100.];
-        list.offset = 500.;
+        list.state().viewport = [320., 100.];
+        list.state().offset = 500.;
         assert_eq!(list.visible(), 25..31);
-        list.measure(0, 60.);
+        list.state().measure(0, 60.);
         assert_eq!(list.visible(), 23..29);
         assert_eq!(list.total_height(), 2000040.);
         assert_eq!(list.view(|i| N::label(i.to_string())).children.len(), 8);

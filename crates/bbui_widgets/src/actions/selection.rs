@@ -44,7 +44,7 @@ pub(super) struct SelectionModel {
     last: Tick,
     reveal: bool,
     bookmarks: [Option<topology::Bookmark>; 2],
-    columns: [bevy_ecs::component::ComponentId; 6],
+    columns: [bevy_ecs::component::ComponentId; 7],
 }
 
 fn scope(world: &World, mut e: Entity) -> Option<Entity> {
@@ -333,6 +333,7 @@ pub(super) fn begin(
             world.register_component::<SelectionPart>(),
             world.register_component::<crate::Label>(),
             world.register_component::<TextBuffer>(),
+            world.register_component::<bbui_text::TextDocument>(),
         ],
     };
     s.extend(world, point);
@@ -429,7 +430,7 @@ pub(super) fn shortcut(
     m: UiModifiers,
     out: &mut Vec<WidgetEvent>,
 ) -> bool {
-    if world.get::<SelectableText>(e).is_none() {
+    if world.get::<SelectableText>(e).is_none() && world.get::<RowSource>(e).is_none() {
         return false;
     }
     let Some(mut s) = take(world, w) else {

@@ -10,13 +10,13 @@ foundations
 
 ## Stable selections
 
-Double-click the middle “Ready” in the Renderer row. Use the shortcuts below to insert a copy, move the row or delete the first copy. Replacing the entire line clears the selection.
+Double-click the middle “Ready” in Renderer. Press V to move it offscreen, I to insert another copy, then V to bring it back. The same word stays selected. Replacing the whole line clears the selection.
 
 ```bbui-example
 selection-identity
 ```
 
-Declare identity once with VirtualList::items(records, 60.).with_key(|r| r.id). Move rows with move_row(from, to). Use edit_label for a mounted plain label and TextBuffer::apply_edits for a buffer. Each edit addresses the UTF-8 bytes left by the previous edit.
+Declare row identity once with VirtualList::items(records, 60.).with_key(|r| r.id). Keep a TextDocument with the record and use WidgetNode::document(&record.body) to display it. Edits follow the document across mounts.
 
 ## Styles and layout
 
@@ -45,7 +45,7 @@ KeyContext::new("editor").bind([
 
 ## Mounting a large list
 
-Keep VirtualList in application state. Mount its view with a stable key and a bounded height. After layout, call sync with the list entity and rebuild when it returns true. Invalidate measurements after changing row content or typography.
+Keep VirtualList in application state. Mount its view with a stable key and a bounded height. WidgetPlugin measures and reconciles the visible rows automatically. Invalidate measurements after changing row content or typography.
 
 ```rust
 let list = VirtualList::new(10_000, 44.).overscan(150.);

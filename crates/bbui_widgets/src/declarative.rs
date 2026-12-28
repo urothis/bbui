@@ -50,6 +50,7 @@ pub(crate) use mount::sync_intrinsic_label_text;
 use mount::*;
 
 mod reconcile;
+pub(crate) use reconcile::refresh_rows;
 use reconcile::*;
 
 pub(crate) fn remove_widget_subtree(world: &mut World, entity: Entity) {

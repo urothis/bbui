@@ -175,7 +175,7 @@ pub mod prelude {
         style_motion_binding, theme_for_entity, theme_tokens_for_entity,
     };
     pub use bbui_text::{
-        AnchorBias, InvalidTextEdit, TextAnchor, TextBuffer, TextEdit, TextRange,
+        AnchorBias, InvalidTextEdit, TextAnchor, TextBuffer, TextDocument, TextEdit, TextRange,
         UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace,
         UiTextLayout, UiTextRun, UiTextRuns, resolve_text_font, ui_default_text_font,
     };

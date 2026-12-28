@@ -440,6 +440,7 @@ fn apply_text_appends(
             return false;
         };
         buffer.append_presentation_text(delta);
+        crate::document::acknowledge_projection(world, entity);
         let Some(mut element) = world.get_mut::<WidgetElement>(entity) else {
             return false;
         };
@@ -1093,8 +1094,29 @@ impl GeneratedCatalog {
     }
 }
 
+#[derive(Debug, Default)]
+struct StreamDocuments(std::sync::Mutex<HashMap<PartId, bbui_text::TextDocument>>);
+// A cloned conversation is an independent branch of the input stream.
+impl Clone for StreamDocuments {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+impl StreamDocuments {
+    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<PartId, bbui_text::TextDocument>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn document(&self, id: PartId, text: &str) -> bbui_text::TextDocument {
+        self.entries()
+            .entry(id)
+            .or_insert_with(|| bbui_text::TextDocument::new(text))
+            .clone()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ConversationView {
+    documents: StreamDocuments,
     snapshot: ConversationSnapshot,
     pub draft: String,
     pub follow_output: bool,
@@ -1156,6 +1178,7 @@ impl Default for AssistantAppearance {
 
 #[derive(Clone, Copy)]
 struct MessagePresentation<'a> {
+    documents: &'a StreamDocuments,
     catalog: &'a GeneratedCatalog,
     editing: Option<&'a str>,
     branch: Option<(usize, usize)>,
@@ -1172,6 +1195,7 @@ impl ConversationView {
         catalog: &'a GeneratedCatalog,
     ) -> MessagePresentation<'a> {
         MessagePresentation {
+            documents: &self.documents,
             catalog,
             editing: self
                 .editing
@@ -1224,6 +1248,7 @@ impl ConversationView {
             message_index,
             part_index,
             dirty_messages: HashSet::new(),
+            documents: Default::default(),
             append_only: HashMap::new(),
             force_reconcile: HashSet::new(),
             structure_dirty: true,
@@ -1341,6 +1366,7 @@ impl ConversationView {
                     self.editing = None;
                     self.visible_limit = HISTORY_PAGE_SIZE;
                 }
+                self.documents.entries().clear();
                 self.snapshot = snapshot;
                 self.selected_branches.clear();
                 self.expanded_reasoning.clear();
@@ -1423,6 +1449,7 @@ impl ConversationView {
                         .flatten();
                     for part in previous.parts {
                         self.part_index.remove(&part.id);
+                        self.documents.entries().remove(&part.id);
                     }
                     for (part_index, part) in self.snapshot.messages[index].parts.iter().enumerate()
                     {
@@ -1467,6 +1494,7 @@ impl ConversationView {
                     message.parts.push(part);
                     self.part_index.insert(part_id, (message_id, index));
                 }
+                self.documents.entries().remove(&part_id);
                 self.dirty_messages.insert(message_id);
                 self.append_only.remove(&message_id);
                 self.force_reconcile.insert(message_id);
@@ -1489,6 +1517,9 @@ impl ConversationView {
                 let is_text = matches!(part.content, PartContent::Text(_));
                 self.dirty_messages.insert(message_id);
                 if is_text {
+                    if let Some(doc) = self.documents.entries().get(&part_id) {
+                        doc.append(&text)
+                    }
                     self.append_only
                         .entry(message_id)
                         .or_default()
@@ -1552,6 +1583,13 @@ impl ConversationView {
                 let changed_running = (message.status == MessageStatus::Streaming)
                     != (status == MessageStatus::Streaming);
                 message.status = status;
+                if changed_running {
+                    let ids: Vec<_> = message.parts.iter().map(|p| p.id).collect();
+                    let mut docs = self.documents.entries();
+                    for id in ids {
+                        docs.remove(&id);
+                    }
+                }
                 self.dirty_messages.insert(message_id);
                 self.append_only.remove(&message_id);
                 self.force_reconcile.insert(message_id);
@@ -1574,6 +1612,9 @@ impl ConversationView {
                 self.branches = branch_index(&self.snapshot);
                 self.selected_branches
                     .retain(|_, selected| self.message_index.contains_key(selected));
+                self.documents
+                    .entries()
+                    .retain(|id, _| self.part_index.contains_key(id));
                 self.expanded_reasoning
                     .retain(|part_id| self.part_index.contains_key(part_id));
                 self.structure_dirty = true;
@@ -2393,6 +2434,7 @@ fn thinking_indicator(message_id: MessageId) -> WidgetNode {
 
 fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> WidgetNode {
     let MessagePresentation {
+        documents,
         catalog,
         editing,
         branch,
@@ -2467,6 +2509,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                 })
                 .map(|part| {
                     let node = part_node(
+                        documents,
                         part,
                         catalog,
                         expanded_reasoning.contains(&part.id),
@@ -2657,6 +2700,7 @@ fn part_surface(
 }
 
 fn part_node(
+    documents: &StreamDocuments,
     part: &MessagePart,
     catalog: &GeneratedCatalog,
     reasoning_expanded: bool,
@@ -2665,7 +2709,7 @@ fn part_node(
 ) -> WidgetNode {
     let node = match &part.content {
         PartContent::Text(text) if streaming => {
-            crate::document::selectable_label(WidgetNode::wrapped_label(text.clone()))
+            WidgetNode::document(&documents.document(part.id, text))
                 .with_role("assistant-streaming-text")
                 .with_width(UiLength::Fill(1.0))
         }
@@ -3154,6 +3198,11 @@ mod tests {
         let root = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
         let mut mount = ConversationMount::new(root, &mut view, &mut world);
         let entity = mount.text_entities[&PartId(1)];
+        let document = world
+            .get::<bbui_text::TextDocument>(entity)
+            .unwrap()
+            .clone();
+        let anchor = document.create_anchor(5, bbui_text::AnchorBias::After);
         push_change(
             &mut view,
             ConversationChange::AppendText {
@@ -3173,6 +3222,13 @@ mod tests {
             )
             .unwrap();
         assert_eq!(mount.text_entities[&PartId(1)], entity);
+        assert_eq!(document.resolve_anchor(&anchor), Some(11));
+        let other = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
+        let second = ConversationMount::new(other, &mut view, &mut world);
+        assert_eq!(
+            world.get::<bbui_text::TextDocument>(second.text_entities[&PartId(1)]),
+            Some(&document)
+        );
         assert_eq!(world.get::<Label>(entity).unwrap().text, "Hello world");
         assert_eq!(
             world.get::<TextBuffer>(entity).unwrap().as_str(),

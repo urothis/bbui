@@ -414,7 +414,7 @@ impl bbui::widgets::Element for Signal {
 
 pub struct AnchorDemo {
     pub list: KeyedList<&'static str>,
-    line: String,
+    line: TextDocument,
     status: &'static str,
 }
 impl AnchorDemo {
@@ -423,12 +423,36 @@ impl AnchorDemo {
     pub fn new() -> Self {
         Self {
             list: VirtualList::items(["compiler", "renderer", "assets"], 60.).with_key(|key| *key),
-            line: Self::LINE.into(),
+            line: TextDocument::new(Self::LINE),
             status: "Select a word to begin",
         }
     }
     pub fn apply(&mut self, world: &mut World, action: &str) -> bool {
-        if action == "move" {
+        const EXTRA: [&str; 12] = [
+            "Shaders", "Fonts", "Icons", "Audio", "Textures", "Meshes", "Network", "Scripts",
+            "Scenes", "Effects", "Styles", "Logs",
+        ];
+        if action == "toggle" {
+            if self.list.len() == 3 {
+                for name in EXTRA {
+                    self.list.insert(self.list.len(), name);
+                }
+                self.list.move_row(
+                    self.list.position("renderer").unwrap_or(1),
+                    self.list.len() - 1,
+                );
+                self.status = "Renderer is offscreen · row 15 of 15";
+            } else {
+                self.list.move_row(self.list.len() - 1, 1);
+                while self.list.len() > 3 {
+                    self.list.remove(self.list.len() - 1);
+                }
+                self.status = "Renderer remounted · selection restored";
+            }
+            self.list.scroll_to(0);
+            return true;
+        }
+        if action == "move" && self.list.len() == 3 {
             self.list.move_row(2, 0);
             self.status = match self.list.position("renderer") {
                 Some(0) => "Renderer moved to row 1 of 3",
@@ -437,29 +461,33 @@ impl AnchorDemo {
             };
             return true;
         }
-        let Some(target) = keyed(world, "renderer-line") else {
-            return false;
-        };
+        let line = self.line.text();
+        let offscreen = keyed(world, "renderer-line").is_none();
         let (end, insert, status) = match action {
-            "insert" if self.line.starts_with("Ready") && self.line.len() < 60 => {
-                (0, Self::COPY, "Inserted an identical word at the start")
-            }
-            "delete" if self.line.starts_with(Self::COPY) => {
+            "insert" if line.starts_with("Ready") && line.len() < 60 => (
+                0,
+                Self::COPY,
+                if offscreen {
+                    "Inserted “Ready” while Renderer was unmounted"
+                } else {
+                    "Inserted an identical word at the start"
+                },
+            ),
+            "delete" if line.starts_with(Self::COPY) => {
                 (Self::COPY.len(), "", "Deleted the first word")
             }
             "replace" => (
-                self.line.len(),
+                line.len(),
                 Self::LINE,
                 "Replaced the whole line and cleared the selection",
             ),
             _ => return false,
         };
-        if let Ok(line) = edit_label(
-            world,
-            target,
-            &[TextEdit::new(TextRange::new(0, end), insert)],
-        ) {
-            self.line = line;
+        if self
+            .line
+            .apply_edits(&[TextEdit::new(TextRange::new(0, end), insert)])
+            .is_ok()
+        {
             self.status = status;
             true
         } else {
@@ -472,13 +500,23 @@ impl AnchorDemo {
         let list = self.list.view(move |&key| {
             let (caption, value, color) = match key {
                 "compiler" => ("Compiler", "Compiled  ·  183 modules", colors.0),
-                "renderer" => ("Renderer", line.as_str(), colors.1),
-                _ => ("Assets", "Loaded  ·  42 textures", colors.0),
+                "renderer" => ("Renderer", "", colors.1),
+                "assets" => ("Assets", "Loaded  ·  42 textures", colors.0),
+                name => (name, "Cached", colors.0),
             };
             let heading = text(caption, 16., color).bold().with_width(Px(115.));
-            let value = text(value, 17., colors.2)
-                .with_width(Fill(1.))
-                .with_key(format!("{key}-line"));
+            let value = if key == "renderer" {
+                N::document(&line).with_style(view::style(
+                    colors.2,
+                    bbui_style::Rgba(0., 0., 0., 0.),
+                    17.,
+                    0.,
+                ))
+            } else {
+                text(value, 17., colors.2)
+            }
+            .with_width(Fill(1.))
+            .with_key(format!("{key}-line"));
             let inner = if w > 540. {
                 row([heading, value])
             } else {
@@ -502,6 +540,15 @@ impl AnchorDemo {
             ('m', "move", "Move row"),
             ('d', "delete", "Delete"),
             ('r', "replace", "Replace"),
+            (
+                'v',
+                "toggle",
+                if self.list.len() == 3 {
+                    "Move offscreen"
+                } else {
+                    "Bring back"
+                },
+            ),
         ] {
             context = context.bind([Stroke::plain(UiKeyCode::Character(key))], action);
             keys.push(row([
@@ -521,9 +568,9 @@ impl AnchorDemo {
             ]),
             list.with_component(context)
                 .with_key("anchor-list")
-                .with_height(Px(if w > 540. { 180. } else { 246. })),
-            if w > 570. {
-                row(keys).with_gap(28.)
+                .with_height(Px(if w > 540. { 150. } else { 246. })),
+            if w > 760. {
+                row(keys).with_gap(16.)
             } else {
                 N::column(keys)
             },

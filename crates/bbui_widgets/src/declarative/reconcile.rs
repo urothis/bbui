@@ -440,6 +440,22 @@ pub(super) fn reconcile_node(
         }
     }
 
+    reconcile_children(world, entity, node)
+}
+
+pub(crate) fn refresh_rows(
+    world: &mut World,
+    entity: Entity,
+    node: &WidgetNode,
+) -> Result<Entity, WidgetTreeError> {
+    preflight_reconcile(world, entity, node)?;
+    reconcile_children(world, entity, node)
+}
+fn reconcile_children(
+    world: &mut World,
+    entity: Entity,
+    node: &WidgetNode,
+) -> Result<Entity, WidgetTreeError> {
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {
