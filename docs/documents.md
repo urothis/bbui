@@ -32,7 +32,7 @@ let status = RichText::new()
 
 ## Select and copy
 
-Drag across the read-only text below and use your platform's Copy shortcut. Formatting stays visible as you select across styles and paragraphs. Copy returns the selected text.
+Click a link to open it, or drag across it to select text. Try copying a selection that includes the Assistant link at the top of this page.
 
 ```bbui-example
 selection-surface

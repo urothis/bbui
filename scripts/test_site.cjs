@@ -45,6 +45,57 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--links')) {
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    const dir = 'target/link-selection';
+    fs.mkdirSync(dir, {recursive:true});
+    const durations = [];
+    const capture = async duration => {
+      await wait(85);
+      await page.screenshot({path:dir + '/' + durations.length + '.png'});
+      durations.push(duration);
+    };
+    const drag = async (start, end, y, expected, record = false) => {
+      const url = page.url();
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await page.mouse.move(start,y);
+      if (record) await capture(650);
+      await page.mouse.down();
+      await wait(120);
+      for (let i=1;i<=14;i++) {
+        await page.mouse.move(start + (end-start)*i/14,y);
+        if (record) await capture(70);
+      }
+      await page.mouse.up();
+      await wait(200);
+      await page.keyboard.press('Control+c');
+      await wait(250);
+      assert.equal(page.url(),url,'selection navigated');
+      assert.match(await page.evaluate(() => navigator.clipboard.readText()),expected);
+      if (record) await capture(1000);
+    };
+    const follow = async (x,y,path) => {
+      await page.mouse.move(x,y);
+      await capture(500);
+      await page.mouse.click(x,y,{delay:140});
+      await check(path);
+      await capture(750);
+    };
+    await go('markdown');
+    await wait(400);
+    await drag(842,892,217,/Assista/);
+    await drag(735,878,217,/The Assis/);
+    await drag(860,1020,217,/sistant uses/,true);
+    await follow(870,217,'assistant');
+    await drag(650,477,524,/guide for more/);
+    await drag(382,638,524,/the Markdown guide for more/,true);
+    await follow(476,524,'markdown');
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(dir + '/durations.json',JSON.stringify(durations));
+    console.log('Link selection frames',durations.length);
+    return;
+  }
   if (process.argv.includes('--live-layout')) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await go('live-layout');

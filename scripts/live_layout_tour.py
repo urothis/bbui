@@ -1,10 +1,14 @@
 """Encode the live Chromium viewport, selection and shortcut captures."""
 import json
+import argparse
 from pathlib import Path
 
 from PIL import Image
 
-source = Path("target/live-layout")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--links", action="store_true", help="Encode the link gesture tour")
+name = "link-selection" if parser.parse_args().links else "live-layout"
+source = Path("target") / name
 durations = json.loads((source / "durations.json").read_text())
 frames = []
 for index in range(len(durations)):
@@ -15,7 +19,7 @@ for index in range(len(durations)):
         frames.append(frame)
 
 frames[0].save(
-    "docs/visuals/site/live-layout.webp",
+    f"docs/visuals/site/{name}.webp",
     save_all=True,
     append_images=frames[1:],
     duration=durations,

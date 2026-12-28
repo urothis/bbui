@@ -79,7 +79,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             }).with_key("demo-list").with_height(Px(285.)));
         }
         "selection-surface" => items.push(
-            Markdown::new("**BBUI** keeps the original text available for selection and copying.")
+            Markdown::new("**BBUI** keeps the original text available for [selection](live-layout.md) and copying.")
                 .selectable(86.),
         ),
         "assistant" => {

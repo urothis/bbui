@@ -32,7 +32,7 @@ Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/s
 buttons
 ```
 
-Use unique widget keys on a page. Keep the browser bridge in browser.rs. The [shared Markdown renderer](documents.md) also powers completed Assistant messages. Images without a host resolver appear as links. Read-only selection surfaces support copying across inline styles. Browser text selection and screen reader access to individual paragraphs remain limited on the canvas. Copy buttons use the browser clipboard and require permission.
+Use unique widget keys on a page. Keep the browser bridge in browser.rs. The [shared Markdown renderer](documents.md) also powers completed Assistant messages. Images without a host resolver appear as links. Click a link to follow it or drag to select across it. The same gesture works in completed Assistant messages. Browser text selection and screen reader access to individual paragraphs remain limited on the canvas. Copy buttons use the browser clipboard and require permission.
 
 ## Browser checks
 
@@ -78,4 +78,13 @@ With the server running, capture the browser interactions and encode the frames 
 ```sh
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --live-layout
 python3 scripts/live_layout_tour.py
+```
+
+## Link selection tour
+
+[Watch link clicks and text selection](visuals/site/link-selection.webp). Both the documentation and Assistant use the same rich text gesture. Press and release on a link to follow it. Drag from, into or across a link to select its text. Tab and Enter work with the link's keyboard target.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --links
+python3 scripts/live_layout_tour.py --links
 ```
