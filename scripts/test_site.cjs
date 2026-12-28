@@ -21,6 +21,17 @@ async function test(browser) {
       errors.push(m.text().slice(0, 300));
   });
   const wait = ms => page.waitForTimeout(ms);
+  // Resolve the actual clipboard value in the polling read. Under software
+  // rendering the browser may deliver several input frames before the write.
+  async function copiedText() {
+    const deadline = Date.now() + 8000;
+    do {
+      await wait(100);
+      const value = await page.evaluate(() => navigator.clipboard.readText());
+      if (value) return value;
+    } while (Date.now() < deadline);
+    assert.fail('BBUI did not write a nonempty selection to the clipboard');
+  }
   async function check(path) {
     await page.waitForFunction(title => document.title === title, routes.get(path) + ' · BBUI',
       { timeout: 30000 }).catch(() => assert.fail(path + ' failed ' + errors.join('\n')));
@@ -45,6 +56,49 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--keyboard')) {
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    async function press(key) {
+      await page.keyboard.press(key);
+      await wait(150);
+    }
+    async function expectCopy(pattern) {
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await press('Control+c');
+      const text = pattern ? await copiedText() : await page.evaluate(() => navigator.clipboard.readText());
+      if (pattern) assert.match(text,pattern);
+      else assert.equal(text,'');
+    }
+    await go('markdown');
+    await wait(500);
+    await page.mouse.click(310,217,{delay:120});
+    await press('Control+Home');
+    await press('Control+Shift+ArrowRight');
+    await expectCopy(/^Use\s*$/);
+    await press('Shift+End');
+    await expectCopy(/^Use Markdown/);
+    await press('Control+Shift+End');
+    await expectCopy(/^Use Markdown[\s\S]*Live example[\s\S]*Inline formatting/);
+    await press('Escape');
+    await expectCopy(null);
+    await go('foundations');
+    await wait(500);
+    await page.mouse.click(280,450,{delay:120});
+    await press('Control+Home');
+    await press('Shift+ArrowDown');
+    await press('Shift+ArrowDown');
+    await press('Shift+End');
+    await expectCopy(/^Entry 00001\nThis entry.*\nEntry 00002$/);
+    await press('Control+End');
+    await wait(700);
+    await press('Shift+Home');
+    await expectCopy(/^This entry adds a second line.*visible rows\.$/);
+    await press('Control+Shift+Home');
+    await expectCopy(/^Entry 00001[\s\S]*Entry 10000\nThis entry.*visible rows\.$/);
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
+    return;
+  }
   if (process.argv.includes('--continuous')) {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const dir = 'target/continuous';
@@ -57,10 +111,8 @@ async function test(browser) {
     }
     async function copy() {
       await page.evaluate(() => navigator.clipboard.writeText(''));
-      await page.keyboard.press('Control+c');
-      await page.waitForFunction(async () => (await navigator.clipboard.readText()).length > 0,
-        null, {timeout:5000});
-      return page.evaluate(() => navigator.clipboard.readText());
+      await page.keyboard.press('Control+c', {delay:100});
+      return copiedText();
     }
     async function drag(x,y,X,Y,steps) {
       await page.mouse.move(x,y);
@@ -540,7 +592,18 @@ async function test(browser) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
     headless: !process.env.DISPLAY,
-    args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-dev-shm-usage']
+    args: [
+      ...(process.env.BBUI_SWIFTSHADER ? ['--use-angle=swiftshader', '--use-vulkan=swiftshader', '--disable-vulkan-surface'] : []),
+      '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-dev-shm-usage']
   });
-  try { await test(browser); } finally { await browser.close(); }
+  try {
+    await test(browser);
+  } catch (error) {
+    fs.mkdirSync('target/browser', {recursive:true});
+    const page = browser.contexts()[0]?.pages()[0];
+    if (page) await page.screenshot({path:'target/browser/failure.png'}).catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
 })().catch(e => { console.error(e); process.exitCode = 1; });

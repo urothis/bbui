@@ -114,11 +114,31 @@ python3 scripts/live_layout_tour.py --interactions
 
 The Assistant transcript is one selection scope. Drag between user and Assistant messages in either direction. Copy includes the selected body text, links and code. Message actions, the composer and independently embedded lists stay outside the range.
 
-VirtualList selects across rows by default. Try dragging to the edge, scrolling several screens and Shift-clicking text. Select All and Copy include rows that have never mounted. BBUI retains the endpoints as row index, text position within that row and UTF-8 byte offset. Newly mounted labels receive the highlight. Copy invokes the current row renderer for the selected range without mounting extra entities. Its cost scales with the selected content. Keep row order stable during a selection.
+One selection model per window owns both endpoints. Text buffers display the selection and supply glyph positions. BBUI checks component change summaries before rebuilding its list of text leaves. Assistant endpoints track a part ID and nearby text so they can follow a message when it moves or a streaming part becomes formatted text. If a selected part or keyed row disappears, BBUI clears the range. Repeated passages in a rewritten part can be ambiguous.
 
-VirtualList::view now takes a repeatable Fn callback with Send + Sync + 'static bounds. Use a move closure with owned data or an Arc instead of borrowing a local collection. Keep side effects out of row construction. Browser accessibility and native browser Find still see a canvas.
+Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the active endpoint and Shift extends the range. Ctrl or Command with Left and Right moves by word. Home and End move to visual line edges. Add Ctrl or Command to jump to the first or last text in the scope. Escape collapses the selection. Unmounted rows use logical text positions until layout becomes available.
+
+### Virtual row identity and text
+
+VirtualList supports selection and copying across unmounted rows by default. Keep the order stable for index-based lists. For changing data call `list.set_keys(ids)` with unique u64 IDs in display order before rendering and whenever the order changes. This replaces the previous order and row count. Calling `resize` with a different count returns to index-based identity.
+
+`view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. For expensive rows, `view_with_text` retains only the text callback. The visual builder can borrow local state. Return the nonempty selectable labels in display order, excluding editors, buttons and nested lists.
+
+```rust
+let records = std::sync::Arc::new(vec![(42_u64, String::from("Ready"))]);
+let mut list = VirtualList::new(0, 32.);
+list.set_keys(records.iter().map(|r| r.0).collect());
+let text = records.clone();
+let rows = list.view_with_text(
+    |i| WidgetNode::label(records[i].1.clone()),
+    move |i| vec![text[i].1.clone()],
+);
+```
+
+Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
 
 ```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --keyboard
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --continuous
 python3 scripts/live_layout_tour.py --continuous
 ```

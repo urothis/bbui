@@ -78,6 +78,7 @@ impl InlinePress {
 }
 
 pub fn process_routed_widget_events(world: &mut World) {
+    selection::refresh(world);
     let events = world
         .get_resource::<UiRoutedEvents>()
         .map(|events| events.events.clone())

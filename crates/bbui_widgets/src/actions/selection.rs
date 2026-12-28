@@ -1,12 +1,20 @@
 //! Project logical selection endpoints onto the currently mounted text buffers.
+mod navigation;
+#[cfg(test)]
+mod tests;
+mod topology;
 use super::*;
 use crate::document::{CodeBody, CodeLine, DocumentBlock, SelectableText};
 use bbui_core::UiChildren;
 use bbui_layout::UiScroll;
+pub(super) use topology::refresh;
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::document::SelectionScope;
+use crate::document::{SelectionPart, SelectionScope};
+use crate::virtual_list::{RevealRow, RowKeys};
 use crate::virtual_list::{Row, RowSource};
+use bevy_ecs::change_detection::Tick;
+use std::sync::Arc;
 
 // Row, text leaf within the row, UTF-8 byte offset. The first two
 // coordinates remain valid across changes to the mounted viewport.
@@ -16,6 +24,7 @@ struct Leaf {
     row: usize,
     index: usize,
     entity: Entity,
+    part: Option<(u64, usize)>,
 }
 impl Leaf {
     fn point(self, byte: usize) -> Point {
@@ -24,13 +33,19 @@ impl Leaf {
 }
 
 #[derive(Debug)]
-pub(super) struct Selection {
+pub(super) struct SelectionModel {
     owner: Entity,
     scope: Option<Entity>,
     leaves: Vec<Leaf>,
     anchor: Point,
     end: Point,
     pointer: Option<[f32; 2]>,
+    keys: Option<Arc<RowKeys>>,
+    cache: bbui_core::UiComponentSummaryCache,
+    last: Tick,
+    reveal: bool,
+    bookmarks: [Option<topology::Bookmark>; 2],
+    columns: [bevy_ecs::component::ComponentId; 5],
 }
 
 fn scope(world: &World, mut e: Entity) -> Option<Entity> {
@@ -45,11 +60,16 @@ fn scope(world: &World, mut e: Entity) -> Option<Entity> {
 
 fn mounted(world: &World, root: Entity) -> Vec<Leaf> {
     let mut out = Vec::new();
-    let mut stack = vec![(root, 0)];
+    let mut stack = vec![(root, 0, None)];
     let mut index = 0;
-    while let Some((e, mut row)) = stack.pop() {
+    let mut local = 0;
+    while let Some((e, mut row, mut part)) = stack.pop() {
         if e != root && world.get::<SelectionScope>(e).is_some() {
             continue;
+        }
+        if let Some(SelectionPart(id)) = world.get::<SelectionPart>(e) {
+            part = Some(*id);
+            local = 0;
         }
         if let Some(Row(i)) = world.get::<Row>(e) {
             row = *i;
@@ -60,10 +80,12 @@ fn mounted(world: &World, root: Entity) -> Vec<Leaf> {
                 row,
                 index,
                 entity: e,
+                part: part.map(|id| (id, local)),
             });
             index += 1;
+            local += 1;
         } else if let Some(children) = world.get::<UiChildren>(e) {
-            stack.extend(children.0.iter().rev().map(|&child| (child, row)));
+            stack.extend(children.0.iter().rev().map(|&child| (child, row, part)));
         }
     }
     out
@@ -123,6 +145,23 @@ fn leaves(world: &World, target: Entity) -> Vec<Entity> {
     out
 }
 
+fn collect(world: &World, scope: Option<Entity>, target: Entity) -> Vec<Leaf> {
+    if let Some(root) = scope {
+        mounted(world, root)
+    } else {
+        leaves(world, target)
+            .into_iter()
+            .enumerate()
+            .map(|(index, entity)| Leaf {
+                row: 0,
+                index,
+                entity,
+                part: None,
+            })
+            .collect()
+    }
+}
+
 fn hit(world: &World, e: Entity, p: [f32; 2]) -> usize {
     world
         .get::<UiTextLayout>(e)
@@ -130,7 +169,7 @@ fn hit(world: &World, e: Entity, p: [f32; 2]) -> usize {
         .unwrap_or_default()
 }
 
-impl Selection {
+impl SelectionModel {
     fn clear(&self, world: &mut World) {
         for leaf in &self.leaves {
             if let Some(mut buf) = world.get_mut::<TextBuffer>(leaf.entity)
@@ -143,6 +182,8 @@ impl Selection {
     }
     fn extend(&mut self, world: &mut World, end: Point) {
         self.end = end;
+        self.bookmarks =
+            [self.anchor, end].map(|p| topology::Bookmark::capture(world, &self.leaves, p));
         let (lo, hi) = (self.anchor.min(end), self.anchor.max(end));
         for leaf in &self.leaves {
             let Some(mut buf) = world.get_mut::<TextBuffer>(leaf.entity) else {
@@ -202,10 +243,16 @@ impl Selection {
         }
         for leaf in &self.leaves {
             let e = leaf.entity;
-            let Some(s) = world
-                .get::<TextBuffer>(e)
-                .and_then(TextBuffer::selected_text)
-            else {
+            let (lo, hi) = (self.anchor.min(self.end), self.anchor.max(self.end));
+            let Some(buf) = world.get::<TextBuffer>(e) else {
+                continue;
+            };
+            let start = leaf.point(0).max(lo);
+            let end = leaf.point(buf.len_bytes()).min(hi);
+            if start >= end {
+                continue;
+            }
+            let Some(s) = buf.as_str().get(start.2..end.2) else {
                 continue;
             };
             let line = world.get::<CodeLine>(e).and_then(|c| {
@@ -226,13 +273,13 @@ impl Selection {
     }
 }
 
-fn take(world: &mut World, w: Entity) -> Option<Selection> {
+fn take(world: &mut World, w: Entity) -> Option<SelectionModel> {
     world
         .resource_mut::<WidgetInteractionState>()
         .selections
         .remove(&w)
 }
-fn put(world: &mut World, w: Entity, s: Selection) {
+fn put(world: &mut World, w: Entity, s: SelectionModel) {
     world
         .resource_mut::<WidgetInteractionState>()
         .selections
@@ -253,19 +300,7 @@ pub(super) fn begin(
         return false;
     }
     let scope = scope(world, target);
-    let leaves = if let Some(root) = scope {
-        mounted(world, root)
-    } else {
-        leaves(world, target)
-            .into_iter()
-            .enumerate()
-            .map(|(index, entity)| Leaf {
-                row: 0,
-                index,
-                entity,
-            })
-            .collect()
-    };
+    let leaves = collect(world, scope, target);
     let Some(leaf) = leaves.iter().find(|leaf| leaf.entity == target) else {
         return false;
     };
@@ -273,13 +308,27 @@ pub(super) fn begin(
     let anchor = old
         .filter(|prev| shift && prev.scope == scope && (scope.is_some() || prev.leaves == leaves))
         .map_or(point, |prev| prev.anchor);
-    let mut s = Selection {
+    let mut s = SelectionModel {
         owner: target,
         scope,
         leaves,
         anchor,
         end: anchor,
         pointer: None,
+        keys: scope
+            .and_then(|r| world.get::<RowSource>(r))
+            .and_then(|source| source.keys.clone()),
+        cache: Default::default(),
+        last: world.read_change_tick(),
+        reveal: false,
+        bookmarks: [None, None],
+        columns: [
+            world.register_component::<UiChildren>(),
+            world.register_component::<SelectableText>(),
+            world.register_component::<RowSource>(),
+            world.register_component::<SelectionPart>(),
+            world.register_component::<crate::Label>(),
+        ],
     };
     s.extend(world, point);
     put(world, w, s);
@@ -293,6 +342,7 @@ pub(super) fn drag(world: &mut World, w: Entity, target: Entity, p: [f32; 2]) ->
         return false;
     };
     s.pointer = Some(p);
+    s.reveal = false;
     let end = s.at(world, p);
     s.extend(world, end);
     put(world, w, s);
@@ -380,31 +430,22 @@ pub(super) fn shortcut(
     let Some(mut s) = take(world, w) else {
         return false;
     };
-    let mut handled = false;
-    if m.control || m.super_key {
-        if key == UiKeyCode::C && (s.anchor.0, s.anchor.1) != (s.end.0, s.end.1) {
-            let text = s.copy(world);
-            if !text.is_empty() {
-                out.push(WidgetEvent::ClipboardWrite { target: e, text });
-            }
-            handled = true;
-        } else if key == UiKeyCode::A {
-            s.anchor = (0, 0, 0);
-            let end = if let Some(source) = s.scope.and_then(|root| world.get::<RowSource>(root)) {
-                (source.count.saturating_sub(1), usize::MAX, usize::MAX)
-            } else if let Some(last) = s.leaves.last() {
-                last.point(
-                    world
-                        .get::<TextBuffer>(last.entity)
-                        .map_or(0, TextBuffer::len_bytes),
-                )
-            } else {
-                s.anchor
-            };
-            s.extend(world, end);
-            handled = true;
+    let primary = m.control || m.super_key;
+    let handled = if primary && key == UiKeyCode::C {
+        let text = s.copy(world);
+        if !text.is_empty() {
+            out.push(WidgetEvent::ClipboardWrite { target: e, text });
         }
-    }
+        true
+    } else if primary && key == UiKeyCode::A {
+        if let (Some(first), Some(last)) = (s.edge(world, false), s.edge(world, true)) {
+            s.anchor = first;
+            s.extend(world, last);
+        }
+        true
+    } else {
+        s.navigate(world, key, m)
+    };
     put(world, w, s);
     handled
 }
@@ -414,23 +455,15 @@ pub(super) fn tick(world: &mut World) {
     let windows: Vec<_> = world
         .resource::<WidgetInteractionState>()
         .selections
-        .keys()
-        .copied()
+        .iter()
+        .filter_map(|(&w, s)| (s.reveal || s.pointer.is_some()).then_some(w))
         .collect();
     for w in windows {
         let Some(mut s) = take(world, w) else {
             continue;
         };
-        if world.get::<SelectableText>(s.owner).is_none() {
-            s.clear(world);
-            continue;
-        }
-        if let Some(root) = s.scope {
-            let current = mounted(world, root);
-            if current != s.leaves {
-                s.leaves = current;
-                s.extend(world, s.end);
-            }
+        if s.reveal {
+            s.reveal_end(world);
         }
         if let Some(p) = s.pointer {
             let dt = world

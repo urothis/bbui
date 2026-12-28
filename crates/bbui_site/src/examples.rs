@@ -72,11 +72,26 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     .with_key("signal")
                     .with_width(Fill(1.)),
             );
-            items.push(s.list.view(|i|{
-                let mut row=vec![N::label(format!("Entry {:05}",i+1)).bold()];
-                if i%3==0 {row.push(N::wrapped_label("This entry adds a second line. Resize the window to remeasure the visible rows.").muted().text_sm());}
+            fn entry_text(i: usize) -> Vec<String> {
+                let mut labels = vec![format!("Entry {:05}", i + 1)];
+                if i.is_multiple_of(3) {
+                    labels.push("This entry adds a second line. Resize the window to remeasure the visible rows.".into());
+                }
+                labels
+            }
+            let row = |i| {
+                let mut labels = entry_text(i).into_iter();
+                let mut row = vec![N::label(labels.next().unwrap_or_default()).bold()];
+                if let Some(detail) = labels.next() {
+                    row.push(N::wrapped_label(detail).muted().text_sm());
+                }
                 N::column(row).p(2).gap(1)
-            }).with_key("demo-list").with_height(Px(285.)));
+            };
+            items.push(
+                s.list.view_with_text(row, entry_text)
+                    .with_key("demo-list")
+                    .with_height(Px(285.)),
+            );
         }
         "selection-surface" => items.push(
             Markdown::new("**BBUI** keeps the original text available for [selection](live-layout.md) and copying.")

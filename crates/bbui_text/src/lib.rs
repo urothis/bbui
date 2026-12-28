@@ -192,7 +192,8 @@ pub fn process_text_events(world: &mut World) {
                 pressed: true,
                 modifiers,
                 ..
-            } => {
+            } if world.get::<bbui_core::UiSelectionAnchor>(target).is_none() => {
+                // Document buffers are projections. Their selection model owns navigation.
                 process_key(world, target, key, modifiers, edit_time);
             }
             _ => {}

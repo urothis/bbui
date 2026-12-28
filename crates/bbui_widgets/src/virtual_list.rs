@@ -12,14 +12,39 @@ use std::ops::Range;
 #[derive(Component, Clone, Debug, PartialEq)]
 pub(crate) struct Row(pub usize);
 
+/// Keyboard navigation may jump to an unmounted row before the next sync.
+#[derive(Component)]
+pub(crate) struct RevealRow(pub usize);
+
 use crate::document::{CodeLine, CodePanel, SelectableText, SelectionScope};
+use std::collections::HashMap;
 use std::sync::Arc;
+#[derive(Debug)]
+pub(crate) struct RowKeys {
+    ids: Vec<u64>,
+    positions: HashMap<u64, usize>,
+}
+impl RowKeys {
+    pub fn id(&self, i: usize) -> Option<u64> {
+        self.ids.get(i).copied()
+    }
+    pub fn position(&self, id: u64) -> Option<usize> {
+        self.positions.get(&id).copied()
+    }
+}
+#[derive(Clone)]
+enum Content {
+    Automatic(Arc<dyn Fn(usize) -> N + Send + Sync>),
+    Text(Arc<dyn Fn(usize) -> Vec<String> + Send + Sync>),
+}
 
 // Recreate only the requested rows on copy. No offscreen entities or layout.
 #[derive(Component, Clone)]
+#[component(summary_tick)]
 pub(crate) struct RowSource {
     pub count: usize,
-    render: Arc<dyn Fn(usize) -> N + Send + Sync>,
+    pub keys: Option<Arc<RowKeys>>,
+    content: Content,
 }
 impl std::fmt::Debug for RowSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -30,7 +55,17 @@ impl std::fmt::Debug for RowSource {
 }
 impl PartialEq for RowSource {
     fn eq(&self, rhs: &Self) -> bool {
-        self.count == rhs.count && Arc::ptr_eq(&self.render, &rhs.render)
+        self.count == rhs.count
+            && match (&self.keys, &rhs.keys) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+            && match (&self.content, &rhs.content) {
+                (Content::Automatic(a), Content::Automatic(b)) => Arc::ptr_eq(a, b),
+                (Content::Text(a), Content::Text(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
     }
 }
 
@@ -57,62 +92,73 @@ fn prepare(node: &mut N) {
     }
 }
 impl RowSource {
-    fn row(&self, index: usize) -> N {
-        let mut node = (self.render)(index);
+    pub fn fragments(&self, row: usize) -> Vec<(String, usize)> {
+        if row >= self.count {
+            return Vec::new();
+        }
+        let render = match &self.content {
+            Content::Text(text) => {
+                return text(row)
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| (s, 1))
+                    .collect();
+            }
+            Content::Automatic(render) => render,
+        };
+        let mut node = render(row);
         prepare(&mut node);
-        node
+        let mut fragments = Vec::new();
+        let mut stack = vec![&node];
+
+        let mut previous = None;
+        let mut group = 0;
+        while let Some(n) = stack.pop() {
+            if n.component::<SelectionScope>().is_some() {
+                continue;
+            }
+            if n.component::<CodePanel>().is_some() {
+                group += 1;
+            }
+            if n.component::<SelectableText>().is_some()
+                && let crate::WidgetSpec::Label { text, .. } = &n.spec
+            {
+                let line = n.component::<CodeLine>().map(|c| (group, c.0));
+                let breaks = match (previous, line) {
+                    (Some((g, i)), Some((h, j))) if g == h && j >= i => j - i,
+                    _ => 1,
+                };
+                fragments.push((text.clone(), breaks));
+                previous = line;
+            } else {
+                stack.extend(n.children.iter().rev());
+            }
+        }
+        fragments
     }
     pub fn copy(&self, start: (usize, usize, usize), end: (usize, usize, usize)) -> String {
         let mut result = String::new();
-        for row in start.0..=end.0.min(self.count.saturating_sub(1)) {
-            if row >= self.count {
-                break;
-            }
-            let node = self.row(row);
-            let mut stack = vec![&node];
-            let mut ordinal = 0;
-            let mut previous = None;
-            let mut group = 0;
-            while let Some(n) = stack.pop() {
-                if n.component::<SelectionScope>().is_some() {
+        for row in start.0..end.0.saturating_add(1).min(self.count) {
+            for (index, (text, breaks)) in self.fragments(row).into_iter().enumerate() {
+                let key = (row, index);
+                if key < (start.0, start.1) || key > (end.0, end.1) {
                     continue;
                 }
-                if n.component::<CodePanel>().is_some() {
-                    group += 1;
-                }
-                if n.component::<SelectableText>().is_some()
-                    && let crate::WidgetSpec::Label { text, .. } = &n.spec
-                {
-                    let key = (row, ordinal);
-                    ordinal += 1;
-                    if key < (start.0, start.1) || key > (end.0, end.1) {
-                        continue;
-                    }
-                    let a = if key == (start.0, start.1) {
-                        start.2
-                    } else {
-                        0
-                    };
-                    let b = if key == (end.0, end.1) {
-                        end.2.min(text.len())
-                    } else {
-                        text.len()
-                    };
-                    let Some(slice) = text.get(a..b).filter(|s| !s.is_empty()) else {
-                        continue;
-                    };
-                    let line = n.component::<CodeLine>().map(|c| (group, c.0));
+                let a = if key == (start.0, start.1) {
+                    start.2
+                } else {
+                    0
+                };
+                let b = if key == (end.0, end.1) {
+                    end.2.min(text.len())
+                } else {
+                    text.len()
+                };
+                if let Some(slice) = text.get(a..b).filter(|s| !s.is_empty()) {
                     if !result.is_empty() {
-                        let breaks = match (previous, line) {
-                            (Some((g, i)), Some((h, j))) if g == h && j >= i => j - i,
-                            _ => 1,
-                        };
                         result.extend(std::iter::repeat_n('\n', breaks));
                     }
                     result.push_str(slice);
-                    previous = line;
-                } else {
-                    stack.extend(n.children.iter().rev());
                 }
             }
         }
@@ -132,6 +178,7 @@ pub struct VirtualList {
     follow: bool,
     jump: Option<usize>,
     focused: Option<usize>,
+    keys: Option<Arc<RowKeys>>,
 }
 impl VirtualList {
     pub fn new(count: usize, estimate: f32) -> Self {
@@ -150,6 +197,7 @@ impl VirtualList {
             follow: false,
             jump: None,
             focused: None,
+            keys: None,
         };
         list.resize(count);
         list
@@ -163,9 +211,46 @@ impl VirtualList {
         self.jump = Some(usize::MAX);
         self
     }
+    /// Replace the row order with unique stable IDs. Preserve measured heights,
+    /// focused rows and selection across insertions and moves.
+    pub fn set_keys(&mut self, ids: Vec<u64>) {
+        let positions: HashMap<_, _> = ids
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, id)| (id, i))
+            .collect();
+        assert_eq!(positions.len(), ids.len(), "virtual row IDs must be unique");
+        let old = self.keys.take();
+        self.focused = self
+            .focused
+            .and_then(|i| positions.get(&old.as_ref()?.id(i)?).copied());
+        let heights = ids
+            .iter()
+            .map(|&id| {
+                old.as_ref()
+                    .and_then(|k| k.position(id))
+                    .and_then(|i| self.heights.get(i))
+                    .copied()
+                    .unwrap_or(self.estimate)
+            })
+            .collect();
+        let was_end = self.offset + self.viewport[1] >= self.total_height() - 1.;
+        self.heights = heights;
+        self.rebuild_sums(was_end);
+        self.keys = Some(Arc::new(RowKeys { ids, positions }));
+    }
     pub fn resize(&mut self, count: usize) {
+        if self.heights.len() != count {
+            self.keys = None;
+            self.focused = self.focused.filter(|&i| i < count);
+        }
         let was_end = self.offset + self.viewport[1] >= self.total_height() - 1.;
         self.heights.resize(count, self.estimate);
+        self.rebuild_sums(was_end);
+    }
+    fn rebuild_sums(&mut self, was_end: bool) {
+        let count = self.heights.len();
         self.sums.clear();
         self.sums.push(0.);
         self.sums.extend_from_slice(&self.heights);
@@ -244,6 +329,16 @@ impl VirtualList {
             return false;
         };
         let previous = self.visible();
+        if let Some(RevealRow(i)) = world.entity_mut(root).take::<RevealRow>() {
+            self.scroll_to(i);
+        }
+        let prior_keys = world.get::<RowSource>(root).and_then(|s| s.keys.clone());
+        let next_keys = self.keys.clone();
+        let remap = |i: usize| match (&prior_keys, &next_keys) {
+            (Some(old), Some(new)) => new.position(old.id(i)?),
+            (None, None) => Some(i),
+            _ => None,
+        };
         // Preserve one offscreen keyed subtree, even when the focused control is nested.
         let focused = world
             .get_resource::<UiFocus>()
@@ -256,7 +351,7 @@ impl VirtualList {
                 for _ in 0..world.entities().len() {
                     let parent = world.get::<UiParent>(node)?.0;
                     if parent == root {
-                        return world.get::<Row>(node).map(|row| row.0);
+                        return remap(world.get::<Row>(node)?.0);
                     }
                     node = parent;
                 }
@@ -276,8 +371,9 @@ impl VirtualList {
             for &child in &children.0 {
                 if let (Some(Row(index)), Some(layout)) =
                     (world.get::<Row>(child), world.get::<UiLayoutResult>(child))
+                    && let Some(i) = remap(*index)
                 {
-                    changed |= self.measure(*index, layout.rect.height);
+                    changed |= self.measure(i, layout.rect.height);
                 }
             }
         }
@@ -301,15 +397,34 @@ impl VirtualList {
             scroll.offset[1] = self.offset;
         }
         changed
+            || match (&prior_keys, &self.keys) {
+                (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+                (None, None) => false,
+                _ => true,
+            }
             || previous != self.visible()
             || old_focus.is_some_and(|i| Some(i) != focused && !previous.contains(&i))
     }
     /// Render rows on demand. The callback must be repeatable, including for
     /// unmounted rows requested by Copy. Capture owned data or an Arc.
     pub fn view(&self, render: impl Fn(usize) -> N + Send + Sync + 'static) -> N {
+        let render = Arc::new(render);
+        self.build(|i| render(i), Content::Automatic(render.clone()))
+    }
+    /// Supply selectable label strings in display order, excluding controls.
+    /// Only the text provider is retained. The visual builder may borrow local state.
+    pub fn view_with_text(
+        &self,
+        render: impl FnMut(usize) -> N,
+        text: impl Fn(usize) -> Vec<String> + Send + Sync + 'static,
+    ) -> N {
+        self.build(render, Content::Text(Arc::new(text)))
+    }
+    fn build(&self, mut render: impl FnMut(usize) -> N, content: Content) -> N {
         let source = RowSource {
             count: self.heights.len(),
-            render: Arc::new(render),
+            keys: self.keys.clone(),
+            content,
         };
         let range = self.visible();
         let extra = self
@@ -335,12 +450,21 @@ impl VirtualList {
                 ));
             }
             children.push(
-                N::column([source.row(i)])
-                    .with_key(format!("virtual-{i}"))
-                    .with_component(Row(i))
-                    .with_component(bbui_core::UiRetainFocus)
-                    .with_gap(0.)
-                    .with_width(Fill(1.)),
+                N::column([{
+                    let mut node = render(i);
+                    prepare(&mut node);
+                    node
+                }])
+                .with_key(
+                    self.keys
+                        .as_ref()
+                        .and_then(|k| k.id(i))
+                        .map_or_else(|| format!("virtual-{i}"), |id| format!("virtual-id-{id}")),
+                )
+                .with_component(Row(i))
+                .with_component(bbui_core::UiRetainFocus)
+                .with_gap(0.)
+                .with_width(Fill(1.)),
             );
             cursor = i + 1;
         }

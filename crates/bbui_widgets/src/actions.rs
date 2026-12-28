@@ -276,7 +276,7 @@ struct PanelReorderGesture {
 
 #[derive(Resource, Debug, Default)]
 pub struct WidgetInteractionState {
-    selections: HashMap<Entity, selection::Selection>,
+    selections: HashMap<Entity, selection::SelectionModel>,
     link_presses: HashMap<Entity, events::InlinePress>,
     modifiers: HashMap<Entity, UiModifiers>,
     pressed_buttons: HashMap<Entity, Entity>,

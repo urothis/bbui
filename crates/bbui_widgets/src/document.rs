@@ -211,7 +211,12 @@ pub(crate) struct SelectionScope;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CodePanel;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
 pub struct SelectableText;
+
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[component(summary_tick)]
+pub(crate) struct SelectionPart(pub u64);
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CodeLine(pub usize);
 

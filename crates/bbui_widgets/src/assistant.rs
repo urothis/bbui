@@ -2806,6 +2806,7 @@ fn part_node(
         _ => UiLength::Fill(1.0),
     };
     node.with_key(format!("part-{}", part.id.0))
+        .with_component(crate::document::SelectionPart(part.id.0))
         .with_width(width)
 }
 
