@@ -142,12 +142,30 @@ impl RichText {
                 && span.link.is_none()
                 && span.face.is_none()
             {
-                return N::wrapped_label(&span.text)
+                return selectable_label(N::wrapped_label(&span.text))
                     .with_style(style(span))
                     .with_width(Fill(1.))
                     .with_role(doc.role(role));
             }
         }
+        let (text, runs, links) = self.shape_input(doc, size, ordinal);
+        let mut label = N::wrapped_label(text)
+            .text_size(size)
+            .with_width(Fill(1.))
+            .with_component(runs)
+            .with_role(doc.role(role));
+        if self.spans.iter().any(|s| s.code) {
+            label = label.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
+        }
+        with_links(selectable_label(label), links)
+    }
+
+    fn shape_input(
+        &self,
+        doc: &Markdown,
+        size: f32,
+        ordinal: &mut usize,
+    ) -> (String, bbui_text::UiTextRuns, Vec<N>) {
         let mut text = String::new();
         let mut runs = bbui_text::UiTextRuns::default();
         let mut links = vec![];
@@ -169,6 +187,7 @@ impl RichText {
                     .view()
                     .with_role(doc.role("markdown-link"))
                     .with_component(InlineLink(start..text.len()))
+                    .with_hit_test_excluded()
                     .absolute(Default::default())
                     .with_width(Px(1.))
                     .with_height(Px(1.));
@@ -179,22 +198,27 @@ impl RichText {
                 links.push(link);
             }
         }
-        let mut label = N::wrapped_label(text)
-            .text_size(size)
-            .with_width(Fill(1.))
-            .with_component(runs)
-            .with_role(doc.role(role));
-        if self.spans.iter().any(|s| s.code) {
-            label = label.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
-        }
-        if links.is_empty() {
-            return label;
-        }
-        N::column(std::iter::once(label).chain(links))
-            .with_width(Fill(1.))
-            .with_gap(0.)
+        (text, runs, links)
     }
 }
+
+fn selectable_label(node: N) -> N {
+    node.with_component(UiReadOnly)
+        .with_component(bbui_text::UiExternalClipboard)
+        .with_component(bbui_text::UiMultiline)
+        .with_component(bbui_core::UiFocusable)
+        .with_component(bbui_core::UiTabIndex(-1))
+}
+
+fn with_links(label: N, links: Vec<N>) -> N {
+    if links.is_empty() {
+        return label;
+    }
+    N::column(std::iter::once(label).chain(links))
+        .with_width(Fill(1.))
+        .with_gap(0.)
+}
+
 fn text_run(span: &TextSpan, doc: &Markdown, size: f32, end: usize) -> bbui_text::UiTextRun {
     let mut font = bbui_text::ui_default_text_font(span.size.unwrap_or(size));
     if span.strong {
@@ -227,22 +251,14 @@ fn text_run(span: &TextSpan, doc: &Markdown, size: f32, end: usize) -> bbui_text
     }
 }
 fn selectable_rich(rich: &RichText, doc: &Markdown, height: f32) -> N {
-    let mut text = String::new();
-    let mut runs = bbui_text::UiTextRuns::default();
-    for span in &rich.spans {
-        if span.text.is_empty() {
-            continue;
-        }
-        text.push_str(&span.text);
-        runs.0.push(text_run(span, doc, doc.size, text.len()));
-    }
+    let (text, runs, links) = rich.shape_input(doc, doc.size, &mut 0);
     let mut node = selectable(text, height)
         .text_size(doc.size)
         .with_component(runs);
     if rich.spans.iter().any(|span| span.code) {
         node = node.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
     }
-    node
+    with_links(node, links)
 }
 fn selectable(text: String, height: f32) -> N {
     N::text_area("", text)
@@ -342,7 +358,7 @@ impl<'a> Markdown<'a> {
         self
     }
     /// One read-only shaped buffer supports continuous selection across styles and paragraphs.
-    /// Links are selectable text here. Use view for interactive navigation.
+    /// Press and release on a link to activate it, or drag to select across it.
     pub fn selectable(&self, height: f32) -> N {
         selectable_rich(&self.selection_text(), self, height)
     }
@@ -773,7 +789,9 @@ mod tests {
         let text = doc.plain_text();
         assert_eq!(text, "Bold β, old and code.\nNext\n");
         let node = doc.selectable(110.);
-        let runs = node.component::<bbui_text::UiTextRuns>().unwrap();
+        let runs = node.children[0]
+            .component::<bbui_text::UiTextRuns>()
+            .unwrap();
         assert!(runs.valid_for(&text));
         assert!(
             runs.0
@@ -792,7 +810,9 @@ mod tests {
             .link("β", "guide")
             .strong(" now");
         assert_eq!(text.plain_text(), "See β now");
-        let selected = text.selectable(60.);
+        let surface = text.selectable(60.);
+        let selected = &surface.children[0];
+        assert!(surface.children[1].hit_test_exclude);
         assert!(selected.component::<UiReadOnly>().is_some());
         let runs = selected.component::<bbui_text::UiTextRuns>().unwrap();
         assert!(runs.valid_for(&text.plain_text()));
@@ -832,30 +852,55 @@ pub fn link_at(
     })
 }
 
+#[derive(Component, PartialEq)]
+pub(crate) struct LinkGeometry {
+    pub fragments: Vec<bbui_layout::Rect>,
+    pub hovered: bool,
+}
+
 pub(crate) fn sync_links(world: &mut World) {
-    let mut q = world.query::<(bevy_ecs::entity::Entity, &InlineLink, &bbui_core::UiParent)>();
+    use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiFocus, UiHitBox, UiParent};
+    use bbui_layout::{Rect, UiLayoutResult};
+    let mut q = world.query::<(bevy_ecs::entity::Entity, &InlineLink, &UiParent)>();
     let updates = q
         .iter(world)
         .filter_map(|(entity, link, parent)| {
-            let label = *world.get::<bbui_core::UiChildren>(parent.0)?.0.first()?;
-            let r = world
+            let label = *world.get::<UiChildren>(parent.0)?.0.first()?;
+            let bounds = world.get::<UiLayoutResult>(label)?;
+            let fragments: Vec<_> = world
                 .get::<bbui_text::UiTextLayout>(label)?
                 .range_rects(link.0.clone())
                 .into_iter()
-                .next()?;
-            Some((entity, bbui_layout::Rect::new(r.x, r.y, r.width, r.height)))
+                .filter_map(|r| Rect::new(r.x, r.y, r.width, r.height).intersection(bounds.rect))
+                .collect();
+            let hovered = world
+                .get_resource::<UiFocus>()
+                .and_then(|f| f.state(bounds.window))
+                .filter(|s| s.hovered == Some(label) && s.captured.is_none())
+                .and_then(|s| s.pointer_position)
+                .is_some_and(|[x, y]| fragments.iter().any(|r| r.contains(x, y)));
+            Some((entity, LinkGeometry { fragments, hovered }))
         })
         .collect::<Vec<_>>();
-    for (e, rect) in updates {
-        if let Some(mut hit) = world.get_mut::<bbui_core::UiHitBox>(e)
-            && hit.rect != rect
-        {
-            hit.rect = rect;
+    for (e, geometry) in updates {
+        // The proxy stays in the tab order. Only the text surface participates in hit testing.
+        if let Some(&rect) = geometry.fragments.first() {
+            if let Some(mut hit) = world.get_mut::<UiHitBox>(e)
+                && hit.rect != rect
+            {
+                hit.rect = rect;
+            }
+            if let Some(mut result) = world.get_mut::<UiLayoutResult>(e)
+                && result.rect != rect
+            {
+                result.rect = rect;
+            }
         }
-        if let Some(mut result) = world.get_mut::<bbui_layout::UiLayoutResult>(e)
-            && result.rect != rect
-        {
-            result.rect = rect;
+        if world.get::<LinkGeometry>(e) != Some(&geometry) {
+            world.entity_mut(e).insert(geometry);
+            if let Some(mut dirty) = world.get_resource_mut::<UiDirty>() {
+                dirty.mark(UiDirtyDomain::Paint, e);
+            }
         }
     }
 }

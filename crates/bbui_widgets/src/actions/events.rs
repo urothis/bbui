@@ -65,11 +65,24 @@ fn hover_button_status(world: &mut World, window: Entity, target: Entity) {
     button_status(world, target, status);
 }
 
+/// Keep pointer capture on the shaped text. Buttons supply only navigation and accessibility.
+#[derive(Debug)]
+pub(super) struct InlinePress {
+    link: Entity,
+    start: [f32; 2],
+}
+impl InlinePress {
+    fn inside_slop(&self, point: [f32; 2]) -> bool {
+        (self.start[0] - point[0]).hypot(self.start[1] - point[1]) < 4.
+    }
+}
+
 pub fn process_routed_widget_events(world: &mut World) {
     let events = world
         .get_resource::<UiRoutedEvents>()
         .map(|events| events.events.clone())
         .unwrap_or_default();
+    let mut released_links = HashMap::new();
     let mut suppress_checkbox_clicks = HashSet::new();
     let mut suppress_menu_clicks = HashSet::new();
     let mut suppress_color_ramp_clicks = HashSet::new();
@@ -133,6 +146,18 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .get(&window)
                     .copied()
                     .unwrap_or_default();
+                let link = crate::document::link_at(world, target, position);
+                let presses = &mut world.resource_mut::<WidgetInteractionState>().link_presses;
+                presses.remove(&window);
+                if let Some(link) = link.filter(|_| !modifiers.shift) {
+                    presses.insert(
+                        window,
+                        InlinePress {
+                            link,
+                            start: position,
+                        },
+                    );
+                }
                 place_text_caret(world, target, position, modifiers.shift);
                 begin_color_ramp_pointer(world, window, target, position);
                 begin_hsv_color_pointer(world, window, target, position);
@@ -205,6 +230,11 @@ pub fn process_routed_widget_events(world: &mut World) {
             } if dragging => {
                 update_menu_pointer(world, target, window, position, true);
                 // PointerDown positioned the selection anchor. A drag extends it even without Shift.
+                // Once the core drag threshold is crossed, returning to the link cannot activate it.
+                world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window);
                 place_text_caret(world, target, position, true);
                 update_color_ramp_drag(world, window, position);
                 update_hsv_color_drag(world, window, position);
@@ -231,6 +261,18 @@ pub fn process_routed_widget_events(world: &mut World) {
                 cancelled,
                 ..
             } => {
+                if let Some(press) = world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window)
+                    && !cancelled
+                {
+                    if press.inside_slop(position) {
+                        released_links.insert(window, press.link);
+                    } else {
+                        place_text_caret(world, target, position, true);
+                    }
+                }
                 release_pressed_button(world, window);
                 if !cancelled
                     && world
@@ -396,6 +438,10 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
             }
             UiRoutedEvent::PointerCancel { window, .. } => {
+                world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window);
                 release_pressed_button(world, window);
                 cancel_gestures(world, window, &mut emitted)
             }
@@ -410,7 +456,15 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
-                let target = crate::document::link_at(world, target, position).unwrap_or(target);
+                let released = released_links.remove(&window);
+                let target = if let Some(link) = crate::document::link_at(world, target, position) {
+                    if Some(link) != released {
+                        continue;
+                    }
+                    link
+                } else {
+                    target
+                };
                 if let Some(owner) = popover_trigger_owner(world, target)
                     && let Some(panel) = world.get::<PopoverPanel>(owner)
                 {
