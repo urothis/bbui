@@ -160,6 +160,64 @@ fn restore(
     }
 }
 
+/// Only override a window cursor while BBUI owns a text or link hit.
+#[derive(Component)]
+struct SavedCursor(Option<bevy::window::CursorIcon>);
+
+pub(crate) fn text_cursor(world: &mut World) {
+    use bbui_widgets::{
+        TextArea, TextField,
+        document::{Hyperlink, SelectableText, link_at},
+    };
+    use bevy::window::{CursorIcon, SystemCursorIcon};
+    let windows: Vec<_> = world
+        .query_filtered::<Entity, With<Window>>()
+        .iter(world)
+        .collect();
+    for window in windows {
+        let icon = world
+            .resource::<bbui_core::UiFocus>()
+            .state(window)
+            .and_then(|state| {
+                let e = state.captured.or(state.hovered)?;
+                if world.get::<Hyperlink>(e).is_some() {
+                    return Some(SystemCursorIcon::Pointer);
+                }
+                if world.get::<SelectableText>(e).is_none()
+                    && world.get::<TextField>(e).is_none()
+                    && world.get::<TextArea>(e).is_none()
+                {
+                    return None;
+                }
+                if state.captured.is_none()
+                    && state
+                        .pointer_position
+                        .and_then(|p| link_at(world, e, p))
+                        .is_some()
+                {
+                    Some(SystemCursorIcon::Pointer)
+                } else {
+                    Some(SystemCursorIcon::Text)
+                }
+            });
+        if let Some(icon) = icon {
+            let current = world.get::<CursorIcon>(window).cloned();
+            if world.get::<SavedCursor>(window).is_none() {
+                world
+                    .entity_mut(window)
+                    .insert(SavedCursor(current.clone()));
+            }
+            if current.as_ref().and_then(CursorIcon::as_system) != Some(&icon) {
+                world.entity_mut(window).insert(CursorIcon::System(icon));
+            }
+        } else if world.get::<SavedCursor>(window).is_some()
+            && let Some(old) = world.entity_mut(window).take::<SavedCursor>()
+        {
+            world.entity_mut(window).insert(old.0.unwrap_or_default());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -367,63 +425,5 @@ mod tests {
             app.world().get::<CursorOptions>(window).unwrap().grab_mode,
             CursorGrabMode::None
         );
-    }
-}
-
-/// Only override a window cursor while BBUI owns a text or link hit.
-#[derive(Component)]
-struct SavedCursor(Option<bevy::window::CursorIcon>);
-
-pub(crate) fn text_cursor(world: &mut World) {
-    use bbui_widgets::{
-        TextArea, TextField,
-        document::{Hyperlink, SelectableText, link_at},
-    };
-    use bevy::window::{CursorIcon, SystemCursorIcon};
-    let windows: Vec<_> = world
-        .query_filtered::<Entity, With<Window>>()
-        .iter(world)
-        .collect();
-    for window in windows {
-        let icon = world
-            .resource::<bbui_core::UiFocus>()
-            .state(window)
-            .and_then(|state| {
-                let e = state.captured.or(state.hovered)?;
-                if world.get::<Hyperlink>(e).is_some() {
-                    return Some(SystemCursorIcon::Pointer);
-                }
-                if world.get::<SelectableText>(e).is_none()
-                    && world.get::<TextField>(e).is_none()
-                    && world.get::<TextArea>(e).is_none()
-                {
-                    return None;
-                }
-                if state.captured.is_none()
-                    && state
-                        .pointer_position
-                        .and_then(|p| link_at(world, e, p))
-                        .is_some()
-                {
-                    Some(SystemCursorIcon::Pointer)
-                } else {
-                    Some(SystemCursorIcon::Text)
-                }
-            });
-        if let Some(icon) = icon {
-            let current = world.get::<CursorIcon>(window).cloned();
-            if world.get::<SavedCursor>(window).is_none() {
-                world
-                    .entity_mut(window)
-                    .insert(SavedCursor(current.clone()));
-            }
-            if current.as_ref().and_then(CursorIcon::as_system) != Some(&icon) {
-                world.entity_mut(window).insert(CursorIcon::System(icon));
-            }
-        } else if world.get::<SavedCursor>(window).is_some()
-            && let Some(old) = world.entity_mut(window).take::<SavedCursor>()
-        {
-            world.entity_mut(window).insert(old.0.unwrap_or_default());
-        }
     }
 }

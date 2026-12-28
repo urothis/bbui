@@ -260,10 +260,7 @@ mod tests {
             .spawn((
                 layout,
                 UiChildren(vec![row]),
-                UiScroll {
-                    offset: [0., 100.],
-                    ..Default::default()
-                },
+                UiScroll { offset: [0., 100.] },
             ))
             .id();
         assert!(list.sync(&mut world, root));
