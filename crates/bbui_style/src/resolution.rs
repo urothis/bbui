@@ -109,6 +109,17 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
             })
         };
         let mut target = resolve_style(theme, &sheet, role, classes, state, parent_style, inline);
+        if let Some(styles) = world.get::<UiStateStyles>(entity) {
+            for (required, values) in &styles.0 {
+                if state.contains(*required) {
+                    target.properties.extend(
+                        values.0.iter().map(|(k, v)| {
+                            (*k, resolve::resolve_theme_color_token(theme, v.clone()))
+                        }),
+                    );
+                }
+            }
+        }
         add_base_layout_values(&mut target, base_layout);
         if world
             .get::<UiTargetStyle>(entity)

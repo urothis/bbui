@@ -73,15 +73,17 @@ impl Skin {
         }
     }
     pub fn button(&self, name: &str, key: &str, selected: bool) -> N {
-        N::button(name)
-            .with_key(key.to_owned())
+        let button = N::button(name)
+            .with_key(key)
             .with_accessible_name(name)
-            .with_style(style(
-                if selected { self.accent } else { self.fg },
-                if selected { self.selected } else { self.panel },
-                14.,
-                6.,
-            ))
+            .rounded_md()
+            .text_size(14.)
+            .property(P::BorderWidth, V::Scalar(0.));
+        if selected {
+            button.primary()
+        } else {
+            button.surface().fg(bbui_style::ThemeColorToken::Text)
+        }
     }
     pub fn link(&self, text: &str, path: &str) -> N {
         self.button(text, &format!("go:{path}"), false)

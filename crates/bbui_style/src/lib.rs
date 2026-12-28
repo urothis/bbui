@@ -111,6 +111,7 @@ impl Plugin for StylePlugin {
             UiStyleState,
             UiEnabled,
             UiInlineStyle,
+            UiStateStyles,
             UiAutoAnimations,
             UiBaseLayoutNode,
             UiLayoutNode,

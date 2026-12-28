@@ -69,6 +69,10 @@ pub enum UiStyleValue {
 #[component(summary_tick)]
 pub struct UiInlineStyle(pub BTreeMap<UiStyleProperty, UiStyleValue>);
 
+/// Matching local states override the base inline style in declaration order.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+#[component(summary_tick)]
+pub struct UiStateStyles(pub Vec<(UiStyleState, UiInlineStyle)>);
 impl UiInlineStyle {
     pub fn set(&mut self, property: UiStyleProperty, value: UiStyleValue) {
         self.0.insert(property, value);

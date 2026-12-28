@@ -38,6 +38,7 @@ pub use registered::{RegisteredWidget, WidgetDefinition, WidgetPaintOwner, Widge
 mod attachment;
 pub use attachment::WidgetAttachment;
 
+mod fluent;
 mod model;
 pub(crate) use model::IntrinsicLabelText;
 pub use model::*;

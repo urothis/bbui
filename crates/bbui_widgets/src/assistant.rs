@@ -2205,11 +2205,7 @@ fn thread_node(
     } else {
         messages
     };
-    let mut title_style = UiInlineStyle::default();
-    title_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(19.0));
-    let mut meta_style = UiInlineStyle::default();
-    meta_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
-    meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
+
     let mut viewport_layout = UiLayoutNode::column(18.0);
     viewport_layout.align_items = UiAlign::Center;
     let mut composer_row = UiLayoutNode::row(0.0);
@@ -2331,9 +2327,9 @@ fn thread_node(
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
-                .with_style(title_style)
+                .text_lg()
                 .with_width(UiLength::Fill(1.0)),
-            WidgetNode::label("LOCAL DEMO").with_style(meta_style),
+            WidgetNode::label("LOCAL DEMO").muted().text_size(11.),
         ])
         .with_key("assistant-header")
         .with_height(UiLength::Px(38.0))
