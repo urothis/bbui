@@ -3,9 +3,10 @@ use bbui_layout::{Rect, UiIntrinsicSize, UiLayoutNode, UiLayoutResult, UiLayoutR
 use bbui_style::{
     StylePlugin, UiAnimationSpec, UiAutoAnimations, UiInlineStyle, UiStyleProperty, UiStyleValue,
 };
+use bbui_text::__private::TextBuffer;
 use bbui_text::{
-    BevyTextLayoutConfig, TextBuffer, TextLayout, TextRange, TextRect, UiTextLayout,
-    measure_text_intrinsics, ui_default_text_font, update_text_layouts,
+    BevyTextLayoutConfig, TextLayout, TextRange, TextRect, UiTextLayout, measure_text_intrinsics,
+    ui_default_text_font, update_text_layouts,
 };
 use bevy_app::{App, Update};
 use bevy_asset::{AssetId, Assets};

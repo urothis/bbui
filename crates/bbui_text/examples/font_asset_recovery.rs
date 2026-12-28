@@ -8,9 +8,9 @@ use std::{
 };
 
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+use bbui_text::TextDocument;
 use bbui_text::{
-    TextBuffer, TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetStatus, UiTextLayout,
-    resolve_text_font,
+    TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetStatus, UiTextLayout, resolve_text_font,
 };
 use bevy::{
     app::App, asset::AssetPlugin, prelude::MinimalPlugins, text::TextPlugin as BevyTextPlugin,
@@ -73,7 +73,7 @@ fn main() -> io::Result<()> {
         .spawn((
             UiFontAsset::new("recovery.ttf"),
             UiTextLayout::default(),
-            TextBuffer::new("A custom font with the default-font fallback"),
+            TextDocument::editor_bundle("A custom font with the default-font fallback"),
             UiLayoutNode::default(),
             UiLayoutResult {
                 window,

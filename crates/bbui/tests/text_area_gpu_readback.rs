@@ -11,7 +11,8 @@ use bbui_core::{UiChildren, UiFocus};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_render::{ClipRect, DisplayList, Primitive, UiPaint};
 use bbui_style::{Rgba, Theme, ThemeColorToken, ThemeKind};
-use bbui_text::{TextBuffer, UiTextLayout};
+use bbui_text::__private::TextBuffer;
+use bbui_text::UiTextLayout;
 use bevy::{
     app::PluginGroup,
     asset::{Assets, Handle},

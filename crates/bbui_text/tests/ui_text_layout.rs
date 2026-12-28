@@ -7,7 +7,8 @@ use bbui_layout::{
     UiLength, UiSize,
 };
 use bbui_style::{StylePlugin, UiBaseLayoutNode};
-use bbui_text::{TextBuffer, UiMultiline, UiTextLayout, measure_text_intrinsics};
+use bbui_text::__private::TextBuffer;
+use bbui_text::{UiMultiline, UiTextLayout, measure_text_intrinsics};
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
 use bevy_ecs::schedule::IntoScheduleConfigs;

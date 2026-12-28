@@ -4,7 +4,8 @@ use bbui_core::{
     TextSelection, UiEditContext, UiFocus, UiFocusable, UiHistory, UiHistoryDelegate,
     UiHistoryRestore, UiKey, UiParent, UiSelectionSnapshot, UiValue, is_interactable_in_window,
 };
-use bbui_text::{TextBuffer, UiExternalClipboard, UiReadOnly, UiTextBuffer, UiTextUndoFallback};
+use bbui_text::__private::TextBuffer;
+use bbui_text::{UiExternalClipboard, UiReadOnly, UiTextUndoFallback};
 use bevy_ecs::prelude::*;
 
 use crate::actions::{WidgetEvent, WidgetEventQueue, WidgetValue};
@@ -51,8 +52,7 @@ pub fn process_widget_undo_shortcuts(world: &mut World) {
         if world.get::<UiHistoryDelegate>(target).is_some() {
             continue;
         }
-        let text_buffer = world.get::<TextBuffer>(target).is_some()
-            || world.get::<UiTextBuffer>(target).is_some();
+        let text_buffer = world.get::<TextBuffer>(target).is_some();
         if text_buffer
             && !world
                 .get_resource::<UiTextUndoFallback>()
@@ -386,9 +386,6 @@ fn apply_value(world: &mut World, entity: Entity, value: UiValue) -> bool {
             if let Some(mut buffer) = world.get_mut::<TextBuffer>(entity) {
                 let (anchor, caret) = (buffer.anchor(), buffer.caret());
                 buffer.restore_committed_text(text, anchor, caret);
-            } else if let Some(mut buffer) = world.get_mut::<UiTextBuffer>(entity) {
-                let (anchor, caret) = (buffer.0.anchor(), buffer.0.caret());
-                buffer.0.restore_committed_text(text, anchor, caret);
             } else {
                 return false;
             }
@@ -436,12 +433,10 @@ fn restore_context(
         });
         focus.set_active(window);
     }
-    if let (Some(entity), Some(selection)) = (focused, selection) {
-        if let Some(mut buffer) = world.get_mut::<TextBuffer>(entity) {
-            buffer.set_selection(selection.anchor, selection.caret);
-        } else if let Some(mut buffer) = world.get_mut::<UiTextBuffer>(entity) {
-            buffer.0.set_selection(selection.anchor, selection.caret);
-        }
+    if let (Some(entity), Some(selection)) = (focused, selection)
+        && let Some(mut buffer) = world.get_mut::<TextBuffer>(entity)
+    {
+        buffer.set_selection(selection.anchor, selection.caret);
     }
 }
 
@@ -466,11 +461,6 @@ fn capture_context(world: &World) -> UiEditContext {
             Some(TextSelection {
                 anchor: buffer.anchor(),
                 caret: buffer.caret(),
-            })
-        } else if let Some(buffer) = world.get::<UiTextBuffer>(entity) {
-            Some(TextSelection {
-                anchor: buffer.0.anchor(),
-                caret: buffer.0.caret(),
             })
         } else {
             window
@@ -531,7 +521,6 @@ pub fn widget_history_key(world: &World, entity: Entity) -> String {
 /// application history receives the next undo command.
 pub fn is_text_edit_target(world: &World, entity: Entity) -> bool {
     world.get::<TextBuffer>(entity).is_some()
-        || world.get::<UiTextBuffer>(entity).is_some()
         || world.get::<UiExternalClipboard>(entity).is_some()
         || world.get::<UiReadOnly>(entity).is_some()
 }

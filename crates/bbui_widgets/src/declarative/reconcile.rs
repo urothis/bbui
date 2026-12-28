@@ -459,6 +459,34 @@ fn reconcile_children(
     reconcile_child_slice(world, entity, &node.children, 0)
 }
 
+/// A parser checkpoint owns the prefix. In the common append case
+/// only the final paragraph needs reconciliation, without copying siblings.
+pub(crate) fn refresh_blocks(
+    world: &mut World,
+    root: Entity,
+    first: usize,
+    blocks: &[WidgetNode],
+    isolated: bool,
+) -> Result<Entity, WidgetTreeError> {
+    if let [block] = blocks
+        && let Some(children) = world.get::<UiChildren>(root)
+        && (isolated || children.0.len() == first + 1)
+        && let Some(&last) = children.0.get(first)
+        && world
+            .get::<WidgetElement>(last)
+            .is_some_and(|old| old.spec.same_kind(&block.spec))
+        && world.get::<UiKey>(last).map(|key| &key.0) == block.key.as_ref()
+    {
+        preflight_reconcile(world, last, block)?;
+        reconcile_node(world, last, block)?;
+        return Ok(root);
+    }
+    if isolated {
+        return Err(WidgetTreeError::MissingRoot);
+    }
+    reconcile_child_slice(world, root, blocks, first)
+}
+
 // Keep the live text projection at the start of a linked paragraph.
 pub(crate) fn refresh_link_targets(
     world: &mut World,

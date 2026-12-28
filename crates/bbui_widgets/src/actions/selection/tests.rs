@@ -438,3 +438,49 @@ fn markdown_anchors_follow_repeated_words_through_formatting_and_reflow() {
         assert_eq!(s.anchor.2, 9);
     }
 }
+
+#[test]
+fn indexed_selection_refetches_evicted_rows_and_remounts_the_endpoint() {
+    use crate::virtual_list::sync_lists;
+    use std::sync::{Arc, Mutex};
+    let mut world = World::new();
+    // Keep only one page. Offscreen copy must cross a page boundary even
+    // when neither endpoint is in the viewport or the cache.
+    let page = Arc::new(Mutex::new(Vec::<Arc<usize>>::new()));
+    let cache = page.clone();
+    let mut list = VirtualList::indexed(10_000_000, 24., move |i| {
+        let mut rows = cache.lock().unwrap();
+        let start = i / 8 * 8;
+        if rows.first().map(|v| **v) != Some(start) {
+            *rows = (start..start + 8).map(Arc::new).collect();
+        }
+        rows[i % 8].clone()
+    })
+    .overscan(0.);
+    let root = WidgetTree::new(list.view(|i| N::label(format!("row {i}"))))
+        .spawn(&mut world, None)
+        .unwrap();
+    world.entity_mut(root).insert(bbui_layout::UiLayoutResult {
+        window: root,
+        rect: bbui_layout::Rect::new(0., 0., 400., 72.),
+        clip: None,
+        z: 0,
+        content_size: [400., list.total_height()],
+        dpi_scale: 1.,
+    });
+    sync_lists(&mut world);
+    let mut selection = start(&mut world, root);
+    selection.anchor = (7, 0, 4);
+    selection.extend(&mut world, (9, 0, 5));
+    page.lock().unwrap().clear();
+    assert_eq!(selection.copy(&world), "7\nrow 8\nrow 9");
+    for index in [7, 1_000_000, 7] {
+        world.increment_change_tick();
+        list.scroll_to(index);
+        sync_lists(&mut world);
+        page.lock().unwrap().clear();
+        assert!(selection.refresh_model(&mut world, root));
+        assert_eq!(selection.copy(&world), "7\nrow 8\nrow 9");
+    }
+    assert_ne!(selection.owner, root);
+}

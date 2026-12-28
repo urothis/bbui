@@ -8,7 +8,8 @@ use bbui_core::{
 };
 use bbui_layout::{Rect, UiAlign, UiLayoutMode, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
 use bbui_render::{DisplayList, Primitive, UiPaint, UiWorldSurface};
-use bbui_text::{TextBuffer, UiTextLayout};
+use bbui_text::__private::TextBuffer;
+use bbui_text::UiTextLayout;
 use bbui_widgets::{
     Button, ClipboardRequestQueue, CursorCaptureRequest, CursorCaptureRequestQueue, TextField,
     WidgetEvent, WidgetEventQueue,

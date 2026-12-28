@@ -14,9 +14,9 @@ use bbui_style::{
     Rgba, UiAutoAnimations, UiBaseLayoutNode, UiInlineStyle, UiRole, UiStyleProperty, UiStyleValue,
     UiThemeScope,
 };
+use bbui_text::__private::TextBuffer;
 use bbui_text::{
-    TextBuffer, UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter,
-    UiTextLayout,
+    UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter, UiTextLayout,
 };
 use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, World};
 use bevy_text::LetterSpacing;
@@ -50,7 +50,7 @@ use mount::*;
 
 mod reconcile;
 use reconcile::*;
-pub(crate) use reconcile::{refresh_children, refresh_link_targets};
+pub(crate) use reconcile::{refresh_blocks, refresh_children, refresh_link_targets};
 
 pub(crate) fn remove_widget_subtree(world: &mut World, entity: Entity) {
     remove_subtree(world, entity);

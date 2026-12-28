@@ -509,6 +509,7 @@ impl UiTextLayout {
     }
 
     /// Place or extend a buffer selection at a logical window point.
+    #[doc(hidden)]
     pub fn place_caret(&self, buffer: &mut TextBuffer, position: [f32; 2], extend: bool) -> bool {
         let Some(position) = self.hit_test_caret(position) else {
             return false;
@@ -520,6 +521,7 @@ impl UiTextLayout {
     /// preferred horizontal position across repeated Up/Down keys. Returns
     /// `None` when the text has not been shaped yet, allowing callers to use
     /// logical newline navigation until geometry is available.
+    #[doc(hidden)]
     pub fn move_caret_visual_line(
         &mut self,
         buffer: &mut TextBuffer,
@@ -573,6 +575,7 @@ impl UiTextLayout {
 
     /// Move to the start or end of the shaped visual line containing the
     /// caret. This respects soft wrapping as well as explicit newlines.
+    #[doc(hidden)]
     pub fn move_caret_visual_line_edge(
         &mut self,
         buffer: &mut TextBuffer,
@@ -597,6 +600,7 @@ impl UiTextLayout {
 
     /// Move left or right through the shaped visual caret order, including the
     /// two visual positions at a soft-wrap boundary.
+    #[doc(hidden)]
     pub fn move_caret_visual_horizontal(
         &mut self,
         buffer: &mut TextBuffer,
@@ -650,6 +654,7 @@ impl UiTextLayout {
     }
 
     /// Caret geometry in absolute logical window pixels.
+    #[doc(hidden)]
     pub fn caret_rect(&self, buffer: &TextBuffer) -> Option<TextRect> {
         let layout = self.text_layout.as_ref()?;
         let origin = self.text_origin?;
@@ -663,6 +668,7 @@ impl UiTextLayout {
     }
 
     /// Selection geometry in absolute logical window pixels.
+    #[doc(hidden)]
     pub fn selection_rects(&self, buffer: &TextBuffer) -> Vec<TextRect> {
         let (Some(layout), Some(origin)) = (&self.text_layout, self.text_origin) else {
             return Vec::new();

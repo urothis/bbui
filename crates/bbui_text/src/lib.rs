@@ -27,9 +27,31 @@ pub use embedded_fonts::{
 };
 pub mod formatting;
 pub mod layout;
-pub mod text_buffer;
+mod text_buffer;
+use text_buffer::TextBuffer;
+// ECS components must be nameable by the widget crate. Keep this bridge
+// separate from the application API and out of generated documentation.
+#[doc(hidden)]
+pub mod __private {
+    pub use super::text_buffer::TextBuffer;
+
+    // The text and widget plugins can also be installed independently.
+    pub fn install_editor_sync(app: &mut bevy_app::App) {
+        use bevy_ecs::schedule::IntoScheduleConfigs;
+        #[derive(bevy_ecs::resource::Resource)]
+        struct Installed;
+        if !app.world().contains_resource::<Installed>() {
+            app.insert_resource(Installed).add_systems(
+                bevy_app::Update,
+                super::text_document::sync_editors
+                    .in_set(bbui_core::UiSystems::TextMeasure)
+                    .before(super::sync_ui_font_assets),
+            );
+        }
+    }
+}
 mod text_document;
-pub use text_document::{DocumentLink, TextDocument};
+pub use text_document::{DocumentLink, EditorState, TextDocument};
 pub mod ui_layout;
 
 pub use font_assets::{
@@ -43,9 +65,8 @@ pub use layout::{
     TextRect, UiTextRun, UiTextRuns,
 };
 pub use text_buffer::{
-    AnchorBias, CaretAffinity, ImeComposition, InvalidTextEdit, TextAnchor, TextBuffer,
-    TextCaretPosition, TextEdit, TextRange, UiExternalClipboard, UiMultiline, UiReadOnly,
-    UiSubmitOnEnter, UiTextBuffer,
+    AnchorBias, CaretAffinity, ImeComposition, InvalidTextEdit, TextAnchor, TextCaretPosition,
+    TextEdit, TextRange, UiExternalClipboard, UiMultiline, UiReadOnly, UiSubmitOnEnter,
 };
 pub use ui_layout::{
     UiCaption, UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
@@ -70,6 +91,7 @@ pub struct TextPlugin;
 
 impl Plugin for TextPlugin {
     fn build(&self, app: &mut App) {
+        __private::install_editor_sync(app);
         app.init_resource::<UiClipboard>()
             .init_resource::<UiDirty>()
             .init_resource::<ui_layout::TextWorkCache>()
@@ -365,9 +387,6 @@ fn with_text_buffer_mut(
     if let Some(mut buffer) = world.get_mut::<TextBuffer>(entity) {
         update(&mut buffer);
         true
-    } else if let Some(mut buffer) = world.get_mut::<UiTextBuffer>(entity) {
-        update(&mut buffer.0);
-        true
     } else {
         false
     }
@@ -394,19 +413,12 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<UiRoutedEvents>();
         let target = world
-            .spawn((
-                UiTextBuffer(TextBuffer::new("hello")),
-                UiMultiline,
-                UiSubmitOnEnter,
-            ))
+            .spawn((TextBuffer::new("hello"), UiMultiline, UiSubmitOnEnter))
             .id();
         world.resource_mut::<UiRoutedEvents>().events =
             vec![key(target, UiKeyCode::Enter, UiModifiers::default())];
         process_text_events(&mut world);
-        assert_eq!(
-            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
-            "hello"
-        );
+        assert_eq!(world.get::<TextBuffer>(target).unwrap().as_str(), "hello");
 
         world.resource_mut::<UiRoutedEvents>().events = vec![key(
             target,
@@ -417,10 +429,7 @@ mod tests {
             },
         )];
         process_text_events(&mut world);
-        assert_eq!(
-            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
-            "hello\n"
-        );
+        assert_eq!(world.get::<TextBuffer>(target).unwrap().as_str(), "hello\n");
     }
 
     #[test]
@@ -428,7 +437,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<UiRoutedEvents>();
         world.init_resource::<Time>();
-        let target = world.spawn(UiTextBuffer(TextBuffer::default())).id();
+        let target = world.spawn(TextBuffer::default()).id();
         for (delay, text) in [(0, "a"), (200, "b"), (900, "c")] {
             world
                 .resource_mut::<Time>()
@@ -440,11 +449,11 @@ mod tests {
             }];
             process_text_events(&mut world);
         }
-        let mut buffer = world.get_mut::<UiTextBuffer>(target).unwrap();
-        assert_eq!(buffer.0.as_str(), "abc");
-        assert_eq!(buffer.0.undo_len(), 2);
-        assert!(buffer.0.undo());
-        assert_eq!(buffer.0.as_str(), "ab");
+        let mut buffer = world.get_mut::<TextBuffer>(target).unwrap();
+        assert_eq!(buffer.as_str(), "abc");
+        assert_eq!(buffer.undo_len(), 2);
+        assert!(buffer.undo());
+        assert_eq!(buffer.as_str(), "ab");
     }
 
     #[test]
@@ -452,11 +461,10 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<UiRoutedEvents>();
         world.init_resource::<UiClipboard>();
-        let target = world.spawn(UiTextBuffer(TextBuffer::new("hello"))).id();
+        let target = world.spawn(TextBuffer::new("hello")).id();
         world
-            .get_mut::<UiTextBuffer>(target)
+            .get_mut::<TextBuffer>(target)
             .unwrap()
-            .0
             .set_selection(0, 5);
         world.resource_mut::<UiRoutedEvents>().events = vec![key(
             target,
@@ -470,9 +478,8 @@ mod tests {
         assert_eq!(world.resource::<UiClipboard>().0, "hello");
 
         world
-            .get_mut::<UiTextBuffer>(target)
+            .get_mut::<TextBuffer>(target)
             .unwrap()
-            .0
             .set_selection(0, 5);
         world.resource_mut::<UiRoutedEvents>().events[0] = key(
             target,
@@ -483,7 +490,7 @@ mod tests {
             },
         );
         process_text_events(&mut world);
-        assert_eq!(world.get::<UiTextBuffer>(target).unwrap().0.as_str(), "");
+        assert_eq!(world.get::<TextBuffer>(target).unwrap().as_str(), "");
 
         world.resource_mut::<UiRoutedEvents>().events[0] = key(
             target,
@@ -494,10 +501,7 @@ mod tests {
             },
         );
         process_text_events(&mut world);
-        assert_eq!(
-            world.get::<UiTextBuffer>(target).unwrap().0.as_str(),
-            "hello"
-        );
+        assert_eq!(world.get::<TextBuffer>(target).unwrap().as_str(), "hello");
     }
 
     #[test]
@@ -565,9 +569,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<UiRoutedEvents>();
         world.init_resource::<UiClipboard>();
-        let target = world
-            .spawn((UiTextBuffer(TextBuffer::default()), UiReadOnly))
-            .id();
+        let target = world.spawn((TextBuffer::default(), UiReadOnly)).id();
         world
             .resource_mut::<UiRoutedEvents>()
             .events
@@ -586,12 +588,11 @@ mod tests {
                 text: "仮".into(),
             });
         process_text_events(&mut world);
-        assert_eq!(world.get::<UiTextBuffer>(target).unwrap().0.as_str(), "");
+        assert_eq!(world.get::<TextBuffer>(target).unwrap().as_str(), "");
         assert!(
             world
-                .get::<UiTextBuffer>(target)
+                .get::<TextBuffer>(target)
                 .unwrap()
-                .0
                 .composition()
                 .is_some()
         );

@@ -225,15 +225,6 @@ pub(super) fn text_snapshot(world: &World, target: Entity) -> Option<TextSnapsho
             },
         });
     }
-    if let Some(buffer) = world.get::<UiTextBuffer>(target) {
-        return Some(TextSnapshot {
-            text: buffer.0.as_str().to_owned(),
-            selection: TextSelection {
-                anchor: buffer.0.anchor(),
-                caret: buffer.0.caret(),
-            },
-        });
-    }
     if let Some(field) = world.get::<TextField>(target) {
         return Some(text_field_snapshot(
             &field.text,
@@ -281,9 +272,6 @@ pub(super) fn finish_text_edit_on_focus_departure(
     if let Some(mut buffer) = world.get_mut::<TextBuffer>(target) {
         buffer.cancel_composition();
         buffer.break_undo_group();
-    } else if let Some(mut buffer) = world.get_mut::<UiTextBuffer>(target) {
-        buffer.0.cancel_composition();
-        buffer.0.break_undo_group();
     }
     let Some(draft) = world.get::<TextEditDraft>(target).cloned() else {
         return;
@@ -295,8 +283,6 @@ pub(super) fn finish_text_edit_on_focus_departure(
     if draft.before != after.text {
         if let Some(mut buffer) = world.get_mut::<TextBuffer>(target) {
             buffer.clear_history();
-        } else if let Some(mut buffer) = world.get_mut::<UiTextBuffer>(target) {
-            buffer.0.clear_history();
         }
         emitted.push(WidgetEvent::TextCommitted {
             target,

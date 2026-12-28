@@ -571,10 +571,6 @@ impl TextBuffer {
     }
 }
 
-/// Component form used by text widgets.
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
-pub struct UiTextBuffer(pub TextBuffer);
-
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiMultiline;
 

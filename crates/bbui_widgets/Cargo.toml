@@ -31,7 +31,7 @@ latex-rust = "=3.0.3"
 imbl = "6"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "=0.3.107", features = ["Navigator", "Window"] }
+web-sys = { version = "=0.3.107", features = ["Navigator", "Window", "Performance", "console"] }
 
 [dev-dependencies]
 stats_alloc.workspace = true

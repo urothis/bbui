@@ -130,13 +130,19 @@ Use `TextDocument::styled` for explicit runs, or `RichText::to_document` for a s
 
 Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the active endpoint and Shift extends the range. Ctrl or Command with Left and Right moves by word. Home and End move to visual line edges. Add Ctrl or Command to jump to the first or last text in the scope. Escape collapses the selection. Unmounted rows use logical text positions until layout becomes available.
 
+### Streaming and editing
+
+Keep one `TextDocument::markdown` handle per live source and mount it with `WidgetNode::document(&doc)` or `Markdown::from_document(&doc).view(width)`. Call `append` or `apply_edits` on the handle. BBUI reuses the unchanged prefix and maps selection through edits. A resolved reference definition can affect earlier links, so reference syntax can trigger a full parse. Calling `render` directly with a custom embed callback produces a snapshot.
+
+For low-level editor integration, mount `doc.bind_editor()` with the desired layout components. Use `TextDocument::editor_state(world, entity)` and `TextDocument::select(world, entity, anchor, caret)` for per-view selection. Widget fields create the binding automatically.
+
 ### Virtual row identity and text
 
 Keep a `VirtualList<T>` in application state. Declare identity once on `VirtualList::items(...).with_key(...)`. Each key must be stable and unique after conversion to a string. The list owns the records and supplies the row wrapper's widget key, so the builder only renders content. A key on a child widget stays local to its row.
 
 Construct the collection once. Initial indexing reads each record once. Call `insert`, `remove`, `move_row` or `replace` to change it. WidgetPlugin automatically reconciles the visible children and preserves the surrounding widget properties. Keep one handle per scroll viewport. A move takes a source index and a final index. Invalid indices and duplicate edits return false or None without changing the list. Duplicate keys at construction panic.
 
-The key index locates records without rendering. A randomized tree tracks ranks and heights in expected logarithmic time per edit or position lookup. The list preserves focus, selection, measurements and the first visible record through moves. Bottom-following takes priority when already at the end. Mounted frames share unchanged data with the next view.
+The key index locates records without rendering. Consecutive canonical decimal keys share a range until measurements or structural changes split it. A randomized tree tracks ranks and heights in expected logarithmic time per edit or position lookup. The list preserves focus, selection, measurements and the first visible record through moves. Bottom-following takes priority when already at the end. Mounted frames share unchanged data with the next view.
 
 `view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. Use `view` for document-backed rows so BBUI can resolve an unmounted document by identity. Capture owned data or an Arc and keep the renderer free of side effects. BBUI derives selectable content from the same description used for display.
 
@@ -146,6 +152,13 @@ let mut list = VirtualList::items(records, 32.).with_key(|record| record.0);
 list.move_row(0, 1);
 assert_eq!(list.position("42"), Some(1));
 let rows = list.view(|record| WidgetNode::label(record.1.clone()));
+```
+
+For a fixed external index, `VirtualList::indexed` takes a count, height estimate and synchronous reader returning an Arc. BBUI calls the reader for visible rows and requested offscreen content. A page cache must resolve those requests, including previously evicted pages. Keep edited document handles stable across eviction. Call `invalidate()` when page contents change. Use owned records with `with_key` for reordering.
+
+```rust
+let rows = VirtualList::indexed(10_000_000, 24., std::sync::Arc::new);
+let view = rows.view(|index| WidgetNode::label(index.to_string()));
 ```
 
 Anchor lookup uses a hash index. Each splice updates the live anchors in that document. Single edits validate in place and batches validate against a temporary preview. Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.

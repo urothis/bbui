@@ -182,6 +182,7 @@ impl Plugin for WidgetPlugin {
             "DejaVu Sans Mono",
             bbui_text::UI_MONO_FONT_DATA,
         );
+        bbui_text::__private::install_editor_sync(app);
         actions::install_widget_systems(app);
         app.add_systems(
             Update,

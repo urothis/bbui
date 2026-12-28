@@ -2,9 +2,10 @@ use bbui_core::{
     CorePlugin, UiFocus, UiKeyCode, UiModifiers, UiNode, UiRoutedEvent, UiRoutedEvents, UiSystems,
 };
 use bbui_layout::{UiLayoutNode, UiLayoutResult, UiLength};
+use bbui_text::TextDocument;
 use bbui_text::{
-    TextBuffer, TextPlugin, UiMultiline, UiTextLayout, measure_text_intrinsics,
-    process_text_events, update_text_layouts,
+    TextPlugin, UiMultiline, UiTextLayout, measure_text_intrinsics, process_text_events,
+    update_text_layouts,
 };
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
@@ -36,7 +37,7 @@ fn main() -> Result<(), &'static str> {
             UiNode,
             UiMultiline,
             UiLayoutNode::leaf(UiLength::Px(220.0), UiLength::Px(120.0)),
-            TextBuffer::new(value),
+            TextDocument::editor_bundle(value),
             text_layout,
             UiLayoutResult {
                 window,
@@ -56,15 +57,12 @@ fn main() -> Result<(), &'static str> {
 
     let start = app
         .world()
-        .get::<TextBuffer>(editor)
-        .ok_or("text buffer is missing")?
-        .as_str()
+        .get::<TextDocument>(editor)
+        .ok_or("document is missing")?
+        .text()
         .find("wrapped")
         .ok_or("example text lacks the navigation target")?;
-    app.world_mut()
-        .get_mut::<TextBuffer>(editor)
-        .ok_or("text buffer is missing")?
-        .collapse_to(start);
+    TextDocument::select(app.world_mut(), editor, start, start);
     update_text_layouts(app.world_mut());
     print_editor_state(&app, editor, "before Down")?;
 
@@ -86,11 +84,9 @@ fn main() -> Result<(), &'static str> {
             ..UiModifiers::default()
         },
     );
-    let selection = app
-        .world()
-        .get::<TextBuffer>(editor)
-        .ok_or("text buffer is missing")?
-        .selection();
+    let selection = TextDocument::editor_state(app.world(), editor)
+        .ok_or("editor is missing")?
+        .selection;
     println!(
         "shifted selection bytes: {}..{}",
         selection.start, selection.end
@@ -134,9 +130,9 @@ fn main() -> Result<(), &'static str> {
     println!(
         "after local undo: {:?}",
         app.world()
-            .get::<TextBuffer>(editor)
-            .ok_or("text buffer is missing")?
-            .as_str()
+            .get::<TextDocument>(editor)
+            .ok_or("document is missing")?
+            .text()
     );
     Ok(())
 }
@@ -165,21 +161,16 @@ fn print_editor_state(
     editor: bevy_ecs::entity::Entity,
     label: &str,
 ) -> Result<(), &'static str> {
-    let buffer = app
-        .world()
-        .get::<TextBuffer>(editor)
-        .ok_or("text buffer is missing")?;
+    let state = TextDocument::editor_state(app.world(), editor).ok_or("editor is missing")?;
     let layout = app
         .world()
         .get::<UiTextLayout>(editor)
         .ok_or("text layout is missing")?;
-    let caret = layout
-        .caret_rect(buffer)
-        .ok_or("caret rectangle is missing")?;
+    let caret = state.rect.ok_or("caret rectangle is missing")?;
     println!(
         "{label}: caret={} affinity={:?} at ({:.1}, {:.1}), visual lines={}",
-        buffer.caret(),
-        buffer.caret_affinity(),
+        state.caret.byte_index,
+        state.caret.affinity,
         caret.x,
         caret.y,
         layout

@@ -5,9 +5,10 @@ use std::{
 
 use bbui_core::{UiNode, set_parent};
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot};
+use bbui_text::__private::TextBuffer;
 use bbui_text::{
-    TextBuffer, TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetState, UiFontAssetStatus,
-    UiFontFace, UiTextLayout, resolve_text_font, sync_ui_font_assets,
+    TextPlugin as BbuiTextPlugin, UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace,
+    UiTextLayout, resolve_text_font, sync_ui_font_assets,
 };
 use bevy::ecs::change_detection::{DetectChanges, Ref};
 use bevy::ecs::schedule::IntoScheduleConfigs;

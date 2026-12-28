@@ -25,6 +25,7 @@ pub(crate) struct Projection(pub u64);
 #[component(summary_tick)]
 pub(crate) struct SourceMap {
     pub source: TextDocument,
+    origin: bbui_text::TextAnchor,
     pub spans: Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>,
 }
 impl SourceMap {
@@ -38,15 +39,20 @@ impl SourceMap {
         } else {
             matches.next()?
         };
-        Some(if byte == view.end {
-            source.end
-        } else if source.len() == view.len() {
-            source.start + byte - view.start
-        } else {
-            source.start
-        })
+        let origin = self.source.resolve_anchor(&self.origin)?;
+        Some(
+            origin
+                + if byte == view.end {
+                    source.end
+                } else if source.len() == view.len() {
+                    source.start + byte - view.start
+                } else {
+                    source.start
+                },
+        )
     }
     pub fn display_byte(&self, byte: usize) -> Option<usize> {
+        let byte = byte.checked_sub(self.source.resolve_anchor(&self.origin)?)?;
         self.spans.iter().find_map(|(view, source)| {
             if byte < source.start || byte > source.end {
                 return None;
@@ -62,15 +68,107 @@ impl SourceMap {
     }
 }
 
+// A restart point is a parser-confirmed top-level block following a
+// blank line. Blank lines inside nested lists and fences are not boundaries.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Restart {
+    byte: usize,
+    block: usize,
+    ordinal: usize,
+    headings: imbl::HashSet<String>,
+    paragraph: bool,
+}
 #[derive(Component, Clone, Debug, PartialEq)]
 struct MarkdownView {
     markdown: Markdown,
     revision: u64,
     width: f32,
+    restarts: imbl::Vector<Restart>,
 }
 impl MarkdownView {
-    fn render(&self) -> N {
-        self.markdown.render(self.width, |_| None).view()
+    // An edit inside a standalone paragraph cannot change later parsing
+    // when both boundaries survive and no link or heading numbering changes.
+    fn isolated(&mut self, changed: usize, rev: u64) -> Option<(usize, Document, bool)> {
+        let source = self.markdown.document.clone();
+        let (range, inserted) = source.splice_since(self.revision)?;
+        if self.restarts.back()?.byte <= changed {
+            return None;
+        }
+        let i = self
+            .restarts
+            .binary_search_by_key(&changed, |p| p.byte)
+            .unwrap_or_else(|i| i.saturating_sub(1));
+        let start = self.restarts.get(i)?;
+        let next = self.restarts.get(i + 1)?;
+        if !start.paragraph
+            || next.block != start.block + 1
+            || next.ordinal != start.ordinal
+            || range.start < start.byte
+            || range.end > next.byte.saturating_sub(2)
+        {
+            return None;
+        }
+        let end = next.byte - range.len() + inserted;
+        let input = source.snapshot_range(start.byte..end, rev)?;
+        let text = input.as_ref();
+        let line = text.strip_suffix("\n\n")?;
+        if line.contains(['\r', '\n', '[', ']', '<', '>', '$'])
+            || !line.starts_with(char::is_alphanumeric)
+        {
+            return None;
+        }
+        let mut marks = Default::default();
+        let doc = self
+            .markdown
+            .parse(self.width, |_| None, text, start, &mut marks);
+        if !matches!(doc.blocks.as_slice(), [n] if n.component::<SourceMap>().is_some() && n.key.is_none())
+            || !marks.front()?.paragraph
+        {
+            return None;
+        }
+        let first = start.block;
+        if inserted != range.len() {
+            for p in self.restarts.iter_mut().skip(i + 1) {
+                p.byte = p.byte - range.len() + inserted;
+            }
+        }
+        self.revision = rev;
+        Some((first, doc, true))
+    }
+    fn update(&mut self) -> (usize, Document, bool) {
+        let source = self.markdown.document.clone();
+        let rev = source.revision();
+        let changed = source.changed_from(self.revision).unwrap_or(0);
+        if let Some(result) = self.isolated(changed, rev) {
+            return result;
+        }
+        while self.restarts.back().is_some_and(|p| p.byte > changed) {
+            self.restarts.pop_back();
+        }
+        let mut start = self.restarts.pop_back().unwrap_or_default();
+        let mut input = source.snapshot_from(start.byte, rev);
+        // Reference definitions may change links anywhere. Restart globally
+        // on a racing edit, too, so offsets always describe one revision.
+        if input.as_ref().is_none_or(|text| text.contains("]:")) {
+            self.restarts.clear();
+            start = Restart::default();
+            input = None;
+        }
+        let input = if let Some(input) = input {
+            self.revision = rev;
+            input
+        } else {
+            let (text, _, latest) = source.snapshot();
+            self.revision = latest;
+            text.into()
+        };
+        let result = self
+            .markdown
+            .parse(self.width, |_| None, &input, &start, &mut self.restarts);
+        if input.contains("]:") {
+            self.restarts.clear();
+        }
+        (start.block, result, false)
     }
 }
 
@@ -133,17 +231,6 @@ fn paragraph_label(doc: &TextDocument) -> N {
 
 pub(crate) fn sync_documents(world: &mut World) {
     use bevy_ecs::entity::Entity;
-    use bevy_ecs::query::Without;
-    let mut query = world
-        .query_filtered::<(Entity, &TextDocument, &bbui_text::TextBuffer), Without<Projection>>();
-    let editors: Vec<_> = query
-        .iter(world)
-        .filter(|(_, doc, buf)| !doc.editor_current(buf))
-        .map(|(e, doc, _)| (e, doc.clone()))
-        .collect();
-    for (entity, doc) in editors {
-        world.entity_mut(entity).insert(doc.editor());
-    }
     let pending: Vec<_> = world
         .query::<(Entity, &MarkdownView)>()
         .iter(world)
@@ -151,8 +238,10 @@ pub(crate) fn sync_documents(world: &mut World) {
         .map(|(e, v)| (e, v.clone()))
         .collect();
     for (entity, mut view) in pending {
-        view.revision = view.markdown.document.revision();
-        if let Err(error) = crate::declarative::refresh_children(world, entity, &view.render()) {
+        let (first, doc, isolated) = view.update();
+        if let Err(error) =
+            crate::declarative::refresh_blocks(world, entity, first, &doc.blocks, isolated)
+        {
             eprintln!("BBUI document reconciliation failed on {entity:?} {error:?}");
         } else {
             world.entity_mut(entity).insert(view);
@@ -189,10 +278,10 @@ pub(crate) fn sync_documents(world: &mut World) {
         } else {
             world.entity_mut(entity).insert(runs);
         }
-        if let Some(mut buffer) = world.get_mut::<bbui_text::TextBuffer>(entity)
+        if let Some(mut buffer) = world.get_mut::<bbui_text::__private::TextBuffer>(entity)
             && buffer.as_str() != text
         {
-            *buffer = bbui_text::TextBuffer::new(text.clone());
+            *buffer = bbui_text::__private::TextBuffer::new(text.clone());
         }
         publish_label(world, entity, &text);
     }
@@ -377,9 +466,19 @@ impl RichText {
         }
         let paragraph =
             TextDocument::paragraph(&text, runs, links).unwrap_or_else(|| TextDocument::new(text));
-        let map = (!spans.is_empty()).then(|| SourceMap {
-            source: doc.document.clone(),
-            spans,
+        let map = spans.first().map(|(_, range)| range.start).map(|base| {
+            let origin = doc
+                .document
+                .create_anchor(base, bbui_text::AnchorBias::Before);
+            for (_, range) in &mut spans {
+                range.start -= base;
+                range.end -= base;
+            }
+            SourceMap {
+                source: doc.document.clone(),
+                origin,
+                spans,
+            }
         });
         (paragraph, map)
     }
@@ -588,12 +687,13 @@ impl Markdown {
         text
     }
     pub fn view(&self, width: f32) -> N {
-        let binding = MarkdownView {
+        let mut binding = MarkdownView {
             markdown: self.clone(),
             revision: self.document.revision(),
             width,
+            restarts: Default::default(),
         };
-        binding.render().with_component(binding)
+        binding.update().1.view().with_component(binding)
     }
     fn role(&self, name: &str) -> String {
         format!("{}{name}", self.role_prefix)
@@ -615,7 +715,23 @@ impl Markdown {
             })
             .nth(index)
     }
-    pub fn render(&self, width: f32, mut embed: impl FnMut(Embed<'_>) -> Option<N>) -> Document {
+    pub fn render(&self, width: f32, embed: impl FnMut(Embed<'_>) -> Option<N>) -> Document {
+        self.parse(
+            width,
+            embed,
+            &self.document.text(),
+            &Restart::default(),
+            &mut Default::default(),
+        )
+    }
+    fn parse(
+        &self,
+        width: f32,
+        mut embed: impl FnMut(Embed<'_>) -> Option<N>,
+        input: &str,
+        start: &Restart,
+        restarts: &mut imbl::Vector<Restart>,
+    ) -> Document {
         let width = width.max(1.);
         let mut doc = Document {
             blocks: vec![],
@@ -628,13 +744,13 @@ impl Markdown {
         let mut list = Vec::new();
         let mut quote = 0usize;
         let mut heading = 0;
-        let mut ordinal = 0;
+        let mut ordinal = start.ordinal;
         let mut code = None::<(String, String)>;
         let mut image = None::<(String, String)>;
         let mut rows = Vec::new();
         let mut cells = Vec::new();
         let mut columns = 0;
-        let mut ids = std::collections::HashSet::new();
+        let mut ids = start.headings.clone();
         let flush = |rich: &mut RichText,
                      doc: &mut Document,
                      level: u8,
@@ -672,8 +788,36 @@ impl Markdown {
                 )
             };
         }
-        let input = self.document.text();
-        for (event, range) in Self::events(&input).into_offset_iter() {
+        let mut depth = 0usize;
+
+        for (event, local) in Self::events(input).into_offset_iter() {
+            let range = local.start + start.byte..local.end + start.byte;
+            match &event {
+                Event::Start(tag) => {
+                    if depth == 0
+                        && matches!(
+                            tag,
+                            Tag::Paragraph
+                                | Tag::Heading { .. }
+                                | Tag::CodeBlock(_)
+                                | Tag::Table(_)
+                        )
+                        && (local.start == 0 || input[..local.start].ends_with("\n\n"))
+                        && rich.spans.is_empty()
+                    {
+                        restarts.push_back(Restart {
+                            byte: range.start,
+                            block: start.block + doc.blocks.len(),
+                            ordinal,
+                            headings: ids.clone(),
+                            paragraph: matches!(tag, Tag::Paragraph),
+                        });
+                    }
+                    depth += 1;
+                }
+                Event::End(_) => depth = depth.saturating_sub(1),
+                _ => {}
+            }
             match event {
                 Event::Start(Tag::Strong) => attrs.strong = true,
                 Event::End(TagEnd::Strong) => attrs.strong = false,
@@ -758,7 +902,7 @@ impl Markdown {
                         }
                         let mut id = base.clone();
                         let mut count = 0;
-                        while !ids.insert(id.clone()) {
+                        while ids.insert(id.clone()).is_some() {
                             count += 1;
                             id = format!("{base}-{count}");
                         }
@@ -894,7 +1038,7 @@ impl Markdown {
                     } else {
                         let mut source_range = range;
                         if matches!(event, Event::Code(_)) {
-                            let backticks = input[source_range.clone()]
+                            let backticks = input[local.clone()]
                                 .bytes()
                                 .take_while(|b| *b == 96)
                                 .count();
@@ -929,7 +1073,7 @@ impl Markdown {
             .blocks
             .into_iter()
             .enumerate()
-            .map(|(index, node)| node.with_component(DocumentBlock(index)))
+            .map(|(index, node)| node.with_component(DocumentBlock(start.block + index)))
             .collect();
         doc
     }
@@ -943,6 +1087,135 @@ impl N {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widget_only_editors_follow_external_updates() {
+        let mut app = bevy_app::App::new();
+        app.add_plugins(crate::WidgetPlugin);
+        let entity = crate::WidgetTree::new(N::text_field("Name", "before"))
+            .spawn(app.world_mut(), None)
+            .unwrap();
+        app.update();
+        app.world()
+            .get::<TextDocument>(entity)
+            .unwrap()
+            .set_text("after");
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<bbui_text::__private::TextBuffer>(entity)
+                .unwrap()
+                .as_str(),
+            "after"
+        );
+    }
+    #[test]
+    fn streaming_matches_a_fresh_parse_at_every_boundary() {
+        let source = TextDocument::markdown("");
+        let markdown = Markdown::from_document(&source)
+            .with_heading_anchors(true)
+            .with_namespace("test");
+        let mut view = markdown
+            .view(450.)
+            .component::<MarkdownView>()
+            .unwrap()
+            .clone();
+        let mut blocks = Vec::new();
+        fn flattened(nodes: &[N], out: &mut Vec<String>) {
+            for node in nodes {
+                out.push(format!(
+                    "{:?} {:?} {:?}",
+                    node.spec,
+                    node.key,
+                    node.component::<Hyperlink>()
+                ));
+                if let Some(map) = node.component::<SourceMap>() {
+                    for (text, _) in &map.spans {
+                        out.push(format!(
+                            "{:?} {:?}",
+                            map.source_byte(text.start, true),
+                            map.source_byte(text.end, false)
+                        ));
+                    }
+                }
+                flattened(&node.children, out);
+            }
+        }
+        for token in [
+            "# Same\n\n",
+            "one **two",
+            "** and `cat`",
+            "\n\n",
+            "[label](url)",
+            "\n\n# Same\n\n",
+            "\x60\x60\x60rust\n",
+            "let a = 1;\n\n",
+            "not a paragraph\n",
+            "\x60\x60\x60\n\n",
+            "- one\n\n  - nested\n\n",
+            "[later][id]\n\n",
+            "[id]",
+            ": https://example.org",
+        ] {
+            source.append(token);
+            let (first, doc, isolated) = view.update();
+            assert!(!isolated);
+            blocks.truncate(first);
+            blocks.extend(doc.blocks);
+            let mut actual = vec![];
+            let mut expected = vec![];
+            flattened(&blocks, &mut actual);
+            flattened(&markdown.render(450., |_| None).blocks, &mut expected);
+            assert_eq!(actual, expected, "after {token:?}");
+        }
+    }
+    #[test]
+    fn middle_edits_preserve_both_siblings_and_shift_source_coordinates() {
+        use bbui_text::{TextEdit, TextRange};
+        let doc = TextDocument::markdown("alpha\n\nbravo\n\ncharlie");
+        let mut world = World::new();
+        let root = crate::WidgetTree::new(N::document(&doc))
+            .spawn(&mut world, None)
+            .unwrap();
+        let ids = world.get::<bbui_core::UiChildren>(root).unwrap().0.clone();
+        use bevy_ecs::change_detection::DetectChanges;
+        let layout_tick = |world: &World| {
+            world
+                .entity(ids[2])
+                .get_ref::<bbui_text::UiTextLayout>()
+                .unwrap()
+                .last_changed()
+        };
+        let tick = layout_tick(&world);
+        world.increment_change_tick();
+        let original = world.get::<SourceMap>(ids[2]).unwrap().clone();
+        doc.apply_edits(&[TextEdit::new(TextRange::new(9, 10), "ZZZ")])
+            .unwrap();
+        sync_documents(&mut world);
+        assert_eq!(world.get::<bbui_core::UiChildren>(root).unwrap().0, ids);
+        assert_eq!(world.get::<SourceMap>(ids[2]), Some(&original));
+        assert_eq!(layout_tick(&world), tick);
+        assert_eq!(original.source_byte(0, true), Some(16));
+        assert_eq!(original.display_byte(19), Some(3));
+        assert_eq!(world.get::<crate::Label>(ids[1]).unwrap().text, "brZZZvo");
+        doc.append("!");
+        sync_documents(&mut world);
+        assert_eq!(world.get::<crate::Label>(ids[2]).unwrap().text, "charlie!");
+    }
+    #[test]
+    fn large_stream_only_rebuilds_the_open_paragraph() {
+        let doc = TextDocument::markdown(("word ".repeat(99) + "last\n\n").repeat(1000));
+        let mut view = N::document(&doc)
+            .component::<MarkdownView>()
+            .unwrap()
+            .clone();
+        doc.append("more");
+        let (first, patch, _) = view.update();
+        assert_eq!((first, patch.blocks.len()), (999, 2));
+        doc.append(" words");
+        let (first, patch, _) = view.update();
+        assert_eq!((first, patch.blocks.len()), (1000, 1));
+    }
     #[test]
     fn headings_are_stable_and_namespaced() {
         let doc = Markdown::new("# A\n## A\n### A-1\n## A")
@@ -993,7 +1266,7 @@ mod tests {
                 .any(|r| r.font.weight.0 == 700 && r.font.style == bevy_text::FontStyle::Italic)
         );
         assert!(runs.0.iter().any(|r| r.strike));
-        let mut buffer = bbui_text::TextBuffer::new(text.clone());
+        let mut buffer = bbui_text::__private::TextBuffer::new(text.clone());
         buffer.set_selection(text.len() - 1, text.find('β').unwrap());
         assert_eq!(buffer.copy().as_deref(), Some("β, old and code.\nNext"));
     }

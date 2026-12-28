@@ -16,6 +16,11 @@ pub enum AnchorBias {
 /// A persistent position, resolved only against the buffer that created it.
 #[derive(Clone, Debug)]
 pub struct TextAnchor(Arc<Slot>);
+impl PartialEq for TextAnchor {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 type Index = Mutex<HashMap<usize, (usize, AnchorBias)>>;
 #[derive(Debug)]
 struct Slot {
@@ -81,9 +86,10 @@ fn boundary(text: &str, at: usize) -> bool {
             .unwrap_or_else(|_| floor_boundary(text, at) == at)
 }
 fn transform(at: usize, bias: AnchorBias, range: TextRange, inserted: usize, text: &str) -> usize {
-    let pos = if at < range.start {
-        at
-    } else if at > range.end || (at == range.end && !range.is_empty()) {
+    if at < range.start {
+        return at;
+    }
+    let pos = if at > range.end || (at == range.end && !range.is_empty()) {
         at - range.len() + inserted
     } else if bias == AnchorBias::Before {
         range.start

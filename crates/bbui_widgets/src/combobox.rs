@@ -3,7 +3,8 @@
 use crate::{Dropdown, TextField};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength, UiWheelHandled};
-use bbui_text::{TextBuffer, UiExternalClipboard, UiTextLayout};
+use bbui_text::__private::TextBuffer;
+use bbui_text::{UiExternalClipboard, UiTextLayout};
 use bevy_ecs::prelude::{Changed, Component, Or, With};
 use bevy_ecs::prelude::{Entity, World};
 

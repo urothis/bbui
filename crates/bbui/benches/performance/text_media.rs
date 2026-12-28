@@ -3,7 +3,8 @@ use bbui_media::{
     decode_gif_thumbnail, decode_image, decode_image_thumbnail, decode_mp4_h264_thumbnail,
     decode_svg, decode_webm_vp8_thumbnail,
 };
-use bbui_text::{TextBuffer, TextLayout, TextPlugin, expression, ui_default_text_font};
+use bbui_text::__private::TextBuffer;
+use bbui_text::{TextLayout, TextPlugin, expression, ui_default_text_font};
 use bbui_widgets::NumericField;
 use bevy::{
     app::App,

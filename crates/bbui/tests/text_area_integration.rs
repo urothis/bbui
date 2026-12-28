@@ -8,7 +8,8 @@ use bbui_core::{
 };
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
 use bbui_render::{DisplayList, Primitive};
-use bbui_text::{TextBuffer, UiTextLayout};
+use bbui_text::__private::TextBuffer;
+use bbui_text::UiTextLayout;
 use bbui_widgets::{ClipboardRequestQueue, TextArea, WidgetEvent, WidgetEventQueue};
 use bevy::{
     asset::{AssetPlugin, Assets},

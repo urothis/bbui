@@ -84,7 +84,7 @@ fn prepare(node: &mut N) {
 type RowDocument = (bbui_text::TextDocument, Option<crate::document::SourceMap>);
 impl RowSource {
     pub fn key_at(&self, i: usize) -> Option<String> {
-        self.keys.key(i).map(str::to_owned)
+        self.keys.key(i).map(|v| v.into_owned())
     }
     pub fn locate(&self, key: &str) -> Option<usize> {
         self.keys.position(key)
@@ -215,7 +215,7 @@ impl Layout {
         Arc::make_mut(&mut self.keys).invalidate();
     }
     pub fn scroll_to(&mut self, index: usize) {
-        self.jump = Some(RevealRow::new(self.keys.key(index).map(str::to_owned)));
+        self.jump = Some(RevealRow::new(self.keys.key(index).map(|v| v.into_owned())));
     }
     pub fn total_height(&self) -> f32 {
         self.prefix(self.len())
@@ -259,7 +259,7 @@ impl Layout {
         let prior_keys = world.get::<RowSource>(root).map(|s| s.keys.clone());
         let next_keys = self.keys.clone();
         let remap = |i| match &prior_keys {
-            Some(old) => next_keys.position(old.key(i)?),
+            Some(old) => next_keys.position(&old.key(i)?),
             None => Some(i),
         };
         // Preserve one offscreen keyed subtree, even when the focused control is nested.
@@ -510,6 +510,32 @@ mod tests {
         VirtualList::items(0..count, estimate).with_key(|i| *i)
     }
 
+    #[test]
+    fn indexed_pages_resolve_offscreen_selection_without_loading_the_gap() {
+        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let mut list = VirtualList::indexed(10_000_000, 24., move |i| {
+            counter.fetch_add(1, Relaxed);
+            Arc::new(i)
+        });
+        assert_eq!(calls.load(Relaxed), 0);
+        assert_eq!(list.position("9999999"), Some(9_999_999));
+        assert_eq!(list.position("0001"), None);
+        assert!(list.get(list.len()).is_none());
+        list.list.state().viewport = [500., 240.];
+        let node = list.view(|row| N::label(format!("row {row}")));
+        assert!(calls.load(Relaxed) < 20);
+        let source = node.component::<RowSource>().unwrap();
+        let before = calls.load(Relaxed);
+        assert_eq!(
+            source.copy((999_999, 0, 4), (1_000_001, 0, 11)),
+            "999999\nrow 1000000\nrow 1000001"
+        );
+        assert_eq!(calls.load(Relaxed) - before, 3);
+        assert!(!list.move_row(0, 1));
+        assert_eq!(list.total_height(), 240_000_000.);
+    }
     #[test]
     fn automatic_refresh_releases_snapshots_and_skips_idle_builds() {
         use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};

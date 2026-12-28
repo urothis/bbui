@@ -1,7 +1,15 @@
 //! Implicit treap. Subtree counts give ranks, sums give scroll offsets, and
 //! parent links let us walk up from a key. Persistent maps share unchanged
 //! branches with the mounted frame while the host edits the next one.
-use imbl::HashMap;
+use imbl::{HashMap, OrdMap};
+use std::borrow::Cow;
+fn number(key: &str) -> Option<usize> {
+    if key.starts_with('+') || (key.len() > 1 && key.starts_with('0')) {
+        return None;
+    }
+    key.parse().ok()
+}
+
 use std::{
     hash::{BuildHasher, RandomState},
     sync::Arc,
@@ -11,6 +19,7 @@ type Link = Option<u64>;
 #[derive(Clone, Debug)]
 struct Node {
     key: Arc<str>,
+    span: usize,
     priority: u64,
     parent: Link,
     left: Link,
@@ -24,6 +33,7 @@ struct Node {
 pub(super) struct RowKeys {
     root: Link,
     nodes: HashMap<u64, Node>,
+    ranges: OrdMap<usize, u64>,
     ids: HashMap<Arc<str>, u64>,
     next: u64,
     random: RandomState,
@@ -35,6 +45,7 @@ impl RowKeys {
         Self {
             root: None,
             nodes: HashMap::new(),
+            ranges: OrdMap::new(),
             ids: HashMap::new(),
             next: 0,
             random: RandomState::new(),
@@ -46,7 +57,7 @@ impl RowKeys {
         p.map_or(0, |i| self.nodes[&i].count)
     }
     pub fn len(&self) -> usize {
-        self.nodes.len()
+        self.count(self.root)
     }
     fn sum(&self, p: Link) -> f64 {
         p.map_or(0., |i| {
@@ -70,8 +81,9 @@ impl RowKeys {
         self.epoch += 1;
     }
     fn update(&mut self, i: u64, left: Link, right: Link, height: f64) {
-        let count = 1 + self.count(left) + self.count(right);
-        let sum = height + self.sum(left) + self.sum(right);
+        let span = self.nodes[&i].span;
+        let count = span + self.count(left) + self.count(right);
+        let sum = height * span as f64 + self.sum(left) + self.sum(right);
         let n = &mut self.nodes[&i];
         n.left = left;
         n.right = right;
@@ -94,7 +106,7 @@ impl RowKeys {
             self.update(i, b, r, self.height(i));
             (a, p)
         } else {
-            let (a, b) = self.split(r, k - len - 1);
+            let (a, b) = self.split(r, k - len - self.nodes[&i].span);
             self.update(i, l, a, self.height(i));
             (p, b)
         }
@@ -119,13 +131,40 @@ impl RowKeys {
             self.nodes[&i].parent = None;
         }
     }
+    // Split an unmeasured numeric run before modifying a row. Both halves
+    // rejoin at the root so a new random priority preserves the heap invariant.
+    fn boundary(&mut self, index: usize) {
+        let Some((i, offset)) = self.at(index) else {
+            return;
+        };
+        if offset == 0 {
+            return;
+        }
+        let Some(start) = number(&self.nodes[&i].key) else {
+            return;
+        };
+        let span = self.nodes[&i].span;
+        let (left, right) = self.split(self.root, index - offset + span);
+        let (left, old) = self.split(left, index - offset);
+        debug_assert_eq!(old, Some(i));
+        self.nodes[&i].span = offset;
+        self.update(i, None, None, self.estimate);
+        let j = self.allocate((start + offset).to_string().into(), span - offset);
+        let a = self.join(left, Some(i));
+        let b = self.join(Some(j), right);
+        let root = self.join(a, b);
+        self.set_root(root);
+    }
     fn attach(&mut self, index: usize, i: u64) {
+        self.boundary(index);
         let (a, b) = self.split(self.root, index);
         let left = self.join(a, Some(i));
         let root = self.join(left, b);
         self.set_root(root);
     }
     fn detach(&mut self, index: usize) -> Link {
+        self.boundary(index);
+        self.boundary(index + 1);
         let (a, b) = self.split(self.root, index);
         let (item, c) = self.split(b, 1);
         let root = self.join(a, c);
@@ -135,38 +174,75 @@ impl RowKeys {
     pub fn insert(&mut self, index: usize, key: Arc<str>) {
         assert!(index <= self.len());
         assert!(
-            !self.ids.contains_key(&key),
+            self.position(&key).is_none(),
             "duplicate virtual row key {key}"
         );
-        let i = self.allocate(key);
+        let i = self.allocate(key, 1);
         self.attach(index, i);
     }
-    fn allocate(&mut self, key: Arc<str>) -> u64 {
+    fn allocate(&mut self, key: Arc<str>, span: usize) -> u64 {
         let i = self.next;
         self.next += 1;
-        self.ids.insert(key.clone(), i);
+        if let Some(start) = number(&key) {
+            assert!(
+                self.numeric(start).is_none()
+                    && self
+                        .ranges
+                        .range(start..=start + (span - 1))
+                        .next()
+                        .is_none(),
+                "duplicate virtual row key {key}"
+            );
+            self.ranges.insert(start, i);
+        } else {
+            assert!(
+                self.ids.insert(key.clone(), i).is_none(),
+                "duplicate virtual row key {key}"
+            );
+        }
         self.nodes.insert(
             i,
             Node {
                 key,
+                span,
                 priority: self.random.hash_one(i),
                 parent: None,
                 left: None,
                 right: None,
-                count: 1,
+                count: span,
                 height: self.estimate,
-                sum: self.estimate,
+                sum: self.estimate * span as f64,
                 epoch: self.epoch,
             },
         );
         i
     }
+    pub fn indexed(&mut self, count: usize) {
+        if count > 0 {
+            let i = self.allocate("0".into(), count);
+            self.set_root(Some(i));
+        }
+    }
     // Build the Cartesian tree in one pass. Each node enters and leaves the
     // right spine once, when both of its children are known.
-    pub fn initialize(&mut self, keys: impl Iterator<Item = Arc<str>>) {
+    pub fn initialize(&mut self, keys: impl Iterator<Item = String>) {
         let mut spine: Vec<u64> = Vec::new();
-        for key in keys {
-            let i = self.allocate(key);
+        let mut keys = keys.peekable();
+        while let Some(key) = keys.next() {
+            let mut span = 1;
+            if let Some(first) = number(&key) {
+                while keys
+                    .next_if(|next| {
+                        first
+                            .checked_add(span)
+                            .is_some_and(|n| number(next) == Some(n))
+                    })
+                    .is_some()
+                {
+                    span += 1;
+                }
+            }
+            let i = self.allocate(key.into(), span);
             let mut left = None;
             while let Some(&j) = spine.last() {
                 if self.nodes[&j].priority > self.nodes[&i].priority {
@@ -190,7 +266,11 @@ impl RowKeys {
         if let Some(id) = self.detach(index)
             && let Some(n) = self.nodes.remove(&id)
         {
-            self.ids.remove(&n.key);
+            if let Some(k) = number(&n.key) {
+                self.ranges.remove(&k);
+            } else {
+                self.ids.remove(&n.key);
+            }
         }
     }
     pub fn move_row(&mut self, from: usize, to: usize) {
@@ -199,40 +279,56 @@ impl RowKeys {
             self.attach(to, i);
         }
     }
-    fn at(&self, mut k: usize) -> Link {
+    fn at(&self, mut k: usize) -> Option<(u64, usize)> {
         let mut p = self.root;
         while let Some(i) = p {
             let n = &self.nodes[&i];
             let len = self.count(n.left);
-            if k == len {
-                return p;
+            if k >= len && k < len + n.span {
+                return Some((i, k - len));
             }
             if k < len {
                 p = n.left
             } else {
-                k -= len + 1;
+                k -= len + n.span;
                 p = n.right
             }
         }
         None
     }
-    pub fn key(&self, index: usize) -> Option<&str> {
-        Some(&self.nodes[&self.at(index)?].key)
+    pub fn key(&self, index: usize) -> Option<Cow<'_, str>> {
+        let (i, offset) = self.at(index)?;
+        let key = &self.nodes[&i].key;
+        if offset == 0 {
+            Some(Cow::Borrowed(key))
+        } else {
+            Some(Cow::Owned((number(key)? + offset).to_string()))
+        }
+    }
+    fn numeric(&self, k: usize) -> Option<(u64, usize)> {
+        let (&first, &id) = self.ranges.get_prev(&k)?;
+        (k - first < self.nodes[&id].span).then_some((id, k - first))
     }
     pub fn position(&self, key: &str) -> Option<usize> {
-        let mut i = *self.ids.get(key)?;
-        let mut rank = self.count(self.nodes[&i].left);
+        let (mut i, offset) = if let Some(n) = number(key) {
+            self.numeric(n)?
+        } else {
+            (*self.ids.get(key)?, 0)
+        };
+        let mut rank = offset + self.count(self.nodes[&i].left);
         while let Some(parent) = self.nodes[&i].parent {
             let n = &self.nodes[&parent];
             if n.right == Some(i) {
-                rank += 1 + self.count(n.left)
+                rank += n.span + self.count(n.left)
             }
             i = parent;
         }
         Some(rank)
     }
     pub fn measure(&mut self, index: usize, mut height: f64) {
-        let mut p = self.at(index);
+        self.boundary(index);
+        self.boundary(index + 1);
+        let mut p = self.at(index).map(|x| x.0);
         while let Some(i) = p {
             let n = &self.nodes[&i];
             p = n.parent;
@@ -241,7 +337,7 @@ impl RowKeys {
         }
     }
     pub fn row_height(&self, index: usize) -> f64 {
-        self.at(index).map_or(0., |i| self.height(i))
+        self.at(index).map_or(0., |(i, _)| self.height(i))
     }
     pub fn prefix(&self, mut count: usize) -> f32 {
         let mut sum = 0.;
@@ -252,8 +348,9 @@ impl RowKeys {
             if count <= len {
                 p = n.left
             } else {
-                sum += self.sum(n.left) + self.height(i);
-                count -= len + 1;
+                let take = n.span.min(count - len);
+                sum += self.sum(n.left) + self.height(i) * take as f64;
+                count -= len + take;
                 p = n.right;
             }
         }
@@ -270,11 +367,13 @@ impl RowKeys {
             } else {
                 rank += self.count(n.left);
                 y -= left;
-                if y < self.height(i) {
+                let height = self.height(i);
+                if y < height * n.span as f64 {
+                    rank += ((y / height) as usize).min(n.span - 1);
                     break;
                 }
-                rank += 1;
-                y -= self.height(i);
+                rank += n.span;
+                y -= height * n.span as f64;
                 p = n.right;
             }
         }
