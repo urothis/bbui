@@ -14,6 +14,50 @@ use bbui_text::{UiFontFace, UiReadOnly};
 use bevy_ecs::{component::Component, world::World};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
+/// Edit a mounted plain label. Use the returned value in the host model
+/// before reconciling. Styled runs require a fresh declaration.
+pub fn edit_label(
+    world: &mut World,
+    entity: bevy_ecs::entity::Entity,
+    edits: &[bbui_text::TextEdit],
+) -> Result<String, LabelEditError> {
+    if world.get::<bbui_text::UiTextRuns>(entity).is_some()
+        || world.get::<crate::Label>(entity).is_none()
+        || !matches!(
+            world.get::<crate::WidgetElement>(entity).map(|e| &e.spec),
+            Some(crate::WidgetSpec::Label { .. })
+        )
+    {
+        return Err(LabelEditError::NotPlainLabel);
+    }
+    let mut buffer = world
+        .get_mut::<bbui_text::TextBuffer>(entity)
+        .ok_or(LabelEditError::NotPlainLabel)?;
+    buffer.apply_edits(edits).map_err(LabelEditError::Invalid)?;
+    let text = buffer.as_str().to_owned();
+    if let Some(mut label) = world.get_mut::<crate::Label>(entity) {
+        label.text.clone_from(&text);
+    }
+    if let Some(mut element) = world.get_mut::<crate::WidgetElement>(entity)
+        && let crate::WidgetSpec::Label { text: declared, .. } = &mut element.spec
+    {
+        declared.clone_from(&text);
+    }
+    if let Some(mut dirty) = world.get_resource_mut::<bbui_core::UiDirty>() {
+        use bbui_core::UiDirtyDomain::*;
+        for domain in [TextMeasure, TextLayout, Paint, Accessibility] {
+            dirty.mark(domain, entity);
+        }
+    }
+    Ok(text)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelEditError {
+    NotPlainLabel,
+    Invalid(bbui_text::InvalidTextEdit),
+}
+
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Hyperlink {
     pub label: String,

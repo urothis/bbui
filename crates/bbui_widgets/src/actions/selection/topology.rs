@@ -1,77 +1,54 @@
-//! Rebase logical endpoints when reconciliation changes the mounted text.
+//! Resolve endpoints by row identity and buffer edit history, never substring matching.
 use super::*;
+use bbui_text::{AnchorBias, TextAnchor};
+use bevy_ecs::change_detection::DetectChangesMut;
 
-/// A short text context disambiguates endpoints when a streaming part
-/// becomes several formatted leaves. Never match across part IDs.
 #[derive(Debug)]
 pub(super) struct Bookmark {
-    part: u64,
-    local: usize,
-    offset: usize,
-    before: String,
-    after: String,
+    pub(super) key: Option<String>,
+    anchor: Option<TextAnchor>,
+    entity: Option<Entity>,
+    // A remounted row has a fresh buffer. Accept its offset only if its
+    // entire leaf is identical to the selected version.
+    detached: Option<String>,
 }
 impl Bookmark {
-    pub(super) fn capture(world: &World, leaves: &[Leaf], p: Point) -> Option<Self> {
-        let leaf = leaves.iter().find(|l| l.row == p.0 && l.index == p.1)?;
-        let (part, local) = leaf.part?;
-        let text = world.get::<TextBuffer>(leaf.entity)?.as_str();
-        let offset = text.floor_char_boundary(p.2.min(text.len()));
+    pub(super) fn capture(
+        world: &mut World,
+        scope: Option<Entity>,
+        leaves: &[Leaf],
+        p: Point,
+        start: bool,
+    ) -> Option<Self> {
+        let source = scope.and_then(|root| world.get::<RowSource>(root));
+        let key = source.and_then(|s| s.key_at(p.0));
+        let entity = leaves
+            .iter()
+            .find(|l| l.row == p.0 && l.index == p.1)
+            .map(|l| l.entity);
+        let detached = if scope.is_some() {
+            if let Some(e) = entity {
+                Some(world.get::<TextBuffer>(e)?.as_str().to_owned())
+            } else {
+                source?.fragments(p.0).into_iter().nth(p.1).map(|v| v.0)
+            }
+        } else {
+            None
+        };
+        let bias = if start {
+            AnchorBias::After
+        } else {
+            AnchorBias::Before
+        };
+        let anchor = entity
+            .and_then(|e| world.get_mut::<TextBuffer>(e))
+            .map(|mut buf| buf.bypass_change_detection().create_anchor(p.2, bias));
         Some(Self {
-            part,
-            local,
-            offset,
-            before: text[text.ceil_char_boundary(offset.saturating_sub(32))..offset].to_owned(),
-            after: text[offset..text.floor_char_boundary((offset + 32).min(text.len()))].to_owned(),
+            key,
+            entity,
+            anchor,
+            detached,
         })
-    }
-    fn resolve(&self, world: &World, leaves: &[Leaf]) -> Option<Point> {
-        let mut best = None;
-        for leaf in leaves {
-            let Some((id, local)) = leaf.part else {
-                continue;
-            };
-            if id != self.part {
-                continue;
-            }
-            let text = world.get::<TextBuffer>(leaf.entity)?.as_str();
-            let left = self.before.as_str();
-            let right = self.after.as_str();
-            if local == self.local
-                && text.get(..self.offset).is_some_and(|s| s.ends_with(left))
-                && text[self.offset..].starts_with(right)
-            {
-                return Some(leaf.point(self.offset));
-            }
-            let candidates = left
-                .char_indices()
-                .rev()
-                .take(12)
-                .last()
-                .map(|(i, _)| &left[i..])
-                .unwrap_or("");
-            let suffix = &right[..right.char_indices().nth(12).map_or(right.len(), |v| v.0)];
-            for (pattern, advance) in [(candidates, candidates.len()), (suffix, 0)] {
-                if pattern.is_empty() {
-                    continue;
-                }
-                for (i, _) in text.match_indices(pattern) {
-                    let at = i + advance;
-                    let score = usize::from(!left.is_empty() && text[..at].ends_with(left))
-                        + usize::from(!right.is_empty() && text[at..].starts_with(right));
-                    let rank = (
-                        score,
-                        pattern.len(),
-                        std::cmp::Reverse(local.abs_diff(self.local)),
-                        std::cmp::Reverse(at.abs_diff(self.offset)),
-                    );
-                    if best.is_none_or(|(prev, _)| rank > prev) {
-                        best = Some((rank, leaf.point(at)));
-                    }
-                }
-            }
-        }
-        best.map(|(_, p)| p)
     }
 }
 
@@ -83,38 +60,41 @@ impl SelectionModel {
         p: Point,
         bookmark: &Option<Bookmark>,
     ) -> Option<Point> {
+        let b = bookmark.as_ref()?;
         let leaf = if let Some(source) = self.scope.and_then(|root| world.get::<RowSource>(root)) {
-            let row = match (&self.keys, &source.keys) {
-                (Some(old), Some(new)) => new.position(old.id(p.0)?)?,
-                (None, None) if p.0 < source.count => p.0,
-                _ => return None,
+            let row = if let Some(key) = &b.key {
+                source.locate(key, p.0)?
+            } else {
+                match (&self.keys, &source.keys) {
+                    (Some(old), Some(new)) => new.position(old.id(p.0)?)?,
+                    (None, None) if p.0 < source.count => p.0,
+                    _ => return None,
+                }
             };
             let Some(leaf) = current.iter().find(|l| l.row == row && l.index == p.1) else {
-                // The endpoint need not be mounted.
-                return Some((row, p.1, p.2));
+                let text = source.fragments(row).into_iter().nth(p.1)?.0;
+                return (Some(&text) == b.detached.as_ref()).then_some((row, p.1, p.2));
             };
             leaf
         } else {
-            if let Some(b) = bookmark
-                && let Some(point) = b.resolve(world, current)
-            {
-                return Some(point);
-            }
             let old = self
                 .leaves
                 .iter()
                 .find(|l| l.row == p.0 && l.index == p.1)?;
             current
                 .iter()
-                .find(|l| l.entity == old.entity && l.part.map(|v| v.0) == old.part.map(|v| v.0))
+                .find(|l| l.entity == old.entity && l.part == old.part)
                 .or_else(|| {
                     current
                         .iter()
                         .find(|l| old.part.is_some() && old.part == l.part)
                 })?
         };
-        let text = world.get::<TextBuffer>(leaf.entity)?.as_str();
-        Some(leaf.point(text.floor_char_boundary(p.2.min(text.len()))))
+        let buf = world.get::<TextBuffer>(leaf.entity)?;
+        if b.entity == Some(leaf.entity) {
+            return Some(leaf.point(buf.resolve_anchor(b.anchor.as_ref()?)?));
+        }
+        (b.detached.as_deref() == Some(buf.as_str())).then_some(leaf.point(p.2))
     }
 
     pub(super) fn refresh_model(&mut self, world: &mut World, w: Entity) -> bool {

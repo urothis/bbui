@@ -1,5 +1,7 @@
 //! Unicode-safe text editing state with local undo, selection, and IME support.
 
+mod anchors;
+pub use anchors::{AnchorBias, InvalidTextEdit, TextAnchor, TextEdit};
 use bevy_ecs::prelude::Component;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -79,6 +81,7 @@ struct EditRecord {
 #[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct TextBuffer {
+    anchors: anchors::Anchors,
     text: String,
     anchor: usize,
     caret: usize,
@@ -112,7 +115,8 @@ impl TextBuffer {
 
     /// Append externally supplied display text without creating edit history.
     pub fn append_presentation_text(&mut self, text: &str) {
-        self.text.push_str(text);
+        let end = self.text.len();
+        self.splice(TextRange::new(end, end), text);
         self.anchor = self.text.len();
         self.caret = self.anchor;
         self.composition = None;
@@ -199,8 +203,7 @@ impl TextBuffer {
         let before = self.snapshot();
         let selection = self.selection();
         let deleted = self.text[selection.start..selection.end].to_owned();
-        self.text
-            .replace_range(selection.start..selection.end, inserted);
+        self.splice(selection, inserted);
         self.caret = ceil_boundary(&self.text, selection.start + inserted.len());
         self.anchor = self.caret;
         self.anchor_affinity = CaretAffinity::Downstream;
@@ -386,8 +389,8 @@ impl TextBuffer {
         let Some(record) = self.undo.pop() else {
             return false;
         };
-        self.text.replace_range(
-            record.start..record.start + record.inserted.len(),
+        self.splice(
+            TextRange::new(record.start, record.start + record.inserted.len()),
             &record.deleted,
         );
         self.restore_selection(&record.before);
@@ -400,8 +403,8 @@ impl TextBuffer {
         let Some(record) = self.redo.pop() else {
             return false;
         };
-        self.text.replace_range(
-            record.start..record.start + record.deleted.len(),
+        self.splice(
+            TextRange::new(record.start, record.start + record.deleted.len()),
             &record.inserted,
         );
         self.restore_selection(&record.after);
@@ -428,6 +431,7 @@ impl TextBuffer {
     /// Replace committed text and its directed byte-offset selection without
     /// recording a local edit. Historical restore also cancels IME composition.
     pub fn restore_committed_text(&mut self, text: impl Into<String>, anchor: usize, caret: usize) {
+        self.anchors = Default::default();
         self.text = text.into();
         self.anchor = floor_boundary(&self.text, anchor.min(self.text.len()));
         self.caret = floor_boundary(&self.text, caret.min(self.text.len()));
@@ -474,7 +478,7 @@ impl TextBuffer {
         }
         let before = self.snapshot();
         let deleted = self.text[range.start..range.end].to_owned();
-        self.text.replace_range(range.start..range.end, "");
+        self.splice(range, "");
         self.anchor = range.start;
         self.caret = range.start;
         self.anchor_affinity = CaretAffinity::Downstream;

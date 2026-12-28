@@ -38,7 +38,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8166/ >/dev/null
           export NODE_PATH="$PWD/target/browser/node_modules"
-          for mode in keyboard continuous interactions links; do
+          for mode in keyboard continuous interactions links anchors; do
             xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
           done
       - uses: actions/upload-artifact@v4
@@ -48,6 +48,7 @@ jobs:
           path: |
             target/browser/http.log
             target/continuous/
+            target/anchors/
             target/interactions/
             target/link-selection/
             target/browser/failure.png

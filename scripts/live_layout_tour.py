@@ -9,8 +9,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--links", action="store_true", help="Encode the link gesture tour")
 parser.add_argument("--interactions", action="store_true")
 parser.add_argument("--continuous", action="store_true")
+parser.add_argument("--anchors", action="store_true")
 args = parser.parse_args()
 name = next((name for enabled, name in [
+    (args.anchors, "anchors"),
     (args.continuous, "continuous"),
     (args.interactions, "interactions"),
     (args.links, "link-selection"),
@@ -20,6 +22,9 @@ durations = json.loads((source / "durations.json").read_text())
 frames = []
 for index in range(len(durations)):
     with Image.open(source / f"{index}.png") as capture:
+        if args.anchors:
+            frames.append(capture.convert("RGB"))
+            continue
         # Preserve logical pixel widths while the browser window resizes.
         frame = Image.new("RGB", (1400, 880), "#060a10")
         frame.paste(capture, (0, 0))

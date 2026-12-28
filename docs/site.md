@@ -114,31 +114,36 @@ python3 scripts/live_layout_tour.py --interactions
 
 The Assistant transcript is one selection scope. Drag between user and Assistant messages in either direction. Copy includes the selected body text, links and code. Message actions, the composer and independently embedded lists stay outside the range.
 
-One selection model per window owns both endpoints. Text buffers display the selection and supply glyph positions. BBUI checks component change summaries before rebuilding its list of text leaves. Assistant endpoints track a part ID and nearby text so they can follow a message when it moves or a streaming part becomes formatted text. If a selected part or keyed row disappears, BBUI clears the range. Repeated passages in a rewritten part can be ambiguous.
+One selection model per window owns both endpoints. Text buffers display the selection and supply glyph positions. BBUI checks component change summaries before rebuilding its list of text leaves. Selection endpoints use buffer-local anchors. BBUI clears the range when an endpoint is removed or its buffer is replaced. An unmounted endpoint can reattach to the same keyed row and part only if its text is unchanged.
+
+Use `TextBuffer::create_anchor(byte, bias)` and `resolve_anchor` to track a position. At the insertion point, `AnchorBias::Before` stays before the new text and `After` moves past it. Pass sequential `TextEdit` values to `apply_edits`. Each UTF-8 byte range addresses the result of the preceding edit and must lie on grapheme boundaries. Invalid batches leave the buffer unchanged. Replacing all existing text invalidates anchors even when the new bytes are identical.
+
+For a mounted plain label, `edit_label` applies the batch and returns the updated string. Keep that string in the host model for the next render. Rich runs require redeclaration. [Watch the repeated-text example](visuals/site/anchors.webp).
 
 Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the active endpoint and Shift extends the range. Ctrl or Command with Left and Right moves by word. Home and End move to visual line edges. Add Ctrl or Command to jump to the first or last text in the scope. Escape collapses the selection. Unmounted rows use logical text positions until layout becomes available.
 
 ### Virtual row identity and text
 
-VirtualList supports selection and copying across unmounted rows by default. Keep the order stable for index-based lists. For changing data call `list.set_keys(ids)` with unique u64 IDs in display order before rendering and whenever the order changes. This replaces the previous order and row count. Calling `resize` with a different count returns to index-based identity.
+VirtualList supports selection and copying across unmounted rows by default. Give each row root a unique, stable `.with_key()` so selection and focus follow records through reordering. Unkeyed rows use their index. If a tracked key moves outside the visible range, BBUI may build up to the entire list of row descriptions to find it. For large reorderable datasets, `list.set_keys(ids)` still accepts an explicit ordered index of unique u64 IDs and updates the count. Resizing to a different count drops that index.
 
 `view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. For expensive rows, `view_with_text` retains only the text callback. The visual builder can borrow local state. Return the nonempty selectable labels in display order, excluding editors, buttons and nested lists.
 
 ```rust
 let records = std::sync::Arc::new(vec![(42_u64, String::from("Ready"))]);
-let mut list = VirtualList::new(0, 32.);
-list.set_keys(records.iter().map(|r| r.0).collect());
+let list = VirtualList::new(records.len(), 32.);
 let text = records.clone();
 let rows = list.view_with_text(
-    |i| WidgetNode::label(records[i].1.clone()),
+    |i| WidgetNode::label(records[i].1.clone()).with_key(records[i].0.to_string()),
     move |i| vec![text[i].1.clone()],
 );
 ```
 
-Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
+Copy work scales with the selected range. Browser accessibility and native browser Find still see a canvas. The browser-selection CI job runs the anchor, keyboard, continuous selection, document interaction and link tours using Chrome with SwiftShader.
 
 ```sh
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --keyboard
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --continuous
 python3 scripts/live_layout_tour.py --continuous
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --anchors
+python3 scripts/live_layout_tour.py --anchors
 ```

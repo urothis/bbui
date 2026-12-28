@@ -45,7 +45,18 @@ pub(super) struct SelectionModel {
     last: Tick,
     reveal: bool,
     bookmarks: [Option<topology::Bookmark>; 2],
-    columns: [bevy_ecs::component::ComponentId; 5],
+    columns: [bevy_ecs::component::ComponentId; 6],
+}
+
+pub(crate) fn tracked_rows(world: &World, root: Entity) -> Vec<(usize, String)> {
+    world
+        .get_resource::<WidgetInteractionState>()
+        .into_iter()
+        .flat_map(|s| s.selections.values())
+        .filter(|s| s.scope == Some(root))
+        .flat_map(|s| [s.anchor, s.end].into_iter().zip(&s.bookmarks))
+        .filter_map(|(p, b)| Some((p.0, b.as_ref()?.key.clone()?)))
+        .collect()
 }
 
 fn scope(world: &World, mut e: Entity) -> Option<Entity> {
@@ -182,8 +193,16 @@ impl SelectionModel {
     }
     fn extend(&mut self, world: &mut World, end: Point) {
         self.end = end;
-        self.bookmarks =
-            [self.anchor, end].map(|p| topology::Bookmark::capture(world, &self.leaves, p));
+        let lo = self.anchor.min(end);
+        self.bookmarks = [self.anchor, end].map(|p| {
+            topology::Bookmark::capture(
+                world,
+                self.scope,
+                &self.leaves,
+                p,
+                p == lo && self.anchor != end,
+            )
+        });
         let (lo, hi) = (self.anchor.min(end), self.anchor.max(end));
         for leaf in &self.leaves {
             let Some(mut buf) = world.get_mut::<TextBuffer>(leaf.entity) else {
@@ -328,6 +347,7 @@ pub(super) fn begin(
             world.register_component::<RowSource>(),
             world.register_component::<SelectionPart>(),
             world.register_component::<crate::Label>(),
+            world.register_component::<TextBuffer>(),
         ],
     };
     s.extend(world, point);

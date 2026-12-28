@@ -13,6 +13,7 @@ use view::{N, Skin, art, box_of, row, text};
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let mut items = Vec::new();
     match id {
+        "selection-identity"=>items.extend(s.anchors.view(c,w)),
         "live-layout" => {
             let size = if s.scale_up { 24. } else { 15. };
             items.push(text("Relative widths", 18., c.fg).bold());
@@ -408,5 +409,124 @@ impl bbui::widgets::Element for Signal {
                 }
             })
             .collect()
+    }
+}
+
+pub struct AnchorDemo {
+    pub list: VirtualList,
+    order: [usize; 3],
+    line: String,
+    status: &'static str,
+}
+impl AnchorDemo {
+    const COPY: &'static str = "Ready    ";
+    const LINE: &'static str = "Ready    Ready    Ready";
+    pub fn new() -> Self {
+        Self {
+            list: VirtualList::new(3, 60.),
+            order: [0, 1, 2],
+            line: Self::LINE.into(),
+            status: "Select a word to begin",
+        }
+    }
+    pub fn apply(&mut self, world: &mut World, action: &str) -> bool {
+        if action == "move" {
+            self.order.rotate_right(1);
+            self.status = "Moved the row with its selection";
+            return true;
+        }
+        let Some(target) = keyed(world, "renderer-line") else {
+            return false;
+        };
+        let (end, insert, status) = match action {
+            "insert" if self.line.starts_with("Ready") && self.line.len() < 60 => {
+                (0, Self::COPY, "Inserted an identical word at the start")
+            }
+            "delete" if self.line.starts_with(Self::COPY) => {
+                (Self::COPY.len(), "", "Deleted the first word")
+            }
+            "replace" => (
+                self.line.len(),
+                Self::LINE,
+                "Replaced the whole line and cleared the selection",
+            ),
+            _ => return false,
+        };
+        if let Ok(line) = edit_label(
+            world,
+            target,
+            &[TextEdit::new(TextRange::new(0, end), insert)],
+        ) {
+            self.line = line;
+            self.status = status;
+            true
+        } else {
+            false
+        }
+    }
+    fn view(&self, c: &Skin, w: f32) -> Vec<N> {
+        let order = self.order;
+        let line = self.line.clone();
+        let colors = (c.muted, c.accent, c.fg, c.selected, c.bg);
+        let list = self.list.view(move |i| {
+            let (key, caption, value, color) = match order[i] {
+                0 => ("compiler", "Compiler", "Compiled  ·  183 modules", colors.0),
+                1 => ("renderer", "Renderer", line.as_str(), colors.1),
+                _ => ("assets", "Assets", "Loaded  ·  42 textures", colors.0),
+            };
+            let heading = text(caption, 16., color).bold().with_width(Px(115.));
+            let value = text(value, 17., colors.2)
+                .with_width(Fill(1.))
+                .with_key(format!("{key}-line"));
+            let inner = if w > 540. {
+                row([heading, value])
+            } else {
+                N::column([heading, value]).with_gap(4.)
+            };
+            box_of(
+                [inner],
+                if key == "renderer" {
+                    colors.3
+                } else {
+                    colors.4
+                },
+                14.,
+            )
+            .with_key(key)
+            .with_width(Fill(1.))
+        });
+        let mut context = KeyContext::new("selection-demo");
+        let mut keys = Vec::new();
+        for (key, action, caption) in [
+            ('i', "insert", "Insert"),
+            ('m', "move", "Move row"),
+            ('d', "delete", "Delete"),
+            ('r', "replace", "Replace"),
+        ] {
+            context = context.bind([Stroke::plain(UiKeyCode::Character(key))], action);
+            keys.push(row([
+                box_of(
+                    [text(key.to_ascii_uppercase().to_string(), 15., c.accent).bold()],
+                    c.bg,
+                    7.,
+                ),
+                text(caption, 14., c.fg),
+            ]));
+        }
+        vec![
+            row([
+                text("BUILD LOG", 14., c.accent).bold(),
+                N::label("").with_width(Fill(1.)),
+                text(self.status, 15., c.muted),
+            ]),
+            list.with_component(context)
+                .with_key("anchor-list")
+                .with_height(Px(if w > 540. { 180. } else { 246. })),
+            if w > 570. {
+                row(keys).with_gap(28.)
+            } else {
+                N::column(keys)
+            },
+        ]
     }
 }

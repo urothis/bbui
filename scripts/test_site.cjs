@@ -21,6 +21,16 @@ async function test(browser) {
       errors.push(m.text().slice(0, 300));
   });
   const wait = ms => page.waitForTimeout(ms);
+  // On a software adapter multiple pointer samples may arrive in one Bevy
+  // update. Let the app consume the press before advancing the drag.
+  async function beginDrag(x,y) {
+    await page.mouse.move(x,y);
+    const painted = () => page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await painted();
+    await page.mouse.down();
+    await painted();
+  }
   // Resolve the actual clipboard value in the polling read. Under software
   // rendering the browser may deliver several input frames before the write.
   async function copiedText() {
@@ -56,6 +66,40 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--anchors')) {
+    const dir = 'target/anchors';
+    const durations = [];
+    fs.mkdirSync(dir, {recursive:true});
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await go('foundations');
+    await page.evaluate(() => location.hash = '/foundations/stable-selections');
+    await wait(1000);
+    async function frame(ms) {
+      await page.screenshot({clip:{x:238,y:74,width:932,height:480},path:dir+'/'+durations.length+'.png'});
+      durations.push(ms);
+    }
+    await frame(1000);
+    await page.mouse.click(503,318,{clickCount:2,delay:75});
+    await wait(350);
+    await frame(1300);
+    for (const key of ['i','m','i','m','d','m','d','r']) {
+      await page.keyboard.press(key,{delay:100});
+      await wait(350);
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await page.keyboard.press('Control+c',{delay:120});
+      if (key === 'r') {
+        await wait(550);
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()),'');
+      } else {
+        assert.equal(await copiedText(),'Ready');
+      }
+      await frame(key==='r'?1900:1150);
+    }
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(dir+'/durations.json',JSON.stringify(durations));
+    return;
+  }
   if (process.argv.includes('--keyboard')) {
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     async function press(key) {
@@ -291,8 +335,7 @@ async function test(browser) {
       await page.evaluate(() => navigator.clipboard.writeText(''));
       await page.mouse.move(start,y);
       if (record) await capture(650);
-      await page.mouse.down();
-      await wait(120);
+      await beginDrag(start,y);
       for (let i=1;i<=14;i++) {
         await page.mouse.move(start + (end-start)*i/14,y);
         if (record) await capture(70);

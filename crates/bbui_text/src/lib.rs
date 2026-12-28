@@ -41,8 +41,9 @@ pub use layout::{
     TextRect, UiTextRun, UiTextRuns,
 };
 pub use text_buffer::{
-    CaretAffinity, ImeComposition, TextBuffer, TextCaretPosition, TextRange, UiExternalClipboard,
-    UiMultiline, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
+    AnchorBias, CaretAffinity, ImeComposition, InvalidTextEdit, TextAnchor, TextBuffer,
+    TextCaretPosition, TextEdit, TextRange, UiExternalClipboard, UiMultiline, UiReadOnly,
+    UiSubmitOnEnter, UiTextBuffer,
 };
 pub use ui_layout::{
     UiCaption, UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,

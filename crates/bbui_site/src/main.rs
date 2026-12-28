@@ -30,6 +30,7 @@ struct Site {
     last_scroll: Option<f32>,
     count: usize,
     list: VirtualList,
+    anchors: examples::AnchorDemo,
     scale_up: bool,
     waiting: bool,
     timed_out: bool,
@@ -118,6 +119,7 @@ fn setup(world: &mut World) -> Result {
         waiting: false,
         timed_out: false,
         list: VirtualList::new(10000, 46.),
+        anchors: examples::AnchorDemo::new(),
         chat: examples::conversation(),
         toasts: ToastCenter::default(),
         positions: default(),
@@ -201,6 +203,11 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     let mut go = None;
     let actions = world.resource::<UiActions>();
+    let anchor_action = actions
+        .events
+        .iter()
+        .find(|a| a.window == s.window && a.context == "selection-demo")
+        .map(|a| a.id.clone());
     if s.current() == "live-layout" {
         let waiting = actions.pending(s.window);
         let completed = actions
@@ -421,6 +428,14 @@ fn update_site(world: &mut World, s: &mut Site) {
         if s.active != active {
             s.active = active;
             redraw = true;
+        }
+    }
+    if s.current() == "foundations" {
+        if let Some(action) = anchor_action {
+            redraw |= s.anchors.apply(world, &action);
+        }
+        if let Some(root) = keyed(world, "anchor-list") {
+            redraw |= s.anchors.list.sync(world, root);
         }
     }
     if s.current() == "foundations"

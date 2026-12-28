@@ -45,6 +45,8 @@ pub(crate) struct RowSource {
     pub count: usize,
     pub keys: Option<Arc<RowKeys>>,
     content: Content,
+    // Keys of mounted rows plus any offscreen selection endpoints.
+    observed: HashMap<usize, String>,
 }
 impl std::fmt::Debug for RowSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -56,6 +58,7 @@ impl std::fmt::Debug for RowSource {
 impl PartialEq for RowSource {
     fn eq(&self, rhs: &Self) -> bool {
         self.count == rhs.count
+            && self.observed == rhs.observed
             && match (&self.keys, &rhs.keys) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -92,6 +95,34 @@ fn prepare(node: &mut N) {
     }
 }
 impl RowSource {
+    pub fn key_at(&self, i: usize) -> Option<String> {
+        if i >= self.count {
+            return None;
+        }
+        if let Some(key) = self.observed.get(&i) {
+            return Some(key.clone());
+        }
+        match &self.content {
+            Content::Automatic(render) => render(i).key,
+            Content::Text(_) => None,
+        }
+    }
+    pub fn locate(&self, key: &str, old: usize) -> Option<usize> {
+        if self.observed.get(&old).is_some_and(|k| k == key) {
+            return Some(old);
+        }
+        if let Some((&i, _)) = self.observed.iter().find(|(_, k)| k.as_str() == key) {
+            return Some(i);
+        }
+        if let Content::Automatic(render) = &self.content {
+            if old < self.count && render(old).key.as_deref() == Some(key) {
+                return Some(old);
+            }
+            return (0..self.count).find(|&i| render(i).key.as_deref() == Some(key));
+        }
+        None
+    }
+
     pub fn fragments(&self, row: usize) -> Vec<(String, usize)> {
         if row >= self.count {
             return Vec::new();
@@ -178,6 +209,8 @@ pub struct VirtualList {
     follow: bool,
     jump: Option<usize>,
     focused: Option<usize>,
+    focused_key: Option<String>,
+    tracked: Vec<(usize, String)>,
     keys: Option<Arc<RowKeys>>,
 }
 impl VirtualList {
@@ -197,6 +230,8 @@ impl VirtualList {
             follow: false,
             jump: None,
             focused: None,
+            focused_key: None,
+            tracked: Vec::new(),
             keys: None,
         };
         list.resize(count);
@@ -358,6 +393,9 @@ impl VirtualList {
                 None
             })
             .filter(|&i| i < self.heights.len());
+        self.focused_key =
+            focused.and_then(|i| world.get::<RowSource>(root)?.observed.get(&i).cloned());
+        self.tracked = crate::actions::selection::tracked_rows(world, root);
         let old_focus = std::mem::replace(&mut self.focused, focused);
         let at_bottom = self.follow && offset + rect.height >= self.total_height() - 1.;
         let anchor = self.index(offset);
@@ -421,15 +459,54 @@ impl VirtualList {
         self.build(render, Content::Text(Arc::new(text)))
     }
     fn build(&self, mut render: impl FnMut(usize) -> N, content: Content) -> N {
-        let source = RowSource {
+        let mut source = RowSource {
             count: self.heights.len(),
             keys: self.keys.clone(),
             content,
+            observed: HashMap::new(),
         };
         let range = self.visible();
-        let extra = self
-            .focused
-            .filter(|&i| i < self.heights.len() && !range.contains(&i));
+        // Borrowing builders are not retained, so resolve tracked identities
+        // here. Cache visible nodes to avoid constructing them twice.
+        let mut nodes: HashMap<_, _> = range.clone().map(|i| (i, render(i))).collect();
+        for (&i, node) in &nodes {
+            if let Some(key) = &node.key {
+                source.observed.insert(i, key.clone());
+            }
+        }
+        let mut focused = self.focused;
+        let focus = self.focused.zip(self.focused_key.as_ref());
+        for (old, key) in focus
+            .into_iter()
+            .chain(self.tracked.iter().map(|(i, k)| (*i, k)))
+        {
+            let visible = source
+                .observed
+                .iter()
+                .find_map(|(&i, k)| (k == key).then_some(i));
+            let found = visible.or_else(|| {
+                std::iter::once(old)
+                    .chain(0..source.count)
+                    .filter(|&i| i < source.count && !range.contains(&i))
+                    .find(|&i| {
+                        let node = render(i);
+                        if node.key.as_ref() != Some(key) {
+                            return false;
+                        }
+                        if self.focused_key.as_ref() == Some(key) {
+                            nodes.insert(i, node);
+                        }
+                        true
+                    })
+            });
+            if let Some(i) = found {
+                source.observed.insert(i, key.clone());
+            }
+            if self.focused_key.as_ref() == Some(key) {
+                focused = found;
+            }
+        }
+        let extra = focused.filter(|&i| i < self.heights.len() && !range.contains(&i));
         let mut indices: Vec<_> = range.collect();
         if let Some(i) = extra {
             indices.push(i);
@@ -449,22 +526,24 @@ impl VirtualList {
                     self.prefix(i) - self.prefix(cursor),
                 ));
             }
+            let mut node = nodes.remove(&i).unwrap_or_else(|| render(i));
+            prepare(&mut node);
+            let identity = if let Some(key) = &node.key {
+                source.observed.insert(i, key.clone());
+                format!("virtual-key-{key}")
+            } else {
+                self.keys
+                    .as_ref()
+                    .and_then(|k| k.id(i))
+                    .map_or_else(|| format!("virtual-{i}"), |id| format!("virtual-id-{id}"))
+            };
             children.push(
-                N::column([{
-                    let mut node = render(i);
-                    prepare(&mut node);
-                    node
-                }])
-                .with_key(
-                    self.keys
-                        .as_ref()
-                        .and_then(|k| k.id(i))
-                        .map_or_else(|| format!("virtual-{i}"), |id| format!("virtual-id-{id}")),
-                )
-                .with_component(Row(i))
-                .with_component(bbui_core::UiRetainFocus)
-                .with_gap(0.)
-                .with_width(Fill(1.)),
+                N::column([node])
+                    .with_key(identity)
+                    .with_component(Row(i))
+                    .with_component(bbui_core::UiRetainFocus)
+                    .with_gap(0.)
+                    .with_width(Fill(1.)),
             );
             cursor = i + 1;
         }

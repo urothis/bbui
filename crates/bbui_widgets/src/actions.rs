@@ -856,7 +856,7 @@ use install::*;
 
 /// Handle routed pointer/key/text/IME events and update Bevy widget components.
 mod events;
-mod selection;
+pub(crate) mod selection;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};

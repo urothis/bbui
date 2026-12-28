@@ -40,6 +40,17 @@ fn transcript_insert_reflow_and_deleted_endpoint() {
     children(&mut world, root, vec![other, a, b]);
     assert!(s.refresh_model(&mut world, root));
     assert_eq!(s.copy(&world), "lpha\nbet");
+    world.increment_change_tick();
+    world
+        .get_mut::<TextBuffer>(a)
+        .unwrap()
+        .apply_edits(&[bbui_text::TextEdit::new(
+            bbui_text::TextRange::new(0, 0),
+            "new ",
+        )])
+        .unwrap();
+    assert!(s.refresh_model(&mut world, root));
+    assert_eq!(s.copy(&world), "lpha\nbet");
     let replacement = part(&mut world, 10, "new alpha");
     children(&mut world, root, vec![other, replacement, b]);
     world.despawn(a);
@@ -63,8 +74,10 @@ fn model_owns_copy_and_reprojects_after_streaming_changes() {
     for _ in 0..100 {
         world.increment_change_tick();
         world.get_mut::<crate::Label>(e).unwrap().text.push('β');
-        let text = world.get::<crate::Label>(e).unwrap().text.clone();
-        world.entity_mut(e).insert(TextBuffer::new(text));
+        world
+            .get_mut::<TextBuffer>(e)
+            .unwrap()
+            .append_presentation_text("β");
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(
             world.get::<TextBuffer>(e).unwrap().selected_text(),
@@ -215,4 +228,69 @@ fn unmounted_navigation_and_copy_never_call_a_provided_visual_builder() {
     assert_eq!(s.end, (99_997, 0, 5));
     assert!(mounted_count < 10);
     assert_eq!(calls, mounted_count);
+}
+
+#[test]
+fn widget_keys_follow_selected_row_across_a_long_move_and_back() {
+    let mut world = World::new();
+    let mut list = VirtualList::new(100, 24.);
+    let tree = |list: &VirtualList, shift: usize| {
+        WidgetTree::new(list.view(move |i| {
+            let id = (i + shift) % 100;
+            N::label("same same same").with_key(format!("item-{id}"))
+        }))
+    };
+    let root = tree(&list, 0).spawn(&mut world, None).unwrap();
+    let mut s = start(&mut world, root);
+    s.anchor = (0, 0, 5);
+    s.extend(&mut world, (0, 0, 9));
+    world.init_resource::<bbui_core::UiFocus>();
+    world
+        .resource_mut::<bbui_core::UiFocus>()
+        .state_mut(root)
+        .focused = Some(s.owner);
+    world.entity_mut(root).insert(bbui_layout::UiLayoutResult {
+        window: root,
+        rect: bbui_layout::Rect::new(0., 0., 400., 72.),
+        clip: None,
+        z: 0,
+        content_size: [400., 2400.],
+        dpi_scale: 1.,
+    });
+    for shift in [99, 50, 1, 0] {
+        world.increment_change_tick();
+        list.sync(&mut world, root);
+        tree(&list, shift).reconcile(&mut world, root).unwrap();
+        assert!(s.refresh_model(&mut world, root));
+        assert_eq!(s.anchor, ((100 - shift) % 100, 0, 5));
+        assert_eq!(s.copy(&world), "same");
+    }
+}
+
+#[test]
+fn repeated_text_tracks_explicit_edits_and_never_guesses_after_replacement() {
+    let mut world = World::new();
+    let root = world.spawn(SelectionScope).id();
+    let e = part(&mut world, 10, "yes yes yes");
+    children(&mut world, root, vec![e]);
+    let mut s = start(&mut world, root);
+    s.anchor = (0, 0, 7);
+    s.extend(&mut world, (0, 0, 4));
+    for _ in 0..16 {
+        world.increment_change_tick();
+        world
+            .get_mut::<TextBuffer>(e)
+            .unwrap()
+            .apply_edits(&[bbui_text::TextEdit::new(
+                bbui_text::TextRange::new(0, 0),
+                "yes ",
+            )])
+            .unwrap();
+        assert!(s.refresh_model(&mut world, root));
+        assert_eq!(s.copy(&world), "yes");
+    }
+    assert_eq!(s.end, (0, 0, 68));
+    world.increment_change_tick();
+    world.entity_mut(e).insert(TextBuffer::new("yes yes yes"));
+    assert!(!s.refresh_model(&mut world, root));
 }

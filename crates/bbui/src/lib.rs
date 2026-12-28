@@ -175,12 +175,14 @@ pub mod prelude {
         style_motion_binding, theme_for_entity, theme_tokens_for_entity,
     };
     pub use bbui_text::{
-        TextBuffer, UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus,
-        UiFontFace, UiTextLayout, UiTextRun, UiTextRuns, resolve_text_font, ui_default_text_font,
+        AnchorBias, InvalidTextEdit, TextAnchor, TextBuffer, TextEdit, TextRange,
+        UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace,
+        UiTextLayout, UiTextRun, UiTextRuns, resolve_text_font, ui_default_text_font,
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::document::{
-        Document, Embed, Heading, Hyperlink, Markdown, RichText, TextSpan,
+        Document, Embed, Heading, Hyperlink, LabelEditError, Markdown, RichText, TextSpan,
+        edit_label,
     };
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::shell::{

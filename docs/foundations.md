@@ -8,6 +8,16 @@ Click the meter to advance it. Scroll through 10,000 variable-height entries. BB
 foundations
 ```
 
+## Stable selections
+
+Double-click the middle “Ready” in the Renderer row. Use the shortcuts below to insert a copy, move the row or delete the first copy. Replacing the entire line clears the selection.
+
+```bbui-example
+selection-identity
+```
+
+Give each row a persistent key with .with_key(). Use edit_label for a mounted plain label and TextBuffer::apply_edits for a buffer. Each edit addresses the UTF-8 bytes left by the previous edit.
+
 ## Styles and layout
 
 Spacing steps are four logical pixels. Combine theme tokens with state overrides. The compact layout uses the available content width.
