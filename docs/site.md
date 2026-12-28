@@ -16,7 +16,13 @@ scripts/build_site.sh
 python3 -m http.server 8166 --bind 127.0.0.1 --directory web/site
 ```
 
-Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://127.0.0.1:8166/#/ornament). The build installs a matching wasm-bindgen CLI under target/site-tools if needed. To publish, serve web/site over HTTPS. For GitHub Pages, select GitHub Actions as the Pages source and run the manual **Publish BBUI documentation** workflow on the desired branch.
+Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://127.0.0.1:8166/#/ornament). The build installs a matching wasm-bindgen CLI under target/site-tools if needed.
+
+## GitHub Pages
+
+[BBUI documentation and examples](https://urothis.github.io/bbui/) are published by the [Pages workflow](https://github.com/urothis/bbui/actions/workflows/site.yml). Each push to `main` builds the release site, runs the Chrome interaction tests under the `/bbui/` project path, then deploys the tested `web/site` directory. Pull requests and tags run the checks without publishing. A failed build or test leaves the previous site live.
+
+To republish, select **Run workflow** on `main`. Keep the Pages source set to **GitHub Actions** and the `github-pages` environment restricted to `main`. Use hash routes such as [the ornament example](https://urothis.github.io/bbui/#/ornament) so direct links work on the static host.
 
 ## Explore
 

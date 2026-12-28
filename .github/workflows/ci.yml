@@ -10,49 +10,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  browser-selection:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.0
-          targets: wasm32-unknown-unknown
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Prepare Chromium and software Vulkan
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers
-          google-chrome --version
-          npm install --prefix target/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
-      - run: scripts/build_site.sh
-      - name: Test the released WASM in Chrome
-        env:
-          BBUI_SWIFTSHADER: "1"
-        run: |
-          python3 -m http.server 8166 --bind 127.0.0.1 --directory web/site >target/browser/http.log 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8166/ >/dev/null
-          export NODE_PATH="$PWD/target/browser/node_modules"
-          for mode in keyboard continuous interactions links anchors; do
-            xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
-          done
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-selection-failure
-          path: |
-            target/browser/http.log
-            target/continuous/
-            target/anchors/
-            target/interactions/
-            target/link-selection/
-            target/browser/failure.png
-
   eva-source-coverage:
     runs-on: ubuntu-latest
     steps:
