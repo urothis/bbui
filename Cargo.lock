@@ -650,6 +650,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bbui_site"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_core",
+ "bbui_eva",
+ "bbui_layout",
+ "bbui_lcars",
+ "bbui_ornament",
+ "bbui_render",
+ "bbui_style",
+ "bevy",
+ "pulldown-cmark",
+ "web-sys",
+]
+
+[[package]]
 name = "bbui_style"
 version = "0.1.0"
 dependencies = [

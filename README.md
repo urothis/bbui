@@ -2,6 +2,8 @@
 
 Blender-style UI for Bevy, written in Rust. Run it in a desktop window, a WebGPU browser, or on a mesh in a 3D scene.
 
+[Explore the full-window BBUI documentation app](docs/site.md) · [Watch the browser tour](docs/visuals/site/tour.webp)
+
 | Properties editor | UI on a 3D mesh |
 | --- | --- |
 | ![Dark properties editor with transform and visibility controls](docs/visuals/examples/properties_editor.png) | ![The same properties editor on a clickable mesh in an FPS scene](docs/visuals/examples/fps_world_ui.png) |

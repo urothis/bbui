@@ -35,6 +35,8 @@ jobs:
         run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
       - name: Check assistant browser showcase
         run: cargo check -p bbui --example assistant_showcase --target wasm32-unknown-unknown --locked
+      - name: Check the full-window documentation app
+        run: cargo check -p bbui_site --target wasm32-unknown-unknown --locked
 
   mobile-library-checks:
     strategy:

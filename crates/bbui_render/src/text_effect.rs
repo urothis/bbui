@@ -10,7 +10,6 @@ use bevy::{
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
-    time::Instant,
 };
 
 const MAX_MASK_CACHE_BYTES: usize = 32 * 1024 * 1024;
@@ -178,7 +177,7 @@ pub(super) fn update_text_effects(
             stats.cache_hits += 1;
             (mask.width, mask.height, mask.image.clone())
         } else {
-            let started = Instant::now();
+            let started = bevy::platform::time::Instant::now();
             let Some((width, height, _, rgba)) =
                 build_text_effect_mask(layout, computed.size().x, images)
             else {

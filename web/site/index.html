@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BBUI</title>
+<link rel="icon" href="data:,">
+<style>
+html,body,canvas { margin:0; width:100%; height:100%; overflow:hidden; display:block; background:#10131a }
+canvas { touch-action:none; outline:none }
+</style>
+<canvas id="bbui" tabindex="0" aria-label="BBUI documentation and interactive examples. Control K to search."></canvas>
+<script type="module">
+import init from "./pkg/bbui_site.js";
+addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && ["k","f"].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    canvas.setAttribute("data-search","1");
+  }
+}, true);
+const canvas = document.querySelector("canvas");
+canvas.focus();
+try {
+  if (!navigator.gpu) throw Error("WebGPU requires a supported browser on HTTPS or localhost.");
+  const source = await fetch("./pkg/bbui_site_bg.wasm.gz");
+  if (!source.ok) throw Error("WASM download failed " + source.status);
+  const body = source.headers.get("Content-Encoding") === "gzip" ? source.body
+    : source.body.pipeThrough(new DecompressionStream("gzip"));
+  await init({module_or_path: new Response(body, {headers: {"Content-Type":"application/wasm"}})});
+} catch (error) {
+  console.error(error);
+  document.title = "BBUI failed to start";
+  alert(String(error));
+}
+</script>
+</html>

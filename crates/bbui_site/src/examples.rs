@@ -1,0 +1,279 @@
+use super::*;
+use UiLength::{Fill, Px};
+use bbui::widgets::{
+    DataTable, NodeCategory, NodeSocket, SocketType, TableColumn, TableRow, TreeNode,
+};
+use bbui_eva::{
+    EvaPreset, EvaTheme,
+    hex_field::{EvaHexField, HexFieldMode},
+};
+use bbui_lcars::{Corner, LcarsTheme};
+use view::{N, Skin, art, box_of, row, text};
+
+pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
+    let mut items = Vec::new();
+    match id {
+        "assistant" => {
+            items.push(view::prose(
+                "Offline conversation. Send a message for a local sample reply.",
+                c.muted,
+            ));
+            items.push(
+                s.chat
+                    .widget_tree(&chat::GeneratedCatalog::default())
+                    .root
+                    .with_height(Px(390.)),
+            );
+        }
+        "terminal" => items.push(
+            N::column([])
+                .with_key("session")
+                .with_height(Px(150.))
+                .with_width(Fill(1.)),
+        ),
+        "toasts" => {
+            items.push(c.button("Show notification", "notify", true));
+            items.push(s.toasts.view(s.window));
+        }
+        "commands" => {
+            use bbui::widgets::MenuEntry;
+            items.push(N::menu(
+                "Navigate to",
+                ["ornament", "lcars", "eva"]
+                    .into_iter()
+                    .map(|id| MenuEntry::command(id, id.to_uppercase())),
+            ));
+        }
+        "effects" => {
+            let mut effect =
+                bbui::widgets::UiTextEffects::gradient([c.accent, c.fg, c.muted, c.accent]);
+            if !s.reduced {
+                effect = effect.with_cycle(3.);
+            }
+            items.push(
+                text("Chromatic", if w < 480. { 34. } else { 56. }, c.fg).with_text_effects(effect),
+            );
+        }
+        "ornament" => {
+            items.push(art(s, (w * 0.72).min(580.)));
+            let choices = [
+                "Gilded",
+                "Porcelain",
+                "Verdant",
+                "Nocturne",
+                "Circuit",
+                "Illuminated",
+            ];
+            for chunk in choices.chunks(if w < 640. { 2 } else { 3 }) {
+                items.push(
+                    row(chunk.iter().map(|v| {
+                        c.button(v, &format!("design:{v}"), format!("{:?}", s.design) == *v)
+                            .with_width(Fill(1.))
+                    }))
+                    .with_height(Px(36.)),
+                );
+            }
+            items.push(c.button("Replay growth", "replay", false));
+        }
+        "eva" => {
+            let mut field = EvaHexField::new(EvaTheme::new(EvaPreset::Original, c.kind));
+            field.mode = HexFieldMode::Spread;
+            field.title = Some("PROPAGATION".into());
+            field.eyebrow = Some("EVA  /  FIELD MONITOR".into());
+            field.cell_radius = 15.;
+            field.progress = 0.42;
+            items.push(
+                field
+                    .view()
+                    .with_key("field")
+                    .with_height(Px(300.))
+                    .with_width(Fill(1.)),
+            );
+        }
+        "lcars" => {
+            let t = LcarsTheme::default();
+            let a = t.palette.upper;
+            let b = t.highlight;
+            let header = N::row([
+                t.elbow(Corner::TopLeft, a),
+                N::column([
+                    t.rail([(a, Fill(1.)), (b, Px(42.))]),
+                    t.label_in(bbui_lcars::TextRole::Readout, "SCIENCE", b),
+                ])
+                .with_gap(18.)
+                .with_width(Fill(1.)),
+            ])
+            .with_height(Px(104.));
+            let keys = t.button_bank([
+                t.pill_button("SCAN", a)
+                    .with_key("increment")
+                    .with_width(Fill(1.)),
+                t.pill_button("RESET", b)
+                    .with_key("reset")
+                    .with_width(Fill(1.)),
+            ]);
+            items.push(
+                box_of(
+                    [
+                        header,
+                        keys,
+                        t.label_in(
+                            bbui_lcars::TextRole::Status,
+                            format!("SCANS    {:03}", s.count),
+                            b,
+                        ),
+                    ],
+                    t.palette.background,
+                    12.,
+                )
+                .with_theme_scope(t.scope()),
+            );
+        }
+        "buttons" => items.push(
+            row([
+                c.button("Add one", "increment", true).with_width(Px(88.)),
+                c.button("Reset", "reset", false).with_width(Px(72.)),
+                text(format!("{}", s.count), 20., c.accent),
+            ])
+            .with_height(Px(42.)),
+        ),
+        "inputs" => {
+            items.push(N::text_field_with_placeholder("Type something", ""));
+            items.push(
+                N::text_area("Notes", "A native multiline text field.").with_height(Px(100.)),
+            );
+        }
+        "selection" => {
+            let entries = [
+                N::switch("Notifications", true).with_width(Px(158.)),
+                N::checkbox("Auto save", false).with_width(Px(124.)),
+                N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0)).with_width(Px(156.)),
+            ];
+            items.push(if w > 536. {
+                row(entries).with_height(Px(44.))
+            } else {
+                N::column(entries).with_gap(10.)
+            });
+        }
+        "modal-dialog" => items.push(c.button("Open dialog", "dialog", true)),
+        "sliders" => {
+            items.push(N::slider_range("Opacity", 0.65, 0., 1., 0.01));
+            items.push(N::stepper("Columns", 3., 1., 8., 1.));
+        }
+        "exact-numbers" => items.push(N::exact_i64("Signed integer", 9007199254740993)),
+        "motion" => items.push(N::indeterminate_progress().with_height(Px(20.))),
+        "colors" => {
+            items.push(N::color_ramp_default("Gradient").with_height(Px(90.)));
+            items.push(N::hsv_color_default("Color").with_height(Px(210.)));
+        }
+        "collections" => {
+            let rows = ["Sky", "Ocean", "Forest", "Stone"]
+                .iter()
+                .enumerate()
+                .map(|(i, n)| TableRow {
+                    id: i as u64 + 1,
+                    cells: vec![n.to_string(), format!("0{}", i + 1)],
+                })
+                .collect();
+            items.push(
+                N::data_table(
+                    "Layers",
+                    DataTable {
+                        columns: vec![
+                            TableColumn::new("Layer", 145.),
+                            TableColumn::new("Index", 110.),
+                        ],
+                        rows,
+                        row_height: 27,
+                        ..default()
+                    },
+                )
+                .with_height(Px(158.)),
+            );
+            let nodes = ["Scene", "Camera", "Light"]
+                .iter()
+                .enumerate()
+                .map(|(i, v)| TreeNode {
+                    id: i as u64 + 1,
+                    parent: (i != 0).then_some(1),
+                    children: if i == 0 { vec![2, 3] } else { vec![] },
+                    value: v.to_string(),
+                    expanded: true,
+                    enabled: true,
+                })
+                .collect();
+            items.push(N::tree("Scene", TreeModel { nodes, ..default() }).with_height(Px(120.)));
+        }
+        "node-graph" => {
+            let mut g = NodeGraph::default();
+            let a = g.add_node_with_category(
+                "Noise",
+                [20., 40.],
+                vec![NodeSocket::output("Value", SocketType::Float)],
+                NodeCategory::Texture,
+            );
+            let b = g.add_node_with_category(
+                "Ramp",
+                if w > 480. { [250., 100.] } else { [48., 160.] },
+                vec![NodeSocket::input("Factor", SocketType::Float)],
+                NodeCategory::Color,
+            );
+            let _ = g.create_link(a, 0, b, 0);
+            items.push(N::node_graph("Shader graph", g).with_height(Px(310.)));
+        }
+        "curves" => items.push(N::curve_editor_default("Envelope").with_height(Px(254.))),
+        _ => return text(format!("Unknown example {id}"), 14., c.muted),
+    }
+    box_of(items, c.panel, 14.).with_width(Fill(1.))
+}
+
+use bbui::widgets::assistant as chat;
+pub fn conversation() -> chat::ConversationView {
+    chat::ConversationView::new(chat::ConversationSnapshot {
+        thread_id: chat::ThreadId(1),
+        sequence: 0,
+        messages: vec![],
+    })
+}
+pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text: String) {
+    let seq = view.snapshot().sequence + 1;
+    let message = chat::Message {
+        id: chat::MessageId(seq),
+        role,
+        status: chat::MessageStatus::Complete,
+        run_id: None,
+        parent_id: None,
+        parts: vec![chat::MessagePart {
+            id: chat::PartId(seq),
+            content: chat::PartContent::Text(text),
+        }],
+    };
+    if let Err(e) = view.apply(chat::ConversationInput::Update(chat::ConversationUpdate {
+        thread_id: chat::ThreadId(1),
+        sequence: seq,
+        change: chat::ConversationChange::UpsertMessage(message),
+    })) {
+        warn!("{e:?}");
+    }
+}
+
+pub fn mount_terminal(world: &mut World) {
+    use bbui::terminal::{CellMetrics, Terminal, TerminalView};
+    if let Some(e) = keyed(world, "session")
+        && world.get::<TerminalView>(e).is_none()
+        && let Ok(mut term) = Terminal::new(60, 7)
+    {
+        term.feed(b"\x1b[36mBBUI\x1b[0m  /  recorded session\r\n\r\n$ cargo check\r\n    \x1b[32mChecking\x1b[0m bbui\r\n    \x1b[32mFinished\x1b[0m dev profile\r\n$ ");
+        world.entity_mut(e).insert((
+            bbui_core::UiFocusable,
+            TerminalView::new(
+                term,
+                CellMetrics {
+                    width: 8.,
+                    height: 19.,
+                },
+                14.,
+            ),
+        ));
+    }
+}
