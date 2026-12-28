@@ -507,6 +507,7 @@ dependencies = [
  "bbui_macros",
  "bbui_media",
  "bbui_motion",
+ "bbui_ornament",
  "bbui_render",
  "bbui_style",
  "bbui_terminal",
@@ -626,6 +627,14 @@ dependencies = [
  "bevy_time",
  "indexmap",
  "smallvec",
+]
+
+[[package]]
+name = "bbui_ornament"
+version = "0.1.0"
+dependencies = [
+ "bbui_render",
+ "bevy",
 ]
 
 [[package]]

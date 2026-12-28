@@ -1,0 +1,12 @@
+[package]
+name = "bbui_ornament"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bevy.workspace = true
+bbui_render = { path = "../bbui_render" }
+
+[lints]
+workspace = true
