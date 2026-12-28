@@ -37,6 +37,10 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);
+        app.add_systems(
+            Update,
+            cursor_bridge::text_cursor.after(bbui_core::UiSystems::Widgets),
+        );
         #[cfg(feature = "terminal")]
         app.add_plugins(bbui_terminal::TerminalViewPlugin);
         app.add_plugins(workspace::WorkspacePlugin);

@@ -306,6 +306,43 @@ fn tab_skips_hidden_and_disabled_controls_and_wraps_within_its_window() {
 }
 
 #[test]
+fn virtual_focus_is_retained_without_hidden_key_input() {
+    let (mut world, window, root, _) = setup();
+    let clipped = world
+        .spawn((
+            UiNode,
+            UiFocusable,
+            UiHitBox {
+                window: Some(window),
+                rect: UiRect::new(20.0, 20.0, 20.0, 20.0),
+                clip: Some(UiRect::ZERO),
+                z_index: 1,
+            },
+        ))
+        .id();
+    world.entity_mut(root).insert(crate::UiRetainFocus);
+    set_parent(&mut world, clipped, root).unwrap();
+    world.resource_mut::<UiFocus>().state_mut(window).focused = Some(clipped);
+    world
+        .resource_mut::<UiInputQueue>()
+        .push(UiInputEvent::Key {
+            window,
+            key: UiKeyCode::Enter,
+            pressed: true,
+            repeat: false,
+            modifiers: UiModifiers::default(),
+        });
+    process_ui_input(&mut world);
+    assert_eq!(focused(&world, window), Some(clipped));
+    assert!(
+        !world
+            .resource::<UiRoutedEvents>()
+            .events
+            .iter()
+            .any(|event| matches!(event, UiRoutedEvent::Key { .. }))
+    );
+}
+#[test]
 fn fully_clipped_focus_is_cleared_before_routing_keyboard_input() {
     let (mut world, window, root, _) = setup();
     let clipped = world

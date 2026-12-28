@@ -92,7 +92,8 @@ pub fn process_routed_widget_events(world: &mut World) {
     let mut suppress_panel_clicks = HashSet::new();
     let mut emitted = Vec::new();
 
-    for event in events {
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.next() {
         if process_node_graph_event(world, &event, &mut emitted) {
             continue;
         }
@@ -146,6 +147,10 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .get(&window)
                     .copied()
                     .unwrap_or_default();
+                let modifiers = match events.peek() {
+                    Some(UiRoutedEvent::PointerDownWithModifiers { modifiers, .. }) => *modifiers,
+                    _ => modifiers,
+                };
                 let link = crate::document::link_at(world, target, position);
                 let presses = &mut world.resource_mut::<WidgetInteractionState>().link_presses;
                 presses.remove(&window);
@@ -158,7 +163,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                         },
                     );
                 }
-                place_text_caret(world, target, position, modifiers.shift);
+                if !selection::begin(world, window, target, position, modifiers.shift) {
+                    place_text_caret(world, target, position, modifiers.shift);
+                }
                 begin_color_ramp_pointer(world, window, target, position);
                 begin_hsv_color_pointer(world, window, target, position);
                 begin_curve_editor_pointer(world, window, target, position, modifiers);
@@ -235,7 +242,9 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .resource_mut::<WidgetInteractionState>()
                     .link_presses
                     .remove(&window);
-                place_text_caret(world, target, position, true);
+                if !selection::drag(world, window, target, position) {
+                    place_text_caret(world, target, position, true);
+                }
                 update_color_ramp_drag(world, window, position);
                 update_hsv_color_drag(world, window, position);
                 update_curve_editor_drag(world, window, position, delta);
@@ -261,6 +270,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 cancelled,
                 ..
             } => {
+                selection::release(world, window);
                 if let Some(press) = world
                     .resource_mut::<WidgetInteractionState>()
                     .link_presses
@@ -438,6 +448,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
             }
             UiRoutedEvent::PointerCancel { window, .. } => {
+                selection::release(world, window);
                 world
                     .resource_mut::<WidgetInteractionState>()
                     .link_presses
@@ -457,6 +468,11 @@ pub fn process_routed_widget_events(world: &mut World) {
                 position,
             } => {
                 let released = released_links.remove(&window);
+                if released.is_none()
+                    && selection::multi_click(world, window, target, position, click_count)
+                {
+                    continue;
+                }
                 let target = if let Some(link) = crate::document::link_at(world, target, position) {
                     if Some(link) != released {
                         continue;
@@ -622,7 +638,10 @@ pub fn process_routed_widget_events(world: &mut World) {
                 {
                     continue;
                 }
-                if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {
+                if pressed
+                    && !handle_menu_key(world, target, key, modifiers, &mut emitted)
+                    && !selection::shortcut(world, window, target, key, modifiers, &mut emitted)
+                {
                     handle_key(world, target, key, modifiers, &mut emitted);
                 }
                 if pressed
@@ -791,6 +810,7 @@ pub fn process_routed_widget_events(world: &mut World) {
             _ => {}
         }
     }
+    selection::tick(world);
     publish_events(world, emitted);
 }
 

@@ -1,6 +1,6 @@
 //! Windowed arbitrary subtrees. The host keeps this state across reconciliations.
 use crate::WidgetNode as N;
-use bbui_core::UiChildren;
+use bbui_core::{UiChildren, UiFocus, UiParent};
 use bbui_layout::{
     UiLayoutResult,
     UiLength::{Fill, Px},
@@ -22,7 +22,8 @@ pub struct VirtualList {
     viewport: [f32; 2],
     offset: f32,
     follow: bool,
-    jump: Option<f32>,
+    jump: Option<usize>,
+    focused: Option<usize>,
 }
 impl VirtualList {
     pub fn new(count: usize, estimate: f32) -> Self {
@@ -40,6 +41,7 @@ impl VirtualList {
             offset: 0.,
             follow: false,
             jump: None,
+            focused: None,
         };
         list.resize(count);
         list
@@ -50,7 +52,7 @@ impl VirtualList {
     }
     pub fn anchor_bottom(mut self) -> Self {
         self.follow = true;
-        self.jump = Some(f32::MAX);
+        self.jump = Some(usize::MAX);
         self
     }
     pub fn resize(&mut self, count: usize) {
@@ -65,8 +67,8 @@ impl VirtualList {
                 self.sums[j] += self.sums[i];
             }
         }
-        if self.follow && was_end {
-            self.jump = Some(f32::MAX);
+        if self.follow && was_end && self.jump.is_none() {
+            self.jump = Some(usize::MAX);
         }
     }
     pub fn invalidate(&mut self) {
@@ -74,7 +76,7 @@ impl VirtualList {
         self.resize(self.heights.len());
     }
     pub fn scroll_to(&mut self, index: usize) {
-        self.jump = Some(self.prefix(index));
+        self.jump = Some(index);
     }
     pub fn total_height(&self) -> f32 {
         self.prefix(self.heights.len())
@@ -134,6 +136,26 @@ impl VirtualList {
             return false;
         };
         let previous = self.visible();
+        // Preserve one offscreen keyed subtree, even when the focused control is nested.
+        let focused = world
+            .get_resource::<UiFocus>()
+            .and_then(|focus| {
+                focus
+                    .state(world.get::<UiLayoutResult>(root)?.window)?
+                    .focused
+            })
+            .and_then(|mut node| {
+                for _ in 0..world.entities().len() {
+                    let parent = world.get::<UiParent>(node)?.0;
+                    if parent == root {
+                        return world.get::<Row>(node).map(|row| row.0);
+                    }
+                    node = parent;
+                }
+                None
+            })
+            .filter(|&i| i < self.heights.len());
+        let old_focus = std::mem::replace(&mut self.focused, focused);
         let at_bottom = self.follow && offset + rect.height >= self.total_height() - 1.;
         let anchor = self.index(offset);
         let local = offset - self.prefix(anchor);
@@ -155,11 +177,13 @@ impl VirtualList {
         self.offset = self
             .jump
             .take()
+            .map(|i| self.prefix(i))
             .unwrap_or_else(|| {
                 if at_bottom {
                     max
                 } else {
-                    self.prefix(anchor) + local
+                    self.prefix(anchor)
+                        + local.min(self.heights.get(anchor).copied().unwrap_or_default() as f32)
                 }
             })
             .clamp(0., max);
@@ -168,29 +192,48 @@ impl VirtualList {
         {
             scroll.offset[1] = self.offset;
         }
-        changed || previous != self.visible()
+        changed
+            || previous != self.visible()
+            || old_focus.is_some_and(|i| Some(i) != focused && !previous.contains(&i))
     }
     pub fn view(&self, mut render: impl FnMut(usize) -> N) -> N {
         let range = self.visible();
-        let mut children = vec![
-            N::column([])
-                .with_key("virtual-top")
-                .with_height(Px(self.prefix(range.start))),
-        ];
-        for i in range.clone() {
+        let extra = self
+            .focused
+            .filter(|&i| i < self.heights.len() && !range.contains(&i));
+        let mut indices: Vec<_> = range.collect();
+        if let Some(i) = extra {
+            indices.push(i);
+            indices.sort_unstable();
+        }
+        let mut children = Vec::with_capacity(indices.len() + 3);
+        let mut cursor = 0;
+        let spacer = |key: &str, h: f32| N::column([]).with_key(key).with_height(Px(h.max(0.)));
+        for i in indices {
+            if children.is_empty() || i > cursor {
+                children.push(spacer(
+                    if children.is_empty() {
+                        "virtual-top"
+                    } else {
+                        "virtual-gap"
+                    },
+                    self.prefix(i) - self.prefix(cursor),
+                ));
+            }
             children.push(
                 N::column([render(i)])
                     .with_key(format!("virtual-{i}"))
                     .with_component(Row(i))
+                    .with_component(bbui_core::UiRetainFocus)
                     .with_gap(0.)
                     .with_width(Fill(1.)),
             );
+            cursor = i + 1;
         }
-        children.push(
-            N::column([])
-                .with_key("virtual-bottom")
-                .with_height(Px((self.total_height() - self.prefix(range.end)).max(0.))),
-        );
+        children.push(spacer(
+            "virtual-bottom",
+            self.total_height() - self.prefix(cursor),
+        ));
         N::scroll(children)
             .with_width(Fill(1.))
             .with_height(Fill(1.))
@@ -230,6 +273,82 @@ mod tests {
         list.scroll_to(99);
         assert!(list.sync(&mut world, root));
         assert_eq!(list.visible().end, 100);
+    }
+    #[test]
+    fn explicit_jump_wins_over_bottom_follow_during_reflow() {
+        let mut list = VirtualList::new(10000, 20.).anchor_bottom().overscan(0.);
+        let mut world = World::new();
+        let root = world
+            .spawn((
+                UiLayoutResult {
+                    window: Entity::PLACEHOLDER,
+                    rect: bbui_layout::Rect::new(0., 0., 320., 60.),
+                    clip: None,
+                    z: 0,
+                    content_size: [0.; 2],
+                    dpi_scale: 1.,
+                },
+                UiScroll::default(),
+            ))
+            .id();
+        list.sync(&mut world, root);
+        assert_eq!(list.visible().end, 10000);
+        list.resize(11000);
+        list.sync(&mut world, root);
+        assert_eq!(list.visible().end, 11000);
+        list.scroll_to(420);
+        world.get_mut::<UiLayoutResult>(root).unwrap().rect.width = 210.;
+        list.sync(&mut world, root);
+        assert_eq!(list.visible().start, 420);
+        list.resize(12000);
+        list.sync(&mut world, root);
+        assert_eq!(list.visible().start, 420);
+    }
+    #[test]
+    fn million_rows_keep_bounded_mounts_and_stable_prefixes() {
+        let mut list = VirtualList::new(1_000_000, 12.).overscan(80.);
+        list.viewport = [800., 400.];
+        for i in (0..1_000_000).step_by(997) {
+            list.measure(i, 36.);
+            list.offset = list.prefix(i);
+            assert_eq!(list.index(list.offset), i);
+            assert!(list.visible().len() < 52);
+        }
+        assert_eq!(list.total_height(), 12_000_000. + 24. * 1004.);
+        list.resize(20);
+        assert!(list.visible().end <= 20);
+    }
+    #[test]
+    fn retained_editor_survives_a_long_jump_and_is_released_on_blur() {
+        use crate::WidgetTree;
+        let mut world = World::new();
+        world.init_resource::<UiFocus>();
+        let window = world.spawn_empty().id();
+        let mut list = VirtualList::new(100_000, 28.);
+        let tree = |list: &VirtualList| {
+            WidgetTree::new(list.view(|i| N::text_field("Row", i.to_string())))
+        };
+        let root = tree(&list).spawn(&mut world, None).unwrap();
+        world.entity_mut(root).insert(UiLayoutResult {
+            window,
+            rect: bbui_layout::Rect::new(0., 0., 400., 240.),
+            z: 0,
+            clip: None,
+            content_size: [400., 2_800_000.],
+            dpi_scale: 1.,
+        });
+        let row = world.get::<UiChildren>(root).unwrap().0[1];
+        let editor = world.get::<UiChildren>(row).unwrap().0[0];
+        world.resource_mut::<UiFocus>().state_mut(window).focused = Some(editor);
+        list.scroll_to(95_000);
+        assert!(list.sync(&mut world, root));
+        tree(&list).reconcile(&mut world, root).unwrap();
+        assert!(world.get::<crate::TextField>(editor).is_some());
+        assert!(world.get::<UiChildren>(root).unwrap().0.len() < 25);
+        world.resource_mut::<UiFocus>().state_mut(window).focused = None;
+        assert!(list.sync(&mut world, root));
+        tree(&list).reconcile(&mut world, root).unwrap();
+        assert!(world.get_entity(editor).is_err());
     }
     #[test]
     fn prefix_and_viewport_follow_changed_heights() {

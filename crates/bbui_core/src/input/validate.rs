@@ -27,7 +27,8 @@ pub(super) fn validate_states(world: &mut World) {
             });
         let focus_invalid = focused.is_some_and(|entity| {
             !is_interactable_in_window(world, entity, window)
-                || !has_visible_focus_geometry(world, entity)
+                || (!has_visible_focus_geometry(world, entity)
+                    && !crate::retains_clipped_focus(world, entity))
         });
         let capture_invalid =
             captured.is_some_and(|entity| !is_pointer_capture_valid(world, window, entity));
@@ -143,7 +144,8 @@ pub fn clear_invalid_ui_focus(world: &mut World) {
             .and_then(|state| state.focused);
         if target.is_some_and(|entity| {
             !is_interactable_in_window(world, entity, window)
-                || !has_visible_focus_geometry(world, entity)
+                || (!has_visible_focus_geometry(world, entity)
+                    && !crate::retains_clipped_focus(world, entity))
         }) && let Some(target) = take_invalid_focus(world, window)
         {
             world.init_resource::<UiLifecycleEvents>();

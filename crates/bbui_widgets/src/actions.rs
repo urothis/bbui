@@ -276,6 +276,7 @@ struct PanelReorderGesture {
 
 #[derive(Resource, Debug, Default)]
 pub struct WidgetInteractionState {
+    selections: HashMap<Entity, selection::Selection>,
     link_presses: HashMap<Entity, events::InlinePress>,
     modifiers: HashMap<Entity, UiModifiers>,
     pressed_buttons: HashMap<Entity, Entity>,
@@ -855,6 +856,7 @@ use install::*;
 
 /// Handle routed pointer/key/text/IME events and update Bevy widget components.
 mod events;
+mod selection;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};

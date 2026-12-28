@@ -784,3 +784,28 @@ mod tests {
         assert!(UiLiveRegion::polite().atomic().atomic);
     }
 }
+
+/// Keep a read-only document selection keyboard-accessible when its anchor scrolls away.
+#[derive(bevy_ecs::prelude::Component, Clone, Copy, Debug, PartialEq)]
+pub struct UiSelectionAnchor;
+
+/// Keep the focused descendant mounted during virtual scrolling. Offscreen
+/// editors remain excluded from keyboard routing and tab traversal.
+#[derive(bevy_ecs::prelude::Component, Clone, Copy, Debug, PartialEq)]
+pub struct UiRetainFocus;
+
+fn retains_clipped_focus(world: &World, mut node: Entity) -> bool {
+    if world.get::<UiSelectionAnchor>(node).is_some() {
+        return true;
+    }
+    for _ in 0..world.entities().len() {
+        if world.get::<UiRetainFocus>(node).is_some() {
+            return true;
+        }
+        let Some(parent) = world.get::<UiParent>(node) else {
+            break;
+        };
+        node = parent.0;
+    }
+    false
+}

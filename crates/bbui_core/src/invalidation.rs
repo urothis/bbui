@@ -111,6 +111,8 @@ impl UiDirtyBatch {
 /// into this journal before consuming it.
 #[derive(Resource, Debug, Default)]
 pub struct UiDirty {
+    watch: Option<Entity>,
+    recent: std::collections::VecDeque<Invalidation>,
     style: DirtySet,
     layout: DirtySet,
     text_measure: DirtySet,
@@ -123,7 +125,43 @@ pub struct UiDirty {
     preview: DirtySet,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Invalidation {
+    pub domain: UiDirtyDomain,
+    pub global: bool,
+    pub caller: &'static std::panic::Location<'static>,
+}
+
 impl UiDirty {
+    /// Track only the inspected entity and global invalidations. Draining a domain
+    /// does not consume this small, independent diagnostic history.
+    pub fn watch(&mut self, entity: Option<Entity>) {
+        if self.watch != entity {
+            self.watch = entity;
+            self.recent.clear();
+        }
+    }
+    pub fn recent(&self, entity: Entity) -> impl Iterator<Item = &Invalidation> {
+        self.recent
+            .iter()
+            .filter(move |_| self.watch == Some(entity))
+    }
+    #[track_caller]
+    fn trace(&mut self, domain: UiDirtyDomain, global: bool) {
+        let caller = std::panic::Location::caller();
+        if self.recent.front().is_some_and(|entry| {
+            entry.domain == domain && entry.caller == caller && entry.global == global
+        }) {
+            return;
+        }
+        self.recent.truncate(7);
+        self.recent.push_front(Invalidation {
+            domain,
+            global,
+            caller,
+        });
+    }
+
     fn set_mut(&mut self, domain: UiDirtyDomain) -> &mut DirtySet {
         match domain {
             UiDirtyDomain::Style => &mut self.style,
@@ -139,14 +177,22 @@ impl UiDirty {
         }
     }
 
+    #[track_caller]
     pub fn mark(&mut self, domain: UiDirtyDomain, entity: Entity) {
+        if self.watch == Some(entity) {
+            self.trace(domain, false);
+        }
         let set = self.set_mut(domain);
         if !set.all && set.entities.insert(entity) {
             set.generation = set.generation.wrapping_add(1);
         }
     }
 
+    #[track_caller]
     pub fn mark_all(&mut self, domain: UiDirtyDomain) {
+        if self.watch.is_some() {
+            self.trace(domain, true);
+        }
         let set = self.set_mut(domain);
         if !set.all {
             set.all = true;
@@ -251,4 +297,22 @@ mod tests {
         assert!(batch.all);
         assert!(batch.entities.is_empty());
     }
+}
+
+#[test]
+fn inspector_history_is_scoped_and_survives_consumption() {
+    let mut dirty = UiDirty::default();
+    let a = Entity::from_bits(1);
+    let b = Entity::from_bits(2);
+    dirty.watch(Some(a));
+    dirty.mark(UiDirtyDomain::Paint, b);
+    dirty.mark(UiDirtyDomain::Layout, a);
+    dirty.mark_all(UiDirtyDomain::Paint);
+    let _ = dirty.take(UiDirtyDomain::Layout);
+    assert_eq!(
+        dirty.recent(a).map(|v| v.global).collect::<Vec<_>>(),
+        vec![true, false]
+    );
+    dirty.watch(Some(b));
+    assert_eq!(dirty.recent(b).count(), 0);
 }

@@ -1,7 +1,7 @@
 //! Read-only, syntax-colored code samples composed from ordinary BBUI nodes.
 use crate::WidgetNode as N;
 use bbui_layout::{
-    UiAlign, UiEdges,
+    UiEdges,
     UiLength::{Fill, Px},
 };
 use bbui_style::{
@@ -183,9 +183,7 @@ fn panel(
         .with_padding(UiEdges::all(if divider { 0. } else { 14. }))
 }
 fn row(children: impl IntoIterator<Item = N>) -> N {
-    N::row(children)
-        .with_gap(10.)
-        .with_align_items(UiAlign::Center)
+    N::toolbar(children).with_gap(10.)
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Ink {
@@ -369,7 +367,8 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                         .with_height(Px(22.))
                 };
                 runs.push(
-                    label
+                    crate::document::selectable_label(label)
+                        .with_component(crate::document::CodeLine(n))
                         .with_component(spans)
                         .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
                         .with_style(ink_style(block.palette, Ink::Plain, size)),
@@ -388,7 +387,11 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             first = false;
         }
     }
-    lines.push(N::column(body).with_gap(0.));
+    lines.push(
+        N::column(body)
+            .with_component(crate::document::CodeBody)
+            .with_gap(0.),
+    );
     panel(lines, block.palette, false)
         .with_gap(10.)
         .with_width(if responsive { Fill(1.) } else { Px(w) })

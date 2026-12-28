@@ -393,6 +393,13 @@ impl WidgetNode {
     pub fn column(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Column, children)
     }
+    /// A single line of controls with vertically centered content and intrinsic height.
+    pub fn toolbar(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::row(children)
+            .with_gap(8.)
+            .with_align_items(UiAlign::Center)
+            .with_width(UiLength::Fill(1.))
+    }
     pub fn row(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Row, children)
     }

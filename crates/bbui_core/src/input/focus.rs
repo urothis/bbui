@@ -34,7 +34,10 @@ pub(super) fn route_key(
     }
     let target = focused(world, window).filter(|target| {
         is_interactable_in_window(world, *target, window)
-            && has_visible_focus_geometry(world, *target)
+            && (has_visible_focus_geometry(world, *target)
+                || (matches!(key, UiKeyCode::C | UiKeyCode::A)
+                    && (modifiers.control || modifiers.super_key)
+                    && world.get::<crate::UiSelectionAnchor>(*target).is_some()))
     });
     let target = target.or_else(|| {
         if !matches!(key, UiKeyCode::PageUp | UiKeyCode::PageDown) {

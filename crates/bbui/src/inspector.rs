@@ -57,6 +57,9 @@ fn inspect(world: &mut World) {
                 state.pinned = true;
             }
         }
+        if let Some(mut dirty) = world.get_resource_mut::<bbui_core::UiDirty>() {
+            dirty.watch(state.target.filter(|_| state.enabled));
+        }
         let fragment = state
             .target
             .filter(|_| state.enabled)
@@ -209,18 +212,26 @@ fn overlay(world: &World, e: Entity, pinned: bool, page: usize) -> Option<Widget
         ));
     }
     if let Some(style) = world.get::<UiComputedStyle>(e) {
+        let sources = bbui_style::style_origins(world, e);
         let mut properties: Vec<_> = style
             .properties
             .iter()
-            .map(|(k, v)| match v {
-                bbui_style::UiStyleValue::Color(Rgba(r, g, b, a)) => format!(
-                    "{k:?}    #{:02X}{:02X}{:02X}{:02X}",
-                    (r * 255.).round() as u8,
-                    (g * 255.).round() as u8,
-                    (b * 255.).round() as u8,
-                    (a * 255.).round() as u8
-                ),
-                _ => format!("{k:?}   {v:?}"),
+            .map(|(k, v)| {
+                let value = match v {
+                    bbui_style::UiStyleValue::Color(Rgba(r, g, b, a)) => format!(
+                        "{k:?}    #{:02X}{:02X}{:02X}{:02X}",
+                        (r * 255.).round() as u8,
+                        (g * 255.).round() as u8,
+                        (b * 255.).round() as u8,
+                        (a * 255.).round() as u8
+                    ),
+                    _ => format!("{k:?}   {v:?}"),
+                };
+                let origin = sources
+                    .get(k)
+                    .copied()
+                    .unwrap_or(bbui_style::StyleOrigin::Layout);
+                format!("{origin:?}   ·   {value}")
             })
             .collect();
         properties.sort();
@@ -238,19 +249,47 @@ fn overlay(world: &World, e: Entity, pinned: bool, page: usize) -> Option<Widget
                 .map(|v| (v, white)),
         );
     }
-    let count = world
-        .get_resource::<UiLayoutStats>()
-        .map_or(0, |s| s.nodes_processed);
+    lines.push(("Recent invalidations    /    newest first".into(), amber));
+    let history = world
+        .get_resource::<bbui_core::UiDirty>()
+        .into_iter()
+        .flat_map(|d| d.recent(e))
+        .take(3);
+    let before = lines.len();
+    for change in history {
+        let file = change.caller.file().rsplit('/').next().unwrap_or("unknown");
+        let scope = if change.global { "all" } else { "node" };
+        lines.push((
+            format!(
+                "{:?}   {scope}   {file}:{}",
+                change.domain,
+                change.caller.line()
+            ),
+            white,
+        ));
+    }
+    if before == lines.len() {
+        lines.push(("No changes since inspection began".into(), white));
+    }
+    if let Some(stats) = world.get_resource::<UiLayoutStats>() {
+        lines.push((
+            format!(
+                "Layout    {} roots    {} nodes    {} shifted",
+                stats.roots_processed, stats.nodes_processed, stats.scroll_translated_nodes
+            ),
+            mint,
+        ));
+    }
     lines.push((
         format!(
-            "Layout {count}    Draw items {}    Dirty {}",
+            "Paint    {} items    {} changed fragments",
             list.item_count(),
             list.pending_widget_fragment_changes().count()
         ),
         mint,
     ));
     lines.push(("F8 close    F9 pin / release    F10 parent".into(), white));
-    let width = 420_f32.min((view.width - 24.).max(0.));
+    let width = 456_f32.min((view.width - 24.).max(0.));
     let x = view.x
         + if rect.x + rect.width / 2. > view.x + view.width / 2. {
             12.

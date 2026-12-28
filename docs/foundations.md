@@ -2,7 +2,7 @@
 
 ## Custom elements and virtual lists
 
-Click the meter to advance it. Scroll through 10,000 variable-height entries. Only visible rows and a small margin are mounted. Press F7 to page through styles, F8 to inspect a widget, F9 to pin or release it, and F10 to move to its parent.
+Click the meter to advance it. Scroll through 10,000 variable-height entries. BBUI mounts the visible range, a small margin and the focused row. Press F7 to page through styles, F8 to inspect a widget, F9 to pin or release it, and F10 to move to its parent.
 
 ```bbui-example
 foundations
@@ -46,3 +46,7 @@ list.view(|i| WidgetNode::label(format!("Row {i}")))
 ## Painting your own element
 
 Implement Element with measure and paint. Optionally refine the drawing bounds in layout and handle routed events in event. Register the type once with app.register_element and mount it with WidgetNode::element. Add bbui::UiInspectorPlugin to enable the diagnostic overlay.
+
+## Reading the inspector
+
+F7 cycles through computed properties and their winning declarations. Pin a node with F9 and scroll. Recent invalidations show the domain, whether the change affected this node or the whole UI, and the source location that marked it dirty. Layout and paint counts measure CPU work. They do not measure GPU time.

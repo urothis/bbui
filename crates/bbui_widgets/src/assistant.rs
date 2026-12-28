@@ -2210,8 +2210,7 @@ fn thread_node(
     viewport_layout.align_items = UiAlign::Center;
     let mut composer_row = UiLayoutNode::row(0.0);
     composer_row.justify_content = UiJustify::Center;
-    let mut toolbar_layout = UiLayoutNode::row(8.0);
-    toolbar_layout.align_items = UiAlign::Center;
+
     let compact = reading_width < 460.0;
     let primary_action = if let Some(message_id) = running {
         WidgetNode::button("Stop").with_key(format!("stop-{}", message_id.0))
@@ -2271,12 +2270,7 @@ fn thread_node(
         );
     }
     toolbar.push(primary_action);
-    composer_children.push(
-        WidgetNode::row(toolbar)
-            .with_layout(toolbar_layout)
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(32.0)),
-    );
+    composer_children.push(WidgetNode::toolbar(toolbar));
     let composer = WidgetNode::row([WidgetNode::column(composer_children)
         .with_key("composer")
         .with_role("assistant-composer")

@@ -45,6 +45,86 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--interactions')) {
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    const dir = 'target/interactions';
+    fs.mkdirSync(dir, {recursive:true});
+    const durations = [];
+    async function snap(duration = 100) {
+      await wait(85);
+      await page.screenshot({path:dir + '/' + durations.length + '.png'});
+      durations.push(duration);
+    }
+    async function copy(expected) {
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await page.keyboard.press('Control+c');
+      await wait(300);
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      assert.match(text,expected);
+      return text;
+    }
+    async function drag(x,y,X,Y,steps) {
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await wait(100);
+      for (let i=1;i<=steps;i++) {
+        await page.mouse.move(x+(X-x)*i/steps,y+(Y-y)*i/steps);
+        await snap();
+      }
+      await page.mouse.up();
+      await snap(1200);
+    }
+    await go('markdown');
+    await wait(400);
+    for (const [x,cursor] of [[870,'pointer'],[310,'text']]) {
+      await page.mouse.move(x,217);
+      await snap(450);
+      assert.equal(await page.locator('canvas').evaluate(el=>getComputedStyle(el).cursor),cursor);
+    }
+    await drag(300,217,530,670,15);
+    const selection = await copy(/Live example\nThis control.*\nuse bbui::prelude::\*;\n\nlet sample/);
+    assert.match(selection,/Inline formatting/);
+    await shot('selection-blocks');
+    await page.mouse.click(578,217,{clickCount:2,delay:60});
+    await snap(800);
+    await copy(/^links$/);
+    await page.mouse.click(520,217,{clickCount:3,delay:60});
+    await snap(900);
+    await copy(/^Use Markdown.*completed messages\.$/);
+    await page.mouse.click(310,217,{delay:100});
+    await page.keyboard.down('Shift');
+    await page.mouse.click(560,325,{delay:100});
+    await page.keyboard.up('Shift');
+    await snap(850);
+    await copy(/Live example\nThis control/);
+    await page.mouse.move(300,217);
+    await wait(120);
+    await page.mouse.down();
+    await wait(120);
+    await page.mouse.move(460,867,{steps:15});
+    for (let i=0;i<7;i++) await snap(140);
+    await page.mouse.up();
+    await copy(/Live example/);
+    await go('assistant');
+    await snap(750);
+    await drag(383,380,585,525,10);
+    await copy(/widget tree\.\nlet save.*\n    .with_key.*\nSee the Markdown guide/);
+    await shot('selection-assistant');
+    await go('foundations');
+    await page.mouse.move(495,488);
+    await snap(650);
+    await page.keyboard.press('F8');
+    await snap(850);
+    await page.keyboard.press('F9');
+    await page.keyboard.press('F7');
+    await page.mouse.wheel(0,30);
+    await wait(350);
+    await snap(2000);
+    await shot('diagnostics');
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(dir+'/durations.json',JSON.stringify(durations));
+    return;
+  }
   if (process.argv.includes('--links')) {
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     const dir = 'target/link-selection';

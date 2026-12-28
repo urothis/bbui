@@ -32,7 +32,7 @@ let status = RichText::new()
 
 ## Select and copy
 
-Click a link to open it, or drag across it to select text. Try copying a selection that includes the Assistant link at the top of this page.
+Click a link to open it or drag across it to select text. Double-click a word, triple-click a paragraph or Shift-click to extend a selection. Drag to the edge to scroll. Copy across headings, paragraphs and code in one gesture.
 
 ```bbui-example
 selection-surface

@@ -1,7 +1,7 @@
 use super::*;
 use UiLength::{Fill, Px};
 pub use bbui::prelude::WidgetNode as N;
-use bbui_layout::{UiAlign, UiEdges};
+use bbui_layout::UiEdges;
 use bbui_style::{
     Rgba, ThemeKind, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V, UiThemeScope,
 };
@@ -130,9 +130,7 @@ pub fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N
     .view(children)
 }
 pub fn row(children: impl IntoIterator<Item = N>) -> N {
-    N::row(children)
-        .with_gap(10.)
-        .with_align_items(UiAlign::Center)
+    N::toolbar(children).with_gap(10.)
 }
 pub fn art(s: &Site, h: f32) -> N {
     N::column([])
@@ -212,15 +210,10 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
             box_of(
                 [
                     text(n, 20., ink),
-                    prose(desc, c.muted).with_height(Px(if w > 660. && w < 970. {
-                        64.
-                    } else {
-                        44.
-                    })),
+                    prose(desc, c.muted),
+                    N::column([]).with_height(Fill(1.)),
                     c.link("Open example", path)
-                        .with_style(style(ink, c.bg, 14., 5.))
-                        .with_width(Px(136.))
-                        .with_height(Px(36.)),
+                        .with_style(style(ink, c.bg, 14., 5.)),
                 ],
                 c.panel,
                 18.,
@@ -233,9 +226,7 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
         box_of([], c.line, 0.).with_height(Px(1.)),
         text("Live examples", 26., c.fg),
         if w > 660. {
-            N::row(cards)
-                .with_gap(14.)
-                .with_height(Px(if w < 970. { 192. } else { 172. }))
+            N::row(cards).with_gap(14.)
         } else {
             N::column(cards).with_gap(10.)
         },

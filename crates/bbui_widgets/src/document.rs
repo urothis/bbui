@@ -202,8 +202,19 @@ impl RichText {
     }
 }
 
-fn selectable_label(node: N) -> N {
-    node.with_component(UiReadOnly)
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DocumentBlock(pub usize);
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CodeBody;
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SelectableText;
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CodeLine(pub usize);
+
+pub(crate) fn selectable_label(node: N) -> N {
+    node.with_component(SelectableText)
+        .with_component(bbui_core::UiSelectionAnchor)
+        .with_component(UiReadOnly)
         .with_component(bbui_text::UiExternalClipboard)
         .with_component(bbui_text::UiMultiline)
         .with_component(bbui_core::UiFocusable)
@@ -737,6 +748,12 @@ impl<'a> Markdown<'a> {
             }
         }
         finish!();
+        doc.blocks = doc
+            .blocks
+            .into_iter()
+            .enumerate()
+            .map(|(index, node)| node.with_component(DocumentBlock(index)))
+            .collect();
         doc
     }
 }

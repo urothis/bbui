@@ -88,3 +88,24 @@ python3 scripts/live_layout_tour.py
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --links
 python3 scripts/live_layout_tour.py --links
 ```
+
+## Document interactions
+
+[Watch the browser tour](visuals/site/interactions.webp) or inspect the [document selection](visuals/site/selection-blocks.png), [Assistant selection](visuals/site/selection-assistant.png) and [pinned diagnostics](visuals/site/diagnostics.png). The tour reads back the clipboard after each gesture, including after the selection anchor scrolls offscreen.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --interactions
+python3 scripts/live_layout_tour.py --interactions
+```
+
+### Shared defaults audit
+
+| Area | BBUI owns | Host owns |
+| --- | --- | --- |
+| Documents | Each Markdown render groups its shaped blocks for selection. Copy preserves code line breaks and skips gutters, buttons and nested documents. | The site resolves routes and embeds. Assistant supplies completed messages and handles their actions. |
+| Text interaction | BBUI tracks the selection per window, interprets pointer gestures and updates the cursor. The normal view supports cross-block dragging. | Use selectable for a single read-only editor with keyboard navigation, or selectable_source for raw markup. |
+| Layout | WidgetNode::toolbar centers the controls and measures their height. The site, Assistant composer and code headers use it. | Hosts choose spacing and theme. Example cards use available space to align their actions without a breakpoint-specific height. |
+| Virtual lists | VirtualList maintains measurements and scroll position and keeps a focused row mounted. Clipped editors do not receive ordinary keystrokes. | Supply stable row order, call sync after layout and reconcile when it returns true. Invalidate measurements when unseen content changes. |
+| Diagnostics | The inspector uses the style cascade to identify winning declarations and tracks up to eight recent invalidations for the inspected node and global changes. | Enable the inspector plugin in development. The counters describe CPU layout and display-list work. |
+
+Selection stays inside one mounted document. Separate messages, nested examples and unmounted virtual rows have independent lifetimes. Browser accessibility and native browser Find still see a canvas.

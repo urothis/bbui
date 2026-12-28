@@ -241,8 +241,16 @@ fn removing_local_state_restores_base_declaration() {
         app.world().get::<UiComputedStyle>(e).unwrap().get(prop),
         Some(UiStyleValue::Scalar(20.))
     );
+    assert_eq!(
+        crate::style_origins(app.world(), e)[&prop],
+        crate::StyleOrigin::Variant
+    );
     app.world_mut().entity_mut(e).remove::<UiStateStyles>();
     app.update();
+    assert_eq!(
+        crate::style_origins(app.world(), e)[&prop],
+        crate::StyleOrigin::Inline
+    );
     assert_eq!(
         app.world().get::<UiComputedStyle>(e).unwrap().get(prop),
         Some(UiStyleValue::Scalar(14.))
