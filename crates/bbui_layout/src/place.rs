@@ -85,13 +85,20 @@ pub(super) fn distribute_linear(
         };
         let cross_basis = if horizontal { measured[1] } else { measured[0] };
         let mut cross = resolve_length(cross_length, cross_extent, cross_basis).0;
-        if style.align_items == UiAlign::Stretch
+        let align = child_style.align_self.unwrap_or(style.align_items);
+        if cross_length == UiLength::Auto
+            && let Some(r) = child_style
+                .aspect_ratio
+                .filter(|r| r.is_finite() && *r > 0.)
+        {
+            cross = if horizontal { main / r } else { main * r };
+        } else if align == UiAlign::Stretch
             && matches!(cross_length, UiLength::Auto | UiLength::Fill(_))
         {
             cross = cross_extent;
         }
         cross = cross.min(cross_extent).max(0.0);
-        let cross_offset = match style.align_items {
+        let cross_offset = match align {
             UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
             UiAlign::Center => (cross_extent - cross) * 0.5,
             UiAlign::End => cross_extent - cross,

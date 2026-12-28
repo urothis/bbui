@@ -88,3 +88,31 @@ impl WidgetNode {
         self.when_state(UiStyleState::HOVERED, s)
     }
 }
+
+impl WidgetNode {
+    fn modify_layout(mut self, edit: impl FnOnce(&mut UiLayoutNode)) -> Self {
+        let mut layout = self.layout.unwrap_or_else(|| layout_for(&self.spec));
+        edit(&mut layout);
+        self.layout = Some(layout);
+        self
+    }
+    pub fn absolute(self, offsets: bbui_layout::UiInsets) -> Self {
+        self.modify_layout(|n| n.absolute = Some(offsets))
+    }
+    pub fn aspect_ratio(self, width: f32, height: f32) -> Self {
+        self.modify_layout(|n| {
+            n.aspect_ratio = Some(width / height).filter(|v| v.is_finite() && *v > 0.)
+        })
+    }
+    pub fn align_self(self, align: UiAlign) -> Self {
+        self.modify_layout(|n| n.align_self = Some(align))
+    }
+    pub fn compact_below(self, width: f32, mode: UiLayoutMode) -> Self {
+        self.modify_layout(|n| n.compact = Some((width, mode)))
+    }
+    pub fn clamp_width(self, min: f32, preferred: UiLength, max: f32) -> Self {
+        self.with_width(preferred)
+            .property(P::MinWidth, V::Scalar(min.max(0.)))
+            .property(P::MaxWidth, V::Scalar(max.max(min)))
+    }
+}

@@ -32,6 +32,19 @@ pub(super) fn measure_content_with_available(
     if let Some(size) = measurements.get(&entity).and_then(|bucket| bucket.get(key)) {
         return size;
     }
+    let flow;
+    let in_flow = |e: &Entity| {
+        world
+            .get::<UiLayoutNode>(*e)
+            .is_none_or(|n| n.absolute.is_none())
+    };
+    let children = if children.iter().all(in_flow) {
+        children
+    } else {
+        flow = children.iter().copied().filter(in_flow).collect::<Vec<_>>();
+        &flow
+    };
+    let style = style.for_width(available[0] - style.padding.left - style.padding.right);
     let size = measure_content_with_available_uncached(
         world,
         entity,
@@ -306,6 +319,20 @@ pub(super) fn measured_node_with_available_uncached(
     };
     size[0] = resolve_measured_length(style.size.width, available[0], size[0]);
     size[1] = resolve_measured_length(style.size.height, available[1], size[1]);
+    if let Some(r) = style.aspect_ratio.filter(|r| r.is_finite() && *r > 0.) {
+        if style.size.height == UiLength::Auto {
+            let width = if matches!(style.size.width, UiLength::Fill(_)) {
+                available[0]
+            } else {
+                size[0]
+            };
+            if width.is_finite() {
+                size[1] = constrain_dimension(width, style.min_size[0], style.max_size[0]) / r;
+            }
+        } else if style.size.width == UiLength::Auto {
+            size[0] = size[1] * r;
+        }
+    }
     size[1] = revealed_height(world, entity, style, size[1]);
     constrain_size(size, style)
 }

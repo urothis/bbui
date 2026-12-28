@@ -113,7 +113,46 @@ impl LayoutPass {
                 style.padding.right,
                 style.padding.bottom,
             );
-            let child_rects = distribute_children(world, &children, style, inner, measurements);
+            let mut anchored = Vec::new();
+            children.retain(|&child| {
+                if let Some(insets) = world.get::<UiLayoutNode>(child).and_then(|n| n.absolute) {
+                    anchored.push((child, insets));
+                    false
+                } else {
+                    true
+                }
+            });
+            let mut child_rects = distribute_children(
+                world,
+                &children,
+                style.for_width(inner.width),
+                inner,
+                measurements,
+            );
+            for (child, a) in anchored {
+                let [w, h] = measured_node_with_available(
+                    world,
+                    child,
+                    [inner.width, inner.height],
+                    measurements,
+                );
+                let axis = |start: Option<f32>, end: Option<f32>, available: f32, natural: f32| {
+                    let start = start.filter(|v| v.is_finite());
+                    let end = end.filter(|v| v.is_finite());
+                    let size = match (start, end) {
+                        (Some(s), Some(e)) => (available - s - e).max(0.),
+                        _ => natural,
+                    };
+                    (
+                        start.unwrap_or_else(|| end.map_or(0., |e| available - e - size)),
+                        size,
+                    )
+                };
+                let (x, w) = axis(a.left, a.right, inner.width, w);
+                let (y, h) = axis(a.top, a.bottom, inner.height, h);
+                children.push(child);
+                child_rects.push(Rect::new(inner.x + x, inner.y + y, w, h));
+            }
             for (child, child_rect) in children.into_iter().zip(child_rects) {
                 let child_rect = Rect::new(
                     child_rect.x - scroll_offset[0],

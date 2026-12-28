@@ -138,12 +138,49 @@ pub enum UiJustify {
     SpaceBetween,
 }
 
+/// Anchors relative to the parent's padded content box. Opposite offsets stretch the axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct UiInsets {
+    pub left: Option<f32>,
+    pub top: Option<f32>,
+    pub right: Option<f32>,
+    pub bottom: Option<f32>,
+}
+
+/// Resolve relative lengths when constructing a view for a viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UiUnits {
+    pub viewport: [f32; 2],
+    pub root_font: f32,
+    pub font: f32,
+}
+impl UiUnits {
+    #[allow(clippy::should_implement_trait)] // CSS root-em units, not the remainder operator.
+    pub fn rem(self, n: f32) -> UiLength {
+        UiLength::Px(n * self.root_font)
+    }
+    pub fn em(self, n: f32) -> UiLength {
+        UiLength::Px(n * self.font)
+    }
+    pub fn vw(self, n: f32) -> UiLength {
+        UiLength::Px(n * self.viewport[0] / 100.)
+    }
+    pub fn vh(self, n: f32) -> UiLength {
+        UiLength::Px(n * self.viewport[1] / 100.)
+    }
+}
+
 /// Layout rules for one node. `Auto` sizes from its intrinsic size or children;
 /// row/column containers distribute `Fill` lengths after fixed sizes and gaps.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[component(summary_tick)]
 pub struct UiLayoutNode {
     pub mode: UiLayoutMode,
+    pub absolute: Option<UiInsets>,
+    pub aspect_ratio: Option<f32>,
+    pub align_self: Option<UiAlign>,
+    /// Alternate layout below this content width.
+    pub compact: Option<(f32, UiLayoutMode)>,
     pub size: UiSize,
     pub min_size: [Option<f32>; 2],
     pub max_size: [Option<f32>; 2],
@@ -184,6 +221,10 @@ impl Default for UiLayoutNode {
     fn default() -> Self {
         Self {
             mode: UiLayoutMode::Column,
+            absolute: None,
+            aspect_ratio: None,
+            align_self: None,
+            compact: None,
             size: UiSize::default(),
             min_size: [None, None],
             max_size: [None, None],
@@ -200,6 +241,14 @@ impl Default for UiLayoutNode {
 }
 
 impl UiLayoutNode {
+    fn for_width(mut self, width: f32) -> Self {
+        if let Some((limit, mode)) = self.compact
+            && width < limit
+        {
+            self.mode = mode;
+        }
+        self
+    }
     pub fn row(gap: f32) -> Self {
         Self {
             mode: UiLayoutMode::Row,
