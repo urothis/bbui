@@ -150,90 +150,124 @@ pub fn sync_node_graph_socket_values(world: &mut World) {
         return;
     }
     for event in &events {
-        let target = match event {
-            WidgetEvent::ValueChanged { target, .. } | WidgetEvent::TextChanged { target, .. } => {
-                *target
+        // Pointer gestures commit a batch. Give each bound editor the same
+        // boolean change it receives from keyboard activation.
+        if let WidgetEvent::CheckboxPaintCommitted { changes } = event {
+            for change in changes {
+                sync_graph_editor_event(
+                    world,
+                    &WidgetEvent::ValueChanged {
+                        target: change.entity,
+                        before: WidgetValue::Bool(change.before == CheckboxValue::On),
+                        after: WidgetValue::Bool(change.after == CheckboxValue::On),
+                    },
+                );
             }
-            _ => continue,
-        };
-        let mut current = Some(target);
-        let mut binding = None;
-        let mut body_owner = None;
-        while let Some(entity) = current {
-            if let Some(found) = world.get::<NodeGraphSocketEditorBinding>(entity) {
-                binding = Some(*found);
-                break;
-            }
-            if let Some(node_entity) = world
-                .resource::<WidgetNodeGraphBodies>()
-                .bodies
-                .iter()
-                .find_map(|(node_entity, root)| (*root == entity).then_some(*node_entity))
-            {
-                body_owner = world.get::<NodeGraphNodeControl>(node_entity).cloned();
-                break;
-            }
-            current = world.get::<UiParent>(entity).map(|parent| parent.0);
-        }
-        if let Some(control) = body_owner {
-            let node = world
-                .get::<NodeGraph>(control.owner)
-                .and_then(|graph| graph.nodes.iter().find(|node| node.id == control.node_id))
-                .cloned();
-            if let Some(node) = node {
-                let data = world
-                    .get_resource::<NodeGraphTypeRegistry>()
-                    .and_then(|registry| registry.node(node.type_id.as_deref()?))
-                    .and_then(|definition| definition.handle_event(world, event, &node));
-                if let Some(data) = data
-                    && let Some(mut graph) = world.get_mut::<NodeGraph>(control.owner)
-                    && let Some(node) = graph
-                        .nodes
-                        .iter_mut()
-                        .find(|node| node.id == control.node_id)
-                {
-                    node.data = data;
-                }
-            }
-            continue;
-        }
-        let Some(binding) = binding else {
-            continue;
-        };
-        let Some(socket_type) = world
-            .get::<NodeGraph>(binding.owner)
-            .and_then(|graph| graph.nodes.iter().find(|node| node.id == binding.node_id))
-            .and_then(|node| {
-                node.sockets
-                    .iter()
-                    .find(|socket| socket.id == binding.socket_id)
-            })
-            .map(|socket| socket.socket_type.clone())
-        else {
-            continue;
-        };
-        let value = world
-            .get_resource::<NodeGraphTypeRegistry>()
-            .and_then(|registry| registry.editor(&socket_type))
-            .and_then(|editor| editor.read(world, event));
-        if let Some(value) = value
-            && let Some(mut graph) = world.get_mut::<NodeGraph>(binding.owner)
-            && let Some(node) = graph
-                .nodes
-                .iter_mut()
-                .find(|node| node.id == binding.node_id)
-            && let Some(socket) = node
-                .sockets
-                .iter_mut()
-                .find(|socket| socket.id == binding.socket_id)
-            && socket.direction == SocketDirection::Input
+        } else if let WidgetEvent::NumericCommitted {
+            target,
+            before,
+            after,
+        } = event
         {
-            socket.value = Some(value);
+            sync_graph_editor_event(
+                world,
+                &WidgetEvent::ValueChanged {
+                    target: *target,
+                    before: (*before).into(),
+                    after: (*after).into(),
+                },
+            );
+        } else {
+            sync_graph_editor_event(world, event);
         }
     }
     let mut state = world.resource_mut::<WidgetNodeGraphBodies>();
     state.event_generation = generation;
     state.event_count = count;
+}
+
+fn sync_graph_editor_event(world: &mut World, event: &WidgetEvent) {
+    let target = match event {
+        WidgetEvent::ValueChanged { target, .. }
+        | WidgetEvent::TextChanged { target, .. }
+        | WidgetEvent::HsvColorCommitted { target, .. }
+        | WidgetEvent::ColorRampCommitted { target, .. } => *target,
+        _ => return,
+    };
+    let mut current = Some(target);
+    let mut binding = None;
+    let mut body_owner = None;
+    while let Some(entity) = current {
+        if let Some(found) = world.get::<NodeGraphSocketEditorBinding>(entity) {
+            binding = Some(*found);
+            break;
+        }
+        if let Some(node_entity) = world
+            .resource::<WidgetNodeGraphBodies>()
+            .bodies
+            .iter()
+            .find_map(|(node_entity, root)| (*root == entity).then_some(*node_entity))
+        {
+            body_owner = world.get::<NodeGraphNodeControl>(node_entity).cloned();
+            break;
+        }
+        current = world.get::<UiParent>(entity).map(|parent| parent.0);
+    }
+    if let Some(control) = body_owner {
+        let node = world
+            .get::<NodeGraph>(control.owner)
+            .and_then(|graph| graph.nodes.iter().find(|node| node.id == control.node_id))
+            .cloned();
+        if let Some(node) = node {
+            let data = world
+                .get_resource::<NodeGraphTypeRegistry>()
+                .and_then(|registry| registry.node(node.type_id.as_deref()?))
+                .and_then(|definition| definition.handle_event(world, event, &node));
+            if let Some(data) = data
+                && let Some(mut graph) = world.get_mut::<NodeGraph>(control.owner)
+                && let Some(node) = graph
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == control.node_id)
+            {
+                node.data = data;
+            }
+        }
+        return;
+    }
+    let Some(binding) = binding else {
+        return;
+    };
+    let Some(socket_type) = world
+        .get::<NodeGraph>(binding.owner)
+        .and_then(|graph| graph.nodes.iter().find(|node| node.id == binding.node_id))
+        .and_then(|node| {
+            node.sockets
+                .iter()
+                .find(|socket| socket.id == binding.socket_id)
+        })
+        .map(|socket| socket.socket_type.clone())
+    else {
+        return;
+    };
+    let value = world
+        .get_resource::<NodeGraphTypeRegistry>()
+        .and_then(|registry| registry.editor(&socket_type))
+        .and_then(|editor| editor.read(world, event));
+    if let Some(value) = value
+        && let Some(mut graph) = world.get_mut::<NodeGraph>(binding.owner)
+        && let Some(node) = graph
+            .nodes
+            .iter_mut()
+            .find(|node| node.id == binding.node_id)
+        && let Some(socket) = node
+            .sockets
+            .iter_mut()
+            .find(|socket| socket.id == binding.socket_id)
+        && socket.direction == SocketDirection::Input
+    {
+        socket.value = Some(value);
+    }
 }
 
 /// Mount registered node bodies as ordinary BBUI widget trees. Each body has its own
