@@ -3,7 +3,7 @@
 use bbui::WorldPointerState;
 use bbui_core::UiFocus;
 use bbui_widgets::{
-    Label, Progress, TextArea, TextField, WidgetEvent, WidgetEventQueue, actions::WidgetValue,
+    Progress, TextArea, TextField, WidgetEvent, WidgetEventQueue, actions::WidgetValue,
 };
 use bevy::{
     camera::Camera,
@@ -186,15 +186,15 @@ pub(super) fn apply_console(world: &mut World) {
 pub(super) fn sync_game_ui(
     game: Res<GameState>,
     ui: Res<ConsoleUi>,
-    mut labels: Query<&mut Label>,
+    labels: Query<&bbui_text::TextDocument>,
     mut progress: Query<&mut Progress>,
     mut lights: Query<&mut PointLight, With<RangeLamp>>,
 ) {
     if !game.is_changed() {
         return;
     }
-    if let Ok(mut label) = labels.get_mut(ui.score) {
-        label.text = format!("Hits: {} / {TARGET_COUNT}", game.score);
+    if let Ok(label) = labels.get(ui.score) {
+        label.set_text(format!("Hits: {} / {TARGET_COUNT}", game.score));
     }
     if let Ok(mut bar) = progress.get_mut(ui.progress) {
         bar.set(game.score as f32 / TARGET_COUNT as f32);

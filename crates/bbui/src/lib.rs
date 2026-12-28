@@ -175,14 +175,13 @@ pub mod prelude {
         style_motion_binding, theme_for_entity, theme_tokens_for_entity,
     };
     pub use bbui_text::{
-        AnchorBias, InvalidTextEdit, TextAnchor, TextBuffer, TextDocument, TextEdit, TextRange,
+        AnchorBias, DocumentLink, InvalidTextEdit, TextAnchor, TextDocument, TextEdit, TextRange,
         UI_DEFAULT_FONT_FAMILY, UiFontAsset, UiFontAssetState, UiFontAssetStatus, UiFontFace,
         UiTextLayout, UiTextRun, UiTextRuns, resolve_text_font, ui_default_text_font,
     };
     pub use bbui_widgets::actions::{menu_progress_binding, panel_progress_binding};
     pub use bbui_widgets::document::{
-        Document, Embed, Heading, Hyperlink, LabelEditError, Markdown, RichText, TextSpan,
-        edit_label,
+        Document, Embed, Heading, Hyperlink, Markdown, RichText, TextSpan,
     };
     pub use bbui_widgets::icon_assets::IconButtonAssetCache;
     pub use bbui_widgets::shell::{
@@ -196,19 +195,19 @@ pub mod prelude {
         Combobox, ControlFrameTreatment, CurveEditor, DataField, DataTable, DockNode, Dropdown,
         Element, ElementRegistrationExt, ElementWidget, FileBrowser, HsvColorEditor, HsvColorField,
         IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus,
-        IndicatorGradient, IndicatorTone, KeyboardHint, KeyedList, Label, ListItem, ListModel,
-        NodeCategory, NodeGraph, NumberField, NumericExpressionVariables, NumericField,
-        NumericGrid, OptionError, OptionValues, PaneId, Panel, PanelExpansionStore, PanelGroup,
-        PanelOrderStore, PreviewGrid, PreviewGridItem, Progress, ProgressCorners, ProgressFill,
-        ProgressStyle, RadioGroup, RangeSlider, RangeThumb, Slider, SplitAxis, StatusIndicator,
-        SwitchGlow, SwitchGradient, SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup,
-        TabGroupOptions, TableColumn, TableRow, Tag, TagAppearance, TextArea, TextField, Tooltip,
-        TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiVisualEffects, VirtualList,
-        WidgetContainer, WidgetNode, WidgetTree, WorkspaceEvent, WorkspaceLayout,
-        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
-        edge_glow_phase_binding, edge_glow_strength_binding, indicator_fill_phase_binding,
-        progress_border_phase_binding, progress_border_strength_binding,
-        progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
+        IndicatorGradient, IndicatorTone, KeyboardHint, Label, ListItem, ListModel, NodeCategory,
+        NodeGraph, NumberField, NumericExpressionVariables, NumericField, NumericGrid, OptionError,
+        OptionValues, PaneId, Panel, PanelExpansionStore, PanelGroup, PanelOrderStore, PreviewGrid,
+        PreviewGridItem, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
+        RangeSlider, RangeThumb, Slider, SplitAxis, StatusIndicator, SwitchGlow, SwitchGradient,
+        SwitchOutline, SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TableColumn,
+        TableRow, Tag, TagAppearance, TextArea, TextField, Tooltip, TreeModel, UiBorderEffect,
+        UiEdgeGlow, UiEffectColor, UiVisualEffects, VirtualList, WidgetContainer, WidgetNode,
+        WidgetTree, WorkspaceEvent, WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource,
+        border_phase_binding, border_strength_binding, edge_glow_phase_binding,
+        edge_glow_strength_binding, indicator_fill_phase_binding, progress_border_phase_binding,
+        progress_border_strength_binding, progress_glow_phase_binding,
+        progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }

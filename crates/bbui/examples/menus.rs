@@ -144,7 +144,7 @@ fn setup(world: &mut World) {
 
 fn log_widget_events(
     mut events: ResMut<WidgetEventQueue>,
-    mut labels: Query<&mut Label>,
+    labels: Query<&bbui_text::TextDocument>,
     menus: Query<&MenuControl>,
     status: Option<Res<MenuExampleStatus>>,
 ) {
@@ -163,8 +163,8 @@ fn log_widget_events(
                         .map(|(_, _, entry)| entry.label.clone())
                 })
                 .unwrap_or_else(|| command_id.clone());
-            if let Ok(mut label) = labels.get_mut(status.0) {
-                label.text = format!("Last action: {command_label}");
+            if let Ok(label) = labels.get(status.0) {
+                label.set_text(format!("Last action: {command_label}"));
             }
         }
     }

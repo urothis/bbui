@@ -23,10 +23,10 @@ async function test(browser) {
   const wait = ms => page.waitForTimeout(ms);
   // On a software adapter multiple pointer samples may arrive in one Bevy
   // update. Let the app consume the press before advancing the drag.
+  const painted = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   async function beginDrag(x,y) {
     await page.mouse.move(x,y);
-    const painted = () => page.evaluate(() => new Promise(resolve =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await painted();
     await page.mouse.down();
     await painted();
@@ -84,9 +84,11 @@ async function test(browser) {
     await frame(1300);
     for (const key of ['m','v','i','v','m','d','m','r']) {
       await page.keyboard.press(key,{delay:100});
+      await painted();
       await wait(350);
       await page.evaluate(() => navigator.clipboard.writeText(''));
       await page.keyboard.press('Control+c',{delay:120});
+      await painted();
       if (key === 'r') {
         await wait(550);
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()),'');
@@ -217,8 +219,11 @@ async function test(browser) {
       if (await page.locator('canvas').evaluate(el=>getComputedStyle(el).cursor) === 'text') break;
     }
     assert(y < 665);
+    await painted();
     await page.keyboard.down('Shift');
+    await painted();
     await page.mouse.click(355,y,{delay:120});
+    await painted();
     await page.keyboard.up('Shift');
     await snap(1350);
     console.log('Shift-click',checkRows(await copy(),85));
@@ -250,8 +255,7 @@ async function test(browser) {
     async function copy(expected) {
       await page.evaluate(() => navigator.clipboard.writeText(''));
       await page.keyboard.press('Control+c');
-      await wait(300);
-      const text = await page.evaluate(() => navigator.clipboard.readText());
+      const text = await copiedText();
       assert.match(text,expected);
       return text;
     }
@@ -282,8 +286,11 @@ async function test(browser) {
     await snap(900);
     await copy(/^Use Markdown.*completed messages\.$/);
     await page.mouse.click(310,217,{delay:100});
+    await painted();
     await page.keyboard.down('Shift');
+    await painted();
     await page.mouse.click(560,325,{delay:100});
+    await painted();
     await page.keyboard.up('Shift');
     await snap(850);
     await copy(/Live example\nThis control/);

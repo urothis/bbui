@@ -2,28 +2,111 @@
 use crate::{AnchorBias, InvalidTextEdit, TextAnchor, TextBuffer, TextEdit, UiTextRun, UiTextRuns};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+/// A keyboard and pointer target in a styled paragraph, in UTF-8 bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentLink {
+    pub range: std::ops::Range<usize>,
+    pub destination: String,
+}
+
 #[derive(Debug)]
 struct State {
     buffer: TextBuffer,
     runs: UiTextRuns,
     revision: u64,
+    links: Vec<DocumentLink>,
+    markdown: bool,
 }
 /// Cloning a document shares its identity, contents, styles and live anchors.
 #[derive(Clone, Debug, bevy_ecs::component::Component)]
 #[component(summary_tick)]
-pub struct TextDocument(Arc<Mutex<State>>);
+pub struct TextDocument(Arc<Mutex<State>>, bool);
 impl PartialEq for TextDocument {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        if Arc::ptr_eq(&self.0, &other.0) {
+            return true;
+        }
+        if !(self.1 && other.1) {
+            return false;
+        }
+        // Declarative values are rebuilt on each render. Compare in address
+        // order so concurrent comparisons cannot invert the lock order.
+        let (first, second) = if Arc::as_ptr(&self.0) < Arc::as_ptr(&other.0) {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        let a = first.state();
+        let b = second.state();
+        a.markdown == b.markdown
+            && a.revision == b.revision
+            && a.buffer.as_str() == b.buffer.as_str()
+            && a.runs == b.runs
+            && a.links == b.links
     }
 }
 impl TextDocument {
     pub fn new(text: impl Into<String>) -> Self {
-        Self(Arc::new(Mutex::new(State {
-            buffer: TextBuffer::new(text),
-            runs: UiTextRuns::default(),
-            revision: 0,
-        })))
+        Self(
+            Arc::new(Mutex::new(State {
+                buffer: TextBuffer::new(text),
+                runs: UiTextRuns::default(),
+                revision: 0,
+                links: Vec::new(),
+                markdown: false,
+            })),
+            false,
+        )
+    }
+    /// Value declarations can be regenerated on every host render. Explicit
+    /// shared documents keep strict identity even when contents are identical.
+    #[doc(hidden)]
+    pub fn declaration(mut self) -> Self {
+        self.1 = true;
+        self
+    }
+    pub fn same_source(&self, other: &Self) -> bool {
+        self == other || (self.1 && other.1 && self.text() == other.text())
+    }
+    pub fn has_links(&self) -> bool {
+        !self.state().links.is_empty()
+    }
+    /// A source document parsed by the widget layer. Anchors address source bytes.
+    pub fn markdown(source: impl Into<String>) -> Self {
+        let doc = Self::new(source);
+        doc.state().markdown = true;
+        doc
+    }
+    pub fn is_markdown(&self) -> bool {
+        self.state().markdown
+    }
+    pub fn links(&self) -> Vec<DocumentLink> {
+        self.state().links.clone()
+    }
+    /// Link ranges are sorted, nonempty and non-overlapping.
+    pub fn paragraph(
+        text: impl Into<String>,
+        runs: UiTextRuns,
+        links: Vec<DocumentLink>,
+    ) -> Option<Self> {
+        let text = text.into();
+        let mut end = 0;
+        for link in &links {
+            if link.range.is_empty()
+                || link.range.start < end
+                || text.get(link.range.clone()).is_none()
+            {
+                return None;
+            }
+            end = link.range.end;
+        }
+        let doc = if text.is_empty() && runs.0.is_empty() {
+            Self::new(text)
+        } else {
+            Self::styled(text, runs)?
+        };
+        doc.state().links = links;
+        Some(doc)
     }
     /// Styled runs must cover the complete string in increasing byte order.
     pub fn styled(text: impl Into<String>, runs: UiTextRuns) -> Option<Self> {
@@ -40,6 +123,10 @@ impl TextDocument {
     }
     pub fn revision(&self) -> u64 {
         self.state().revision
+    }
+    /// Compare the complete contents without allocating a snapshot.
+    pub fn text_equals(&self, text: &str) -> bool {
+        self.state().buffer.as_str() == text
     }
     pub fn text(&self) -> String {
         self.state().buffer.as_str().to_owned()
@@ -62,7 +149,7 @@ impl TextDocument {
         let mut state = self.state();
         state.buffer.apply_edits(edits)?;
         for edit in edits {
-            splice_runs(&mut state.runs, edit);
+            state.apply_style_edit(edit);
         }
         state.revision = state.revision.wrapping_add(1);
         Ok(())
@@ -73,11 +160,116 @@ impl TextDocument {
             return;
         }
         let mut state = self.state();
+        let end = state.buffer.len_bytes();
+        if let Some(last) = state.links.last_mut()
+            && last.range.end == end
+        {
+            last.range.end += text.len();
+        }
         state.buffer.append_presentation_text(text);
         if let Some(last) = state.runs.0.last_mut() {
             last.end += text.len();
         }
         state.revision = state.revision.wrapping_add(1);
+    }
+}
+
+impl State {
+    fn apply_style_edit(&mut self, edit: &TextEdit) {
+        splice_runs(&mut self.runs, edit);
+        // At a boundary, follow the same right-hand style as the runs.
+        let start = edit.range.start;
+        let end = edit.range.end;
+        let added = edit.insert.len();
+        let shift = |at: usize| {
+            if at <= start {
+                at
+            } else {
+                at.max(end) - (end - start) + added
+            }
+        };
+        self.links.retain_mut(|link| {
+            let r = &mut link.range;
+            r.start = shift(r.start);
+            r.end = if r.end == start
+                && start == end
+                && self
+                    .runs
+                    .0
+                    .last()
+                    .is_some_and(|run| run.end == start + added)
+            {
+                start + added
+            } else {
+                shift(r.end)
+            };
+            r.start < r.end
+        });
+    }
+}
+// A mounted editor owns its caret, IME state and undo stack. The document
+// owns committed content. Copying a buffer never creates a second writer.
+#[derive(Default, Debug)]
+pub(crate) struct EditorBinding(Option<(TextDocument, u64)>);
+impl Clone for EditorBinding {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+impl PartialEq for EditorBinding {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for EditorBinding {}
+impl EditorBinding {
+    pub(crate) fn commit(&mut self, range: crate::TextRange, insert: &str) {
+        let Some((doc, revision)) = &mut self.0 else {
+            return;
+        };
+        let mut state = doc.state();
+        // An external replacement wins over input using stale byte offsets.
+        if state.revision != *revision {
+            return;
+        }
+        state.buffer.splice(range, insert);
+        if !state.runs.0.is_empty() {
+            let edit = TextEdit::new(range, insert);
+            state.apply_style_edit(&edit);
+        }
+        state.revision = state.revision.wrapping_add(1);
+        *revision = state.revision;
+    }
+}
+impl TextDocument {
+    /// Replace existing contents and invalidate all anchors, even for equal text.
+    pub fn set_text(&self, text: impl Into<String>) {
+        let mut s = self.state();
+        s.buffer = TextBuffer::new(text);
+        s.links.clear();
+        s.runs.0.clear();
+        s.revision = s.revision.wrapping_add(1);
+    }
+    #[doc(hidden)]
+    pub fn editor(&self) -> TextBuffer {
+        let state = self.state();
+        let mut buffer = TextBuffer::new(state.buffer.as_str());
+        buffer.binding = EditorBinding(Some((self.clone(), state.revision)));
+        buffer
+    }
+    #[doc(hidden)]
+    pub fn editor_bundle(text: impl Into<String>) -> (Self, TextBuffer) {
+        let doc = Self::new(text);
+        let editor = doc.editor();
+        (doc, editor)
+    }
+    #[doc(hidden)]
+    pub fn editor_current(&self, editor: &TextBuffer) -> bool {
+        editor
+            .binding
+            .0
+            .as_ref()
+            .is_some_and(|(doc, rev)| Arc::ptr_eq(&doc.0, &self.0) && *rev == self.revision())
     }
 }
 
@@ -126,6 +318,56 @@ fn splice_runs(runs: &mut UiTextRuns, edit: &TextEdit) {
 mod tests {
     use super::*;
     use crate::TextRange;
+
+    #[test]
+    fn editors_commit_undo_and_reject_stale_writes() {
+        let doc = TextDocument::new("");
+        let mut editor = doc.editor();
+        let mut stale = doc.editor();
+        assert!(editor.insert_text("猫"));
+        assert_eq!(doc.text(), "猫");
+        assert!(editor.undo());
+        assert_eq!(doc.text(), "");
+        assert!(editor.redo());
+        editor.clone().insert_text("copy");
+        stale.insert_text("old");
+        assert_eq!(doc.text(), "猫");
+        assert!(!doc.editor_current(&stale));
+        doc.set_text("external");
+        assert!(!doc.editor_current(&editor));
+        assert_eq!(doc.editor().as_str(), "external");
+    }
+
+    #[test]
+    fn links_follow_styles_at_boundaries_and_disappear_on_deletion() {
+        let run = UiTextRun {
+            end: 4,
+            strike: false,
+            font: Default::default(),
+            color: None,
+            token: None,
+        };
+        let doc = TextDocument::paragraph(
+            "aabc",
+            UiTextRuns(vec![run]),
+            vec![DocumentLink {
+                range: 1..4,
+                destination: "url".into(),
+            }],
+        )
+        .unwrap();
+        let edit = |a, b, s: &str| {
+            doc.apply_edits(&[TextEdit::new(TextRange::new(a, b), s)])
+                .unwrap()
+        };
+        edit(4, 4, "猫");
+        assert_eq!(doc.links()[0].range, 1..7);
+        edit(0, 2, "xy");
+        assert_eq!(doc.links()[0].range, 2..7);
+        edit(2, 7, "");
+        assert!(doc.links().is_empty());
+    }
+
     #[test]
     fn styled_edits_keep_valid_runs_and_reject_invalid_batches() {
         let run = |end, strike| UiTextRun {

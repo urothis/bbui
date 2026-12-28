@@ -87,7 +87,7 @@ pub(super) fn validate_attachments(node: &WidgetNode) -> Result<(), WidgetTreeEr
             || match &node.spec {
                 WidgetSpec::Registered(w) => w.type_id() == id,
                 WidgetSpec::Container { .. } => false,
-                WidgetSpec::Label { .. } => is!(Label, TextBuffer, IntrinsicLabelText),
+                WidgetSpec::Label { .. } => is!(Label, TextBuffer),
                 WidgetSpec::Tooltip { .. } => is!(TooltipControl),
                 WidgetSpec::PopoverPanel { .. } => is!(PopoverPanel),
                 WidgetSpec::Image { .. } => is!(WidgetImage),
@@ -671,7 +671,6 @@ pub(super) fn insert_control(
                 Label::new(text.clone()),
                 TextBuffer::new(text.clone()),
                 text_layout,
-                IntrinsicLabelText,
             ));
         }
         WidgetSpec::Image { asset_id, .. } => {
@@ -789,7 +788,7 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 field,
-                TextBuffer::new(value.clone()),
+                bbui_text::TextDocument::editor_bundle(value.clone()),
                 UiExternalClipboard,
                 text_layout,
             ));
@@ -813,7 +812,7 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 field,
                 group.clone(),
-                TextBuffer::new(value.clone()),
+                bbui_text::TextDocument::editor_bundle(value.clone()),
                 UiExternalClipboard,
                 text_layout,
             ));
@@ -830,7 +829,7 @@ pub(super) fn insert_control(
             world.entity_mut(entity).insert((
                 Label::new(label.clone()),
                 area,
-                TextBuffer::new(value.clone()),
+                bbui_text::TextDocument::editor_bundle(value.clone()),
                 UiExternalClipboard,
                 UiMultiline,
                 text_layout,
@@ -982,11 +981,16 @@ pub(super) fn insert_control(
 )]
 pub(crate) fn sync_intrinsic_label_text(
     mut labels: Query<
-        (Entity, &Label, &mut TextBuffer),
         (
-            With<IntrinsicLabelText>,
+            Entity,
+            &bbui_text::TextDocument,
+            &mut Label,
+            &mut TextBuffer,
+        ),
+        (
+            With<crate::document::Projection>,
             Or<(
-                Changed<IntrinsicLabelText>,
+                Changed<bbui_text::TextDocument>,
                 Changed<Label>,
                 Changed<TextBuffer>,
             )>,
@@ -1015,7 +1019,12 @@ pub(crate) fn sync_intrinsic_label_text(
             dirty.mark(UiDirtyDomain::TextMeasure, entity);
         }
     }
-    for (entity, label, mut buffer) in &mut labels {
+    for (entity, document, mut label, mut buffer) in &mut labels {
+        // A layout buffer or paint label may have been replaced independently.
+        // Neither projection can change the document.
+        if !document.text_equals(&label.text) {
+            label.text = document.text();
+        }
         if buffer.as_str() != label.text {
             *buffer = TextBuffer::new(label.text.clone());
             if let Some(dirty) = dirty.as_deref_mut() {

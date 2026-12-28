@@ -15,7 +15,7 @@ use bbui_eva::{
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::{Rgba, ThemeKind, UiInlineStyle, UiStyleProperty, UiStyleValue};
-use bbui_widgets::{Button, Label, WidgetEvent, WidgetEventQueue};
+use bbui_widgets::{Button, WidgetEvent, WidgetEventQueue};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
@@ -585,12 +585,13 @@ fn handle_demo_controls(world: &mut World) {
                                 Vec::new()
                             };
                         }
-                        if let Some(mut subtitle) = world.get_mut::<Label>(card.subtitle) {
-                            subtitle.text = if procedural {
-                                "LOCAL MODEL  /  DETERMINISTIC RIDGES".into()
+                        if let Some(subtitle) = world.get::<bbui_text::TextDocument>(card.subtitle)
+                        {
+                            subtitle.set_text(if procedural {
+                                "LOCAL MODEL  /  DETERMINISTIC RIDGES"
                             } else {
-                                "HIMALAYAS  /  KHUMBU  /  14 KM RADIUS".into()
-                            };
+                                "HIMALAYAS  /  KHUMBU  /  14 KM RADIUS"
+                            });
                         }
                     }
                     gallery.surface = Some(surface);

@@ -18,7 +18,7 @@ WidgetNode::column([])
 
 ## Text selection
 
-RichText and Markdown support continuous selection in a read-only buffer. Drag or use Shift and the arrow keys, then copy. Click a link to follow it or drag across it to select its visible text. Use selectable_source for the original markup.
+RichText and Markdown support continuous selection across rendered blocks. Drag or use Shift and the arrow keys, then copy. Click a link to follow it or drag across it to select its visible text. Use a plain document to display the original markup.
 
 ## Chord timing
 

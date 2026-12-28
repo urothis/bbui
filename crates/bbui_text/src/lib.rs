@@ -29,7 +29,7 @@ pub mod formatting;
 pub mod layout;
 pub mod text_buffer;
 mod text_document;
-pub use text_document::TextDocument;
+pub use text_document::{DocumentLink, TextDocument};
 pub mod ui_layout;
 
 pub use font_assets::{

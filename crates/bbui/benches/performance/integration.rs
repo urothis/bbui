@@ -3,7 +3,7 @@ use bbui_core::UiChildren;
 use bbui_layout::{Rect, UiLayoutRoot};
 use bbui_render::{ClipRect, DisplayList, Primitive, UiPaint};
 use bbui_style::Theme;
-use bbui_text::TextBuffer;
+use bbui_text::TextDocument;
 use bbui_widgets::{Checkbox, WidgetNode, WidgetTree};
 use bevy::{
     asset::AssetPlugin,
@@ -140,15 +140,20 @@ pub fn bench(c: &mut Criterion) {
             eprintln!("failed to create text edit benchmark scene");
             continue;
         };
+        let Some(document) = changed
+            .app
+            .world()
+            .get::<TextDocument>(changed.changed_control)
+            .cloned()
+        else {
+            eprintln!("text benchmark missing document");
+            continue;
+        };
         let mut phase = false;
         text_group.bench_with_input(BenchmarkId::new("edit_one", controls), &controls, |b, _| {
             b.iter(|| {
                 phase = !phase;
-                changed
-                    .app
-                    .world_mut()
-                    .entity_mut(changed.changed_control)
-                    .insert(TextBuffer::new(if phase { "bravo" } else { "alpha" }));
+                document.set_text(if phase { "bravo" } else { "alpha" });
                 changed.app.update();
                 black_box(changed.app.world().resource::<DisplayList>().item_count());
             });

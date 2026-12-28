@@ -35,7 +35,7 @@ impl crate::WidgetDefinition for Combobox {
             self.clone(),
             Dropdown::new(self.options.clone(), None),
             field,
-            TextBuffer::new(""),
+            bbui_text::TextDocument::editor_bundle(""),
             UiExternalClipboard,
             layout,
             UiWheelHandled,

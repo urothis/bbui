@@ -1,5 +1,5 @@
-use super::{Arc, Entity, N, RowKeys, VirtualList, World};
-use super::{Content, Mutex, Render, lock};
+use super::{Arc, ListHandle, N, RowKeys};
+use super::{Mutex, lock};
 use imbl::HashMap;
 type Records<T> = Arc<Mutex<HashMap<Arc<str>, Arc<T>>>>;
 
@@ -11,8 +11,8 @@ pub struct ListItems<T> {
 type Extract<T> = Arc<dyn Fn(&T) -> String + Send + Sync>;
 /// A virtual list that owns its records and index. Mutations preserve the
 /// first visible record and the offset within it unless following the end.
-pub struct KeyedList<T> {
-    list: VirtualList,
+pub struct VirtualList<T> {
+    pub(super) list: ListHandle,
     records: Records<T>,
     extract: Extract<T>,
 }
@@ -22,8 +22,8 @@ impl<T> ListItems<T> {
     pub fn with_key<K: ToString>(
         self,
         key: impl Fn(&T) -> K + Send + Sync + 'static,
-    ) -> KeyedList<T> {
-        let list = VirtualList::new(0, self.estimate);
+    ) -> VirtualList<T> {
+        let list = ListHandle::new(self.estimate);
         let mut order = RowKeys::new(list.state().estimate);
         let mut records = HashMap::new();
         order.initialize(self.items.into_iter().map(|item| {
@@ -34,16 +34,24 @@ impl<T> ListItems<T> {
             );
             id
         }));
-        list.state().keys = Some(Arc::new(order));
-        KeyedList {
+        list.state().keys = Arc::new(order);
+        VirtualList {
             list,
             records: Arc::new(Mutex::new(records)),
             extract: Arc::new(move |item| key(item).to_string()),
         }
     }
 }
-impl<T> KeyedList<T> {
-    fn order(&self) -> Option<Arc<RowKeys>> {
+impl<T> VirtualList<T> {
+    /// Declare record identity once with ListItems::with_key.
+    pub fn items(items: impl IntoIterator<Item = T>, estimate: f32) -> ListItems<T> {
+        ListItems {
+            items: items.into_iter().collect(),
+            estimate,
+        }
+    }
+
+    fn order(&self) -> Arc<RowKeys> {
         self.list.state().keys.clone()
     }
     pub fn len(&self) -> usize {
@@ -53,10 +61,10 @@ impl<T> KeyedList<T> {
         self.len() == 0
     }
     pub fn position(&self, key: &str) -> Option<usize> {
-        self.order()?.position(key)
+        self.order().position(key)
     }
     pub fn get(&self, index: usize) -> Option<Arc<T>> {
-        let order = self.order()?;
+        let order = self.order();
         lock(&self.records).get(order.key(index)?).cloned()
     }
     pub fn overscan(mut self, pixels: f32) -> Self {
@@ -79,9 +87,6 @@ impl<T> KeyedList<T> {
     pub fn total_height(&self) -> f32 {
         self.list.total_height()
     }
-    pub fn sync(&mut self, world: &mut World, root: Entity) -> bool {
-        self.list.sync(world, root)
-    }
     // Hold layout and records in the same order used by the render factory.
     // A mounted view can only snapshot a complete edit.
     fn edit(&mut self, change: impl FnOnce(&mut RowKeys, &mut HashMap<Arc<str>, Arc<T>>)) {
@@ -90,9 +95,7 @@ impl<T> KeyedList<T> {
         let local = list.offset - list.prefix(i);
         let bottom = list.follow && list.offset + list.viewport[1] >= list.total_height() - 1.;
         let focused = list.focused;
-        let Some(keys) = list.keys.as_mut() else {
-            return;
-        };
+        let keys = &mut list.keys;
         let anchor = keys.key(i).map(str::to_owned);
         let focus = focused.and_then(|i| keys.key(i)).map(str::to_owned);
         change(Arc::make_mut(keys), &mut lock(&self.records));
@@ -121,7 +124,7 @@ impl<T> KeyedList<T> {
         true
     }
     pub fn remove(&mut self, index: usize) -> Option<Arc<T>> {
-        let key = self.order()?.key(index)?.to_owned();
+        let key = self.order().key(index)?.to_owned();
         let mut prev = None;
         self.edit(|order, records| {
             order.remove(index);
@@ -140,7 +143,7 @@ impl<T> KeyedList<T> {
         true
     }
     pub fn replace(&mut self, index: usize, item: T) -> Option<Arc<T>> {
-        let old = self.order()?.key(index)?.to_owned();
+        let old = self.order().key(index)?.to_owned();
         let key: Arc<str> = (self.extract)(&item).into();
         if old != *key && lock(&self.records).contains_key(&key) {
             return None;
@@ -160,41 +163,23 @@ impl<T> KeyedList<T> {
         prev
     }
 }
-impl<T: Send + Sync + 'static> KeyedList<T> {
+impl<T: Send + Sync + 'static> VirtualList<T> {
     pub fn view(&self, render: impl Fn(&T) -> N + Send + Sync + 'static) -> N {
-        self.bind(Arc::new(render), None)
-    }
-    pub fn view_with_text(
-        &self,
-        render: impl Fn(&T) -> N + Send + Sync + 'static,
-        text: impl Fn(&T) -> Vec<String> + Send + Sync + 'static,
-    ) -> N {
-        self.bind(Arc::new(render), Some(Arc::new(text)))
-    }
-    fn bind(&self, render: RowBuilder<T>, text: Option<RowText<T>>) -> N {
         let records = self.records.clone();
+        let render = Arc::new(render);
         self.list.bind(Arc::new(move |layout| {
             let order = layout.keys.clone();
             let snapshot = lock(&records).clone();
-            let get = Arc::new(move |i| snapshot.get(order.as_ref()?.key(i)?).cloned());
-            let build = render.clone();
-            let row = get.clone();
-            let visual: Render =
-                Arc::new(move |i| row(i).as_deref().map_or_else(|| N::column([]), &*build));
-            let content = if let Some(text) = text.clone() {
-                Content::Text(Arc::new(move |i| {
-                    get(i).as_deref().map_or_else(Vec::new, &*text)
-                }))
-            } else {
-                Content::Automatic(visual.clone())
-            };
-            (visual, content)
+            let render = render.clone();
+            Arc::new(move |i| {
+                order
+                    .key(i)
+                    .and_then(|key| snapshot.get(key))
+                    .map_or_else(|| N::column([]), |row| render(row))
+            })
         }))
     }
 }
-type RowBuilder<T> = Arc<dyn Fn(&T) -> N + Send + Sync>;
-type RowText<T> = Arc<dyn Fn(&T) -> Vec<String> + Send + Sync>;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,7 +206,7 @@ mod tests {
             counter.fetch_add(1, Relaxed);
             *id
         });
-        let original = rows.order().unwrap();
+        let original = rows.order();
         rows.list.state().focused = Some(2);
         rows.list.state().measure(2, 55.);
         rows.move_row(2, 99_999);
@@ -232,13 +217,10 @@ mod tests {
         assert_eq!(rows.list.state().prefix(99_999), 1_999_980.);
         let renders = Arc::new(AtomicUsize::new(0));
         let count = renders.clone();
-        let view = rows.view_with_text(
-            move |id| {
-                count.fetch_add(1, Relaxed);
-                N::label(id.to_string())
-            },
-            |id| vec![id.to_string()],
-        );
+        let view = rows.view(move |id| {
+            count.fetch_add(1, Relaxed);
+            N::label(id.to_string())
+        });
         let source = view.component::<super::super::RowSource>().unwrap();
         assert_eq!(source.locate("2"), Some(99_999));
         assert_eq!(source.locate("missing"), None);

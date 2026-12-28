@@ -4,7 +4,7 @@
 //! marked as a polite, atomic live region and changes between two values.
 
 use bbui::prelude::*;
-use bbui::widgets::{Label, WidgetEvent, WidgetEventQueue, WidgetNode};
+use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetNode};
 use bbui_core::{UiChildren, UiLiveRegion};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -75,18 +75,18 @@ fn setup(world: &mut World) {
 fn change_live_value(
     mut events: ResMut<WidgetEventQueue>,
     controls: Res<LiveDemoControls>,
-    mut status: Query<&mut Label>,
+    status: Query<&bbui_text::TextDocument>,
     mut saved: Local<bool>,
 ) {
     for event in events.take() {
         if matches!(event, WidgetEvent::Activated { target } if target == controls.button) {
             *saved = !*saved;
-            if let Ok(mut label) = status.get_mut(controls.status) {
-                label.text = if *saved {
-                    "Saved successfully".into()
+            if let Ok(label) = status.get(controls.status) {
+                label.set_text(if *saved {
+                    "Saved successfully"
                 } else {
-                    "Changes are pending".into()
-                };
+                    "Changes are pending"
+                });
             }
         }
     }

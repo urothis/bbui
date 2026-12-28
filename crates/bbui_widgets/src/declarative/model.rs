@@ -174,9 +174,6 @@ impl WidgetSpec {
     }
 }
 
-#[derive(Component)]
-pub(crate) struct IntrinsicLabelText;
-
 /// Displays a registered `bbui_render::ImageRegistry` asset.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct WidgetImage {
@@ -295,11 +292,19 @@ impl WidgetNode {
         Self::new(WidgetSpec::Registered(RegisteredWidget::new(definition)))
     }
     pub fn new(spec: WidgetSpec) -> Self {
+        let attachments = if let WidgetSpec::Label { text, .. } = &spec {
+            vec![
+                WidgetAttachment::new(bbui_text::TextDocument::new(text).declaration()),
+                WidgetAttachment::new(crate::document::Projection(0)),
+            ]
+        } else {
+            Vec::new()
+        };
         Self {
             key: None,
             spec,
             children: Vec::new(),
-            attachments: Vec::new(),
+            attachments,
             switch_visuals: None,
             palette_action_text: None,
             layout: None,

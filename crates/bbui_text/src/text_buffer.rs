@@ -81,6 +81,7 @@ struct EditRecord {
 #[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct TextBuffer {
+    pub(crate) binding: crate::text_document::EditorBinding,
     anchors: anchors::Anchors,
     text: String,
     anchor: usize,
@@ -432,7 +433,10 @@ impl TextBuffer {
     /// recording a local edit. Historical restore also cancels IME composition.
     pub fn restore_committed_text(&mut self, text: impl Into<String>, anchor: usize, caret: usize) {
         self.anchors = Default::default();
-        self.text = text.into();
+        let text = text.into();
+        self.binding
+            .commit(TextRange::new(0, self.text.len()), &text);
+        self.text = text;
         self.anchor = floor_boundary(&self.text, anchor.min(self.text.len()));
         self.caret = floor_boundary(&self.text, caret.min(self.text.len()));
         self.anchor_affinity = CaretAffinity::Downstream;

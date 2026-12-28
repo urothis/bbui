@@ -332,6 +332,7 @@ impl Plugin for WorkspacePlugin {
                 events::flush_workspace_events
                     .in_set(bbui_core::UiSystems::Widgets)
                     .after(input::process_workspace_input)
+                    .after(accessibility::route_workspace_accessibility_actions)
                     .before(bbui_widgets::actions::process_routed_widget_events),
             );
     }

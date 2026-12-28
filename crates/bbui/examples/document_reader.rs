@@ -63,7 +63,7 @@ fn view(reader: &Reader) -> WidgetTree {
             .unwrap_or(&PAGES[0])
             .3;
         let md = Markdown::new(source).with_heading_anchors(true);
-        let mut doc = md.render(width, |embed| match embed {
+        let doc = md.render(width, |embed| match embed {
             Embed::Fence {
                 language: "demo",
                 source,
@@ -84,7 +84,7 @@ fn view(reader: &Reader) -> WidgetTree {
             }
             .view("toc", colors),
         );
-        doc.blocks.push(md.selectable(100.));
+
         doc.blocks
     };
     WidgetTree::new(

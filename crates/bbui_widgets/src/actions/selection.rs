@@ -44,7 +44,7 @@ pub(super) struct SelectionModel {
     last: Tick,
     reveal: bool,
     bookmarks: [Option<topology::Bookmark>; 2],
-    columns: [bevy_ecs::component::ComponentId; 7],
+    columns: [bevy_ecs::component::ComponentId; 8],
 }
 
 fn scope(world: &World, mut e: Entity) -> Option<Entity> {
@@ -334,6 +334,7 @@ pub(super) fn begin(
             world.register_component::<crate::Label>(),
             world.register_component::<TextBuffer>(),
             world.register_component::<bbui_text::TextDocument>(),
+            world.register_component::<crate::document::SourceMap>(),
         ],
     };
     s.extend(world, point);

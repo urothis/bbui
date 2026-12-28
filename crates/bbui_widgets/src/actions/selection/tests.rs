@@ -13,6 +13,8 @@ fn part(world: &mut World, id: u64, text: &str) -> Entity {
         .spawn((
             SelectionPart(id),
             SelectableText,
+            bbui_text::TextDocument::new(text),
+            crate::document::Projection(0),
             TextBuffer::new(text),
             crate::Label::new(text),
         ))
@@ -38,22 +40,27 @@ fn transcript_insert_reflow_and_deleted_endpoint() {
     s.extend(&mut world, (0, 1, 3));
     let other = part(&mut world, 12, "alpha");
     children(&mut world, root, vec![other, a, b]);
+    crate::document::sync_documents(&mut world);
     assert!(s.refresh_model(&mut world, root));
     assert_eq!(s.copy(&world), "lpha\nbet");
     world.increment_change_tick();
     world
-        .get_mut::<TextBuffer>(a)
+        .get::<bbui_text::TextDocument>(a)
         .unwrap()
         .apply_edits(&[bbui_text::TextEdit::new(
             bbui_text::TextRange::new(0, 0),
             "new ",
         )])
         .unwrap();
+    crate::document::sync_documents(&mut world);
     assert!(s.refresh_model(&mut world, root));
     assert_eq!(s.copy(&world), "lpha\nbet");
+    let document = world.get::<bbui_text::TextDocument>(a).unwrap().clone();
     let replacement = part(&mut world, 10, "new alpha");
+    world.entity_mut(replacement).insert(document);
     children(&mut world, root, vec![other, replacement, b]);
     world.despawn(a);
+    crate::document::sync_documents(&mut world);
     assert!(s.refresh_model(&mut world, root));
     assert_eq!(s.copy(&world), "lpha\nbet");
     assert_eq!(s.owner, replacement);
@@ -73,11 +80,8 @@ fn model_owns_copy_and_reprojects_after_streaming_changes() {
     assert_eq!(s.copy(&world), "café");
     for _ in 0..100 {
         world.increment_change_tick();
-        world.get_mut::<crate::Label>(e).unwrap().text.push('β');
-        world
-            .get_mut::<TextBuffer>(e)
-            .unwrap()
-            .append_presentation_text("β");
+        world.get::<bbui_text::TextDocument>(e).unwrap().append("β");
+        crate::document::sync_documents(&mut world);
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(
             world.get::<TextBuffer>(e).unwrap().selected_text(),
@@ -87,14 +91,11 @@ fn model_owns_copy_and_reprojects_after_streaming_changes() {
 }
 
 #[test]
-fn keyed_reordering_keeps_both_endpoints_and_skips_visual_work() {
+fn keyed_reordering_keeps_both_endpoints() {
     let mut world = World::new();
     let mut list = VirtualList::items(0..1000, 22.).with_key(|id| *id);
-    let tree = |list: &crate::KeyedList<u64>| {
-        WidgetTree::new(list.view_with_text(
-            |id| N::label(format!("row {id}")),
-            |id| vec![format!("row {id}")],
-        ))
+    let tree = |list: &crate::VirtualList<u64>| {
+        WidgetTree::new(list.view(|id| N::label(format!("row {id}"))))
     };
     let root = tree(&list).spawn(&mut world, None).unwrap();
     let mut s = start(&mut world, root);
@@ -103,6 +104,7 @@ fn keyed_reordering_keeps_both_endpoints_and_skips_visual_work() {
         world.increment_change_tick();
         list.insert(0, 1000 + n);
         tree(&list).reconcile(&mut world, root).unwrap();
+        crate::document::sync_documents(&mut world);
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(s.copy(&world).lines().count(), 1000);
         assert!(s.copy(&world).starts_with("row 0\nrow 1\n"));
@@ -153,6 +155,7 @@ fn idle_selection_reuses_topology_until_an_insert() {
     let mut s = start(&mut world, root);
     s.extend(&mut world, (0, 0, 4));
     world.increment_change_tick();
+    crate::document::sync_documents(&mut world);
     assert!(s.refresh_model(&mut world, root));
     let tick = s.last;
     put(&mut world, root, s);
@@ -173,27 +176,22 @@ fn idle_selection_reuses_topology_until_an_insert() {
 }
 
 #[test]
-fn unmounted_navigation_and_copy_never_call_a_provided_visual_builder() {
+fn unmounted_navigation_only_visits_requested_rows() {
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering::Relaxed},
     };
     let calls = Arc::new(AtomicUsize::new(0));
     let count = calls.clone();
-    let list = VirtualList::new(100_000, 24.);
-    let node = list.view_with_text(
-        move |i| {
-            count.fetch_add(1, Relaxed);
+    let list = VirtualList::items(0..100_000, 24.).with_key(|i| *i);
+    let node = list.view(move |i| {
+        count.fetch_add(1, Relaxed);
+        if *i == 99_998 {
+            N::column([])
+        } else {
             N::label(i.to_string())
-        },
-        |i| {
-            if i == 99_998 {
-                vec![]
-            } else {
-                vec![i.to_string()]
-            }
-        },
-    );
+        }
+    });
     let mounted_count = calls.load(Relaxed);
     let mut world = World::new();
     let root = WidgetTree::new(node).spawn(&mut world, None).unwrap();
@@ -225,15 +223,16 @@ fn unmounted_navigation_and_copy_never_call_a_provided_visual_builder() {
     );
     assert_eq!(s.end, (99_997, 0, 5));
     assert!(mounted_count < 10);
-    assert_eq!(calls.load(Relaxed), mounted_count);
+    assert!(calls.load(Relaxed) < mounted_count + 32);
 }
 
 #[test]
 fn widget_keys_follow_selected_row_across_a_long_move_and_back() {
     let mut world = World::new();
     let mut list = VirtualList::items(0..100, 24.).with_key(|id| *id);
-    let tree =
-        |list: &crate::KeyedList<usize>| WidgetTree::new(list.view(|_| N::label("same same same")));
+    let tree = |list: &crate::VirtualList<usize>| {
+        WidgetTree::new(list.view(|_| N::label("same same same")))
+    };
     let root = tree(&list).spawn(&mut world, None).unwrap();
     let mut s = start(&mut world, root);
     s.anchor = (0, 0, 5);
@@ -253,9 +252,10 @@ fn widget_keys_follow_selected_row_across_a_long_move_and_back() {
     });
     for to in [1, 50, 99, 0] {
         world.increment_change_tick();
-        list.sync(&mut world, root);
+        crate::virtual_list::sync_lists(&mut world);
         list.move_row(list.position("0").unwrap(), to);
         tree(&list).reconcile(&mut world, root).unwrap();
+        crate::document::sync_documents(&mut world);
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(s.anchor, (to, 0, 5));
         assert_eq!(s.copy(&world), "same");
@@ -274,19 +274,22 @@ fn repeated_text_tracks_explicit_edits_and_never_guesses_after_replacement() {
     for _ in 0..16 {
         world.increment_change_tick();
         world
-            .get_mut::<TextBuffer>(e)
+            .get::<bbui_text::TextDocument>(e)
             .unwrap()
             .apply_edits(&[bbui_text::TextEdit::new(
                 bbui_text::TextRange::new(0, 0),
                 "yes ",
             )])
             .unwrap();
+        crate::document::sync_documents(&mut world);
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(s.copy(&world), "yes");
     }
     assert_eq!(s.end, (0, 0, 68));
     world.increment_change_tick();
-    world.entity_mut(e).insert(TextBuffer::new("yes yes yes"));
+    world
+        .entity_mut(e)
+        .insert(bbui_text::TextDocument::new("yes yes yes"));
     assert!(!s.refresh_model(&mut world, root));
 }
 
@@ -369,8 +372,7 @@ fn two_styled_labels_share_edits_and_keep_their_own_selections() {
     let doc = crate::document::RichText::new()
         .text("first ")
         .strong("second")
-        .to_document()
-        .unwrap();
+        .to_document();
     let mut world = World::new();
     let tree = || WidgetTree::new(N::document(&doc));
     let a = tree().spawn(&mut world, None).unwrap();
@@ -379,7 +381,7 @@ fn two_styled_labels_share_edits_and_keep_their_own_selections() {
     s.anchor = (0, 0, 6);
     s.extend(&mut world, (0, 0, 12));
     world.increment_change_tick();
-    crate::document::edit_label(&mut world, b, &[TextEdit::new(TextRange::new(0, 0), "x ")])
+    doc.apply_edits(&[TextEdit::new(TextRange::new(0, 0), "x ")])
         .unwrap();
     crate::document::sync_documents(&mut world);
     assert!(s.refresh_model(&mut world, a));
@@ -393,5 +395,46 @@ fn two_styled_labels_share_edits_and_keep_their_own_selections() {
         let runs = world.get::<UiTextRuns>(e).unwrap();
         assert!(runs.valid_for("x first second"));
         assert_eq!(runs.0[0].end, 8);
+    }
+}
+
+#[test]
+fn replacing_a_document_with_equal_text_clears_selection() {
+    let mut world = World::new();
+    let root = world.spawn(SelectionScope).id();
+    let old = part(&mut world, 1, "same");
+    children(&mut world, root, vec![old]);
+    let mut s = start(&mut world, root);
+    s.extend(&mut world, (0, 0, 4));
+    let replacement = part(&mut world, 1, "same");
+    children(&mut world, root, vec![replacement]);
+    world.despawn(old);
+    assert!(!s.refresh_model(&mut world, root));
+}
+
+#[test]
+fn markdown_anchors_follow_repeated_words_through_formatting_and_reflow() {
+    use bbui_text::{TextDocument, TextEdit, TextRange};
+    let doc = TextDocument::markdown("one same same");
+    let mut world = World::new();
+    let root = WidgetTree::new(N::column([N::document(&doc)]).with_component(SelectionScope))
+        .spawn(&mut world, None)
+        .unwrap();
+    let mut s = start(&mut world, root);
+    s.anchor = (0, 0, 9);
+    s.extend(&mut world, (0, 0, 13));
+    for edits in [
+        vec![
+            TextEdit::new(TextRange::new(9, 9), "**"),
+            TextEdit::new(TextRange::new(15, 15), "**"),
+        ],
+        vec![TextEdit::new(TextRange::new(0, 0), "prefix\n\n")],
+    ] {
+        world.increment_change_tick();
+        doc.apply_edits(&edits).unwrap();
+        crate::document::sync_documents(&mut world);
+        assert!(s.refresh_model(&mut world, root));
+        assert_eq!(s.copy(&world), "same");
+        assert_eq!(s.anchor.2, 9);
     }
 }

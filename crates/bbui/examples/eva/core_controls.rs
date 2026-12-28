@@ -356,9 +356,9 @@ fn animate(world: &mut World, frame: usize) {
             ("mono", EvaPreset::Mono),
         ] {
             if let Some(entity) = capture::keyed(world, &format!("channels-{name}"))
-                && let Some(mut label) = world.get_mut::<bbui_widgets::Label>(entity)
+                && let Some(label) = world.get::<bbui_text::TextDocument>(entity)
             {
-                label.text = caption.into();
+                label.set_text(caption);
             }
             if let Some(entity) = capture::keyed(world, &format!("toggles-{name}")) {
                 let theme = EvaTheme::new(preset, ThemeKind::Dark);

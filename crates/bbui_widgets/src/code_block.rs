@@ -359,6 +359,9 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                         strike: false,
                     });
                 }
+                let document = bbui_text::TextDocument::styled(&text, spans.clone())
+                    .unwrap_or_else(|| bbui_text::TextDocument::new(&text))
+                    .declaration();
                 let label = if responsive {
                     N::wrapped_label(text).with_width(Fill(1.))
                 } else {
@@ -368,6 +371,7 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                 };
                 runs.push(
                     crate::document::selectable_label(label)
+                        .with_component(document)
                         .with_component(crate::document::CodeLine(n))
                         .with_component(spans)
                         .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))

@@ -34,11 +34,11 @@ pub fn process_events(world: &mut World, events: Vec<WidgetEvent>) {
                 .position(|key| Some(*key) == section.as_deref())
             {
                 activate_page(world, controls, index);
-                if let Some(mut status) = world.get_mut::<Label>(controls.status) {
-                    status.text = format!(
+                if let Some(status) = world.get::<TextDocument>(controls.status) {
+                    status.set_text(format!(
                         "{} · drag values · click tabs to switch pages",
                         TAB_NAMES[index]
-                    );
+                    ));
                 }
             }
             if section.as_deref() == Some("object-fake")
@@ -60,9 +60,9 @@ pub fn process_events(world: &mut World, events: Vec<WidgetEvent>) {
                     None
                 };
                 if let Some(next) = next
-                    && let Some(mut label) = world.get_mut::<Label>(controls.progress_label)
+                    && let Some(label) = world.get::<TextDocument>(controls.progress_label)
                 {
-                    label.text = format!("Rendering {}%", (next * 100.0).round() as u32);
+                    label.set_text(format!("Rendering {}%", (next * 100.0).round() as u32));
                 }
             }
             if section.as_deref() == Some("add-modifier")
@@ -70,20 +70,12 @@ pub fn process_events(world: &mut World, events: Vec<WidgetEvent>) {
             {
                 visible.0 = !visible.0;
             }
-            if section.as_deref() == Some("object-duplicate") {
-                let name = world
-                    .get::<TextBuffer>(controls.object_name)
-                    .map_or("Object".to_owned(), |buffer| buffer.as_str().to_owned());
-                if let Some(mut buffer) = world.get_mut::<TextBuffer>(controls.object_name) {
-                    buffer.select_all();
-                    buffer.insert_text(&format!("{name}.001"));
+            if let Some(doc) = world.get::<TextDocument>(controls.object_name) {
+                match section.as_deref() {
+                    Some("object-duplicate") => doc.append(".001"),
+                    Some("object-unlink") => doc.set_text(""),
+                    _ => {}
                 }
-            }
-            if section.as_deref() == Some("object-unlink")
-                && let Some(mut buffer) = world.get_mut::<TextBuffer>(controls.object_name)
-            {
-                buffer.select_all();
-                buffer.insert_text("");
             }
         }
         if let WidgetEvent::ValueChanged {
@@ -98,10 +90,9 @@ pub fn process_events(world: &mut World, events: Vec<WidgetEvent>) {
                 .get::<Dropdown>(*target)
                 .and_then(|dropdown| dropdown.options.get(*index))
                 .cloned()
-            && let Some(mut buffer) = world.get_mut::<TextBuffer>(controls.object_name)
+            && let Some(doc) = world.get::<TextDocument>(controls.object_name)
         {
-            buffer.select_all();
-            buffer.insert_text(&name);
+            doc.set_text(name);
         }
         if let WidgetEvent::MenuCommand { command_id, .. } = &event {
             let expanded = match command_id.as_str() {

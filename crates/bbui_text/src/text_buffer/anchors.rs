@@ -129,7 +129,8 @@ impl TextBuffer {
             .get(&anchor.0.id)
             .map(|a| a.0)
     }
-    pub(super) fn splice(&mut self, range: TextRange, insert: &str) {
+    pub(crate) fn splice(&mut self, range: TextRange, insert: &str) {
+        self.binding.commit(range, insert);
         let reset = range.start == 0 && range.end == self.text.len() && !range.is_empty();
         self.text.replace_range(range.start..range.end, insert);
         if reset {

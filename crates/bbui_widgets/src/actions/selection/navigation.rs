@@ -206,9 +206,7 @@ impl SelectionModel {
                 let key = world
                     .get::<RowSource>(root)
                     .and_then(|s| s.key_at(self.end.0));
-                world
-                    .entity_mut(root)
-                    .insert(RevealRow::new(self.end.0, key));
+                world.entity_mut(root).insert(RevealRow::new(key));
             }
             return;
         };

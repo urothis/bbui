@@ -40,7 +40,6 @@ pub use attachment::WidgetAttachment;
 
 mod fluent;
 mod model;
-pub(crate) use model::IntrinsicLabelText;
 pub use model::*;
 mod tree;
 pub use tree::*;
@@ -50,8 +49,8 @@ pub(crate) use mount::sync_intrinsic_label_text;
 use mount::*;
 
 mod reconcile;
-pub(crate) use reconcile::refresh_rows;
 use reconcile::*;
+pub(crate) use reconcile::{refresh_children, refresh_link_targets};
 
 pub(crate) fn remove_widget_subtree(world: &mut World, entity: Entity) {
     remove_subtree(world, entity);

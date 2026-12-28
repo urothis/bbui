@@ -443,7 +443,7 @@ pub(super) fn reconcile_node(
     reconcile_children(world, entity, node)
 }
 
-pub(crate) fn refresh_rows(
+pub(crate) fn refresh_children(
     world: &mut World,
     entity: Entity,
     node: &WidgetNode,
@@ -456,6 +456,24 @@ fn reconcile_children(
     entity: Entity,
     node: &WidgetNode,
 ) -> Result<Entity, WidgetTreeError> {
+    reconcile_child_slice(world, entity, &node.children, 0)
+}
+
+// Keep the live text projection at the start of a linked paragraph.
+pub(crate) fn refresh_link_targets(
+    world: &mut World,
+    root: Entity,
+    targets: Vec<WidgetNode>,
+) -> Result<Entity, WidgetTreeError> {
+    reconcile_child_slice(world, root, &targets, 1)
+}
+
+fn reconcile_child_slice(
+    world: &mut World,
+    entity: Entity,
+    declarations: &[WidgetNode],
+    preserve: usize,
+) -> Result<Entity, WidgetTreeError> {
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {
@@ -466,15 +484,20 @@ fn reconcile_children(
                 .filter(|child| world.get::<WidgetElement>(*child).is_some())
                 .collect()
         });
+    if old_children.len() < preserve {
+        return Err(WidgetTreeError::MissingRoot);
+    }
+    let mut ordered = Vec::with_capacity(preserve + declarations.len());
+    ordered.extend_from_slice(&old_children[..preserve]);
+    let old_children = &old_children[preserve..];
     let mut keyed = HashMap::new();
-    for child in &old_children {
+    for child in old_children {
         if let Some(key) = world.get::<UiKey>(*child) {
             keyed.insert(key.0.clone(), *child);
         }
     }
     let mut used = HashSet::new();
-    let mut ordered = Vec::with_capacity(node.children.len());
-    for (index, declaration) in node.children.iter().enumerate() {
+    for (index, declaration) in declarations.iter().enumerate() {
         let existing = declaration
             .key
             .as_ref()
@@ -503,8 +526,8 @@ fn reconcile_children(
         }
         ordered.push(child);
     }
-    for old in old_children {
-        if !ordered.contains(&old) {
+    for &old in old_children {
+        if !used.contains(&old) {
             remove_subtree(world, old);
         }
     }

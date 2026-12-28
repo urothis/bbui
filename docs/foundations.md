@@ -48,7 +48,7 @@ KeyContext::new("editor").bind([
 Keep VirtualList in application state. Mount its view with a stable key and a bounded height. WidgetPlugin measures and reconciles the visible rows automatically. Invalidate measurements after changing row content or typography.
 
 ```rust
-let list = VirtualList::new(10_000, 44.).overscan(150.);
+let list = VirtualList::items(0..10_000, 44.).with_key(|i| *i).overscan(150.);
 list.view(|i| WidgetNode::label(format!("Row {i}")))
     .with_key("rows").with_height(UiLength::Px(285.))
 ```

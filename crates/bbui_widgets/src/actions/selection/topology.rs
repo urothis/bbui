@@ -1,21 +1,20 @@
-//! Resolve endpoints by row identity and buffer edit history, never substring matching.
+//! Both mounted and virtual endpoints refer to document bytes. Markdown
+//! segments translate between the source and the shaped paragraph.
 use super::*;
-use bbui_text::{AnchorBias, TextAnchor};
-use bevy_ecs::change_detection::DetectChangesMut;
+use crate::document::SourceMap;
+use bbui_text::{AnchorBias, TextAnchor, TextDocument};
 
 #[derive(Debug)]
 pub(super) struct Bookmark {
     key: Option<String>,
-    anchor: Option<TextAnchor>,
-    document: Option<(bbui_text::TextDocument, u64)>,
-    entity: Option<Entity>,
-    // A remounted row has a fresh buffer. Accept its offset only if its
-    // entire leaf is identical to the selected version.
-    detached: Option<String>,
+    document: TextDocument,
+    revision: u64,
+    anchor: TextAnchor,
+    mapped: bool,
 }
 impl Bookmark {
     pub(super) fn capture(
-        world: &mut World,
+        world: &World,
         scope: Option<Entity>,
         leaves: &[Leaf],
         p: Point,
@@ -23,55 +22,56 @@ impl Bookmark {
     ) -> Option<Self> {
         let source = scope.and_then(|root| world.get::<RowSource>(root));
         let key = source.and_then(|s| s.key_at(p.0));
-        let entity = leaves
-            .iter()
-            .find(|l| l.row == p.0 && l.index == p.1)
-            .map(|l| l.entity);
-        let document = match entity {
-            Some(e) => world.get::<bbui_text::TextDocument>(e).cloned(),
-            None => source.and_then(|s| s.document_at(p.0, p.1)),
-        };
-        let detached = if document.is_none() && scope.is_some() {
-            if let Some(e) = entity {
-                Some(world.get::<TextBuffer>(e)?.as_str().to_owned())
+        let (label, map) =
+            if let Some(leaf) = leaves.iter().find(|l| l.row == p.0 && l.index == p.1) {
+                (
+                    world.get::<TextDocument>(leaf.entity)?.clone(),
+                    world.get::<SourceMap>(leaf.entity).cloned(),
+                )
             } else {
-                source?.fragments(p.0).into_iter().nth(p.1).map(|v| v.0)
-            }
+                source?.document_at(p.0, p.1)?
+            };
+        let (document, offset, mapped) = if let Some(map) = map
+            && let Some(at) = map.source_byte(p.2, start)
+        {
+            (map.source, at, true)
         } else {
-            None
+            (label, p.2, false)
         };
-        let bias = if start {
-            AnchorBias::After
-        } else {
-            AnchorBias::Before
-        };
-        let anchor = if let Some(doc) = &document {
-            Some(doc.create_anchor(p.2, bias))
-        } else {
-            entity
-                .and_then(|e| world.get_mut::<TextBuffer>(e))
-                .map(|mut buf| buf.bypass_change_detection().create_anchor(p.2, bias))
-        };
+        let anchor = document.create_anchor(
+            offset,
+            if start {
+                AnchorBias::After
+            } else {
+                AnchorBias::Before
+            },
+        );
         Some(Self {
             key,
-            document: document.map(|doc| {
-                let revision = doc.revision();
-                (doc, revision)
-            }),
-            entity,
             anchor,
-            detached,
+            mapped,
+            revision: document.revision(),
+            document,
         })
     }
+    fn resolve(&self, doc: &TextDocument, map: Option<&SourceMap>, at: usize) -> Option<usize> {
+        if self.mapped {
+            let map = map?;
+            if !self.document.same_source(&map.source) {
+                return None;
+            }
+            map.display_byte(at)
+        } else {
+            self.document.same_source(doc).then_some(at)
+        }
+    }
 }
-
 impl SelectionModel {
     fn document_changed(&self) -> bool {
-        self.bookmarks.iter().flatten().any(|b| {
-            b.document
-                .as_ref()
-                .is_some_and(|(doc, rev)| doc.revision() != *rev)
-        })
+        self.bookmarks
+            .iter()
+            .flatten()
+            .any(|b| b.document.revision() != b.revision)
     }
     fn rebase(
         &self,
@@ -81,61 +81,50 @@ impl SelectionModel {
         bookmark: &Option<Bookmark>,
     ) -> Option<Point> {
         let b = bookmark.as_ref()?;
-        let leaf = if let Some(source) = self.scope.and_then(|root| world.get::<RowSource>(root)) {
-            let row = if let Some(key) = &b.key {
-                source.locate(key)?
-            } else {
-                if !source.positional() || p.0 >= source.count {
-                    return None;
-                }
-                p.0
-            };
-            let Some(leaf) = current.iter().find(|l| l.row == row && l.index == p.1) else {
-                if let Some((doc, _)) = &b.document {
-                    if source.document_at(row, p.1).as_ref() != Some(doc) {
-                        return None;
-                    }
-                    return Some((row, p.1, doc.resolve_anchor(b.anchor.as_ref()?)?));
-                }
-                let text = source.fragments(row).into_iter().nth(p.1)?.0;
-                return (Some(&text) == b.detached.as_ref()).then_some((row, p.1, p.2));
-            };
-            leaf
-        } else {
-            let old = self
-                .leaves
-                .iter()
-                .find(|l| l.row == p.0 && l.index == p.1)?;
-            current
-                .iter()
-                .find(|l| l.entity == old.entity && l.part == old.part)
-                .or_else(|| {
-                    current
-                        .iter()
-                        .find(|l| old.part.is_some() && old.part == l.part)
-                })?
+        let at = b.document.resolve_anchor(&b.anchor)?;
+        let source = self.scope.and_then(|root| world.get::<RowSource>(root));
+        let row = match source {
+            Some(source) => source.locate(b.key.as_ref()?)?,
+            None => p.0,
         };
-        let projected = world.get::<bbui_text::TextDocument>(leaf.entity);
-        if let Some((doc, _)) = &b.document {
-            if projected != Some(doc) {
-                // A finished Assistant part may switch to Markdown. Preserve
-                // the range only when the same part still displays the exact text.
-                if projected.is_some()
-                    || leaf.part.is_none()
-                    || world.get::<TextBuffer>(leaf.entity)?.as_str() != doc.text()
-                {
+        let old = self.leaves.iter().find(|l| l.row == p.0 && l.index == p.1);
+        let mut mounted = false;
+        for leaf in current.iter().filter(|leaf| leaf.row == row) {
+            mounted = true;
+            let eligible = if source.is_some() {
+                leaf.index == p.1 || b.mapped
+            } else if let Some(old) = old {
+                if let Some((part, index)) = old.part {
+                    leaf.part
+                        .is_some_and(|(id, i)| id == part && (index == i || b.mapped))
+                } else {
+                    leaf.entity == old.entity || b.mapped
+                }
+            } else {
+                false
+            };
+            if eligible
+                && let Some(doc) = world.get::<TextDocument>(leaf.entity)
+                && let Some(byte) = b.resolve(doc, world.get::<SourceMap>(leaf.entity), at)
+            {
+                return Some(leaf.point(byte));
+            }
+        }
+        if mounted {
+            return None;
+        }
+        let source = source?;
+        source
+            .documents(row)
+            .into_iter()
+            .enumerate()
+            .find_map(|(index, (doc, map))| {
+                if index != p.1 && !b.mapped {
                     return None;
                 }
-            }
-            return Some(leaf.point(doc.resolve_anchor(b.anchor.as_ref()?)?));
-        }
-        let buf = world.get::<TextBuffer>(leaf.entity)?;
-        if b.entity == Some(leaf.entity) {
-            return Some(leaf.point(buf.resolve_anchor(b.anchor.as_ref()?)?));
-        }
-        (b.detached.as_deref() == Some(buf.as_str())).then_some(leaf.point(p.2))
+                Some((row, index, b.resolve(&doc, map.as_ref(), at)?))
+            })
     }
-
     pub(super) fn refresh_model(&mut self, world: &mut World, w: Entity) -> bool {
         let changed =
             self.document_changed() || self.cache.changed_since(world, &self.columns, self.last);

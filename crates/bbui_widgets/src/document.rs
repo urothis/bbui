@@ -14,90 +14,188 @@ use bbui_text::{UiFontFace, UiReadOnly};
 use bevy_ecs::{component::Component, world::World};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
-use bbui_text::TextDocument;
+use bbui_text::{DocumentLink, TextDocument};
 
 #[derive(Component, Clone, Debug, PartialEq)]
-struct Projection(u64);
+pub(crate) struct Projection(pub u64);
+
+/// The editable source behind a rendered paragraph. Each segment pairs
+/// displayed bytes with their parser-provided source range.
+#[derive(Component, Clone, Debug, PartialEq)]
+#[component(summary_tick)]
+pub(crate) struct SourceMap {
+    pub source: TextDocument,
+    pub spans: Vec<(std::ops::Range<usize>, std::ops::Range<usize>)>,
+}
+impl SourceMap {
+    pub fn source_byte(&self, byte: usize, start: bool) -> Option<usize> {
+        let mut matches = self
+            .spans
+            .iter()
+            .filter(|(view, _)| view.start <= byte && byte <= view.end);
+        let (view, source) = if start {
+            matches.next_back()?
+        } else {
+            matches.next()?
+        };
+        Some(if byte == view.end {
+            source.end
+        } else if source.len() == view.len() {
+            source.start + byte - view.start
+        } else {
+            source.start
+        })
+    }
+    pub fn display_byte(&self, byte: usize) -> Option<usize> {
+        self.spans.iter().find_map(|(view, source)| {
+            if byte < source.start || byte > source.end {
+                return None;
+            }
+            Some(if byte == source.end {
+                view.end
+            } else if source.len() == view.len() {
+                view.start + byte - source.start
+            } else {
+                view.start
+            })
+        })
+    }
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+struct MarkdownView {
+    markdown: Markdown,
+    revision: u64,
+    width: f32,
+}
+impl MarkdownView {
+    fn render(&self) -> N {
+        self.markdown.render(self.width, |_| None).view()
+    }
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+struct LinkedParagraph {
+    document: TextDocument,
+    revision: u64,
+    namespace: Option<String>,
+    role: String,
+    ordinal: usize,
+}
+impl LinkedParagraph {
+    fn targets(&self) -> Vec<N> {
+        let text = self.document.text();
+        self.document
+            .links()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, link)| {
+                let value = text.get(link.range.clone())?;
+                let mut target = Hyperlink::new(value, link.destination)
+                    .keyboard_target()
+                    .with_role(&self.role)
+                    .with_component(InlineLink(link.range))
+                    .with_hit_test_excluded()
+                    .absolute(Default::default())
+                    .with_width(Px(1.))
+                    .with_height(Px(1.));
+                if let Some(prefix) = &self.namespace {
+                    target =
+                        target.with_key(format!("markdown-link-{prefix}-{}", self.ordinal + i));
+                }
+                Some(target)
+            })
+            .collect()
+    }
+}
 
 impl N {
-    /// A selectable projection of a persistent plain or styled document.
+    /// Mount a shared plain, styled or Markdown document.
     pub fn document(doc: &TextDocument) -> Self {
-        let (text, runs, revision) = doc.snapshot();
-        let mut node = selectable_label(Self::wrapped_label(text))
-            .with_component(doc.clone())
-            .with_component(Projection(revision));
-        if !runs.0.is_empty() {
-            node = node.with_component(runs)
+        if doc.is_markdown() {
+            return Markdown::from_document(doc).view(640.);
         }
-        node
+        let label = paragraph_label(doc);
+        with_links(label, doc, None, "markdown-link".into(), &mut 0)
     }
 }
 
-// The Assistant append fast path has already projected the latest revision.
-pub(crate) fn acknowledge_projection(world: &mut World, entity: bevy_ecs::entity::Entity) {
-    if let Some(revision) = world
-        .get::<TextDocument>(entity)
-        .map(TextDocument::revision)
-        && let Some(mut projection) = world.get_mut::<Projection>(entity)
-    {
-        projection.0 = revision;
+fn paragraph_label(doc: &TextDocument) -> N {
+    let (text, runs, revision) = doc.snapshot();
+    let mut node = selectable_label(N::wrapped_label(text))
+        .with_component(doc.clone())
+        .with_component(Projection(revision));
+    if !runs.0.is_empty() {
+        node = node.with_component(runs)
     }
+    node
 }
+
 pub(crate) fn sync_documents(world: &mut World) {
+    use bevy_ecs::entity::Entity;
+    use bevy_ecs::query::Without;
+    let mut query = world
+        .query_filtered::<(Entity, &TextDocument, &bbui_text::TextBuffer), Without<Projection>>();
+    let editors: Vec<_> = query
+        .iter(world)
+        .filter(|(_, doc, buf)| !doc.editor_current(buf))
+        .map(|(e, doc, _)| (e, doc.clone()))
+        .collect();
+    for (entity, doc) in editors {
+        world.entity_mut(entity).insert(doc.editor());
+    }
     let pending: Vec<_> = world
-        .query::<(bevy_ecs::entity::Entity, &TextDocument, &Projection)>()
+        .query::<(Entity, &MarkdownView)>()
+        .iter(world)
+        .filter(|(_, v)| v.markdown.document.revision() != v.revision)
+        .map(|(e, v)| (e, v.clone()))
+        .collect();
+    for (entity, mut view) in pending {
+        view.revision = view.markdown.document.revision();
+        if let Err(error) = crate::declarative::refresh_children(world, entity, &view.render()) {
+            eprintln!("BBUI document reconciliation failed on {entity:?} {error:?}");
+        } else {
+            world.entity_mut(entity).insert(view);
+        }
+    }
+    let pending: Vec<_> = world
+        .query::<(Entity, &LinkedParagraph)>()
+        .iter(world)
+        .filter(|(_, v)| v.document.revision() != v.revision)
+        .map(|(e, v)| (e, v.clone()))
+        .collect();
+    for (entity, mut view) in pending {
+        view.revision = view.document.revision();
+        // The label keeps its style, key, focus and selection. Only the generated
+        // accessibility targets are reconciled against the new link spans.
+        if let Err(error) = crate::declarative::refresh_link_targets(world, entity, view.targets())
+        {
+            eprintln!("BBUI document reconciliation failed on {entity:?} {error:?}");
+        } else {
+            world.entity_mut(entity).insert(view);
+        }
+    }
+    let pending: Vec<_> = world
+        .query::<(Entity, &TextDocument, &Projection)>()
         .iter(world)
         .filter(|(_, doc, projected)| doc.revision() != projected.0)
         .map(|(e, doc, _)| (e, doc.clone()))
         .collect();
     for (entity, doc) in pending {
-        project(world, entity, &doc);
+        let (text, runs, revision) = doc.snapshot();
+        world.entity_mut(entity).insert(Projection(revision));
+        if runs.0.is_empty() {
+            world.entity_mut(entity).remove::<bbui_text::UiTextRuns>();
+        } else {
+            world.entity_mut(entity).insert(runs);
+        }
+        if let Some(mut buffer) = world.get_mut::<bbui_text::TextBuffer>(entity)
+            && buffer.as_str() != text
+        {
+            *buffer = bbui_text::TextBuffer::new(text.clone());
+        }
+        publish_label(world, entity, &text);
     }
-}
-fn project(world: &mut World, entity: bevy_ecs::entity::Entity, doc: &TextDocument) -> String {
-    let (text, runs, revision) = doc.snapshot();
-    world.entity_mut(entity).insert(Projection(revision));
-    if runs.0.is_empty() {
-        world.entity_mut(entity).remove::<bbui_text::UiTextRuns>();
-    } else {
-        world.entity_mut(entity).insert(runs);
-    }
-    if let Some(mut buffer) = world.get_mut::<bbui_text::TextBuffer>(entity)
-        && buffer.as_str() != text
-    {
-        *buffer = bbui_text::TextBuffer::new(text.clone());
-    }
-    publish_label(world, entity, &text);
-    text
-}
-
-/// Edit a mounted plain label or a document projection. Use the returned value in the host model
-/// before reconciling. Standalone rich declarations require a fresh declaration.
-pub fn edit_label(
-    world: &mut World,
-    entity: bevy_ecs::entity::Entity,
-    edits: &[bbui_text::TextEdit],
-) -> Result<String, LabelEditError> {
-    if let Some(doc) = world.get::<TextDocument>(entity).cloned() {
-        doc.apply_edits(edits).map_err(LabelEditError::Invalid)?;
-        return Ok(project(world, entity, &doc));
-    }
-    if world.get::<bbui_text::UiTextRuns>(entity).is_some()
-        || world.get::<crate::Label>(entity).is_none()
-        || !matches!(
-            world.get::<crate::WidgetElement>(entity).map(|e| &e.spec),
-            Some(crate::WidgetSpec::Label { .. })
-        )
-    {
-        return Err(LabelEditError::NotPlainLabel);
-    }
-    let mut buffer = world
-        .get_mut::<bbui_text::TextBuffer>(entity)
-        .ok_or(LabelEditError::NotPlainLabel)?;
-    buffer.apply_edits(edits).map_err(LabelEditError::Invalid)?;
-    let text = buffer.as_str().to_owned();
-    publish_label(world, entity, &text);
-    Ok(text)
 }
 fn publish_label(world: &mut World, entity: bevy_ecs::entity::Entity, text: &str) {
     if let Some(mut label) = world.get_mut::<crate::Label>(entity) {
@@ -116,12 +214,6 @@ fn publish_label(world: &mut World, entity: bevy_ecs::entity::Entity, text: &str
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelEditError {
-    NotPlainLabel,
-    Invalid(bbui_text::InvalidTextEdit),
-}
-
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Hyperlink {
     pub label: String,
@@ -135,6 +227,14 @@ impl Hyperlink {
         }
     }
     pub fn view(&self) -> N {
+        N::document(
+            &RichText::new()
+                .link(&self.label, &self.destination)
+                .to_document()
+                .declaration(),
+        )
+    }
+    fn keyboard_target(&self) -> N {
         let mut style = UiInlineStyle::default();
         style.set(P::Background, V::Color(Rgba::TRANSPARENT));
         style.set(P::BorderWidth, V::Scalar(0.));
@@ -163,6 +263,7 @@ pub struct TextSpan {
 #[derive(Default, Clone, Debug)]
 pub struct RichText {
     spans: Vec<TextSpan>,
+    offsets: Vec<(usize, std::ops::Range<usize>)>,
 }
 impl RichText {
     pub fn new() -> Self {
@@ -209,23 +310,10 @@ impl RichText {
     pub fn plain_text(&self) -> String {
         self.spans.iter().map(|s| s.text.as_str()).collect()
     }
-    /// Create a persistent styled paragraph. Interactive links own separate
-    /// targets, so keep those paragraphs in the declarative renderer.
-    pub fn to_document(&self) -> Option<TextDocument> {
-        if self.spans.iter().any(|s| s.link.is_some()) {
-            return None;
-        }
+    /// Create an editable paragraph with document-owned styles and links.
+    pub fn to_document(&self) -> TextDocument {
         let doc = Markdown::new("");
-        let (text, runs, _) = self.shape_input(&doc, doc.size, &mut 0);
-        if text.is_empty() {
-            Some(TextDocument::new(text))
-        } else {
-            TextDocument::styled(text, runs)
-        }
-    }
-    /// Select and copy a continuous range in a read-only text surface.
-    pub fn selectable(&self, height: f32) -> N {
-        selectable_rich(self, &Markdown::new(""), height)
+        self.paragraph(&doc, doc.size).0
     }
     pub fn view(&self, width: f32) -> N {
         self.render(&Markdown::new(""), width, 0, &mut 0)
@@ -238,89 +326,62 @@ impl RichText {
             2 => doc.size + 8.,
             _ => doc.size + 3.,
         };
-        let style = |span: &TextSpan| {
-            let mut style = UiInlineStyle::default();
-            style.set(P::FontSize, V::Scalar(span.size.unwrap_or(size)));
-            if let Some(color) = span.color {
-                style.set(P::Foreground, V::Color(color));
-            } else if span.strong {
-                style.set_color_token(P::Foreground, Token::Accent);
-            } else if span.emphasis || span.strike {
-                style.set_color_token(P::Foreground, Token::MutedText);
-            } else if let Some(fg) = doc.foreground {
-                style.set(P::Foreground, V::Color(fg));
-            }
-            if span.code {
-                style.set_color_token(P::Background, Token::Surface);
-            }
-            style
-        };
-        if self.spans.len() == 1 {
-            let span = &self.spans[0];
-            if !span.strong
-                && !span.emphasis
-                && !span.code
-                && !span.strike
-                && span.link.is_none()
-                && span.face.is_none()
-            {
-                return selectable_label(N::wrapped_label(&span.text))
-                    .with_style(style(span))
-                    .with_width(Fill(1.))
-                    .with_role(doc.role(role));
-            }
-        }
-        let (text, runs, links) = self.shape_input(doc, size, ordinal);
-        let mut label = N::wrapped_label(text)
+        let (paragraph, map) = self.paragraph(doc, size);
+        let paragraph = paragraph.declaration();
+        let mut label = paragraph_label(&paragraph)
             .text_size(size)
             .with_width(Fill(1.))
-            .with_component(runs)
             .with_role(doc.role(role));
+        if let Some(map) = map {
+            label = label.with_component(map);
+        }
         if self.spans.iter().any(|s| s.code) {
             label = label.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
         }
-        with_links(selectable_label(label), links)
+        with_links(
+            label,
+            &paragraph,
+            doc.namespace.clone(),
+            doc.role("markdown-link"),
+            ordinal,
+        )
     }
-
-    fn shape_input(
-        &self,
-        doc: &Markdown,
-        size: f32,
-        ordinal: &mut usize,
-    ) -> (String, bbui_text::UiTextRuns, Vec<N>) {
+    fn paragraph(&self, doc: &Markdown, size: f32) -> (TextDocument, Option<SourceMap>) {
         let mut text = String::new();
         let mut runs = bbui_text::UiTextRuns::default();
-        let mut links = vec![];
-        for span in &self.spans {
+        let mut links = Vec::new();
+        let mut spans = Vec::new();
+        let mut offsets = self.offsets.iter().peekable();
+        for (index, span) in self.spans.iter().enumerate() {
             let start = text.len();
             let value = if span.text.is_empty() {
                 span.link.as_deref().unwrap_or("")
             } else {
                 &span.text
             };
+            let offset = offsets.next_if(|(i, _)| *i == index);
             if value.is_empty() {
                 continue;
             }
             text.push_str(value);
             runs.0.push(text_run(span, doc, size, text.len()));
-            if let Some(url) = &span.link {
-                // A keyboard/accessibility target per link. Text stays in one shaped paragraph.
-                let mut link = Hyperlink::new(value, url)
-                    .view()
-                    .with_role(doc.role("markdown-link"))
-                    .with_component(InlineLink(start..text.len()))
-                    .with_hit_test_excluded()
-                    .absolute(Default::default())
-                    .with_width(Px(1.))
-                    .with_height(Px(1.));
-                if let Some(prefix) = &doc.namespace {
-                    link = link.with_key(format!("markdown-link-{prefix}-{ordinal}"));
-                }
-                *ordinal += 1;
-                links.push(link);
+            if let Some((_, range)) = offset {
+                spans.push((start..text.len(), range.clone()));
+            }
+            if let Some(destination) = &span.link {
+                links.push(DocumentLink {
+                    range: start..text.len(),
+                    destination: destination.clone(),
+                });
             }
         }
-        (text, runs, links)
+        let paragraph =
+            TextDocument::paragraph(&text, runs, links).unwrap_or_else(|| TextDocument::new(text));
+        let map = (!spans.is_empty()).then(|| SourceMap {
+            source: doc.document.clone(),
+            spans,
+        });
+        (paragraph, map)
     }
 }
 
@@ -352,13 +413,29 @@ pub(crate) fn selectable_label(node: N) -> N {
         .with_component(bbui_core::UiTabIndex(-1))
 }
 
-fn with_links(label: N, links: Vec<N>) -> N {
-    if links.is_empty() {
+fn with_links(
+    label: N,
+    document: &TextDocument,
+    namespace: Option<String>,
+    role: String,
+    ordinal: &mut usize,
+) -> N {
+    if !document.has_links() {
         return label;
     }
+    let binding = LinkedParagraph {
+        document: document.clone(),
+        revision: document.revision(),
+        namespace,
+        role,
+        ordinal: *ordinal,
+    };
+    let links = binding.targets();
+    *ordinal += links.len();
     N::column(std::iter::once(label).chain(links))
         .with_width(Fill(1.))
         .with_gap(0.)
+        .with_component(binding)
 }
 
 fn text_run(span: &TextSpan, doc: &Markdown, size: f32, end: usize) -> bbui_text::UiTextRun {
@@ -391,23 +468,6 @@ fn text_run(span: &TextSpan, doc: &Markdown, size: f32, end: usize) -> bbui_text
         token,
         strike: span.strike,
     }
-}
-fn selectable_rich(rich: &RichText, doc: &Markdown, height: f32) -> N {
-    let (text, runs, links) = rich.shape_input(doc, doc.size, &mut 0);
-    let mut node = selectable(text, height)
-        .text_size(doc.size)
-        .with_component(runs);
-    if rich.spans.iter().any(|span| span.code) {
-        node = node.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
-    }
-    with_links(node, links)
-}
-fn selectable(text: String, height: f32) -> N {
-    N::text_area("", text)
-        .with_component(UiReadOnly)
-        .with_accessible_name("Selectable text")
-        .with_height(Px(height))
-        .with_width(Fill(1.))
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heading {
@@ -464,8 +524,9 @@ pub enum Embed<'a> {
     Image { url: &'a str, alt: &'a str },
     Math { source: &'a str, display: bool },
 }
-pub struct Markdown<'a> {
-    source: &'a str,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Markdown {
+    document: TextDocument,
     pub namespace: Option<String>,
     pub size: f32,
     pub foreground: Option<Rgba>,
@@ -474,10 +535,13 @@ pub struct Markdown<'a> {
     pub anchors: bool,
     pub role_prefix: String,
 }
-impl<'a> Markdown<'a> {
-    pub fn new(source: &'a str) -> Self {
+impl Markdown {
+    pub fn new(source: &str) -> Self {
+        Self::from_document(&TextDocument::markdown(source).declaration())
+    }
+    pub fn from_document(document: &TextDocument) -> Self {
         Self {
-            source,
+            document: document.clone(),
             size: 15.,
             foreground: None,
             palette: None,
@@ -499,82 +563,44 @@ impl<'a> Markdown<'a> {
         self.palette = Some(palette);
         self
     }
-    /// One read-only shaped buffer supports continuous selection across styles and paragraphs.
-    /// Press and release on a link to activate it, or drag to select across it.
-    pub fn selectable(&self, height: f32) -> N {
-        selectable_rich(&self.selection_text(), self, height)
-    }
+    /// Search and accessibility text without building a widget tree.
     pub fn plain_text(&self) -> String {
-        self.selection_text().plain_text()
-    }
-    fn selection_text(&self) -> RichText {
-        let mut rich = RichText::new();
-        let mut attrs = TextSpan::default();
-        let mut stack = Vec::new();
-        for event in self.events() {
-            let mut span = attrs.clone();
-            span.text = match event {
-                Event::Start(tag) => {
-                    stack.push(attrs.clone());
-                    match tag {
-                        Tag::Strong | Tag::TableHead => attrs.strong = true,
-                        Tag::Emphasis => attrs.emphasis = true,
-                        Tag::Strikethrough => attrs.strike = true,
-                        Tag::Link { dest_url, .. } => attrs.link = Some(dest_url.into_string()),
-                        Tag::Heading { level, .. } => {
-                            attrs.strong = true;
-                            attrs.size = Some(
-                                self.size
-                                    + match level as u8 {
-                                        1 => 12.,
-                                        2 => 8.,
-                                        _ => 3.,
-                                    },
-                            );
-                        }
-                        Tag::CodeBlock(_) => attrs.code = true,
-                        _ => {}
-                    }
-                    continue;
+        let mut text = String::new();
+        for event in Self::events(&self.document.text()) {
+            match event {
+                Event::Text(s) | Event::Code(s) | Event::InlineMath(s) | Event::DisplayMath(s) => {
+                    text.push_str(&s)
                 }
-                Event::End(tag) => {
-                    attrs = stack.pop().unwrap_or_default();
-                    match tag {
-                        TagEnd::TableCell => "\t".into(),
-                        TagEnd::Paragraph
-                        | TagEnd::Item
-                        | TagEnd::Heading(_)
-                        | TagEnd::TableRow
-                        | TagEnd::TableHead
-                        | TagEnd::CodeBlock => "\n".into(),
-                        _ => continue,
-                    }
-                }
-                Event::Text(t) | Event::InlineMath(t) | Event::DisplayMath(t) => t.into_string(),
-                Event::Code(t) => {
-                    span.code = true;
-                    t.into_string()
-                }
-                Event::SoftBreak => " ".into(),
-                Event::HardBreak => "\n".into(),
-                _ => continue,
-            };
-            rich.spans.push(span);
+                Event::SoftBreak => text.push(' '),
+                Event::End(TagEnd::TableCell) => text.push('\t'),
+                Event::HardBreak
+                | Event::End(
+                    TagEnd::Paragraph
+                    | TagEnd::Item
+                    | TagEnd::Heading(_)
+                    | TagEnd::TableRow
+                    | TagEnd::TableHead
+                    | TagEnd::CodeBlock,
+                ) => text.push('\n'),
+                _ => {}
+            }
         }
-        rich
-    }
-    pub fn selectable_source(&self, height: f32) -> N {
-        selectable(self.source.to_string(), height)
+        text
     }
     pub fn view(&self, width: f32) -> N {
-        self.render(width, |_| None).view()
+        let binding = MarkdownView {
+            markdown: self.clone(),
+            revision: self.document.revision(),
+            width,
+        };
+        binding.render().with_component(binding)
     }
     fn role(&self, name: &str) -> String {
         format!("{}{name}", self.role_prefix)
     }
-    fn events(&self) -> impl Iterator<Item = Event<'a>> {
+    fn events(source: &str) -> Parser<'_> {
         Parser::new_ext(
-            self.source,
+            source,
             Options::ENABLE_TABLES
                 | Options::ENABLE_STRIKETHROUGH
                 | Options::ENABLE_TASKLISTS
@@ -582,7 +608,7 @@ impl<'a> Markdown<'a> {
         )
     }
     pub fn destination(&self, index: usize) -> Option<String> {
-        self.events()
+        Self::events(&self.document.text())
             .filter_map(|e| match e {
                 Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
                 _ => None,
@@ -598,6 +624,7 @@ impl<'a> Markdown<'a> {
         let mut rich = RichText::new();
         let mut attrs = TextSpan::default();
         let mut link_label = None::<String>;
+        let mut link_range = None::<std::ops::Range<usize>>;
         let mut list = Vec::new();
         let mut quote = 0usize;
         let mut heading = 0;
@@ -645,7 +672,8 @@ impl<'a> Markdown<'a> {
                 )
             };
         }
-        for event in self.events() {
+        let input = self.document.text();
+        for (event, range) in Self::events(&input).into_offset_iter() {
             match event {
                 Event::Start(Tag::Strong) => attrs.strong = true,
                 Event::End(TagEnd::Strong) => attrs.strong = false,
@@ -659,6 +687,9 @@ impl<'a> Markdown<'a> {
                 }
                 Event::End(TagEnd::Link) => {
                     let label = link_label.take().unwrap_or_default();
+                    if let Some(r) = link_range.take() {
+                        rich.offsets.push((rich.spans.len(), r));
+                    }
                     rich.spans.push(TextSpan {
                         text: label,
                         ..attrs.clone()
@@ -854,8 +885,23 @@ impl<'a> Markdown<'a> {
                     } else if let Some((_, s)) = &mut image {
                         s.push_str(value);
                     } else if let Some(label) = &mut link_label {
+                        if let Some(r) = &mut link_range {
+                            r.end = range.end
+                        } else {
+                            link_range = Some(range)
+                        }
                         label.push_str(value);
                     } else {
+                        let mut source_range = range;
+                        if matches!(event, Event::Code(_)) {
+                            let backticks = input[source_range.clone()]
+                                .bytes()
+                                .take_while(|b| *b == 96)
+                                .count();
+                            source_range.start += backticks;
+                            source_range.end = source_range.end.saturating_sub(backticks);
+                        }
+                        rich.offsets.push((rich.spans.len(), source_range));
                         rich.spans.push(TextSpan {
                             text: value.to_string(),
                             code: matches!(event, Event::Code(_)),
@@ -932,15 +978,15 @@ mod tests {
         assert_eq!(doc.blocks[2].key.as_deref(), Some("plot"));
     }
     #[test]
-    fn selectable_markdown_retains_nested_runs_and_unicode_boundaries() {
+    fn markdown_retains_nested_runs_and_unicode_boundaries() {
         let doc = Markdown::new("**Bold *β***, ~~old~~ and `code`.\n\n[Next](page)");
         let text = doc.plain_text();
         assert_eq!(text, "Bold β, old and code.\nNext\n");
-        let node = doc.selectable(110.);
+        let node = doc.view(500.);
         let runs = node.children[0]
             .component::<bbui_text::UiTextRuns>()
             .unwrap();
-        assert!(runs.valid_for(&text));
+        assert!(runs.valid_for("Bold β, old and code."));
         assert!(
             runs.0
                 .iter()
@@ -952,13 +998,34 @@ mod tests {
         assert_eq!(buffer.copy().as_deref(), Some("β, old and code.\nNext"));
     }
     #[test]
+    fn standalone_link_reconciles_its_targets_without_replacing_the_surface() {
+        use crate::WidgetTree;
+        use bbui_text::{TextEdit, TextRange};
+        let mut world = World::new();
+        let node = Hyperlink::new("β", "guide").view();
+        let root = WidgetTree::new(node).spawn(&mut world, None).unwrap();
+        let ids = world.get::<bbui_core::UiChildren>(root).unwrap().0.clone();
+        let doc = world.get::<TextDocument>(ids[0]).unwrap().clone();
+        doc.append("eta");
+        sync_documents(&mut world);
+        assert_eq!(world.get::<Hyperlink>(ids[1]).unwrap().label, "βeta");
+        doc.apply_edits(&[TextEdit::new(TextRange::new(0, 5), "")])
+            .unwrap();
+        sync_documents(&mut world);
+        assert_eq!(
+            world.get::<bbui_core::UiChildren>(root).unwrap().0,
+            vec![ids[0]]
+        );
+        assert!(world.get_entity(ids[1]).is_err());
+    }
+    #[test]
     fn links_and_selection_keep_original_text() {
         let text = RichText::new()
             .text("See ")
             .link("β", "guide")
             .strong(" now");
         assert_eq!(text.plain_text(), "See β now");
-        let surface = text.selectable(60.);
+        let surface = N::document(&text.to_document());
         let selected = &surface.children[0];
         assert!(surface.children[1].hit_test_exclude);
         assert!(selected.component::<UiReadOnly>().is_some());

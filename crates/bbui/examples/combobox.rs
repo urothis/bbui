@@ -72,8 +72,8 @@ fn install(world: &mut World) {
         .iter(world)
         .find_map(|(entity, key)| (key.0 == "color-search").then_some(entity));
     if let Some(search) = search {
-        if let Some(mut buffer) = world.get_mut::<TextBuffer>(search) {
-            buffer.insert_text("re");
+        if let Some(doc) = world.get::<TextDocument>(search) {
+            doc.append("re");
         }
         if let Some(mut dropdown) = world.get_mut::<Dropdown>(search) {
             dropdown.open();

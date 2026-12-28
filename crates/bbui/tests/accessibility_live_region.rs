@@ -1,6 +1,6 @@
 use bbui::{
     BbuiPlugin,
-    widgets::{Label, WidgetNode, WidgetTree},
+    widgets::{WidgetNode, WidgetTree},
 };
 use bbui_core::UiLiveRegion;
 use bevy::a11y::AccessibilityNode;
@@ -42,7 +42,10 @@ fn live_label_updates_are_reflected_with_polite_atomic_accessibility_semantics()
     assert!(initial.is_live_atomic());
     assert_eq!(initial.value(), Some("Waiting for a change"));
 
-    app.world_mut().get_mut::<Label>(status).unwrap().text = "Saved successfully".into();
+    app.world()
+        .get::<bbui_text::TextDocument>(status)
+        .unwrap()
+        .set_text("Saved successfully");
     app.update();
 
     let changed = &app.world().get::<AccessibilityNode>(status).unwrap().0;
