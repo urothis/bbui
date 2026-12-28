@@ -46,7 +46,7 @@ fn view(reader: &Reader) -> WidgetTree {
     shell.drawer.open = reader.menu;
     let width = (shell.content_width(true) - 48.).max(60.);
     let header = if shell.drawer.collapsed(w) {
-        WidgetNode::centered_button("Menu").with_key("menu")
+        WidgetNode::button("Menu").with_key("menu")
     } else {
         RichText::new()
             .strong("BBUI  /  ")
@@ -68,7 +68,7 @@ fn view(reader: &Reader) -> WidgetTree {
                 language: "demo",
                 source,
             } => Some(
-                Card::new(colors.panel).view([WidgetNode::centered_button(format!(
+                Card::new(colors.panel).view([WidgetNode::button(format!(
                     "{}   {}",
                     source.trim(),
                     reader.clicks
@@ -89,7 +89,7 @@ fn view(reader: &Reader) -> WidgetTree {
     };
     WidgetTree::new(
         shell
-            .footer(WidgetNode::centered_button("Find “example”").with_key("find"))
+            .footer(WidgetNode::button("Find “example”").with_key("find"))
             .view(
                 WidgetNode::scroll(blocks)
                     .with_key("body")

@@ -247,7 +247,7 @@ fn code(block: &CodeBlock, w: f32) -> N {
     ];
     if block.copy_button {
         header.push(
-            N::centered_button("Copy")
+            N::button("Copy")
                 .with_accessible_name("Copy code")
                 .with_component(CopySource(source.clone()))
                 .with_style(style(c.accent, c.selected, 14., 6.))

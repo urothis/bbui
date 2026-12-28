@@ -2195,7 +2195,7 @@ fn thread_node(
     } else if has_earlier {
         let mut children = Vec::with_capacity(messages.len() + 1);
         children.push(
-            WidgetNode::centered_button("Load earlier messages")
+            WidgetNode::button("Load earlier messages")
                 .with_key("load-earlier")
                 .with_role("assistant-load-earlier")
                 .with_width(UiLength::Px(200.0)),
@@ -2218,9 +2218,9 @@ fn thread_node(
     toolbar_layout.align_items = UiAlign::Center;
     let compact = reading_width < 460.0;
     let primary_action = if let Some(message_id) = running {
-        WidgetNode::centered_button("Stop").with_key(format!("stop-{}", message_id.0))
+        WidgetNode::button("Stop").with_key(format!("stop-{}", message_id.0))
     } else {
-        WidgetNode::centered_button("Send").with_key("send")
+        WidgetNode::button("Send").with_key("send")
     };
     let mut composer_children = vec![
         WidgetNode::text_area("", draft)
@@ -2236,7 +2236,7 @@ fn thread_node(
             WidgetNode::row(attachments.iter().map(|file| {
                 WidgetNode::row([
                     WidgetNode::label(file.name.clone()),
-                    WidgetNode::centered_button("Remove").with_key(format!("remove-{}", file.id.0)),
+                    WidgetNode::button("Remove").with_key(format!("remove-{}", file.id.0)),
                 ])
                 .with_role("assistant-staged-attachment")
                 .with_gap(6.0)
@@ -2246,7 +2246,7 @@ fn thread_node(
         );
     }
     let mut toolbar = vec![
-        WidgetNode::centered_button(if compact { "+" } else { "+ Attach" })
+        WidgetNode::button(if compact { "+" } else { "+ Attach" })
             .with_key("attach")
             .with_accessible_name("Attach a file")
             .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
@@ -2254,7 +2254,7 @@ fn thread_node(
     ];
     if !empty {
         toolbar.push(
-            WidgetNode::centered_button(if compact { "↓" } else { "↓ Latest" })
+            WidgetNode::button(if compact { "↓" } else { "↓ Latest" })
                 .with_key("latest")
                 .with_accessible_name("Jump to latest message")
                 .with_width(UiLength::Px(if compact { 40.0 } else { 92.0 }))
@@ -2272,7 +2272,7 @@ fn thread_node(
             VoiceState::Error => ("Retry mic", true),
         };
         toolbar.push(
-            WidgetNode::centered_button(label)
+            WidgetNode::button(label)
                 .with_key("voice")
                 .with_role("assistant-voice-control")
                 .with_enabled(enabled)
@@ -2472,8 +2472,8 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
         );
         children.push(
             WidgetNode::row([
-                WidgetNode::centered_button("Save").with_key(format!("save-{}", message.id.0)),
-                WidgetNode::centered_button("Cancel").with_key(format!("cancel-{}", message.id.0)),
+                WidgetNode::button("Save").with_key(format!("save-{}", message.id.0)),
+                WidgetNode::button("Cancel").with_key(format!("cancel-{}", message.id.0)),
             ])
             .with_gap(6.0),
         );
@@ -2503,21 +2503,21 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
     }
     if !is_user && message.status != MessageStatus::Streaming {
         let mut actions = vec![
-            WidgetNode::centered_button("Copy")
+            WidgetNode::button("Copy")
                 .with_key(format!("copy-{}", message.id.0))
                 .with_width(UiLength::Px(68.0))
                 .with_height(UiLength::Px(30.0)),
         ];
         if message.role == MessageRole::Assistant {
             actions.push(
-                WidgetNode::centered_button("Retry")
+                WidgetNode::button("Retry")
                     .with_key(format!("retry-{}", message.id.0))
                     .with_width(UiLength::Px(68.0))
                     .with_height(UiLength::Px(30.0)),
             );
             if let Some((index, total)) = branch {
                 actions.push(
-                    WidgetNode::centered_button(format!("Response {index}/{total}"))
+                    WidgetNode::button(format!("Response {index}/{total}"))
                         .with_key(format!("branch-{}", message.id.0))
                         .with_width(UiLength::Px(116.0))
                         .with_height(UiLength::Px(30.0)),
@@ -2525,7 +2525,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
             }
             if voice_state == VoiceState::Idle && message.status == MessageStatus::Complete {
                 actions.push(
-                    WidgetNode::centered_button("Read aloud")
+                    WidgetNode::button("Read aloud")
                         .with_key(format!("speak-{}", message.id.0))
                         .with_width(UiLength::Px(110.0))
                         .with_height(UiLength::Px(30.0)),
@@ -2559,7 +2559,7 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
             content,
             WidgetNode::row([
                 WidgetNode::label(" ").with_width(UiLength::Fill(1.0)),
-                WidgetNode::centered_button("Edit")
+                WidgetNode::button("Edit")
                     .with_key(format!("edit-{}", message.id.0))
                     .with_width(UiLength::Px(58.0))
                     .with_height(UiLength::Px(24.0)),
@@ -2689,141 +2689,140 @@ fn part_node(
     streaming: bool,
     reading_width: f32,
 ) -> WidgetNode {
-    let node =
-        match &part.content {
-            PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
-                .with_role("assistant-streaming-text")
-                .with_width(UiLength::Fill(1.0)),
-            PartContent::Text(text) => markdown_node(text, part.id, reading_width),
-            PartContent::Reasoning(text) => {
-                let mut children = vec![
-                    WidgetNode::centered_button(if reasoning_expanded {
-                        "Hide reasoning"
+    let node = match &part.content {
+        PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
+            .with_role("assistant-streaming-text")
+            .with_width(UiLength::Fill(1.0)),
+        PartContent::Text(text) => markdown_node(text, part.id, reading_width),
+        PartContent::Reasoning(text) => {
+            let mut children = vec![
+                WidgetNode::button(if reasoning_expanded {
+                    "Hide reasoning"
+                } else {
+                    "Show reasoning"
+                })
+                .with_key(format!("reasoning-{}", part.id.0)),
+            ];
+            if reasoning_expanded {
+                children.push(WidgetNode::wrapped_label(text.clone()));
+            }
+            WidgetNode::column(children)
+                .with_role("assistant-reasoning")
+                .with_gap(6.0)
+        }
+        PartContent::ReasoningSummary(reasoning) => {
+            let status = match reasoning.status {
+                ReasoningStatus::Thinking => "Thinking…",
+                ReasoningStatus::Complete => "Reasoning complete",
+                ReasoningStatus::Failed => "Reasoning failed",
+                ReasoningStatus::Cancelled => "Reasoning stopped",
+            };
+            let mut muted = UiInlineStyle::default();
+            muted.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
+            muted.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.0));
+            let mut children = vec![
+                WidgetNode::label(status)
+                    .with_key("status")
+                    .with_live_region(UiLiveRegion::polite())
+                    .with_style(muted),
+            ];
+            if !reasoning.summary.is_empty() {
+                children.push(
+                    WidgetNode::wrapped_label(reasoning.summary.clone())
+                        .with_key("summary")
+                        .with_role("assistant-reasoning-summary")
+                        .with_width(UiLength::Fill(1.0)),
+                );
+            }
+            if !reasoning.detail.is_empty() {
+                children.push(
+                    WidgetNode::button(if reasoning_expanded {
+                        "Hide details"
                     } else {
-                        "Show reasoning"
+                        "Show details"
                     })
                     .with_key(format!("reasoning-{}", part.id.0)),
-                ];
+                );
                 if reasoning_expanded {
-                    children.push(WidgetNode::wrapped_label(text.clone()));
+                    children.push(WidgetNode::wrapped_label(reasoning.detail.clone()));
                 }
-                WidgetNode::column(children)
-                    .with_role("assistant-reasoning")
-                    .with_gap(6.0)
             }
-            PartContent::ReasoningSummary(reasoning) => {
-                let status = match reasoning.status {
-                    ReasoningStatus::Thinking => "Thinking…",
-                    ReasoningStatus::Complete => "Reasoning complete",
-                    ReasoningStatus::Failed => "Reasoning failed",
-                    ReasoningStatus::Cancelled => "Reasoning stopped",
-                };
-                let mut muted = UiInlineStyle::default();
-                muted.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
-                muted.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(12.0));
-                let mut children = vec![
-                    WidgetNode::label(status)
-                        .with_key("status")
-                        .with_live_region(UiLiveRegion::polite())
-                        .with_style(muted),
-                ];
-                if !reasoning.summary.is_empty() {
-                    children.push(
-                        WidgetNode::wrapped_label(reasoning.summary.clone())
-                            .with_key("summary")
-                            .with_role("assistant-reasoning-summary")
-                            .with_width(UiLength::Fill(1.0)),
-                    );
-                }
-                if !reasoning.detail.is_empty() {
-                    children.push(
-                        WidgetNode::centered_button(if reasoning_expanded {
-                            "Hide details"
-                        } else {
-                            "Show details"
-                        })
-                        .with_key(format!("reasoning-{}", part.id.0)),
-                    );
-                    if reasoning_expanded {
-                        children.push(WidgetNode::wrapped_label(reasoning.detail.clone()));
-                    }
-                }
-                WidgetNode::column(children)
-                    .with_role("assistant-reasoning-summary-block")
-                    .with_gap(4.0)
+            WidgetNode::column(children)
+                .with_role("assistant-reasoning-summary-block")
+                .with_gap(4.0)
+        }
+        PartContent::Code { language, source } => {
+            WidgetNode::code_block(language, source, (reading_width - 100.).max(120.))
+                .with_role("assistant-code")
+        }
+        PartContent::Math { source, .. } => {
+            WidgetNode::label(source.clone()).with_role("assistant-math")
+        }
+        PartContent::Mermaid(source) => {
+            WidgetNode::label(source.clone()).with_role("assistant-mermaid")
+        }
+        PartContent::Tool(tool) => {
+            let status = match tool.status {
+                ToolStatus::Pending => "Pending",
+                ToolStatus::AwaitingApproval => "Needs approval",
+                ToolStatus::Running => "Running",
+                ToolStatus::Complete => "Complete",
+                ToolStatus::Failed => "Failed",
+            };
+            let mut children = vec![
+                WidgetNode::label(format!("{} · {status}", tool.name)),
+                WidgetNode::wrapped_label(tool.summary.clone()),
+            ];
+            if tool.status == ToolStatus::AwaitingApproval {
+                children.push(
+                    WidgetNode::row([
+                        WidgetNode::button("Approve")
+                            .with_key(format!("approve-{}", part.id.0))
+                            .with_width(UiLength::Px(86.0))
+                            .with_height(UiLength::Px(28.0)),
+                        WidgetNode::button("Reject")
+                            .with_key(format!("reject-{}", part.id.0))
+                            .with_width(UiLength::Px(86.0))
+                            .with_height(UiLength::Px(28.0)),
+                    ])
+                    .with_gap(8.0),
+                );
             }
-            PartContent::Code { language, source } => {
-                WidgetNode::code_block(language, source, (reading_width - 100.).max(120.))
-                    .with_role("assistant-code")
+            WidgetNode::boxed(children)
+                .with_role("assistant-tool")
+                .with_padding(UiEdges::all(12.0))
+                .with_gap(6.0)
+        }
+        PartContent::Source(source) => WidgetNode::button(format!("Copy link · {}", source.title))
+            .with_key(format!("source-{}", part.id.0))
+            .with_role("assistant-citation"),
+        PartContent::Attachment(file) => {
+            WidgetNode::label(format!("{} · {:?}", file.name, file.status))
+                .with_role("assistant-attachment")
+        }
+        PartContent::Generated(control) if catalog.accepts(control) => match &control.value {
+            GeneratedValue::Action => WidgetNode::button(control.label.clone()),
+            GeneratedValue::Toggle(value) => WidgetNode::switch(control.label.clone(), *value),
+            GeneratedValue::Choice { options, selected } => {
+                WidgetNode::dropdown(control.label.clone(), options.clone(), *selected)
             }
-            PartContent::Math { source, .. } => {
-                WidgetNode::label(source.clone()).with_role("assistant-math")
+            GeneratedValue::Text(value) => {
+                WidgetNode::text_field(control.label.clone(), value.clone())
             }
-            PartContent::Mermaid(source) => {
-                WidgetNode::label(source.clone()).with_role("assistant-mermaid")
-            }
-            PartContent::Tool(tool) => {
-                let status = match tool.status {
-                    ToolStatus::Pending => "Pending",
-                    ToolStatus::AwaitingApproval => "Needs approval",
-                    ToolStatus::Running => "Running",
-                    ToolStatus::Complete => "Complete",
-                    ToolStatus::Failed => "Failed",
-                };
-                let mut children = vec![
-                    WidgetNode::label(format!("{} · {status}", tool.name)),
-                    WidgetNode::wrapped_label(tool.summary.clone()),
-                ];
-                if tool.status == ToolStatus::AwaitingApproval {
-                    children.push(
-                        WidgetNode::row([
-                            WidgetNode::centered_button("Approve")
-                                .with_key(format!("approve-{}", part.id.0))
-                                .with_width(UiLength::Px(86.0))
-                                .with_height(UiLength::Px(28.0)),
-                            WidgetNode::centered_button("Reject")
-                                .with_key(format!("reject-{}", part.id.0))
-                                .with_width(UiLength::Px(86.0))
-                                .with_height(UiLength::Px(28.0)),
-                        ])
-                        .with_gap(8.0),
-                    );
-                }
-                WidgetNode::boxed(children)
-                    .with_role("assistant-tool")
-                    .with_padding(UiEdges::all(12.0))
-                    .with_gap(6.0)
-            }
-            PartContent::Source(source) => {
-                WidgetNode::centered_button(format!("Copy link · {}", source.title))
-                    .with_key(format!("source-{}", part.id.0))
-                    .with_role("assistant-citation")
-            }
-            PartContent::Attachment(file) => {
-                WidgetNode::label(format!("{} · {:?}", file.name, file.status))
-                    .with_role("assistant-attachment")
-            }
-            PartContent::Generated(control) if catalog.accepts(control) => match &control.value {
-                GeneratedValue::Action => WidgetNode::centered_button(control.label.clone()),
-                GeneratedValue::Toggle(value) => WidgetNode::switch(control.label.clone(), *value),
-                GeneratedValue::Choice { options, selected } => {
-                    WidgetNode::dropdown(control.label.clone(), options.clone(), *selected)
-                }
-                GeneratedValue::Text(value) => {
-                    WidgetNode::text_field(control.label.clone(), value.clone())
-                }
-                GeneratedValue::Custom(_) => WidgetNode::label("Unavailable interactive content")
-                    .with_role("assistant-unavailable"),
-            },
-            PartContent::GeneratedTree(root) if catalog.accepts_tree(root) => {
-                WidgetNode::column([generated_tree_node(root, part.id, catalog)])
-                    .with_role("assistant-generated-tree")
-            }
-            PartContent::GeneratedTree(_) => WidgetNode::label("Unavailable interactive content")
+            GeneratedValue::Custom(_) => WidgetNode::label("Unavailable interactive content")
                 .with_role("assistant-unavailable"),
-            PartContent::Generated(_) => WidgetNode::label("Unavailable interactive content")
-                .with_role("assistant-unavailable"),
-        };
+        },
+        PartContent::GeneratedTree(root) if catalog.accepts_tree(root) => {
+            WidgetNode::column([generated_tree_node(root, part.id, catalog)])
+                .with_role("assistant-generated-tree")
+        }
+        PartContent::GeneratedTree(_) => {
+            WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
+        }
+        PartContent::Generated(_) => {
+            WidgetNode::label("Unavailable interactive content").with_role("assistant-unavailable")
+        }
+    };
     let width = match &part.content {
         PartContent::Tool(_) => UiLength::Fill(1.0),
         PartContent::Generated(_) => UiLength::Px((reading_width - 40.0).min(260.0)),
@@ -2864,7 +2863,7 @@ fn generated_tree_node(
             WidgetNode::wrapped_label(text.clone()).with_width(UiLength::Fill(1.0))
         }
         GeneratedNodeKind::Action { label } => {
-            WidgetNode::centered_button(label.clone()).with_width(UiLength::Px(140.0))
+            WidgetNode::button(label.clone()).with_width(UiLength::Px(140.0))
         }
         GeneratedNodeKind::Choice {
             label,

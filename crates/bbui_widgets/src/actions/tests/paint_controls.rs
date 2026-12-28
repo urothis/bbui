@@ -878,7 +878,7 @@ pub(super) fn widget_paint_uses_semantic_button_tokens_and_control_spacing() {
     let window = app.world_mut().spawn_empty().id();
     let mut theme = Theme::new(bbui_style::ThemeKind::Light);
     theme.spacing.control.padding_x = 13.0;
-    theme.spacing.control.padding_y = 7.0;
+    let caption_y = 44.0 - theme.font_size * theme.line_height * 0.5;
     let disabled_surface = theme.color(ThemeColorToken::ButtonDisabledSurface);
     let disabled_text = theme.color(ThemeColorToken::DisabledText);
     *app.world_mut().resource_mut::<Theme>() = theme;
@@ -886,6 +886,7 @@ pub(super) fn widget_paint_uses_semantic_button_tokens_and_control_spacing() {
     button.enabled = false;
     app.world_mut().spawn((
         UiNode,
+        crate::ButtonCaptionAlign::Start,
         button,
         UiLayoutResult {
             window,
@@ -906,7 +907,7 @@ pub(super) fn widget_paint_uses_semantic_button_tokens_and_control_spacing() {
     assert!(items.iter().any(|item| matches!(
         &item.primitive,
         Primitive::TextWrapped { origin, color, .. }
-            if *origin == [33.0, 37.0] && *color == disabled_text
+            if origin[0]==33. && (origin[1]-caption_y).abs()<0.01 && *color == disabled_text
     )));
 }
 
@@ -1222,7 +1223,6 @@ fn button_caption_alignment_tracks_bounds_and_repaints_on_change_and_removal() {
         .spawn((
             UiNode,
             Button::new("Copy"),
-            ButtonCaptionAlign::Center,
             UiLayoutResult {
                 window,
                 rect: UiRect::new(20., 30., 140., 40.),
@@ -1276,11 +1276,6 @@ fn button_caption_alignment_tracks_bounds_and_repaints_on_change_and_removal() {
         .entity_mut(entity)
         .remove::<ButtonCaptionAlign>();
     app.update();
-    assert_eq!(
-        origin(&app),
-        [
-            20. + theme.spacing.control.padding_x,
-            30. + theme.spacing.control.padding_y
-        ]
-    );
+    assert!((origin(&app)[0] - center[0] - 20.).abs() < 0.01);
+    assert!((origin(&app)[1] - center[1] - 10.).abs() < 0.01);
 }

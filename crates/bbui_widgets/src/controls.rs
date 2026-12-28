@@ -31,11 +31,12 @@ pub enum ControlFrameTreatment {
 pub struct TrailingButtonCaption;
 
 /// Vertically center a button caption and fit it to the available width.
-/// Without this component, buttons retain the theme's fixed control insets.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+/// Ordinary buttons center their captions unless an alignment is specified.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[component(summary_tick)]
 pub enum ButtonCaptionAlign {
     Start,
+    #[default]
     Center,
 }
 

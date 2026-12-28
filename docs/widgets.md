@@ -33,6 +33,10 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Button captions
+
+`WidgetNode::button("Apply")` centers the label horizontally and vertically. For navigation rows, use `WidgetNode::button("Overview").with_component(ButtonCaptionAlign::Start)` to keep a shared left edge. Both placements fit long captions with an ellipsis while retaining the full button label.
+
 ## Display text effects
 
 Apply `UiTextEffects` to a display label to color the shapes of its letters. Fill, outline, and glow may be combined. The four colors can be fixed `Rgba` values or `ThemeColorToken`s. The gradient covers the shaped text block, including wrapped lines, and completes one cycle in `cycle_seconds`. A zero duration or `UiReducedMotion(true)` holds the palette still. This is intended for short display text; editable fields and message body text keep their normal text rendering.

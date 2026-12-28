@@ -59,7 +59,7 @@ impl Skin {
         }
     }
     pub fn button(&self, name: &str, key: &str, selected: bool) -> N {
-        N::centered_button(name)
+        N::button(name)
             .with_key(key.to_owned())
             .with_accessible_name(name)
             .with_style(style(
