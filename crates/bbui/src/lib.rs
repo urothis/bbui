@@ -146,9 +146,9 @@ pub mod prelude {
     };
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
     pub use bbui_core::{
-        DispatchedAction, KeyContext, Stroke, UiActions, UiDirty, UiDirtyBatch, UiDirtyDomain,
-        UiEnabled, UiFocus, UiFocusable, UiHistoryDelegate, UiKey, UiKeyCode, UiLivePoliteness,
-        UiLiveRegion, UiModifiers, UiNode, UiRawKeyboard, UiSystems, UiVisible,
+        ChordTimeout, DispatchedAction, KeyContext, Stroke, UiActions, UiDirty, UiDirtyBatch,
+        UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHistoryDelegate, UiKey, UiKeyCode,
+        UiLivePoliteness, UiLiveRegion, UiModifiers, UiNode, UiRawKeyboard, UiSystems, UiVisible,
     };
     pub use bbui_layout::{
         Rect, UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiInsets, UiIntrinsicSize, UiJustify,

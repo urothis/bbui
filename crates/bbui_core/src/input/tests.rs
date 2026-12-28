@@ -581,3 +581,35 @@ fn nearest_context_wins_and_chords_can_be_cancelled() {
     assert_eq!(actions[1].owner, root);
     assert_eq!(actions[1].id, "comment");
 }
+
+#[test]
+fn chord_deadlines_respect_context_and_restart_on_a_late_stroke() {
+    use crate::{ChordTimeout, KeyContext, Stroke, UiActions, keymap::route};
+    use std::time::Duration;
+    let (mut world, w, root, button) = setup();
+    world.init_resource::<UiActions>();
+    world.insert_resource(ChordTimeout(Duration::ZERO));
+    world.resource_mut::<UiFocus>().state_mut(w).focused = Some(button);
+    let g = Stroke::plain(UiKeyCode::Character('g'));
+    let k = Stroke::plain(UiKeyCode::Character('k'));
+    let ctx = KeyContext::new("app")
+        .bind([g, k], "combo")
+        .bind([k], "single");
+    world.entity_mut(root).insert(ctx.clone());
+    for key in [g, k] {
+        assert!(route(&mut world, w, key, false));
+    }
+    assert_eq!(world.resource::<UiActions>().events[0].id, "single");
+    world
+        .entity_mut(root)
+        .insert(ctx.with_timeout(Duration::from_secs(10)));
+    for key in [g, k] {
+        assert!(route(&mut world, w, key, false));
+    }
+    assert_eq!(world.resource::<UiActions>().events[1].id, "combo");
+    assert!(route(&mut world, w, g, false));
+    let mut actions = world.resource_mut::<UiActions>();
+    assert!(actions.pending(w));
+    actions.expire(bevy_platform::time::Instant::now() + Duration::from_secs(11));
+    assert!(!actions.pending(w));
+}

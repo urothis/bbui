@@ -1,5 +1,16 @@
 //! Contextual shortcuts. Resolve from the focused node to its nearest modal boundary.
 use super::*;
+use bevy_platform::time::Instant;
+use std::time::Duration;
+
+/// Maximum pause between strokes. Duration::MAX disables expiry.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct ChordTimeout(pub Duration);
+impl Default for ChordTimeout {
+    fn default() -> Self {
+        Self(Duration::from_millis(1000))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stroke(pub UiKeyCode, pub UiModifiers);
@@ -37,6 +48,7 @@ impl Stroke {
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct KeyContext {
     pub name: String,
+    timeout: Option<Duration>,
     bindings: Vec<(Vec<Stroke>, String)>,
 }
 impl KeyContext {
@@ -44,7 +56,13 @@ impl KeyContext {
         Self {
             name: name.into(),
             bindings: vec![],
+            timeout: None,
         }
+    }
+    /// Override the application timeout for sequences owned by this context.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
     }
     /// Within a context the last exact match wins. Exact matches precede longer prefixes.
     pub fn bind(
@@ -74,11 +92,19 @@ pub struct UiActions {
     pending: HashMap<Entity, Chord>,
 }
 struct Chord {
+    deadline: Option<Instant>,
     owner: Entity,
     target: Entity,
     keys: Vec<Stroke>,
 }
 impl UiActions {
+    pub fn pending(&self, window: Entity) -> bool {
+        self.pending.contains_key(&window)
+    }
+    pub(crate) fn expire(&mut self, now: Instant) {
+        self.pending
+            .retain(|_, p| p.deadline.is_none_or(|end| now < end));
+    }
     pub fn cancel(&mut self, window: Entity) {
         self.pending.remove(&window);
     }
@@ -104,7 +130,8 @@ pub(crate) fn route(world: &mut World, window: Entity, stroke: Stroke, repeat: b
         .copied();
     let pending = world.resource_mut::<UiActions>().pending.remove(&window);
     if let Some(mut chord) = pending.filter(|p| {
-        p.target == target
+        p.deadline.is_none_or(|end| Instant::now() < end)
+            && p.target == target
             && modal.is_none_or(|root| is_within_ui_subtree(world, p.owner, root))
             && is_within_ui_subtree(world, target, p.owner)
             && is_interactable_in_window(world, p.owner, window)
@@ -136,6 +163,7 @@ pub(crate) fn route(world: &mut World, window: Entity, stroke: Stroke, repeat: b
                 world,
                 window,
                 Chord {
+                    deadline: None,
                     owner,
                     target,
                     keys: vec![stroke],
@@ -152,7 +180,7 @@ pub(crate) fn route(world: &mut World, window: Entity, stroke: Stroke, repeat: b
     }
     false
 }
-fn dispatch(world: &mut World, window: Entity, chord: Chord, repeat: bool) -> bool {
+fn dispatch(world: &mut World, window: Entity, mut chord: Chord, repeat: bool) -> bool {
     let Some(context) = world.get::<KeyContext>(chord.owner) else {
         return false;
     };
@@ -172,6 +200,14 @@ fn dispatch(world: &mut World, window: Entity, chord: Chord, repeat: bool) -> bo
         prefix |= binding.starts_with(&chord.keys);
     }
     if prefix && !repeat {
+        let timeout = context.timeout.unwrap_or_else(|| {
+            world
+                .get_resource::<ChordTimeout>()
+                .copied()
+                .unwrap_or_default()
+                .0
+        });
+        chord.deadline = Instant::now().checked_add(timeout);
         world
             .resource_mut::<UiActions>()
             .pending

@@ -13,7 +13,7 @@ pub mod geometry;
 pub mod history;
 pub mod input;
 mod keymap;
-pub use keymap::{DispatchedAction, KeyContext, Stroke, UiActions};
+pub use keymap::{ChordTimeout, DispatchedAction, KeyContext, Stroke, UiActions};
 pub mod invalidation;
 pub mod search;
 
@@ -639,6 +639,7 @@ impl Plugin for CorePlugin {
         app.init_resource::<UiFocus>()
             .init_resource::<UiDirty>()
             .init_resource::<UiInputQueue>()
+            .init_resource::<ChordTimeout>()
             .init_resource::<UiActions>()
             .init_resource::<UiRoutedEvents>()
             .init_resource::<UiLifecycleEvents>()

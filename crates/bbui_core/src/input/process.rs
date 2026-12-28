@@ -32,6 +32,9 @@ pub fn process_ui_input(world: &mut World) {
 
     world.init_resource::<crate::UiActions>();
     world.resource_mut::<crate::UiActions>().events.clear();
+    world
+        .resource_mut::<crate::UiActions>()
+        .expire(bevy_platform::time::Instant::now());
     let mut suppressed = None;
     for event in events {
         let previous = suppressed.take();
