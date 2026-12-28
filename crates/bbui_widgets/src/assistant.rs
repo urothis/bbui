@@ -2311,6 +2311,7 @@ fn thread_node(
         vec![
             WidgetNode::scroll(transcript_children)
                 .with_key("transcript")
+                .with_component(crate::document::SelectionScope)
                 .with_role("assistant-transcript")
                 .with_layout(viewport_layout)
                 .with_width(UiLength::Fill(1.0))
@@ -2663,9 +2664,11 @@ fn part_node(
     reading_width: f32,
 ) -> WidgetNode {
     let node = match &part.content {
-        PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
-            .with_role("assistant-streaming-text")
-            .with_width(UiLength::Fill(1.0)),
+        PartContent::Text(text) if streaming => {
+            crate::document::selectable_label(WidgetNode::wrapped_label(text.clone()))
+                .with_role("assistant-streaming-text")
+                .with_width(UiLength::Fill(1.0))
+        }
         PartContent::Text(text) => markdown_node(text, part.id, reading_width),
         PartContent::Reasoning(text) => {
             let mut children = vec![

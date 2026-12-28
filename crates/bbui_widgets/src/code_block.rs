@@ -393,6 +393,7 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             .with_gap(0.),
     );
     panel(lines, block.palette, false)
+        .with_component(crate::document::CodePanel)
         .with_gap(10.)
         .with_width(if responsive { Fill(1.) } else { Px(w) })
 }

@@ -8,8 +8,13 @@ from PIL import Image
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--links", action="store_true", help="Encode the link gesture tour")
 parser.add_argument("--interactions", action="store_true")
+parser.add_argument("--continuous", action="store_true")
 args = parser.parse_args()
-name = "interactions" if args.interactions else "link-selection" if args.links else "live-layout"
+name = next((name for enabled, name in [
+    (args.continuous, "continuous"),
+    (args.interactions, "interactions"),
+    (args.links, "link-selection"),
+] if enabled), "live-layout")
 source = Path("target") / name
 durations = json.loads((source / "durations.json").read_text())
 frames = []

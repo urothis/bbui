@@ -10,7 +10,115 @@ use bevy_ecs::prelude::*;
 use std::ops::Range;
 
 #[derive(Component, Clone, Debug, PartialEq)]
-struct Row(usize);
+pub(crate) struct Row(pub usize);
+
+use crate::document::{CodeLine, CodePanel, SelectableText, SelectionScope};
+use std::sync::Arc;
+
+// Recreate only the requested rows on copy. No offscreen entities or layout.
+#[derive(Component, Clone)]
+pub(crate) struct RowSource {
+    pub count: usize,
+    render: Arc<dyn Fn(usize) -> N + Send + Sync>,
+}
+impl std::fmt::Debug for RowSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RowSource")
+            .field("count", &self.count)
+            .finish_non_exhaustive()
+    }
+}
+impl PartialEq for RowSource {
+    fn eq(&self, rhs: &Self) -> bool {
+        self.count == rhs.count && Arc::ptr_eq(&self.render, &rhs.render)
+    }
+}
+
+fn prepare(node: &mut N) {
+    if node.component::<SelectionScope>().is_some()
+        || node.component::<CodePanel>().is_some()
+        || !node.enabled
+        || node.hit_test_exclude
+    {
+        return;
+    }
+    match &node.spec {
+        crate::WidgetSpec::Label { text, .. }
+            if !text.is_empty() && node.component::<SelectableText>().is_none() =>
+        {
+            *node = crate::document::selectable_label(node.clone());
+        }
+        crate::WidgetSpec::Container { .. } => {
+            for child in &mut node.children {
+                prepare(child)
+            }
+        }
+        _ => {}
+    }
+}
+impl RowSource {
+    fn row(&self, index: usize) -> N {
+        let mut node = (self.render)(index);
+        prepare(&mut node);
+        node
+    }
+    pub fn copy(&self, start: (usize, usize, usize), end: (usize, usize, usize)) -> String {
+        let mut result = String::new();
+        for row in start.0..=end.0.min(self.count.saturating_sub(1)) {
+            if row >= self.count {
+                break;
+            }
+            let node = self.row(row);
+            let mut stack = vec![&node];
+            let mut ordinal = 0;
+            let mut previous = None;
+            let mut group = 0;
+            while let Some(n) = stack.pop() {
+                if n.component::<SelectionScope>().is_some() {
+                    continue;
+                }
+                if n.component::<CodePanel>().is_some() {
+                    group += 1;
+                }
+                if n.component::<SelectableText>().is_some()
+                    && let crate::WidgetSpec::Label { text, .. } = &n.spec
+                {
+                    let key = (row, ordinal);
+                    ordinal += 1;
+                    if key < (start.0, start.1) || key > (end.0, end.1) {
+                        continue;
+                    }
+                    let a = if key == (start.0, start.1) {
+                        start.2
+                    } else {
+                        0
+                    };
+                    let b = if key == (end.0, end.1) {
+                        end.2.min(text.len())
+                    } else {
+                        text.len()
+                    };
+                    let Some(slice) = text.get(a..b).filter(|s| !s.is_empty()) else {
+                        continue;
+                    };
+                    let line = n.component::<CodeLine>().map(|c| (group, c.0));
+                    if !result.is_empty() {
+                        let breaks = match (previous, line) {
+                            (Some((g, i)), Some((h, j))) if g == h && j >= i => j - i,
+                            _ => 1,
+                        };
+                        result.extend(std::iter::repeat_n('\n', breaks));
+                    }
+                    result.push_str(slice);
+                    previous = line;
+                } else {
+                    stack.extend(n.children.iter().rev());
+                }
+            }
+        }
+        result
+    }
+}
 
 /// Fenwick prefix sums support measurement changes and pixel lookup in logarithmic time.
 #[derive(Debug, Clone)]
@@ -196,7 +304,13 @@ impl VirtualList {
             || previous != self.visible()
             || old_focus.is_some_and(|i| Some(i) != focused && !previous.contains(&i))
     }
-    pub fn view(&self, mut render: impl FnMut(usize) -> N) -> N {
+    /// Render rows on demand. The callback must be repeatable, including for
+    /// unmounted rows requested by Copy. Capture owned data or an Arc.
+    pub fn view(&self, render: impl Fn(usize) -> N + Send + Sync + 'static) -> N {
+        let source = RowSource {
+            count: self.heights.len(),
+            render: Arc::new(render),
+        };
         let range = self.visible();
         let extra = self
             .focused
@@ -221,7 +335,7 @@ impl VirtualList {
                 ));
             }
             children.push(
-                N::column([render(i)])
+                N::column([source.row(i)])
                     .with_key(format!("virtual-{i}"))
                     .with_component(Row(i))
                     .with_component(bbui_core::UiRetainFocus)
@@ -235,6 +349,8 @@ impl VirtualList {
             self.total_height() - self.prefix(cursor),
         ));
         N::scroll(children)
+            .with_component(SelectionScope)
+            .with_component(source)
             .with_width(Fill(1.))
             .with_height(Fill(1.))
             .with_gap(0.)
@@ -315,6 +431,45 @@ mod tests {
         list.resize(20);
         assert!(list.visible().end <= 20);
     }
+    #[test]
+    fn copy_reconstructs_only_requested_rows_and_preserves_unicode() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let list = VirtualList::new(100_000, 20.);
+        let view = list.view(move |i| {
+            counter.fetch_add(1, Ordering::Relaxed);
+            N::column([
+                N::label(format!("{i} café")),
+                N::button("Skip"),
+                N::text_field("Editor", "private"),
+                N::wrapped_label("βeta"),
+            ])
+        });
+        let source = view.component::<RowSource>().unwrap();
+        calls.store(0, Ordering::Relaxed);
+        assert_eq!(
+            source.copy((90000, 0, 6), (90002, 1, 2)),
+            "café\nβeta\n90001 café\nβeta\n90002 café\nβ"
+        );
+        assert_eq!(calls.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn virtual_code_copy_excludes_gutters_and_nested_lists() {
+        let view = VirtualList::new(2, 30.).view(|_| {
+            N::column([
+                crate::document::Markdown::new("Title\n\n```rust\nfirst\n\nlast\n```").view(450.),
+                VirtualList::new(1, 30.).view(|_| N::label("another selection")),
+            ])
+        });
+        let source = view.component::<RowSource>().unwrap();
+        assert_eq!(
+            source.copy((0, 0, 0), (1, usize::MAX, usize::MAX)),
+            "Title\nfirst\n\nlast\nTitle\nfirst\n\nlast"
+        );
+    }
+
     #[test]
     fn retained_editor_survives_a_long_jump_and_is_released_on_blur() {
         use crate::WidgetTree;

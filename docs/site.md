@@ -108,4 +108,17 @@ python3 scripts/live_layout_tour.py --interactions
 | Virtual lists | VirtualList maintains measurements and scroll position and keeps a focused row mounted. Clipped editors do not receive ordinary keystrokes. | Supply stable row order, call sync after layout and reconcile when it returns true. Invalidate measurements when unseen content changes. |
 | Diagnostics | The inspector uses the style cascade to identify winning declarations and tracks up to eight recent invalidations for the inspected node and global changes. | Enable the inspector plugin in development. The counters describe CPU layout and display-list work. |
 
-Selection stays inside one mounted document. Separate messages, nested examples and unmounted virtual rows have independent lifetimes. Browser accessibility and native browser Find still see a canvas.
+## Continuous selection
+
+[Watch the recording](visuals/site/continuous.webp) or inspect the [three-message selection](visuals/site/selection-messages.png) and [virtual list](visuals/site/selection-rows.png).
+
+The Assistant transcript is one selection scope. Drag between user and Assistant messages in either direction. Copy includes the selected body text, links and code. Message actions, the composer and independently embedded lists stay outside the range.
+
+VirtualList selects across rows by default. Try dragging to the edge, scrolling several screens and Shift-clicking text. Select All and Copy include rows that have never mounted. BBUI retains the endpoints as row index, text position within that row and UTF-8 byte offset. Newly mounted labels receive the highlight. Copy invokes the current row renderer for the selected range without mounting extra entities. Its cost scales with the selected content. Keep row order stable during a selection.
+
+VirtualList::view now takes a repeatable Fn callback with Send + Sync + 'static bounds. Use a move closure with owned data or an Arc instead of borrowing a local collection. Keep side effects out of row construction. Browser accessibility and native browser Find still see a canvas.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --continuous
+python3 scripts/live_layout_tour.py --continuous
+```

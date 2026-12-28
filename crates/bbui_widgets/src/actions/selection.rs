@@ -1,17 +1,72 @@
-//! A selection spans existing shaped buffers. No second document or offscreen editor.
+//! Project logical selection endpoints onto the currently mounted text buffers.
 use super::*;
 use crate::document::{CodeBody, CodeLine, DocumentBlock, SelectableText};
 use bbui_core::UiChildren;
 use bbui_layout::UiScroll;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::document::SelectionScope;
+use crate::virtual_list::{Row, RowSource};
+
+// Row, text leaf within the row, UTF-8 byte offset. The first two
+// coordinates remain valid across changes to the mounted viewport.
+type Point = (usize, usize, usize);
+#[derive(Debug, PartialEq, Clone, Copy)]
+struct Leaf {
+    row: usize,
+    index: usize,
+    entity: Entity,
+}
+impl Leaf {
+    fn point(self, byte: usize) -> Point {
+        (self.row, self.index, byte)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Selection {
     owner: Entity,
-    leaves: Vec<Entity>,
-    anchor: (usize, usize),
-    end: (usize, usize),
+    scope: Option<Entity>,
+    leaves: Vec<Leaf>,
+    anchor: Point,
+    end: Point,
     pointer: Option<[f32; 2]>,
+}
+
+fn scope(world: &World, mut e: Entity) -> Option<Entity> {
+    for _ in 0..world.entities().len() {
+        if world.get::<SelectionScope>(e).is_some() {
+            return Some(e);
+        }
+        e = world.get::<UiParent>(e)?.0;
+    }
+    None
+}
+
+fn mounted(world: &World, root: Entity) -> Vec<Leaf> {
+    let mut out = Vec::new();
+    let mut stack = vec![(root, 0)];
+    let mut index = 0;
+    while let Some((e, mut row)) = stack.pop() {
+        if e != root && world.get::<SelectionScope>(e).is_some() {
+            continue;
+        }
+        if let Some(Row(i)) = world.get::<Row>(e) {
+            row = *i;
+            index = 0;
+        }
+        if world.get::<SelectableText>(e).is_some() {
+            out.push(Leaf {
+                row,
+                index,
+                entity: e,
+            });
+            index += 1;
+        } else if let Some(children) = world.get::<UiChildren>(e) {
+            stack.extend(children.0.iter().rev().map(|&child| (child, row)));
+        }
+    }
+    out
 }
 
 fn leaves(world: &World, target: Entity) -> Vec<Entity> {
@@ -53,7 +108,9 @@ fn leaves(world: &World, target: Entity) -> Vec<Entity> {
     for root in roots {
         let mut stack = vec![root];
         while let Some(e) = stack.pop() {
-            if e != root && world.get::<DocumentBlock>(e).is_some() {
+            if world.get::<SelectionScope>(e).is_some()
+                || (e != root && world.get::<DocumentBlock>(e).is_some())
+            {
                 continue;
             }
             if world.get::<SelectableText>(e).is_some() {
@@ -74,33 +131,34 @@ fn hit(world: &World, e: Entity, p: [f32; 2]) -> usize {
 }
 
 impl Selection {
-    fn range(&self) -> std::ops::RangeInclusive<usize> {
-        self.anchor.0.min(self.end.0)..=self.anchor.0.max(self.end.0)
-    }
     fn clear(&self, world: &mut World) {
-        for i in self.range() {
-            if let Some(mut b) = world.get_mut::<TextBuffer>(self.leaves[i])
-                && b.selected_text().is_some()
+        for leaf in &self.leaves {
+            if let Some(mut buf) = world.get_mut::<TextBuffer>(leaf.entity)
+                && buf.selected_text().is_some()
             {
-                let at = b.caret();
-                b.collapse_to(at);
+                let at = buf.caret();
+                buf.collapse_to(at);
             }
         }
     }
-    fn extend(&mut self, world: &mut World, end: (usize, usize)) {
-        let previous = self.range();
+    fn extend(&mut self, world: &mut World, end: Point) {
         self.end = end;
         let (lo, hi) = (self.anchor.min(end), self.anchor.max(end));
-        for i in lo.0.min(*previous.start())..=hi.0.max(*previous.end()) {
-            let Some(mut buf) = world.get_mut::<TextBuffer>(self.leaves[i]) else {
+        for leaf in &self.leaves {
+            let Some(mut buf) = world.get_mut::<TextBuffer>(leaf.entity) else {
                 continue;
             };
-            let (a, b) = if i < lo.0 || i > hi.0 {
+            let key = (leaf.row, leaf.index);
+            let (a, b) = if key < (lo.0, lo.1) || key > (hi.0, hi.1) {
                 (0, 0)
             } else {
                 (
-                    if i == lo.0 { lo.1 } else { 0 },
-                    if i == hi.0 { hi.1 } else { buf.len_bytes() },
+                    if key == (lo.0, lo.1) { lo.2 } else { 0 },
+                    if key == (hi.0, hi.1) {
+                        hi.2
+                    } else {
+                        buf.len_bytes()
+                    },
                 )
             };
             let (a, b) = if end < self.anchor { (b, a) } else { (a, b) };
@@ -109,9 +167,10 @@ impl Selection {
             }
         }
     }
-    fn at(&self, world: &World, p: [f32; 2]) -> (usize, usize) {
+    fn at(&self, world: &World, p: [f32; 2]) -> Point {
         let mut best = (f32::INFINITY, self.anchor);
-        for (i, &e) in self.leaves.iter().enumerate() {
+        for leaf in &self.leaves {
+            let e = leaf.entity;
             let Some(l) = world.get::<UiLayoutResult>(e) else {
                 continue;
             };
@@ -127,7 +186,7 @@ impl Selection {
                 } else {
                     hit(world, e, p)
                 };
-                best = (d, (i, offset));
+                best = (d, leaf.point(offset));
                 if d == 0. {
                     break;
                 }
@@ -138,8 +197,11 @@ impl Selection {
     fn copy(&self, world: &World) -> String {
         let mut text = String::new();
         let mut previous = None;
-        for i in self.range() {
-            let e = self.leaves[i];
+        if let Some(source) = self.scope.and_then(|root| world.get::<RowSource>(root)) {
+            return source.copy(self.anchor.min(self.end), self.anchor.max(self.end));
+        }
+        for leaf in &self.leaves {
+            let e = leaf.entity;
             let Some(s) = world
                 .get::<TextBuffer>(e)
                 .and_then(TextBuffer::selected_text)
@@ -190,16 +252,30 @@ pub(super) fn begin(
     if world.get::<SelectableText>(target).is_none() {
         return false;
     }
-    let leaves = leaves(world, target);
-    let Some(index) = leaves.iter().position(|&e| e == target) else {
+    let scope = scope(world, target);
+    let leaves = if let Some(root) = scope {
+        mounted(world, root)
+    } else {
+        leaves(world, target)
+            .into_iter()
+            .enumerate()
+            .map(|(index, entity)| Leaf {
+                row: 0,
+                index,
+                entity,
+            })
+            .collect()
+    };
+    let Some(leaf) = leaves.iter().find(|leaf| leaf.entity == target) else {
         return false;
     };
-    let point = (index, hit(world, target, p));
+    let point = leaf.point(hit(world, target, p));
     let anchor = old
-        .filter(|prev| shift && prev.leaves == leaves)
+        .filter(|prev| shift && prev.scope == scope && (scope.is_some() || prev.leaves == leaves))
         .map_or(point, |prev| prev.anchor);
     let mut s = Selection {
         owner: target,
+        scope,
         leaves,
         anchor,
         end: anchor,
@@ -282,8 +358,8 @@ pub(super) fn multi_click(
         let text = b.as_str();
         let range = click_range(text, offset, count);
         if let Some(range) = range {
-            s.anchor.1 = range.start;
-            s.extend(world, (s.anchor.0, range.end));
+            s.anchor.2 = range.start;
+            s.extend(world, (s.anchor.0, s.anchor.1, range.end));
         }
     }
     put(world, w, s);
@@ -306,19 +382,26 @@ pub(super) fn shortcut(
     };
     let mut handled = false;
     if m.control || m.super_key {
-        if key == UiKeyCode::C && s.anchor.0 != s.end.0 {
+        if key == UiKeyCode::C && (s.anchor.0, s.anchor.1) != (s.end.0, s.end.1) {
             let text = s.copy(world);
             if !text.is_empty() {
                 out.push(WidgetEvent::ClipboardWrite { target: e, text });
             }
             handled = true;
         } else if key == UiKeyCode::A {
-            let i = s.leaves.len() - 1;
-            let len = world
-                .get::<TextBuffer>(s.leaves[i])
-                .map_or(0, TextBuffer::len_bytes);
-            s.anchor = (0, 0);
-            s.extend(world, (i, len));
+            s.anchor = (0, 0, 0);
+            let end = if let Some(source) = s.scope.and_then(|root| world.get::<RowSource>(root)) {
+                (source.count.saturating_sub(1), usize::MAX, usize::MAX)
+            } else if let Some(last) = s.leaves.last() {
+                last.point(
+                    world
+                        .get::<TextBuffer>(last.entity)
+                        .map_or(0, TextBuffer::len_bytes),
+                )
+            } else {
+                s.anchor
+            };
+            s.extend(world, end);
             handled = true;
         }
     }
@@ -341,6 +424,13 @@ pub(super) fn tick(world: &mut World) {
         if world.get::<SelectableText>(s.owner).is_none() {
             s.clear(world);
             continue;
+        }
+        if let Some(root) = s.scope {
+            let current = mounted(world, root);
+            if current != s.leaves {
+                s.leaves = current;
+                s.extend(world, s.end);
+            }
         }
         if let Some(p) = s.pointer {
             let dt = world

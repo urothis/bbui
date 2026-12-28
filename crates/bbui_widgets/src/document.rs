@@ -207,6 +207,10 @@ pub(crate) struct DocumentBlock(pub usize);
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CodeBody;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SelectionScope;
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CodePanel;
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct SelectableText;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CodeLine(pub usize);

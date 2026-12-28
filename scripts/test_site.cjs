@@ -45,6 +45,105 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--continuous')) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const dir = 'target/continuous';
+    fs.mkdirSync(dir, {recursive:true});
+    const durations = [];
+    async function snap(duration = 100) {
+      await wait(90);
+      await page.screenshot({path:dir + '/' + durations.length + '.png'});
+      durations.push(duration);
+    }
+    async function copy() {
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await page.keyboard.press('Control+c');
+      await page.waitForFunction(async () => (await navigator.clipboard.readText()).length > 0,
+        null, {timeout:5000});
+      return page.evaluate(() => navigator.clipboard.readText());
+    }
+    async function drag(x,y,X,Y,steps) {
+      await page.mouse.move(x,y);
+      await wait(120);
+      await page.mouse.down();
+      await wait(100);
+      for (let i=1;i<=steps;i++) {
+        await page.mouse.move(x+(X-x)*i/steps,y+(Y-y)*i/steps);
+        await snap();
+      }
+    }
+    await go('assistant');
+    await snap(600);
+    await page.mouse.click(448,694,{delay:120});
+    const question = 'How can I save this?';
+    for (const part of ['How ', 'can I ', 'save ', 'this?']) {
+      await page.keyboard.type(part,{delay:38});
+      await snap(190);
+    }
+    await page.mouse.click(1060,744,{delay:100});
+    await snap(650);
+    await page.mouse.move(520,500);
+    await page.mouse.wheel(0,150);
+    await wait(380);
+    await snap(700);
+    const expected = ['See the Markdown guide for more examples.', question,
+      'Received locally. This example uses a recorded reply and sends nothing to a server.'].join('\n');
+    await drag(376,358,935,600,18);
+    await page.mouse.up();
+    await snap(1700);
+    assert.equal(await copy(), expected);
+    await shot('selection-messages');
+    await drag(935,600,376,358,12);
+    await page.mouse.up();
+    await snap(650);
+    assert.equal(await copy(), expected);
+    await go('foundations');
+    await wait(350);
+    await snap(600);
+    await drag(276,450,422,711,10);
+    for (let i=0;i<10;i++) await snap(120);
+    await page.mouse.up();
+    await snap(750);
+    function checkRows(text, min) {
+      const rows = Array.from(text.matchAll(/^Entry (\d{5})$/gm),m=>Number(m[1]));
+      assert(rows.length>=min, 'missing offscreen entries: '+rows.length);
+      rows.forEach((row,i)=>assert.equal(row,i+1));
+      return rows.length;
+    }
+    console.log('Autoscroll',checkRows(await copy(),10));
+    await page.mouse.move(330,535);
+    await page.mouse.wheel(0,4300);
+    await wait(430);
+    await snap(550);
+    // The exact row offset depends on elapsed time during autoscroll.
+    // Find an actual text hit, avoiding the padding between entries.
+    let y = 590;
+    for (; y < 665; y += 5) {
+      await page.mouse.move(355,y);
+      await wait(135);
+      if (await page.locator('canvas').evaluate(el=>getComputedStyle(el).cursor) === 'text') break;
+    }
+    assert(y < 665);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(355,y,{delay:120});
+    await page.keyboard.up('Shift');
+    await snap(1350);
+    console.log('Shift-click',checkRows(await copy(),85));
+    await shot('selection-rows');
+    await page.keyboard.press('Control+a');
+    await snap(950);
+    const all = await copy();
+    assert.equal(checkRows(all,10000),10000);
+    assert.equal(all.split('\n').length,13334);
+    await page.mouse.wheel(0,452000);
+    await wait(450);
+    await snap(1600);
+    assert.equal(await copy(),all);
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(dir+'/durations.json',JSON.stringify(durations));
+    return;
+  }
   if (process.argv.includes('--interactions')) {
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     const dir = 'target/interactions';
