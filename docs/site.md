@@ -58,3 +58,13 @@ python3 scripts/document_tour.py FRAME_COUNT
 ```
 
 [Shared widget defaults, screenshot comparisons and resize tour](defaults-audit.md)
+
+## Application primitives
+
+Open `#/foundations` to try the [meter and virtual list](visuals/site/foundations.png). Press F8 to toggle the [inspector](visuals/site/inspector.png), F7 to page through computed styles, F9 to pin or release a target and F10 to move to its parent.
+
+With the server running, exercise the meter, pinning, parent traversal, overlay cleanup and scrolling with the following command.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --foundations
+```

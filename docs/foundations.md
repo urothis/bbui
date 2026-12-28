@@ -1,0 +1,48 @@
+# Application primitives
+
+## Custom elements and virtual lists
+
+Click the meter to advance it. Scroll through 10,000 variable-height entries. Only visible rows and a small margin are mounted. Press F7 to page through styles, F8 to inspect a widget, F9 to pin or release it, and F10 to move to its parent.
+
+```bbui-example
+foundations
+```
+
+## Styles and layout
+
+Spacing steps are four logical pixels. Combine theme tokens with state overrides. The compact layout uses the available content width.
+
+```rust
+WidgetNode::row(children)
+    .surface().p(3).gap(2).rounded_lg()
+    .compact_below(480., UiLayoutMode::Column)
+```
+
+Use absolute insets for badges outside normal flow. Give artwork one definite axis and an aspect ratio. Resolve viewport and font units with UiUnits when building the view.
+
+## Paragraphs and actions
+
+RichText shapes mixed fonts together. For lower-level labels, UiTextRuns uses cumulative UTF-8 byte ends. A wrapped link has one keyboard target across its lines.
+
+Attach a KeyContext to a subtree. The nearest matching context wins. Read UiActions after input each frame.
+
+```rust
+KeyContext::new("editor").bind([
+    Stroke::control(UiKeyCode::Character('k')),
+    Stroke::control(UiKeyCode::Character('c')),
+], "comment")
+```
+
+## Mounting a large list
+
+Keep VirtualList in application state. Mount its view with a stable key and a bounded height. After layout, call sync with the list entity and rebuild when it returns true. Invalidate measurements after changing row content or typography.
+
+```rust
+let list = VirtualList::new(10_000, 44.).overscan(150.);
+list.view(|i| WidgetNode::label(format!("Row {i}")))
+    .with_key("rows").with_height(UiLength::Px(285.))
+```
+
+## Painting your own element
+
+Implement Element with measure and paint. Optionally refine the drawing bounds in layout and handle routed events in event. Register the type once with app.register_element and mount it with WidgetNode::element. Add bbui::UiInspectorPlugin to enable the diagnostic overlay.

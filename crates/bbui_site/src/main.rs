@@ -29,6 +29,7 @@ struct Site {
     active: Option<String>,
     last_scroll: Option<f32>,
     count: usize,
+    list: VirtualList,
     chat: bbui::widgets::assistant::ConversationView,
     toasts: ToastCenter,
     positions: HashMap<String, f32>,
@@ -110,6 +111,7 @@ fn setup(world: &mut World) -> Result {
         active: None,
         last_scroll: None,
         count: 0,
+        list: VirtualList::new(10000, 46.),
         chat: examples::conversation(),
         toasts: ToastCenter::default(),
         positions: default(),
@@ -192,23 +194,28 @@ fn update_site(world: &mut World, s: &mut Site) {
         next = s.path.clone();
     }
     let mut go = None;
-    if !s.query.is_empty()
-        && keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowUp, KeyCode::Enter])
-    {
-        let mut results = s.results();
-        if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::ArrowUp) {
-            results.select(if keys.just_pressed(KeyCode::ArrowDown) {
-                s.selected + 1
-            } else {
-                s.selected.saturating_sub(1)
-            });
-            s.selected = results.selected;
-            redraw = true;
+    for action in &world.resource::<UiActions>().events {
+        if action.window != s.window || action.context != "site.search" || s.query.is_empty() {
+            continue;
         }
-        if keys.just_pressed(KeyCode::Enter)
-            && let Some(hit) = results.current()
-        {
-            go = hit.key.strip_prefix("go:").map(str::to_owned);
+        let mut results = s.results();
+        match action.id.as_str() {
+            "next" | "previous" => {
+                results.select(if action.id == "next" {
+                    s.selected + 1
+                } else {
+                    s.selected.saturating_sub(1)
+                });
+                s.selected = results.selected;
+                redraw = true;
+            }
+            "open" => {
+                go = results
+                    .current()
+                    .and_then(|hit| hit.key.strip_prefix("go:"))
+                    .map(str::to_owned)
+            }
+            _ => {}
         }
     }
     let events = world.resource_mut::<WidgetEventQueue>().take();
@@ -392,6 +399,11 @@ fn update_site(world: &mut World, s: &mut Site) {
             redraw = true;
         }
     }
+    if s.current() == "foundations"
+        && let Some(root) = keyed(world, "demo-list")
+    {
+        redraw |= s.list.sync(world, root);
+    }
     if redraw {
         let tree = view::tree(s);
         if let Err(e) = tree.reconcile(world, s.root) {
@@ -458,10 +470,12 @@ fn main() {
         }))
         .add_plugins((
             BbuiPlugin,
+            bbui::UiInspectorPlugin,
             OrnamentPlugin,
             bbui_eva::EvaPlugin,
             bbui_lcars::LcarsPlugin,
         ))
+        .register_element::<examples::Signal>()
         .add_systems(Startup, setup)
         .add_systems(Last, update)
         .run();

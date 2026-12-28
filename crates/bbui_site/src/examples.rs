@@ -13,6 +13,18 @@ use view::{N, Skin, art, box_of, row, text};
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let mut items = Vec::new();
     match id {
+        "foundations" => {
+            items.push(
+                N::element(Signal(12))
+                    .with_key("signal")
+                    .with_width(Fill(1.)),
+            );
+            items.push(s.list.view(|i|{
+                let mut row=vec![N::label(format!("Entry {:05}",i+1)).bold()];
+                if i%3==0 {row.push(N::wrapped_label("This entry adds a second line. Resize the window to remeasure the visible rows.").muted().text_sm());}
+                N::column(row).p(2).gap(1)
+            }).with_key("demo-list").with_height(Px(285.)));
+        }
         "selection-surface" => items.push(
             Markdown::new("**BBUI** keeps the original text available for selection and copying.")
                 .selectable(86.),
@@ -282,5 +294,51 @@ pub fn mount_terminal(world: &mut World) {
                 14.,
             ),
         ));
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal(u32);
+impl bbui::widgets::Element for Signal {
+    fn measure(&self) -> [f32; 2] {
+        [240., 52.]
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn event(&mut self, event: &bbui_core::UiRoutedEvent) {
+        use bbui_core::UiRoutedEvent::*;
+        if matches!(
+            event,
+            Click { .. }
+                | Key {
+                    key: UiKeyCode::Enter,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
+        ) {
+            self.0 = self.0 % 20 + 1;
+        }
+    }
+    fn paint(&self, b: Rect, theme: &Theme) -> Vec<bbui::render::Primitive> {
+        let step = b.width / 20.;
+        (0..20)
+            .map(|i| {
+                let h = b.height * (0.25 + 0.75 * i as f32 / 19.);
+                bbui::render::Primitive::RoundedRect {
+                    rect: Rect::new(b.x + i as f32 * step, b.y + b.height - h, step * 0.81, h)
+                        .into(),
+                    radius: 3.,
+                    color: if i < self.0 {
+                        theme.accent
+                    } else {
+                        let mut inactive = theme.text_muted;
+                        inactive.3 = 0.35;
+                        inactive
+                    },
+                }
+            })
+            .collect()
     }
 }

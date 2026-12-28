@@ -45,6 +45,51 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--foundations')) {
+    await go('foundations');
+    await wait(500);
+    const crop = (x, y, width, height) => page.screenshot({clip:{x, y, width, height}});
+    const meter = () => crop(795, 350, 30, 24);
+    const rows = () => crop(270, 430, 500, 180);
+    const panel = () => crop(16, 18, 350, 190);
+    const initial = await meter();
+    const nextBar = () => crop(839, 350, 30, 24);
+    const inactive = await nextBar();
+    await page.mouse.move(330, 366);
+    await wait(200);
+    await page.mouse.click(330, 366, {delay:150});
+    await wait(320);
+    assert(!initial.equals(await meter()), 'element did not repaint after click');
+    assert(inactive.equals(await nextBar()), "a single click advanced multiple bars");
+    await page.mouse.move(495, 488);
+    await wait(250);
+    const closed = await panel();
+    await page.keyboard.press('F8');
+    await wait(320);
+    const live = await panel();
+    assert(!live.equals(closed), 'missing inspector overlay');
+    await page.keyboard.press('F9');
+    await wait(320);
+    const pinned = await panel();
+    await page.mouse.move(390, 620);
+    await wait(300);
+    assert(pinned.equals(await panel()), 'inspection did not stay pinned');
+    await shot('inspector');
+    await page.keyboard.press('F10');
+    await wait(300);
+    assert(!pinned.equals(await panel()), 'parent traversal failed');
+    await page.keyboard.press('F8');
+    await wait(300);
+    assert(closed.equals(await panel()), 'overlay was not removed');
+    const before = await rows();
+    await page.mouse.wheel(0, 640);
+    await wait(600);
+    assert(!before.equals(await rows()), 'virtual rows did not scroll');
+    await shot('foundations');
+    assert.equal(downloads, 1);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes('--defaults')) {
     const dir = 'target/defaults';
     fs.mkdirSync(dir, {recursive:true});
@@ -69,11 +114,11 @@ async function test(browser) {
     await page.mouse.move(30,50);
     await go('assistant');
     await captureFrame('assistant',1050);
-    await page.mouse.click(1030,416);
+    await page.mouse.click(1030, 416, {delay:120});
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('WidgetNode::button("Save")'));
     await captureFrame(null,950);
     await wait(1750);
-    await page.mouse.click(1260,35);
+    await page.mouse.click(1260, 35, {delay:120});
     await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
     await page.mouse.move(30,50);
     await wait(450);
@@ -112,7 +157,7 @@ async function test(browser) {
     await click(1030, 416);
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /WidgetNode::button\("Save"\)/);
     await record(5);
-    await click(476, 517);
+    await click(476, 524);
     await check('markdown');
     await record(4);
     await click(1260, 235);
@@ -151,7 +196,7 @@ async function test(browser) {
     await page.setViewportSize({width:390,height:844});
     await wait(650);
     await shot('document-mobile');
-    await page.mouse.click(30, 30);
+    await page.mouse.click(30, 30, {delay:120});
     await wait(500);
     await shot('drawer');
     assert.equal(downloads, 1);
@@ -168,11 +213,11 @@ async function test(browser) {
     }
     await go('');
   }
-  await page.mouse.click(70, 165);
+  await page.mouse.click(70, 165, {delay:120});
   await check('getting-started');
   if (capture) await shot('guide');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.mouse.click(1099, 296);
+  await page.mouse.click(1099, 296, {delay:120});
   await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('[dependencies]'));
   await page.keyboard.press('PageDown');
   await wait(300);
@@ -186,14 +231,14 @@ async function test(browser) {
   await check('buttons');
   for (const path of routes.keys()) await go(path);
   await go('');
-  await page.mouse.click(1260, 35);
+  await page.mouse.click(1260, 35, {delay:120});
   await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
   await page.setViewportSize({ width: 390, height: 844 });
   await wait(2800);
   if (capture) await shot('mobile');
-  await page.mouse.click(38, 30);
+  await page.mouse.click(38, 30, {delay:120});
   await wait(350);
-  await page.mouse.click(70, 165);
+  await page.mouse.click(70, 165, {delay:120});
   await check('getting-started');
   assert.equal(downloads, 1);
 }

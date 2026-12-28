@@ -167,9 +167,15 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     ]).with_gap(10.).with_width(Fill(1.));
     let hero = if w > 668. {
         let width = (w * 0.52).min(530.);
-        row([intro, art(s, width * 0.72).with_width(Px(width))])
-            .with_gap(28.)
-            .with_height(Px((width * 0.72).max(275.)))
+        row([
+            intro,
+            art(s, width * 0.72)
+                .with_width(Px(width))
+                .with_height(UiLength::Auto)
+                .aspect_ratio(1., 0.72),
+        ])
+        .with_gap(28.)
+        .with_height(Px((width * 0.72).max(275.)))
     } else {
         N::column([intro, art(s, (w * 0.72).min(350.))]).with_gap(18.)
     };
@@ -272,6 +278,12 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             s.query.clone(),
         )
         .with_key("query")
+        .with_component(
+            KeyContext::new("site.search")
+                .bind([Stroke::plain(UiKeyCode::ArrowDown)], "next")
+                .bind([Stroke::plain(UiKeyCode::ArrowUp)], "previous")
+                .bind([Stroke::plain(UiKeyCode::Enter)], "open"),
+        )
         .with_width(Fill(1.))
         .with_height(Px(34.)),
     );
