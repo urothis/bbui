@@ -546,3 +546,38 @@ fn page_target_only_receives_unfocused_paging() {
         );
     }
 }
+
+#[test]
+fn nearest_context_wins_and_chords_can_be_cancelled() {
+    use crate::{KeyContext, Stroke, UiActions, keymap::route};
+    let (mut world, w, root, button) = setup();
+    world.init_resource::<UiActions>();
+    world.resource_mut::<UiFocus>().state_mut(w).focused = Some(button);
+    let enter = Stroke::plain(UiKeyCode::Enter);
+    let prefix = Stroke::control(UiKeyCode::Character('k'));
+    let end = Stroke::control(UiKeyCode::Character('c'));
+    world.entity_mut(root).insert(
+        KeyContext::new("app")
+            .bind([enter], "outer")
+            .bind([prefix, end], "comment"),
+    );
+    world
+        .entity_mut(button)
+        .insert(KeyContext::new("field").bind([enter], "local"));
+    assert!(route(&mut world, w, enter, false));
+    assert!(route(&mut world, w, prefix, false));
+    assert!(route(
+        &mut world,
+        w,
+        Stroke::plain(UiKeyCode::Escape),
+        false
+    ));
+    assert!(!route(&mut world, w, end, false));
+    assert!(route(&mut world, w, prefix, false));
+    assert!(route(&mut world, w, Stroke::control(UiKeyCode::C), false));
+    let actions = &world.resource::<UiActions>().events;
+    assert_eq!(actions.len(), 2);
+    assert_eq!(actions[0].id, "local");
+    assert_eq!(actions[1].owner, root);
+    assert_eq!(actions[1].id, "comment");
+}

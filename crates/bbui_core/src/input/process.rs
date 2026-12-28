@@ -30,7 +30,11 @@ pub fn process_ui_input(world: &mut World) {
 
     validate_states(world);
 
+    world.init_resource::<crate::UiActions>();
+    world.resource_mut::<crate::UiActions>().events.clear();
+    let mut suppressed = None;
     for event in events {
+        let previous = suppressed.take();
         match event {
             UiInputEvent::PointerMove {
                 window,
@@ -68,15 +72,49 @@ pub fn process_ui_input(world: &mut World) {
             }
             UiInputEvent::PointerCancel { window } => cancel_pointer(world, window),
             UiInputEvent::PointerLeave { window } => pointer_leave(world, window),
-            UiInputEvent::WindowBlur { window } => window_blur(world, window),
+            UiInputEvent::WindowBlur { window } => {
+                world.resource_mut::<crate::UiActions>().cancel(window);
+                window_blur(world, window)
+            }
             UiInputEvent::Key {
                 window,
                 key,
                 pressed,
                 repeat,
                 modifiers,
-            } => route_key(world, window, key, pressed, repeat, modifiers),
-            UiInputEvent::Text { window, text } if !text.is_empty() => {
+            } => {
+                if pressed
+                    && crate::keymap::route(world, window, crate::Stroke(key, modifiers), repeat)
+                {
+                    if !modifiers.control && !modifiers.super_key && !modifiers.alt {
+                        use UiKeyCode::*;
+                        let ch = match key {
+                            Character(c) => Some(c),
+                            A => Some('a'),
+                            C => Some('c'),
+                            N => Some('n'),
+                            V => Some('v'),
+                            X => Some('x'),
+                            Y => Some('y'),
+                            Z => Some('z'),
+                            Space => Some(' '),
+                            Enter => Some('\r'),
+                            _ => None,
+                        };
+                        suppressed = ch.map(|c| (window, c));
+                    }
+                } else {
+                    route_key(world, window, key, pressed, repeat, modifiers);
+                }
+            }
+            UiInputEvent::Text { window, text }
+                if !text.is_empty()
+                    && !previous.is_some_and(|(w, ch)| {
+                        w == window
+                            && text.chars().count() == 1
+                            && text.starts_with(|c: char| c.eq_ignore_ascii_case(&ch))
+                    }) =>
+            {
                 let target = focused(world, window);
                 if let Some(target) =
                     target.filter(|target| is_interactable_in_window(world, *target, window))
