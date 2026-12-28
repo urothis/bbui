@@ -43,41 +43,7 @@ fn link(path: &str, url: &str) -> String {
         parts.join("/")
     )
 }
-fn code(lang: &str, source: &str, s: &mut Site, c: &Skin) -> N {
-    let index = s.codes.len();
-    s.codes.push(source.to_owned());
-    let mut lines = vec![
-        row([
-            text(lang.to_uppercase(), 12., c.muted).with_width(Fill(1.)),
-            c.button(
-                if s.copied == Some(index) {
-                    "Copied"
-                } else {
-                    "Copy"
-                },
-                &format!("copy:{index}"),
-                true,
-            )
-            .with_width(Px(80.)),
-        ])
-        .with_height(Px(34.)),
-    ];
-    for line in source.lines() {
-        let mut words = vec![];
-        for word in line.split_inclusive(char::is_whitespace) {
-            let ink = match word.trim() {
-                "let" | "pub" | "mut" | "use" | "fn" | "struct" | "enum" | "if" | "else"
-                | "impl" | "match" | "return" => c.accent,
-                _ if line.trim().starts_with("//") => c.muted,
-                _ if word.contains('"') => c.accent,
-                _ => c.fg,
-            };
-            words.push(text(word, 14., ink));
-        }
-        lines.push(N::inline(words).with_width(Fill(1.)).with_gap(0.));
-    }
-    box_of(lines, c.panel, 14.).with_gap(2.)
-}
+mod snippet;
 pub fn render(
     p: &catalog::Page,
     s: &mut Site,
@@ -126,7 +92,7 @@ pub fn render(
                 out.push(if tag == "bbui-example" {
                     examples::preview(buf.trim(), s, c, w)
                 } else {
-                    code(&tag, &buf, s, c)
+                    snippet::code(&tag, &buf, s, c, w)
                 });
                 buf.clear();
             }

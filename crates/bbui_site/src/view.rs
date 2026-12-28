@@ -16,7 +16,7 @@ pub struct Skin {
     pub line: Rgba,
     pub kind: ThemeKind,
 }
-fn rgb(n: u32) -> Rgba {
+pub fn rgb(n: u32) -> Rgba {
     Rgba(
         ((n >> 16) & 255) as f32 / 255.,
         ((n >> 8) & 255) as f32 / 255.,
