@@ -124,17 +124,22 @@ Drag to an edge to scroll, or Shift-click a distant label. Arrow keys move the a
 
 ### Virtual row identity and text
 
-VirtualList supports selection and copying across unmounted rows by default. Give each row root a unique, stable `.with_key()` so selection and focus follow records through reordering. Unkeyed rows use their index. If a tracked key moves outside the visible range, BBUI may build up to the entire list of row descriptions to find it. For large reorderable datasets, `list.set_keys(ids)` still accepts an explicit ordered index of unique u64 IDs and updates the count. Resizing to a different count drops that index.
+For reorderable data, keep a `KeyedList<T>` in application state. Declare identity once on `VirtualList::items(...).with_key(...)`. Each key must be stable and unique after conversion to a string. The list owns the records and supplies the row wrapper's widget key, so the builder only renders content. A key on a child widget stays local to its row. `VirtualList::new(count, estimate)` uses positional identity and suits fixed-order data.
+
+Construct the collection once. Initial indexing reads each record once. Call `insert`, `remove`, `move_row` or `replace` to change it, then reconcile its view. Keep calling `sync` after layout. A move takes a source index and a final index. Invalid indices and duplicate edits return false or None without changing the list. Duplicate keys at construction panic.
+
+The key index locates records without rendering. A randomized tree tracks ranks and heights in expected logarithmic time per edit or position lookup. The list preserves focus, selection, measurements and the first visible record through moves. Bottom-following takes priority when already at the end. Mounted frames share unchanged data with the next view.
 
 `view` retains a repeatable Fn renderer with Send + Sync + 'static bounds. It builds descriptions for copied rows without mounting any entities. For expensive rows, `view_with_text` retains only the text callback. The visual builder can borrow local state. Return the nonempty selectable labels in display order, excluding editors, buttons and nested lists.
 
 ```rust
-let records = std::sync::Arc::new(vec![(42_u64, String::from("Ready"))]);
-let list = VirtualList::new(records.len(), 32.);
-let text = records.clone();
+let records = [(42_u64, String::from("Ready")), (7, String::from("Queued"))];
+let mut list = VirtualList::items(records, 32.).with_key(|record| record.0);
+list.move_row(0, 1);
+assert_eq!(list.position("42"), Some(1));
 let rows = list.view_with_text(
-    |i| WidgetNode::label(records[i].1.clone()).with_key(records[i].0.to_string()),
-    move |i| vec![text[i].1.clone()],
+    |record| WidgetNode::label(record.1.clone()),
+    |record| vec![record.1.clone()],
 );
 ```
 

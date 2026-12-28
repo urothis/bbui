@@ -16,7 +16,7 @@ Double-click the middle “Ready” in the Renderer row. Use the shortcuts below
 selection-identity
 ```
 
-Give each row a persistent key with .with_key(). Use edit_label for a mounted plain label and TextBuffer::apply_edits for a buffer. Each edit addresses the UTF-8 bytes left by the previous edit.
+Declare identity once with VirtualList::items(records, 60.).with_key(|r| r.id). Move rows with move_row(from, to). Use edit_label for a mounted plain label and TextBuffer::apply_edits for a buffer. Each edit addresses the UTF-8 bytes left by the previous edit.
 
 ## Styles and layout
 

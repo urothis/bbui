@@ -11,10 +11,9 @@ pub(super) use topology::refresh;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::document::{SelectionPart, SelectionScope};
-use crate::virtual_list::{RevealRow, RowKeys};
+use crate::virtual_list::RevealRow;
 use crate::virtual_list::{Row, RowSource};
 use bevy_ecs::change_detection::Tick;
-use std::sync::Arc;
 
 // Row, text leaf within the row, UTF-8 byte offset. The first two
 // coordinates remain valid across changes to the mounted viewport.
@@ -40,23 +39,12 @@ pub(super) struct SelectionModel {
     anchor: Point,
     end: Point,
     pointer: Option<[f32; 2]>,
-    keys: Option<Arc<RowKeys>>,
+
     cache: bbui_core::UiComponentSummaryCache,
     last: Tick,
     reveal: bool,
     bookmarks: [Option<topology::Bookmark>; 2],
     columns: [bevy_ecs::component::ComponentId; 6],
-}
-
-pub(crate) fn tracked_rows(world: &World, root: Entity) -> Vec<(usize, String)> {
-    world
-        .get_resource::<WidgetInteractionState>()
-        .into_iter()
-        .flat_map(|s| s.selections.values())
-        .filter(|s| s.scope == Some(root))
-        .flat_map(|s| [s.anchor, s.end].into_iter().zip(&s.bookmarks))
-        .filter_map(|(p, b)| Some((p.0, b.as_ref()?.key.clone()?)))
-        .collect()
 }
 
 fn scope(world: &World, mut e: Entity) -> Option<Entity> {
@@ -334,9 +322,6 @@ pub(super) fn begin(
         anchor,
         end: anchor,
         pointer: None,
-        keys: scope
-            .and_then(|r| world.get::<RowSource>(r))
-            .and_then(|source| source.keys.clone()),
         cache: Default::default(),
         last: world.read_change_tick(),
         reveal: false,

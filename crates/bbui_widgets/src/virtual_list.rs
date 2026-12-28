@@ -17,21 +17,11 @@ pub(crate) struct Row(pub usize);
 pub(crate) struct RevealRow(pub usize);
 
 use crate::document::{CodeLine, CodePanel, SelectableText, SelectionScope};
-use std::collections::HashMap;
 use std::sync::Arc;
-#[derive(Debug)]
-pub(crate) struct RowKeys {
-    ids: Vec<u64>,
-    positions: HashMap<u64, usize>,
-}
-impl RowKeys {
-    pub fn id(&self, i: usize) -> Option<u64> {
-        self.ids.get(i).copied()
-    }
-    pub fn position(&self, id: u64) -> Option<usize> {
-        self.positions.get(&id).copied()
-    }
-}
+mod order;
+use order::RowKeys;
+mod keyed;
+pub use keyed::{KeyedList, ListItems};
 #[derive(Clone)]
 enum Content {
     Automatic(Arc<dyn Fn(usize) -> N + Send + Sync>),
@@ -43,10 +33,8 @@ enum Content {
 #[component(summary_tick)]
 pub(crate) struct RowSource {
     pub count: usize,
-    pub keys: Option<Arc<RowKeys>>,
+    keys: Option<Arc<RowKeys>>,
     content: Content,
-    // Keys of mounted rows plus any offscreen selection endpoints.
-    observed: HashMap<usize, String>,
 }
 impl std::fmt::Debug for RowSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -58,7 +46,6 @@ impl std::fmt::Debug for RowSource {
 impl PartialEq for RowSource {
     fn eq(&self, rhs: &Self) -> bool {
         self.count == rhs.count
-            && self.observed == rhs.observed
             && match (&self.keys, &rhs.keys) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -96,33 +83,14 @@ fn prepare(node: &mut N) {
 }
 impl RowSource {
     pub fn key_at(&self, i: usize) -> Option<String> {
-        if i >= self.count {
-            return None;
-        }
-        if let Some(key) = self.observed.get(&i) {
-            return Some(key.clone());
-        }
-        match &self.content {
-            Content::Automatic(render) => render(i).key,
-            Content::Text(_) => None,
-        }
+        self.keys.as_ref()?.key(i).map(str::to_owned)
     }
-    pub fn locate(&self, key: &str, old: usize) -> Option<usize> {
-        if self.observed.get(&old).is_some_and(|k| k == key) {
-            return Some(old);
-        }
-        if let Some((&i, _)) = self.observed.iter().find(|(_, k)| k.as_str() == key) {
-            return Some(i);
-        }
-        if let Content::Automatic(render) = &self.content {
-            if old < self.count && render(old).key.as_deref() == Some(key) {
-                return Some(old);
-            }
-            return (0..self.count).find(|&i| render(i).key.as_deref() == Some(key));
-        }
-        None
+    pub fn locate(&self, key: &str) -> Option<usize> {
+        self.keys.as_ref()?.position(key)
     }
-
+    pub fn positional(&self) -> bool {
+        self.keys.is_none()
+    }
     pub fn fragments(&self, row: usize) -> Vec<(String, usize)> {
         if row >= self.count {
             return Vec::new();
@@ -209,8 +177,7 @@ pub struct VirtualList {
     follow: bool,
     jump: Option<usize>,
     focused: Option<usize>,
-    focused_key: Option<String>,
-    tracked: Vec<(usize, String)>,
+    pending_offset: Option<f32>,
     keys: Option<Arc<RowKeys>>,
 }
 impl VirtualList {
@@ -230,8 +197,7 @@ impl VirtualList {
             follow: false,
             jump: None,
             focused: None,
-            focused_key: None,
-            tracked: Vec::new(),
+            pending_offset: None,
             keys: None,
         };
         list.resize(count);
@@ -246,37 +212,24 @@ impl VirtualList {
         self.jump = Some(usize::MAX);
         self
     }
-    /// Replace the row order with unique stable IDs. Preserve measured heights,
-    /// focused rows and selection across insertions and moves.
-    pub fn set_keys(&mut self, ids: Vec<u64>) {
-        let positions: HashMap<_, _> = ids
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(i, id)| (id, i))
-            .collect();
-        assert_eq!(positions.len(), ids.len(), "virtual row IDs must be unique");
-        let old = self.keys.take();
-        self.focused = self
-            .focused
-            .and_then(|i| positions.get(&old.as_ref()?.id(i)?).copied());
-        let heights = ids
-            .iter()
-            .map(|&id| {
-                old.as_ref()
-                    .and_then(|k| k.position(id))
-                    .and_then(|i| self.heights.get(i))
-                    .copied()
-                    .unwrap_or(self.estimate)
-            })
-            .collect();
-        let was_end = self.offset + self.viewport[1] >= self.total_height() - 1.;
-        self.heights = heights;
-        self.rebuild_sums(was_end);
-        self.keys = Some(Arc::new(RowKeys { ids, positions }));
+    /// Declare record identity once with ListItems::with_key.
+    pub fn items<T>(items: impl IntoIterator<Item = T>, estimate: f32) -> ListItems<T> {
+        ListItems {
+            items: items.into_iter().collect(),
+            estimate,
+        }
+    }
+    fn len(&self) -> usize {
+        self.keys.as_ref().map_or(self.heights.len(), |k| k.len())
+    }
+    fn height(&self, i: usize) -> f64 {
+        self.keys.as_ref().map_or_else(
+            || self.heights.get(i).copied().unwrap_or_default(),
+            |k| k.row_height(i),
+        )
     }
     pub fn resize(&mut self, count: usize) {
-        if self.heights.len() != count {
+        if self.len() != count {
             self.keys = None;
             self.focused = self.focused.filter(|&i| i < count);
         }
@@ -285,7 +238,7 @@ impl VirtualList {
         self.rebuild_sums(was_end);
     }
     fn rebuild_sums(&mut self, was_end: bool) {
-        let count = self.heights.len();
+        let count = self.len();
         self.sums.clear();
         self.sums.push(0.);
         self.sums.extend_from_slice(&self.heights);
@@ -300,17 +253,24 @@ impl VirtualList {
         }
     }
     pub fn invalidate(&mut self) {
+        if let Some(keys) = &mut self.keys {
+            Arc::make_mut(keys).invalidate();
+            return;
+        }
         self.heights.fill(self.estimate);
-        self.resize(self.heights.len());
+        self.resize(self.len());
     }
     pub fn scroll_to(&mut self, index: usize) {
         self.jump = Some(index);
     }
     pub fn total_height(&self) -> f32 {
-        self.prefix(self.heights.len())
+        self.prefix(self.len())
     }
     fn prefix(&self, count: usize) -> f32 {
-        let mut i = count.min(self.heights.len());
+        if let Some(keys) = &self.keys {
+            return keys.prefix(count);
+        }
+        let mut i = count.min(self.len());
         let mut sum = 0.;
         while i > 0 {
             sum += self.sums[i];
@@ -320,8 +280,11 @@ impl VirtualList {
     }
     fn index(&self, y: f32) -> usize {
         let mut left = y.max(0.) as f64;
+        if let Some(keys) = &self.keys {
+            return keys.index(left);
+        }
         let mut i = 0;
-        let mut step = self.heights.len().next_power_of_two();
+        let mut step = self.len().next_power_of_two();
         while step > 0 {
             let j = i + step;
             if j < self.sums.len() && self.sums[j] <= left {
@@ -333,12 +296,16 @@ impl VirtualList {
         i
     }
     fn measure(&mut self, index: usize, height: f32) -> bool {
-        if !height.is_finite() || height <= 0. || index >= self.heights.len() {
+        if !height.is_finite() || height <= 0. || index >= self.len() {
             return false;
         }
-        let delta = f64::from(height) - self.heights[index];
+        let delta = f64::from(height) - self.height(index);
         if delta.abs() < 0.01 {
             return false;
+        }
+        if let Some(keys) = &mut self.keys {
+            Arc::make_mut(keys).measure(index, height.into());
+            return true;
         }
         self.heights[index] += delta;
         let mut i = index + 1;
@@ -353,7 +320,7 @@ impl VirtualList {
             .offset
             .min((self.total_height() - self.viewport[1]).max(0.));
         self.index(top - self.overscan)
-            ..(self.index(top + self.viewport[1] + self.overscan) + 1).min(self.heights.len())
+            ..(self.index(top + self.viewport[1] + self.overscan) + 1).min(self.len())
     }
     /// Observe the mounted scroll node after layout. Reconcile when this returns true.
     pub fn sync(&mut self, world: &mut World, root: Entity) -> bool {
@@ -370,7 +337,7 @@ impl VirtualList {
         let prior_keys = world.get::<RowSource>(root).and_then(|s| s.keys.clone());
         let next_keys = self.keys.clone();
         let remap = |i: usize| match (&prior_keys, &next_keys) {
-            (Some(old), Some(new)) => new.position(old.id(i)?),
+            (Some(old), Some(new)) => new.position(old.key(i)?),
             (None, None) => Some(i),
             _ => None,
         };
@@ -392,14 +359,12 @@ impl VirtualList {
                 }
                 None
             })
-            .filter(|&i| i < self.heights.len());
-        self.focused_key =
-            focused.and_then(|i| world.get::<RowSource>(root)?.observed.get(&i).cloned());
-        self.tracked = crate::actions::selection::tracked_rows(world, root);
+            .filter(|&i| i < self.len());
         let old_focus = std::mem::replace(&mut self.focused, focused);
-        let at_bottom = self.follow && offset + rect.height >= self.total_height() - 1.;
-        let anchor = self.index(offset);
-        let local = offset - self.prefix(anchor);
+        let target = self.pending_offset.take().unwrap_or(offset);
+        let at_bottom = self.follow && target + rect.height >= self.total_height() - 1.;
+        let anchor = self.index(target);
+        let local = target - self.prefix(anchor);
         let mut changed = self.viewport[0] != rect.width;
         if changed && self.viewport[0] > 0. {
             self.invalidate();
@@ -424,8 +389,7 @@ impl VirtualList {
                 if at_bottom {
                     max
                 } else {
-                    self.prefix(anchor)
-                        + local.min(self.heights.get(anchor).copied().unwrap_or_default() as f32)
+                    self.prefix(anchor) + local.min(self.height(anchor) as f32)
                 }
             })
             .clamp(0., max);
@@ -459,54 +423,15 @@ impl VirtualList {
         self.build(render, Content::Text(Arc::new(text)))
     }
     fn build(&self, mut render: impl FnMut(usize) -> N, content: Content) -> N {
-        let mut source = RowSource {
-            count: self.heights.len(),
+        let source = RowSource {
+            count: self.len(),
             keys: self.keys.clone(),
             content,
-            observed: HashMap::new(),
         };
         let range = self.visible();
-        // Borrowing builders are not retained, so resolve tracked identities
-        // here. Cache visible nodes to avoid constructing them twice.
-        let mut nodes: HashMap<_, _> = range.clone().map(|i| (i, render(i))).collect();
-        for (&i, node) in &nodes {
-            if let Some(key) = &node.key {
-                source.observed.insert(i, key.clone());
-            }
-        }
-        let mut focused = self.focused;
-        let focus = self.focused.zip(self.focused_key.as_ref());
-        for (old, key) in focus
-            .into_iter()
-            .chain(self.tracked.iter().map(|(i, k)| (*i, k)))
-        {
-            let visible = source
-                .observed
-                .iter()
-                .find_map(|(&i, k)| (k == key).then_some(i));
-            let found = visible.or_else(|| {
-                std::iter::once(old)
-                    .chain(0..source.count)
-                    .filter(|&i| i < source.count && !range.contains(&i))
-                    .find(|&i| {
-                        let node = render(i);
-                        if node.key.as_ref() != Some(key) {
-                            return false;
-                        }
-                        if self.focused_key.as_ref() == Some(key) {
-                            nodes.insert(i, node);
-                        }
-                        true
-                    })
-            });
-            if let Some(i) = found {
-                source.observed.insert(i, key.clone());
-            }
-            if self.focused_key.as_ref() == Some(key) {
-                focused = found;
-            }
-        }
-        let extra = focused.filter(|&i| i < self.heights.len() && !range.contains(&i));
+        let extra = self
+            .focused
+            .filter(|&i| i < self.len() && !range.contains(&i));
         let mut indices: Vec<_> = range.collect();
         if let Some(i) = extra {
             indices.push(i);
@@ -526,17 +451,12 @@ impl VirtualList {
                     self.prefix(i) - self.prefix(cursor),
                 ));
             }
-            let mut node = nodes.remove(&i).unwrap_or_else(|| render(i));
+            let mut node = render(i);
             prepare(&mut node);
-            let identity = if let Some(key) = &node.key {
-                source.observed.insert(i, key.clone());
-                format!("virtual-key-{key}")
-            } else {
-                self.keys
-                    .as_ref()
-                    .and_then(|k| k.id(i))
-                    .map_or_else(|| format!("virtual-{i}"), |id| format!("virtual-id-{id}"))
-            };
+            let identity = source.key_at(i).map_or_else(
+                || format!("virtual-{i}"),
+                |key| format!("virtual-key-{key}"),
+            );
             children.push(
                 N::column([node])
                     .with_key(identity)

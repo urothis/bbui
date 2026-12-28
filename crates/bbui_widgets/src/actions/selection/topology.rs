@@ -63,13 +63,12 @@ impl SelectionModel {
         let b = bookmark.as_ref()?;
         let leaf = if let Some(source) = self.scope.and_then(|root| world.get::<RowSource>(root)) {
             let row = if let Some(key) = &b.key {
-                source.locate(key, p.0)?
+                source.locate(key)?
             } else {
-                match (&self.keys, &source.keys) {
-                    (Some(old), Some(new)) => new.position(old.id(p.0)?)?,
-                    (None, None) if p.0 < source.count => p.0,
-                    _ => return None,
+                if !source.positional() || p.0 >= source.count {
+                    return None;
                 }
+                p.0
             };
             let Some(leaf) = current.iter().find(|l| l.row == row && l.index == p.1) else {
                 let text = source.fragments(row).into_iter().nth(p.1)?.0;
@@ -133,10 +132,6 @@ impl SelectionModel {
             self.clear(world);
             self.leaves = current;
         }
-        self.keys = self
-            .scope
-            .and_then(|root| world.get::<RowSource>(root))
-            .and_then(|s| s.keys.clone());
         self.anchor = anchor;
         self.extend(world, end);
         true

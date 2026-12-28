@@ -413,8 +413,7 @@ impl bbui::widgets::Element for Signal {
 }
 
 pub struct AnchorDemo {
-    pub list: VirtualList,
-    order: [usize; 3],
+    pub list: KeyedList<&'static str>,
     line: String,
     status: &'static str,
 }
@@ -423,16 +422,19 @@ impl AnchorDemo {
     const LINE: &'static str = "Ready    Ready    Ready";
     pub fn new() -> Self {
         Self {
-            list: VirtualList::new(3, 60.),
-            order: [0, 1, 2],
+            list: VirtualList::items(["compiler", "renderer", "assets"], 60.).with_key(|key| *key),
             line: Self::LINE.into(),
             status: "Select a word to begin",
         }
     }
     pub fn apply(&mut self, world: &mut World, action: &str) -> bool {
         if action == "move" {
-            self.order.rotate_right(1);
-            self.status = "Moved the row with its selection";
+            self.list.move_row(2, 0);
+            self.status = match self.list.position("renderer") {
+                Some(0) => "Renderer moved to row 1 of 3",
+                Some(1) => "Renderer moved to row 2 of 3",
+                _ => "Renderer moved to row 3 of 3",
+            };
             return true;
         }
         let Some(target) = keyed(world, "renderer-line") else {
@@ -465,14 +467,13 @@ impl AnchorDemo {
         }
     }
     fn view(&self, c: &Skin, w: f32) -> Vec<N> {
-        let order = self.order;
         let line = self.line.clone();
         let colors = (c.muted, c.accent, c.fg, c.selected, c.bg);
-        let list = self.list.view(move |i| {
-            let (key, caption, value, color) = match order[i] {
-                0 => ("compiler", "Compiler", "Compiled  ·  183 modules", colors.0),
-                1 => ("renderer", "Renderer", line.as_str(), colors.1),
-                _ => ("assets", "Assets", "Loaded  ·  42 textures", colors.0),
+        let list = self.list.view(move |&key| {
+            let (caption, value, color) = match key {
+                "compiler" => ("Compiler", "Compiled  ·  183 modules", colors.0),
+                "renderer" => ("Renderer", line.as_str(), colors.1),
+                _ => ("Assets", "Loaded  ·  42 textures", colors.0),
             };
             let heading = text(caption, 16., color).bold().with_width(Px(115.));
             let value = text(value, 17., colors.2)
@@ -492,7 +493,6 @@ impl AnchorDemo {
                 },
                 14.,
             )
-            .with_key(key)
             .with_width(Fill(1.))
         });
         let mut context = KeyContext::new("selection-demo");

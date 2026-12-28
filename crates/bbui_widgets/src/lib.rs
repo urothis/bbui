@@ -48,7 +48,7 @@ pub use crate::shell::{
     AppShell, Card, DocumentOutline, Drawer, NavItem, NavigationSidebar, ScrollAnchor, SearchHit,
     SearchResults,
 };
-pub use virtual_list::VirtualList;
+pub use virtual_list::{KeyedList, ListItems, VirtualList};
 pub mod skeleton;
 pub mod sliders;
 pub mod telemetry;

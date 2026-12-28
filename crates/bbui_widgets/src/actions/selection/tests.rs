@@ -89,36 +89,29 @@ fn model_owns_copy_and_reprojects_after_streaming_changes() {
 #[test]
 fn keyed_reordering_keeps_both_endpoints_and_skips_visual_work() {
     let mut world = World::new();
-    let mut list = VirtualList::new(0, 22.);
-    let tree = |list: &VirtualList, ids: Vec<u64>| {
-        let copy = ids.clone();
+    let mut list = VirtualList::items(0..1000, 22.).with_key(|id| *id);
+    let tree = |list: &crate::KeyedList<u64>| {
         WidgetTree::new(list.view_with_text(
-            |i| N::label(format!("row {}", ids[i])),
-            move |i| vec![format!("row {}", copy[i])],
+            |id| N::label(format!("row {id}")),
+            |id| vec![format!("row {id}")],
         ))
     };
-    let mut ids: Vec<u64> = (0..1000).collect();
-    list.set_keys(ids.clone());
-    let root = tree(&list, ids.clone()).spawn(&mut world, None).unwrap();
+    let root = tree(&list).spawn(&mut world, None).unwrap();
     let mut s = start(&mut world, root);
     s.extend(&mut world, (999, 0, 7));
     for n in 0..30 {
         world.increment_change_tick();
-        ids.insert(0, 1000 + n);
-        list.set_keys(ids.clone());
-        tree(&list, ids.clone())
-            .reconcile(&mut world, root)
-            .unwrap();
+        list.insert(0, 1000 + n);
+        tree(&list).reconcile(&mut world, root).unwrap();
         assert!(s.refresh_model(&mut world, root));
         assert_eq!(s.copy(&world).lines().count(), 1000);
         assert!(s.copy(&world).starts_with("row 0\nrow 1\n"));
         // Keep the owner visible in this synthetic world.
-        ids.remove(0);
+        list.remove(0);
     }
     world.increment_change_tick();
-    ids.pop();
-    list.set_keys(ids.clone());
-    tree(&list, ids).reconcile(&mut world, root).unwrap();
+    list.remove(999);
+    tree(&list).reconcile(&mut world, root).unwrap();
     assert!(!s.refresh_model(&mut world, root));
 }
 
@@ -233,14 +226,10 @@ fn unmounted_navigation_and_copy_never_call_a_provided_visual_builder() {
 #[test]
 fn widget_keys_follow_selected_row_across_a_long_move_and_back() {
     let mut world = World::new();
-    let mut list = VirtualList::new(100, 24.);
-    let tree = |list: &VirtualList, shift: usize| {
-        WidgetTree::new(list.view(move |i| {
-            let id = (i + shift) % 100;
-            N::label("same same same").with_key(format!("item-{id}"))
-        }))
-    };
-    let root = tree(&list, 0).spawn(&mut world, None).unwrap();
+    let mut list = VirtualList::items(0..100, 24.).with_key(|id| *id);
+    let tree =
+        |list: &crate::KeyedList<usize>| WidgetTree::new(list.view(|_| N::label("same same same")));
+    let root = tree(&list).spawn(&mut world, None).unwrap();
     let mut s = start(&mut world, root);
     s.anchor = (0, 0, 5);
     s.extend(&mut world, (0, 0, 9));
@@ -257,12 +246,13 @@ fn widget_keys_follow_selected_row_across_a_long_move_and_back() {
         content_size: [400., 2400.],
         dpi_scale: 1.,
     });
-    for shift in [99, 50, 1, 0] {
+    for to in [1, 50, 99, 0] {
         world.increment_change_tick();
         list.sync(&mut world, root);
-        tree(&list, shift).reconcile(&mut world, root).unwrap();
+        list.move_row(list.position("0").unwrap(), to);
+        tree(&list).reconcile(&mut world, root).unwrap();
         assert!(s.refresh_model(&mut world, root));
-        assert_eq!(s.anchor, ((100 - shift) % 100, 0, 5));
+        assert_eq!(s.anchor, (to, 0, 5));
         assert_eq!(s.copy(&world), "same");
     }
 }
