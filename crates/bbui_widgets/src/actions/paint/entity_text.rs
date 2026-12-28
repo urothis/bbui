@@ -235,6 +235,32 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     });
                 }
             }
+            if let Some(runs) = world.get::<bbui_text::UiTextRuns>(entity)
+                && let Primitive::TextWrapped {
+                    origin,
+                    text,
+                    color,
+                    max_width,
+                    wrap,
+                    style: Some(style),
+                } = &primitive
+                && runs.valid_for(text)
+            {
+                let mut runs = runs.clone();
+                for run in &mut runs.0 {
+                    if let Some(token) = run.token {
+                        run.color = Some(base_theme.color(token));
+                    }
+                }
+                primitive = Primitive::TextShared {
+                    origin: *origin,
+                    text: text.clone(),
+                    color: *color,
+                    max_width: *max_width,
+                    wrap: *wrap,
+                    style: bbui_render::SharedTextRenderStyle::with_runs(style.clone(), runs),
+                };
+            }
             camera_items.push(item(clip, z, primitive));
             return true;
         }

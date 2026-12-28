@@ -189,6 +189,12 @@ impl Plugin for WidgetPlugin {
         app.init_resource::<SwitchRoleRegistry>();
         file_previews::install(app);
         icon_assets::install(app);
+        app.add_systems(
+            Update,
+            document::sync_links
+                .in_set(bbui_core::UiSystems::Widgets)
+                .before(actions::process_routed_widget_events),
+        );
         panels::install_panel_persistence(app);
         app.add_systems(
             Update,

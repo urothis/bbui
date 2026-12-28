@@ -10,7 +10,7 @@ use bbui_layout::{
 use bbui_style::{
     Rgba, ThemeColorToken as Token, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V,
 };
-use bbui_text::{UI_DEFAULT_FONT_FAMILY, UiFontFace, UiReadOnly};
+use bbui_text::{UiFontFace, UiReadOnly};
 use bevy_ecs::{component::Component, world::World};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -148,79 +148,79 @@ impl RichText {
                     .with_role(doc.role(role));
             }
         }
-        let mut nodes = vec![];
-        let total = self
-            .spans
-            .iter()
-            .map(|s| s.text.chars().count())
-            .sum::<usize>();
-        let limit = total.div_ceil(128).max(1);
+        let mut text = String::new();
+        let mut runs = bbui_text::UiTextRuns::default();
+        let mut links = vec![];
         for span in &self.spans {
+            let start = text.len();
+            let value = if span.text.is_empty() {
+                span.link.as_deref().unwrap_or("")
+            } else {
+                &span.text
+            };
+            if value.is_empty() {
+                continue;
+            }
+            text.push_str(value);
+            let mut font = bbui_text::ui_default_text_font(span.size.unwrap_or(size));
+            if span.strong {
+                font.weight = bevy_text::FontWeight(700);
+            }
+            if span.emphasis {
+                font.style = bevy_text::FontStyle::Italic;
+            }
+            if let Some(face) = &span.face {
+                font.font = bevy_text::FontSource::Family(face.family.clone().into());
+                font.weight = bevy_text::FontWeight(face.weight);
+            } else if span.code {
+                font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
+            }
+            let token = if span.color.is_some() {
+                None
+            } else if span.link.is_some() || span.strong {
+                Some(Token::Accent)
+            } else if span.emphasis || span.strike {
+                Some(Token::MutedText)
+            } else {
+                None
+            };
+            runs.0.push(bbui_text::UiTextRun {
+                end: text.len(),
+                font,
+                color: span.color.or(doc.foreground),
+                token,
+                strike: span.strike,
+            });
             if let Some(url) = &span.link {
-                let label = if span.text.is_empty() {
-                    url
-                } else {
-                    &span.text
-                };
-                let mut link = Hyperlink::new(label, url)
+                // A keyboard/accessibility target per link. Text stays in one shaped paragraph.
+                let mut link = Hyperlink::new(value, url)
                     .view()
-                    .with_role(doc.role("markdown-link"));
-                if let Some(style) = &mut link.style {
-                    style.set(P::FontSize, V::Scalar(span.size.unwrap_or(size)));
-                }
+                    .with_role(doc.role("markdown-link"))
+                    .with_component(InlineLink(start..text.len()))
+                    .absolute(Default::default())
+                    .with_width(Px(1.))
+                    .with_height(Px(1.));
                 if let Some(prefix) = &doc.namespace {
                     link = link.with_key(format!("markdown-link-{prefix}-{ordinal}"));
                 }
                 *ordinal += 1;
-                nodes.push(link);
-                continue;
-            }
-            let role = doc.role(if span.strong {
-                "markdown-strong"
-            } else if span.emphasis {
-                "markdown-emphasis"
-            } else if span.code {
-                "markdown-code"
-            } else {
-                "markdown-word"
-            });
-            let mut chunk = String::new();
-            let mut count = 0;
-            let mut emit = |value: String| {
-                let value = if span.strike {
-                    value.chars().flat_map(|c| [c, '\u{336}']).collect()
-                } else {
-                    value
-                };
-                let mut n = N::wrapped_label(value).with_width(bbui_layout::UiLength::Auto);
-                if span.emphasis {
-                    n = n.with_component(bbui_text::font_assets::UiItalic);
-                }
-                if let Some(face) = span.face.clone() {
-                    n = n.with_font_face(face);
-                } else if span.code {
-                    n = n.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
-                } else if span.strong {
-                    n = n.with_font_face(UiFontFace::new(UI_DEFAULT_FONT_FAMILY, 700));
-                }
-                nodes.push(n.with_role(&role).with_style(style(span)));
-            };
-            for word in span.text.split_inclusive(char::is_whitespace) {
-                chunk.push_str(word);
-                count += word.chars().count();
-                if count >= limit {
-                    emit(std::mem::take(&mut chunk));
-                    count = 0;
-                }
-            }
-            if !chunk.is_empty() {
-                emit(chunk);
+                links.push(link);
             }
         }
-        N::inline(nodes)
-            .with_gap(0.)
+        let mut label = N::wrapped_label(text)
+            .text_size(size)
             .with_width(Fill(1.))
-            .with_role(doc.role(role))
+            .with_component(runs)
+            .with_role(doc.role(role));
+        if self.spans.iter().any(|s| s.code) {
+            label = label.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
+        }
+        if links.is_empty() {
+            return label;
+        }
+        N::column(std::iter::once(label).chain(links))
+            .with_width(Fill(1.))
+            .with_gap(0.)
     }
 }
 fn selectable(text: String, height: f32) -> N {
@@ -724,5 +724,58 @@ mod tests {
                 .destination,
             "guide"
         );
+    }
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub(crate) struct InlineLink(pub std::ops::Range<usize>);
+
+/// Resolve links using all shaped line fragments, including wrapped continuations.
+pub fn link_at(
+    world: &World,
+    label: bevy_ecs::entity::Entity,
+    point: [f32; 2],
+) -> Option<bevy_ecs::entity::Entity> {
+    world.get::<bbui_text::UiTextRuns>(label)?;
+    let layout = world.get::<bbui_text::UiTextLayout>(label)?;
+    let parent = world.get::<bbui_core::UiParent>(label)?.0;
+    let children = &world.get::<bbui_core::UiChildren>(parent)?.0;
+    if children.first() != Some(&label) {
+        return None;
+    }
+    children.iter().copied().find(|&e| {
+        world.get::<InlineLink>(e).is_some_and(|link| {
+            layout.range_rects(link.0.clone()).iter().any(|r| {
+                bbui_layout::Rect::new(r.x, r.y, r.width, r.height).contains(point[0], point[1])
+            })
+        })
+    })
+}
+
+pub(crate) fn sync_links(world: &mut World) {
+    let mut q = world.query::<(bevy_ecs::entity::Entity, &InlineLink, &bbui_core::UiParent)>();
+    let updates = q
+        .iter(world)
+        .filter_map(|(entity, link, parent)| {
+            let label = *world.get::<bbui_core::UiChildren>(parent.0)?.0.first()?;
+            let r = world
+                .get::<bbui_text::UiTextLayout>(label)?
+                .range_rects(link.0.clone())
+                .into_iter()
+                .next()?;
+            Some((entity, bbui_layout::Rect::new(r.x, r.y, r.width, r.height)))
+        })
+        .collect::<Vec<_>>();
+    for (e, rect) in updates {
+        if let Some(mut hit) = world.get_mut::<bbui_core::UiHitBox>(e)
+            && hit.rect != rect
+        {
+            hit.rect = rect;
+        }
+        if let Some(mut result) = world.get_mut::<bbui_layout::UiLayoutResult>(e)
+            && result.rect != rect
+        {
+            result.rect = rect;
+        }
     }
 }

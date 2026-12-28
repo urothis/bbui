@@ -88,6 +88,31 @@ pub struct TextLayout {
     bevy_layout: Option<ShapedLayout<TextBrush>>,
 }
 
+/// A contiguous range in a single UTF-8 buffer. End offsets are exclusive.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiTextRun {
+    pub end: usize,
+    pub strike: bool,
+    pub font: BevyTextFont,
+    pub color: Option<bbui_style::Rgba>,
+    pub token: Option<bbui_style::ThemeColorToken>,
+}
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default, PartialEq)]
+#[component(summary_tick)]
+pub struct UiTextRuns(pub Vec<UiTextRun>);
+impl UiTextRuns {
+    pub fn valid_for(&self, text: &str) -> bool {
+        let mut from = 0;
+        for run in &self.0 {
+            if run.end <= from || !text.is_char_boundary(run.end) {
+                return false;
+            }
+            from = run.end;
+        }
+        from == text.len() && from != 0
+    }
+}
+
 /// Text settings used when shaping through Bevy's text pipeline.
 ///
 /// Pass the same font and layout properties used on the rendered Bevy `Text`
@@ -247,13 +272,48 @@ impl TextLayout {
         font_cx: &mut FontCx,
         layout_cx: &mut LayoutCx,
     ) -> Result<Self, bevy_text::TextError> {
-        let element = TextElement::Text {
+        Self::shape_runs(
             text,
-            font: config.font,
-            color: bevy_text::TextColor::WHITE.0,
-            line_height: config.line_height,
-            letter_spacing: config.letter_spacing,
-        };
+            max_width,
+            config,
+            &UiTextRuns::default(),
+            pipeline,
+            fonts,
+            font_cx,
+            layout_cx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn shape_runs(
+        text: &str,
+        max_width: f32,
+        config: BevyTextLayoutConfig<'_>,
+        runs: &UiTextRuns,
+        pipeline: &mut TextPipeline,
+        fonts: &Assets<Font>,
+        font_cx: &mut FontCx,
+        layout_cx: &mut LayoutCx,
+    ) -> Result<Self, bevy_text::TextError> {
+        let styled = runs.valid_for(text);
+        let count = if styled { runs.0.len() } else { 1 };
+        let elements = (0..count).map(|index| {
+            let (text, font) = if styled {
+                let start = if index == 0 { 0 } else { runs.0[index - 1].end };
+                let run = &runs.0[index];
+                (&text[start..run.end], &run.font)
+            } else {
+                (text, config.font)
+            };
+            let element = TextElement::Text {
+                text,
+                font,
+                color: bevy_text::TextColor::WHITE.0,
+                line_height: config.line_height,
+                letter_spacing: config.letter_spacing,
+            };
+            (bevy_ecs::entity::Entity::PLACEHOLDER, 0, element)
+        });
         let mut computed = ComputedTextBlock::default();
         let scale_factor = positive(config.scale_factor);
         let bounds = if max_width.is_finite() {
@@ -263,7 +323,7 @@ impl TextLayout {
         };
         pipeline.update_buffer(
             fonts,
-            std::iter::once((bevy_ecs::entity::Entity::PLACEHOLDER, 0, element)),
+            elements,
             config.line_break,
             config.justify,
             bounds,

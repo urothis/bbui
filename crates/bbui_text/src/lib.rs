@@ -38,7 +38,7 @@ pub use font_assets::{
 pub use formatting::format_float;
 pub use layout::{
     BevyTextLayoutConfig, GlyphPlacement, MonospaceMeasurer, TextBounds, TextLayout, TextMeasurer,
-    TextRect,
+    TextRect, UiTextRun, UiTextRuns,
 };
 pub use text_buffer::{
     CaretAffinity, ImeComposition, TextBuffer, TextCaretPosition, TextRange, UiExternalClipboard,

@@ -52,11 +52,17 @@ impl TextRenderStyle {
 /// An immutable style identity shared by retained text draw items.
 /// Distinct identities repaint even when their values happen to match.
 #[derive(Debug, Clone)]
-pub struct SharedTextRenderStyle(Arc<TextRenderStyle>);
+pub struct SharedTextRenderStyle(
+    Arc<TextRenderStyle>,
+    pub(crate) Option<Arc<bbui_text::UiTextRuns>>,
+);
 
 impl SharedTextRenderStyle {
     pub fn new(style: TextRenderStyle) -> Self {
-        Self(Arc::new(style))
+        Self(Arc::new(style), None)
+    }
+    pub fn with_runs(style: TextRenderStyle, runs: bbui_text::UiTextRuns) -> Self {
+        Self(Arc::new(style), Some(Arc::new(runs)))
     }
 }
 

@@ -261,6 +261,12 @@ pub(super) fn spawn_primitive(
             {
                 return;
             }
+            let runs = match &item.primitive {
+                Primitive::TextShared { style, .. } => {
+                    style.1.as_deref().filter(|r| r.valid_for(text))
+                }
+                _ => None,
+            };
             let bundle = (
                 Node {
                     position_type: PositionType::Absolute,
@@ -269,7 +275,11 @@ pub(super) fn spawn_primitive(
                     width: Val::Px(*max_width),
                     ..Default::default()
                 },
-                Text::new(text.clone()),
+                Text::new(if runs.is_some() {
+                    String::new()
+                } else {
+                    text.clone()
+                }),
                 style
                     .as_ref()
                     .and_then(|style| style.font.clone())
@@ -326,6 +336,26 @@ pub(super) fn spawn_primitive(
                 } else {
                     spawn_item_node(parent, bundle, item.z, context.local_z, true)
                 };
+            if let Some(runs) = runs {
+                let mut from = 0;
+                parent.commands().entity(entity).with_children(|children| {
+                    for run in &runs.0 {
+                        let mut child = children.spawn((
+                            bevy::text::TextSpan::new(text[from..run.end].to_owned()),
+                            run.font.clone(),
+                            TextColor(color_to_bevy(run.color.unwrap_or(*color))),
+                            style
+                                .and_then(|s| s.line_height)
+                                .unwrap_or(LineHeight::RelativeToFont(context.text_line_height)),
+                            style.map(|s| s.letter_spacing).unwrap_or_default(),
+                        ));
+                        if run.strike {
+                            child.insert(bevy::text::Strikethrough);
+                        }
+                        from = run.end;
+                    }
+                });
+            }
             if let Some(transform) = style.as_ref().and_then(|style| style.transform) {
                 parent.commands().entity(entity).insert(transform);
             } else if let Some(scale) = style

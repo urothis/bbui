@@ -60,7 +60,7 @@ pub fn update_text_layouts(world: &mut World) {
                             target.entity,
                             text_layout.font(theme, computed_style.as_ref()),
                         );
-                        let key = text_layout.cache_key(
+                        let mut key = text_layout.cache_key(
                             &display_text,
                             content_width,
                             ShapeContext {
@@ -71,6 +71,9 @@ pub fn update_text_layouts(world: &mut World) {
                                 viewport_size: viewport,
                             },
                         );
+                        if let Some(runs) = world.get::<crate::UiTextRuns>(target.entity) {
+                            key.runs = runs.clone();
+                        }
                         let focused = world
                             .get_resource::<UiFocus>()
                             .and_then(|focus| focus.state(result.window))
@@ -97,10 +100,11 @@ pub fn update_text_layouts(world: &mut World) {
                             && text_layout.text_layout.is_some();
                         if !shape_is_current {
                             text_layout.reset_visual_navigation();
-                            let shaped = TextLayout::shape_with_bevy_config(
+                            let shaped = TextLayout::shape_runs(
                                 &display_text,
                                 content_width,
                                 UiTextLayout::config(&key),
+                                &key.runs,
                                 &mut pipeline,
                                 &fonts,
                                 &mut font_cx,

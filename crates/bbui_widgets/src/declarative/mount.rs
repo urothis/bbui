@@ -992,12 +992,21 @@ pub(crate) fn sync_intrinsic_label_text(
             )>,
         ),
     >,
+    mut rich: Query<(Entity, &mut UiTextLayout), Changed<bbui_text::UiTextRuns>>,
+    mut removed: bevy_ecs::prelude::RemovedComponents<bbui_text::UiTextRuns>,
     mut buttons: Query<
         (Entity, &Button, &mut bbui_text::UiCaption),
         Or<(Changed<Button>, Changed<bbui_text::UiCaption>)>,
     >,
     mut dirty: Option<ResMut<UiDirty>>,
 ) {
+    for (entity, mut layout) in &mut rich {
+        layout.line_break = Some(bevy_text::LineBreak::WordOrCharacter);
+        mark_run_dirty(&mut dirty, entity);
+    }
+    for entity in removed.read() {
+        mark_run_dirty(&mut dirty, entity);
+    }
     for (entity, button, mut caption) in &mut buttons {
         if caption.text != button.label {
             caption.text.clone_from(&button.label);
@@ -1014,6 +1023,18 @@ pub(crate) fn sync_intrinsic_label_text(
                 dirty.mark(UiDirtyDomain::TextLayout, entity);
                 dirty.mark(UiDirtyDomain::TextSync, entity);
             }
+        }
+    }
+}
+
+fn mark_run_dirty(dirty: &mut Option<ResMut<UiDirty>>, entity: Entity) {
+    if let Some(dirty) = dirty.as_deref_mut() {
+        for domain in [
+            UiDirtyDomain::TextMeasure,
+            UiDirtyDomain::TextLayout,
+            UiDirtyDomain::Paint,
+        ] {
+            dirty.mark(domain, entity);
         }
     }
 }

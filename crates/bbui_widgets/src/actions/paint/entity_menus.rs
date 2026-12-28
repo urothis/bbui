@@ -25,6 +25,25 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
     let enabled = paint.enabled;
     let camera_items = &mut *paint.output;
 
+    if world.get::<crate::document::InlineLink>(entity).is_some() {
+        if world
+            .get_resource::<UiFocus>()
+            .and_then(|f| f.state(layout.window))
+            .is_some_and(|s| s.focused == Some(entity) || s.hovered == Some(entity))
+        {
+            camera_items.push(item(
+                clip,
+                z.saturating_add(1),
+                Primitive::RoundedBorder {
+                    rect: rect.into(),
+                    width: 1.,
+                    radius: 2.,
+                    color: base_theme.focus,
+                },
+            ));
+        }
+        return true;
+    }
     if let Some(button) = world.get::<Button>(entity).cloned() {
         let role = world.get::<UiRole>(entity).map(|role| role.0.clone());
         if role.as_deref() == Some("input-group-clear") {

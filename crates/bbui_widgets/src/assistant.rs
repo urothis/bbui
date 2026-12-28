@@ -3262,9 +3262,17 @@ mod tests {
                 }],
             }],
         });
-        let tree = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()));
-        assert!(tree.contains("assistant-markdown-strong"));
-        assert!(tree.contains("assistant-markdown-emphasis"));
+        let mounted = view.widget_tree(&GeneratedCatalog::default());
+        fn has_run(node: &WidgetNode, pred: fn(&bbui_text::UiTextRun) -> bool) -> bool {
+            node.component::<bbui_text::UiTextRuns>()
+                .is_some_and(|r| r.0.iter().any(pred))
+                || node.children.iter().any(|n| has_run(n, pred))
+        }
+        assert!(has_run(&mounted.root, |r| r.font.style
+            == bevy_text::FontStyle::Italic));
+        assert!(has_run(&mounted.root, |r| r.font.weight
+            == bevy_text::FontWeight(700)));
+        let tree = format!("{mounted:?}");
         assert!(tree.contains("assistant-markdown-link"));
         assert!(tree.contains("assistant-table"));
         assert_eq!(
@@ -3292,7 +3300,11 @@ mod tests {
         for width in [240.0, 800.0] {
             let node = markdown_node(&source, PartId(1), width);
             assert!(count_nodes(&node) < 160, "too many Markdown widgets");
-            assert!(format!("{node:?}").contains("assistant-markdown-strong"));
+            assert!(
+                node.children[0]
+                    .component::<bbui_text::UiTextRuns>()
+                    .is_some()
+            );
         }
     }
 

@@ -410,6 +410,7 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                let target = crate::document::link_at(world, target, position).unwrap_or(target);
                 if let Some(owner) = popover_trigger_owner(world, target)
                     && let Some(panel) = world.get::<PopoverPanel>(owner)
                 {

@@ -460,6 +460,21 @@ impl UiTextLayout {
             .map(|_| self.display_text.as_str())
     }
 
+    pub fn range_rects(&self, range: Range<usize>) -> Vec<TextRect> {
+        let (Some(layout), Some(origin)) = (&self.text_layout, self.text_origin) else {
+            return vec![];
+        };
+        if self.display_text.get(range.clone()).is_none() {
+            return vec![];
+        }
+        let mut rects = layout.selection_rects(range);
+        for rect in &mut rects {
+            scale_rect(rect, 1. / self.layout_scale_factor());
+            translate(rect, origin);
+        }
+        rects
+    }
+
     pub fn text_origin(&self) -> Option<[f32; 2]> {
         self.text_origin
     }
@@ -804,6 +819,7 @@ impl UiTextLayout {
 
     fn cache_key(&self, text: &str, width: f32, context: ShapeContext) -> ShapeKey {
         ShapeKey {
+            runs: Default::default(),
             text: text.to_owned(),
             width,
             font: context.font,
@@ -833,6 +849,7 @@ impl UiTextLayout {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ShapeKey {
+    runs: crate::UiTextRuns,
     text: String,
     width: f32,
     font: TextFont,
