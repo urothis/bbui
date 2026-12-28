@@ -1,4 +1,4 @@
-//! Shared material nodes for the interactive editor and its offscreen capture.
+//! Material nodes shared by the compact and full graph examples.
 use bbui::widgets::{
     ColorRamp, HsvColorEditor, NodeCategory, NodeGraph, NodeGraphTypeRegistry, NodeId, NodeModel,
     NodeSocket, NodeTypeDefinition, SocketEditorDefinition, SocketId, SocketType, WidgetEvent,

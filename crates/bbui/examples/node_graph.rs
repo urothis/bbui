@@ -4,7 +4,7 @@
 //! and use middle-drag/wheel to pan and zoom. Ctrl+A, arrows, C, N, Delete,
 //! Ctrl+Z, and Ctrl+Y edit the graph.
 
-//! Pass `-- --colors` to open just the live material from the social preview.
+//! Pass `-- --colors` to open the three-node color example.
 #[path = "node_graph/material.rs"]
 mod material;
 use bbui::prelude::*;
@@ -21,7 +21,6 @@ use bevy::window::{PrimaryWindow, WindowResolution};
 fn sample_graph(registry: &NodeGraphTypeRegistry) -> Result<NodeGraph, String> {
     let (mut graph, base_color, mix) = material::graph(registry)?;
     let compact = std::env::args().any(|arg| arg == "--colors");
-    // The preview uses the free space on the left for its wordmark.
     graph.pan = [if compact { -225. } else { -430. }, -18.];
     if compact {
         return Ok(graph);

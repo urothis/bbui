@@ -2,11 +2,11 @@
 
 `NodeGraph` stores node and socket IDs, links, viewport state, and value backed inputs. Applications register runtime definitions in `NodeGraphTypeRegistry`. The [node graph example](../crates/bbui/examples/node_graph.rs) and its [rendered preview](visuals/examples/node_graph.png) show a registered node with bottom sockets, an editable Factor input, and a BBUI checkbox in its body.
 
-## Try the preview graph
+## Try the color graph
 
-Run `cargo run --locked -p bbui --example node_graph -- --colors` to open [the interactive editor](visuals/examples/node_graph_colors.png) with the three nodes in the [social preview](../web/site/social-preview.png). Change Base Color with the HSV wheel, edit the ramp stops, and use the ramp Factor to choose where to sample it. Mix Color blends the two connected colors. Its Factor runs from A to B, and Swap inputs reverses that direction. Disconnect a cable to substitute opaque black. The swatch and hex readout update when edits commit.
+Run `cargo run --locked -p bbui --example node_graph -- --colors` to open [the interactive editor](visuals/examples/node_graph_colors.png) with three connected color nodes. Change Base Color with the HSV wheel, edit the ramp stops, and use the ramp Factor to choose where to sample it. Mix Color blends the two connected colors. Its Factor runs from A to B, and Swap inputs reverses that direction. Disconnect a cable to substitute opaque black. The swatch and hex readout update when edits commit.
 
-The editor and `cargo run --locked -p bbui --example social_preview` share [the same registered nodes, widget factories, wiring and evaluation system](../crates/bbui/examples/node_graph/material.rs). The capture adds the wordmark and writes the PNG. Omit `-- --colors` from the editor command to see the extra socket and conversion examples.
+Both editor modes share [the material definitions and evaluation system](../crates/bbui/examples/node_graph/material.rs). Omit `-- --colors` from the editor command to see the extra socket and conversion examples.
 
 ## Define types and nodes
 

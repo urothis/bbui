@@ -1,13 +1,11 @@
 //! Regenerate the repository and website share image with
 //! `cargo run --locked -p bbui --example social_preview`.
-#[path = "node_graph/material.rs"]
-mod material;
 use bbui::{
     BbuiPlugin,
-    widgets::{NodeGraphTypeRegistry, WidgetNode as N, WidgetTree},
+    widgets::{WidgetNode as N, WidgetTree},
 };
 use bbui_layout::{Rect, UiInsets, UiLayoutRoot, UiLength::Px};
-use bevy::prelude::{IntoScheduleConfigs, Update};
+use bbui_style::{Rgba, Theme};
 
 use bevy::{
     app::PluginGroup,
@@ -44,34 +42,44 @@ fn at(node: N, x: f32, y: f32, width: f32, height: f32) -> N {
             ..Default::default()
         })
 }
-fn scene(registry: &mut NodeGraphTypeRegistry) -> Result<N, String> {
-    material::register(registry)?;
-    let (graph, ..) = material::graph(registry)?;
-    Ok(N::column([
+fn scene(theme: &mut Theme) -> N {
+    let background = Rgba(0.075, 0.082, 0.105, 1.);
+    theme.surface = background;
+    theme.text = Rgba(0.96, 0.97, 1., 1.);
+    // Frame just the wheel of the native HSV editor. Its fields sit beyond
+    // the right edge of the share image.
+    let hsv = &mut theme.spacing.hsv;
+    hsv.wheel_center_x = 250.;
+    hsv.wheel_center_y = 250.;
+    hsv.wheel_outer_radius = 218.;
+    hsv.wheel_inner_radius = 172.;
+    hsv.controls_x = 570.;
+    N::column([
         at(
-            N::node_graph("", graph).with_component(bbui_core::UiZIndex(-32)),
-            0.,
-            -28.,
-            1280.,
-            668.,
+            N::label("BBUI").bold().text_size(226.),
+            82.,
+            130.,
+            620.,
+            280.,
         ),
         at(
-            N::label("BBUI").bold().text_size(151.),
-            63.,
-            185.,
-            435.,
-            185.,
+            N::label("Blender-style UI for Bevy").text_size(42.),
+            94.,
+            400.,
+            620.,
+            64.,
         ),
         at(
-            N::label("Blender-style UI for Bevy").text_size(28.5),
+            N::hsv_color("", Rgba(0.16, 0.77, 1., 1.)),
+            720.,
             70.,
-            361.,
-            430.,
-            52.,
+            880.,
+            500.,
         ),
     ])
+    .with_rect_fill(background, 0.)
     .with_width(Px(1280.))
-    .with_height(Px(640.)))
+    .with_height(Px(640.))
 }
 
 fn main() -> Result<(), String> {
@@ -94,15 +102,10 @@ fn main() -> Result<(), String> {
             .disable::<bevy::pbr::PbrPlugin>(),
     )
     .add_plugins(BbuiPlugin)
-    .init_resource::<Capture>()
-    .add_systems(
-        Update,
-        material::evaluate.after(bbui_core::UiSystems::Widgets),
-    );
+    .init_resource::<Capture>();
     app.finish();
     app.cleanup();
 
-    material::theme(&mut app.world_mut().resource_mut());
     let mut image = Image::new_target_texture(
         TARGET_WIDTH,
         TARGET_HEIGHT,
@@ -119,7 +122,7 @@ fn main() -> Result<(), String> {
         .resource_mut::<bbui_render::RenderTargetCamera>()
         .0 = Some(camera);
 
-    let root = WidgetTree::new(scene(&mut app.world_mut().resource_mut())?)
+    let root = WidgetTree::new(scene(&mut app.world_mut().resource_mut()))
         .spawn(app.world_mut(), None)
         .map_err(|e| format!("{e:?}"))?;
     app.world_mut().entity_mut(root).insert(UiLayoutRoot::new(
