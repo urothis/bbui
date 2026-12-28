@@ -42,6 +42,7 @@ pages! {
 ],
 "FOUNDATIONS"=>[
  ("foundations","Application primitives",doc!("foundations")),
+ ("live-layout","Live layout",doc!("live-layout")),
  ("effects","Text effects","A four-color GPU gradient moves across a shaped label. Reduced motion keeps the colors still.\n\n```bbui-example\neffects\n```\n\n## Usage\n\n```rust\nlet effect = UiTextEffects::gradient(colors).with_cycle(3.);\nWidgetNode::label(\"Chromatic\").with_text_effects(effect)\n```"),
  ("theme","Themes",doc!("theme")),
  ("motion","Motion",doc!("motion")),

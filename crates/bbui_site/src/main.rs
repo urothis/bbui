@@ -30,6 +30,9 @@ struct Site {
     last_scroll: Option<f32>,
     count: usize,
     list: VirtualList,
+    scale_up: bool,
+    waiting: bool,
+    timed_out: bool,
     chat: bbui::widgets::assistant::ConversationView,
     toasts: ToastCenter,
     positions: HashMap<String, f32>,
@@ -111,6 +114,9 @@ fn setup(world: &mut World) -> Result {
         active: None,
         last_scroll: None,
         count: 0,
+        scale_up: false,
+        waiting: false,
+        timed_out: false,
         list: VirtualList::new(10000, 46.),
         chat: examples::conversation(),
         toasts: ToastCenter::default(),
@@ -194,7 +200,25 @@ fn update_site(world: &mut World, s: &mut Site) {
         next = s.path.clone();
     }
     let mut go = None;
-    for action in &world.resource::<UiActions>().events {
+    let actions = world.resource::<UiActions>();
+    if s.current() == "live-layout" {
+        let waiting = actions.pending(s.window);
+        let completed = actions
+            .events
+            .iter()
+            .any(|a| a.window == s.window && a.context == "live-layout" && a.id == "scale");
+        if waiting != s.waiting || completed {
+            s.timed_out = s.waiting
+                && !waiting
+                && !completed
+                && window.focused
+                && keys.get_just_pressed().next().is_none();
+            s.waiting = waiting;
+            s.scale_up ^= completed;
+            redraw = true;
+        }
+    }
+    for action in &actions.events {
         if action.window != s.window || action.context != "site.search" || s.query.is_empty() {
             continue;
         }

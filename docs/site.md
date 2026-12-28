@@ -68,3 +68,14 @@ With the server running, exercise the meter, pinning, parent traversal, overlay 
 ```sh
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --foundations
 ```
+
+## Live layout tour
+
+[Watch the live layout recording](visuals/site/live-layout.webp). Open `#/live-layout` to compare viewport and font units, drag a selection across styled paragraphs and try a timed two-key shortcut.
+
+With the server running, capture the browser interactions and encode the frames using Pillow.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --live-layout
+python3 scripts/live_layout_tour.py
+```

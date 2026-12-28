@@ -13,6 +13,59 @@ use view::{N, Skin, art, box_of, row, text};
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let mut items = Vec::new();
     match id {
+        "live-layout" => {
+            let size = if s.scale_up { 24. } else { 15. };
+            items.push(text("Relative widths", 18., c.fg).bold());
+            for (caption, length, tint) in [
+                ("36 vw", UiUnits::vw(36.), c.accent),
+                (
+                    "16 em",
+                    UiUnits::em(16.),
+                    bbui_style::Rgba(0.52, 0.65, 1., 1.),
+                ),
+                (
+                    "18 rem",
+                    UiUnits::rem(18.),
+                    bbui_style::Rgba(0.92, 0.62, 0.39, 1.),
+                ),
+            ] {
+                let bar = box_of([], tint, 0.)
+                    .text_size(size)
+                    .with_height(Px(16.))
+                    .clamp_width(0., length, (w - 132.).max(1.));
+                items.push(row([text(caption, 15., c.fg).with_width(Px(72.)), bar]));
+            }
+            items.push(text("Select across styles", 18., c.fg).bold());
+            let g = Stroke::plain(UiKeyCode::Character('g'));
+            let sample = concat!(
+                "From **bold type** to *italics*, then `inline code` and ~~deleted words~~.\n\n",
+                "Select across paragraphs, including **café** and **β**."
+            );
+            let context = KeyContext::new("live-layout")
+                .with_timeout(std::time::Duration::from_millis(1200))
+                .bind([g, g], "scale");
+            items.push(
+                Markdown::new(sample)
+                    .selectable(92.)
+                    .with_key("live-selection")
+                    .with_component(context),
+            );
+            items.push(text("Keyboard shortcut", 18., c.fg).bold());
+            items.push(view::prose(
+                "Focus the text above and press G twice within 1.2 seconds to change the local font size.",
+                c.muted,
+            ));
+            let state = if s.waiting {
+                "G    ›    Waiting for the second G…"
+            } else if s.timed_out {
+                "Time expired    ·    Press G to try again"
+            } else if s.scale_up {
+                "G  G    ·    Local font enlarged to 24 px"
+            } else {
+                "Ready    ·    Local font 15 px"
+            };
+            items.push(box_of([text(state, 15., c.accent)], c.bg, 12.).with_width(Fill(1.)));
+        }
         "foundations" => {
             items.push(
                 N::element(Signal(12))

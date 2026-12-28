@@ -18,7 +18,7 @@ WidgetNode::row(children)
     .compact_below(480., UiLayoutMode::Column)
 ```
 
-Use absolute insets for badges outside normal flow. Give artwork one definite axis and an aspect ratio. Resolve viewport and font units with UiUnits when building the view.
+Use absolute insets for badges outside normal flow. Give artwork one definite axis and an aspect ratio. UiUnits::vw, vh, em and rem stay relative until layout. See [Live layout](live-layout.md) for an interactive example.
 
 ## Paragraphs and actions
 

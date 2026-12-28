@@ -45,6 +45,68 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--live-layout')) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await go('live-layout');
+    const dir = 'target/live-layout';
+    fs.mkdirSync(dir, {recursive:true});
+    const durations = [];
+    const capture = async (duration, delay = 130) => {
+      await wait(delay);
+      await page.screenshot({path:dir + '/' + durations.length + '.png'});
+      durations.push(duration);
+    };
+    const region = (x,y,width,height) => page.screenshot({clip:{x,y,width,height}});
+    await capture(1100, 550);
+    const original = await region(770,299,90,24);
+    for (let width = 1380; width >= 1100; width -= 20) {
+      await page.setViewportSize({width,height:880});
+      await capture(width === 1100 ? 700 : 75);
+    }
+    assert(!original.equals(await region(770,299,90,24)), 'viewport bar stayed fixed');
+    for (let width = 1120; width <= 1400; width += 20) {
+      await page.setViewportSize({width,height:880});
+      await capture(width === 1400 ? 600 : 75);
+    }
+    assert(original.equals(await region(770,299,90,24)), 'viewport bar failed to return');
+    await page.mouse.move(310,451);
+    await page.mouse.down();
+    await capture(180);
+    for (let x = 335; x <= 735; x += 25) {
+      await page.mouse.move(x,451);
+      await capture(65,65);
+    }
+    for (let x = 350; x <= 625; x += 25) {
+      await page.mouse.move(x,469);
+      await capture(80,70);
+    }
+    await page.mouse.up();
+    await page.keyboard.press('Control+c');
+    await capture(1200,350);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /bold type to italics, then inline code and deleted words\.\nSelect across paragraphs, including café and β/);
+    const status = () => region(276,613,380,38);
+    const bar = () => region(590,335,160,22);
+    const ready = await status(), small = await bar();
+    await page.keyboard.press('g');
+    await capture(1200,200);
+    const pending = await status();
+    assert(!ready.equals(pending));
+    await capture(1000,1200);
+    const expired = await status();
+    assert(!pending.equals(expired) && !ready.equals(expired));
+    assert(small.equals(await bar()));
+    await page.keyboard.press('g');
+    await capture(420,220);
+    await page.keyboard.press('g');
+    await capture(1750,350);
+    assert(!small.equals(await bar()), 'chord did not change the em bar');
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
+    fs.writeFileSync(dir + '/durations.json', JSON.stringify(durations));
+    console.log('Live layout frames', durations.length);
+    return;
+  }
   if (process.argv.includes('--foundations')) {
     await go('foundations');
     await wait(500);
@@ -182,7 +244,9 @@ async function test(browser) {
       await wait(100);
       await record(1);
     }
-    // Markdown, Widget basics, Assistant.
+    // Markdown, Widget basics, Live layout, Assistant.
+    await page.keyboard.press("ArrowDown");
+    await wait(150);
     await page.keyboard.press('ArrowDown');
     await wait(150);
     await page.keyboard.press('ArrowDown');
