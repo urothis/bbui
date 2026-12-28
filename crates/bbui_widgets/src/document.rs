@@ -103,7 +103,7 @@ impl RichText {
     }
     /// Select and copy a continuous range in a read-only text surface.
     pub fn selectable(&self, height: f32) -> N {
-        selectable(self.plain_text(), height)
+        selectable_rich(self, &Markdown::new(""), height)
     }
     pub fn view(&self, width: f32) -> N {
         self.render(&Markdown::new(""), width, 0, &mut 0)
@@ -162,35 +162,7 @@ impl RichText {
                 continue;
             }
             text.push_str(value);
-            let mut font = bbui_text::ui_default_text_font(span.size.unwrap_or(size));
-            if span.strong {
-                font.weight = bevy_text::FontWeight(700);
-            }
-            if span.emphasis {
-                font.style = bevy_text::FontStyle::Italic;
-            }
-            if let Some(face) = &span.face {
-                font.font = bevy_text::FontSource::Family(face.family.clone().into());
-                font.weight = bevy_text::FontWeight(face.weight);
-            } else if span.code {
-                font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
-            }
-            let token = if span.color.is_some() {
-                None
-            } else if span.link.is_some() || span.strong {
-                Some(Token::Accent)
-            } else if span.emphasis || span.strike {
-                Some(Token::MutedText)
-            } else {
-                None
-            };
-            runs.0.push(bbui_text::UiTextRun {
-                end: text.len(),
-                font,
-                color: span.color.or(doc.foreground),
-                token,
-                strike: span.strike,
-            });
+            runs.0.push(text_run(span, doc, size, text.len()));
             if let Some(url) = &span.link {
                 // A keyboard/accessibility target per link. Text stays in one shaped paragraph.
                 let mut link = Hyperlink::new(value, url)
@@ -222,6 +194,55 @@ impl RichText {
             .with_width(Fill(1.))
             .with_gap(0.)
     }
+}
+fn text_run(span: &TextSpan, doc: &Markdown, size: f32, end: usize) -> bbui_text::UiTextRun {
+    let mut font = bbui_text::ui_default_text_font(span.size.unwrap_or(size));
+    if span.strong {
+        font.weight = bevy_text::FontWeight(700);
+    }
+    if span.emphasis {
+        font.style = bevy_text::FontStyle::Italic;
+    }
+    if let Some(face) = &span.face {
+        font.font = bevy_text::FontSource::Family(face.family.clone().into());
+        font.weight = bevy_text::FontWeight(face.weight);
+    } else if span.code {
+        font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
+    }
+    let token = if span.color.is_some() {
+        None
+    } else if span.link.is_some() || span.strong {
+        Some(Token::Accent)
+    } else if span.emphasis || span.strike {
+        Some(Token::MutedText)
+    } else {
+        None
+    };
+    bbui_text::UiTextRun {
+        end,
+        font,
+        color: span.color.or(doc.foreground),
+        token,
+        strike: span.strike,
+    }
+}
+fn selectable_rich(rich: &RichText, doc: &Markdown, height: f32) -> N {
+    let mut text = String::new();
+    let mut runs = bbui_text::UiTextRuns::default();
+    for span in &rich.spans {
+        if span.text.is_empty() {
+            continue;
+        }
+        text.push_str(&span.text);
+        runs.0.push(text_run(span, doc, doc.size, text.len()));
+    }
+    let mut node = selectable(text, height)
+        .text_size(doc.size)
+        .with_component(runs);
+    if rich.spans.iter().any(|span| span.code) {
+        node = node.with_font_face(UiFontFace::new("DejaVu Sans Mono", 400));
+    }
+    node
 }
 fn selectable(text: String, height: f32) -> N {
     N::text_area("", text)
@@ -320,32 +341,69 @@ impl<'a> Markdown<'a> {
         self.palette = Some(palette);
         self
     }
-    /// Copy across inline styles and paragraphs in a read-only plain-text view.
+    /// One read-only shaped buffer supports continuous selection across styles and paragraphs.
+    /// Links are selectable text here. Use view for interactive navigation.
     pub fn selectable(&self, height: f32) -> N {
-        selectable(self.plain_text(), height)
+        selectable_rich(&self.selection_text(), self, height)
     }
     pub fn plain_text(&self) -> String {
-        let mut text = String::new();
+        self.selection_text().plain_text()
+    }
+    fn selection_text(&self) -> RichText {
+        let mut rich = RichText::new();
+        let mut attrs = TextSpan::default();
+        let mut stack = Vec::new();
         for event in self.events() {
-            match event {
-                Event::Text(t) | Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
-                    text.push_str(&t)
+            let mut span = attrs.clone();
+            span.text = match event {
+                Event::Start(tag) => {
+                    stack.push(attrs.clone());
+                    match tag {
+                        Tag::Strong | Tag::TableHead => attrs.strong = true,
+                        Tag::Emphasis => attrs.emphasis = true,
+                        Tag::Strikethrough => attrs.strike = true,
+                        Tag::Link { dest_url, .. } => attrs.link = Some(dest_url.into_string()),
+                        Tag::Heading { level, .. } => {
+                            attrs.strong = true;
+                            attrs.size = Some(
+                                self.size
+                                    + match level as u8 {
+                                        1 => 12.,
+                                        2 => 8.,
+                                        _ => 3.,
+                                    },
+                            );
+                        }
+                        Tag::CodeBlock(_) => attrs.code = true,
+                        _ => {}
+                    }
+                    continue;
                 }
-                Event::SoftBreak => text.push(' '),
-                Event::End(TagEnd::TableCell) => text.push('\t'),
-                Event::HardBreak
-                | Event::End(
-                    TagEnd::Paragraph
-                    | TagEnd::Item
-                    | TagEnd::Heading(_)
-                    | TagEnd::TableRow
-                    | TagEnd::TableHead
-                    | TagEnd::CodeBlock,
-                ) => text.push('\n'),
-                _ => {}
-            }
+                Event::End(tag) => {
+                    attrs = stack.pop().unwrap_or_default();
+                    match tag {
+                        TagEnd::TableCell => "\t".into(),
+                        TagEnd::Paragraph
+                        | TagEnd::Item
+                        | TagEnd::Heading(_)
+                        | TagEnd::TableRow
+                        | TagEnd::TableHead
+                        | TagEnd::CodeBlock => "\n".into(),
+                        _ => continue,
+                    }
+                }
+                Event::Text(t) | Event::InlineMath(t) | Event::DisplayMath(t) => t.into_string(),
+                Event::Code(t) => {
+                    span.code = true;
+                    t.into_string()
+                }
+                Event::SoftBreak => " ".into(),
+                Event::HardBreak => "\n".into(),
+                _ => continue,
+            };
+            rich.spans.push(span);
         }
-        text
+        rich
     }
     pub fn selectable_source(&self, height: f32) -> N {
         selectable(self.source.to_string(), height)
@@ -710,13 +768,35 @@ mod tests {
         assert_eq!(doc.blocks[2].key.as_deref(), Some("plot"));
     }
     #[test]
+    fn selectable_markdown_retains_nested_runs_and_unicode_boundaries() {
+        let doc = Markdown::new("**Bold *β***, ~~old~~ and `code`.\n\n[Next](page)");
+        let text = doc.plain_text();
+        assert_eq!(text, "Bold β, old and code.\nNext\n");
+        let node = doc.selectable(110.);
+        let runs = node.component::<bbui_text::UiTextRuns>().unwrap();
+        assert!(runs.valid_for(&text));
+        assert!(
+            runs.0
+                .iter()
+                .any(|r| r.font.weight.0 == 700 && r.font.style == bevy_text::FontStyle::Italic)
+        );
+        assert!(runs.0.iter().any(|r| r.strike));
+        let mut buffer = bbui_text::TextBuffer::new(text.clone());
+        buffer.set_selection(text.len() - 1, text.find('β').unwrap());
+        assert_eq!(buffer.copy().as_deref(), Some("β, old and code.\nNext"));
+    }
+    #[test]
     fn links_and_selection_keep_original_text() {
         let text = RichText::new()
             .text("See ")
             .link("β", "guide")
             .strong(" now");
         assert_eq!(text.plain_text(), "See β now");
-        assert!(text.selectable(60.).component::<UiReadOnly>().is_some());
+        let selected = text.selectable(60.);
+        assert!(selected.component::<UiReadOnly>().is_some());
+        let runs = selected.component::<bbui_text::UiTextRuns>().unwrap();
+        assert!(runs.valid_for(&text.plain_text()));
+        assert_eq!(runs.0[1].token, Some(Token::Accent));
         assert_eq!(
             text.view(500.).children[1]
                 .component::<Hyperlink>()

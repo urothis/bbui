@@ -86,3 +86,39 @@ pub(super) use node_graph::*;
 
 pub(super) mod text;
 pub(super) use text::*;
+
+fn apply_runs(
+    world: &World,
+    entity: Entity,
+    base_theme: &Theme,
+    primitive: Primitive,
+) -> Primitive {
+    if let Some(runs) = world.get::<bbui_text::UiTextRuns>(entity)
+        && let Primitive::TextWrapped {
+            origin,
+            text,
+            color,
+            max_width,
+            wrap,
+            style: Some(style),
+        } = &primitive
+        && runs.valid_for(text)
+    {
+        let mut runs = runs.clone();
+        for run in &mut runs.0 {
+            if let Some(token) = run.token {
+                run.color = Some(base_theme.color(token));
+            }
+        }
+        return Primitive::TextShared {
+            origin: *origin,
+            text: text.clone(),
+            color: *color,
+            max_width: *max_width,
+            wrap: *wrap,
+            style: bbui_render::SharedTextRenderStyle::with_runs(style.clone(), runs),
+        };
+    }
+
+    primitive
+}

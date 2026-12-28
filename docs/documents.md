@@ -32,7 +32,7 @@ let status = RichText::new()
 
 ## Select and copy
 
-Drag across the read-only text below and use your platform's Copy shortcut. The selection surface displays plain text so the selection can cross style boundaries.
+Drag across the read-only text below and use your platform's Copy shortcut. Formatting stays visible as you select across styles and paragraphs. Copy returns the selected text.
 
 ```bbui-example
 selection-surface
