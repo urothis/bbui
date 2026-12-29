@@ -34,7 +34,9 @@ async function test(browser) {
   // Resolve the actual clipboard value in the polling read. Under software
   // rendering the browser may deliver several input frames before the write.
   async function copiedText() {
-    const deadline = Date.now() + 8000;
+    // The 10,000-row copy needs at least 20 BBUI updates (512 rows
+    // per chunk), and software WebGPU can run at only a few fps.
+    const deadline = Date.now() + 30000;
     do {
       await wait(100);
       const value = await page.evaluate(() => navigator.clipboard.readText());
@@ -109,8 +111,8 @@ async function test(browser) {
   if (process.argv.includes('--keyboard')) {
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     async function press(key) {
-      await page.keyboard.press(key);
-      await wait(150);
+      await page.keyboard.press(key, {delay: 100});
+      await painted();
     }
     async function expectCopy(pattern) {
       await page.evaluate(() => navigator.clipboard.writeText(''));
@@ -140,7 +142,10 @@ async function test(browser) {
     await press('Shift+End');
     await expectCopy(/^Entry 00001\nThis entry.*\nEntry 00002$/);
     await press('Control+End');
-    await wait(700);
+    // Allow the virtual list to mount, measure and reveal the destination
+    // before asking for the visual start of its last line.
+    await painted();
+    await painted();
     await press('Shift+Home');
     await expectCopy(/^This entry adds a second line.*visible rows\.$/);
     await press('Control+Shift+Home');
