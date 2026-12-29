@@ -189,6 +189,15 @@ pub fn compute_layout(world: &mut World) {
     let mut processed_roots = 0;
     let mut processed_nodes = 0;
     let mut stale_entities = HashSet::new();
+    // Explicit navigation, including an offset set in the same frame as a
+    // reflow, always wins over automatic reading-position preservation.
+    let moved: HashSet<_> = input_changes
+        .iter()
+        .filter(|c| {
+            c.previous.as_ref().and_then(|i| i.scroll) != c.current.as_ref().and_then(|i| i.scroll)
+        })
+        .map(|c| c.entity)
+        .collect();
     let mut clamped_scrolls = HashSet::new();
     let mut ordered_dirty: Vec<Entity> = dirty_roots.into_iter().collect();
     ordered_dirty.sort_unstable();
@@ -205,6 +214,7 @@ pub fn compute_layout(world: &mut World) {
                 root_issues.push((root, UiLayoutIssue::MissingNode));
             } else {
                 let mut pass = LayoutPass {
+                    moved: &moved,
                     window: info.window,
                     dpi_scale: positive_or_one(info.dpi_scale),
                     visiting: Vec::new(),

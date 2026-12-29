@@ -30,11 +30,17 @@ bevy = { workspace = true, features = ["system_clipboard"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { workspace = true, features = ["android-native-activity"] }
+android_clipboard = "=0.1.0"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "=0.3.2", default-features = false, features = ["std", "UIPasteboard"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSData"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { workspace = true, default-features = false, features = ["web", "webgpu"] }
-web-sys = {version = "=0.3.107", features = ["Window","Navigator","Clipboard"]}
+web-sys = {version = "=0.3.107", features = ["Window","Navigator","Clipboard","MediaQueryList","VisualViewport","Document","HtmlTextAreaElement","HtmlElement","InputEvent","EventTarget","KeyboardEvent","PointerEvent"]}
 wasm-bindgen-futures = "=0.4.80"
+wasm-bindgen = "=0.2.130"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 image.workspace = true

@@ -103,7 +103,8 @@ pub(super) fn scroll_ancestors(world: &mut World, target: Entity, mut remaining:
     changed
 }
 
-pub(super) fn consume_scroll_delta(
+/// Consume a logical scroll displacement, returning unconsumed distance and whether geometry changed.
+pub fn consume_scroll_delta(
     world: &mut World,
     entity: Entity,
     delta: [f32; 2],

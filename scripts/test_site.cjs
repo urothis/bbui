@@ -14,7 +14,7 @@ async function test(browser) {
   const screen = process.argv.includes('--phone') ? {width:390,height:844} : {width:1920,height:1080};
   const page = await browser.newPage(visual
     ? {viewport:screen, reducedMotion:'reduce', isMobile:screen.width===390, hasTouch:screen.width===390}
-    : process.argv.includes('--playground')
+    : process.argv.includes('--playground') || process.argv.includes('--touch')
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
     : { viewport: { width: 1400, height: 880 } });
   const errors = [];
@@ -123,6 +123,79 @@ async function test(browser) {
     if (update) fs.writeFileSync(baseline,JSON.stringify(expected,null,0)+'\n');
     assert.deepEqual(differences, [], 'Review visual changes in '+dir+' '+differences.join(', '));
     assert.equal(downloads,1);
+    return;
+  }
+  if (process.argv.includes('--touch')) {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: y === undefined ? [] : [{x,y}]
+    });
+    await go('markdown');
+    await finger('touchStart', 271, 203);
+    await wait(850);
+    await painted();
+    await finger('touchEnd');
+    await painted();
+    assert.equal(new URL(page.url()).hash, '#/markdown');
+    await page.touchscreen.tap(250,152);
+    assert.equal(await copiedText(), 'Assistant');
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await finger('touchStart',315,219);
+    await painted();
+    await finger('touchMove',350,238);
+    await painted();
+    await finger('touchEnd');
+    await painted();
+    await page.touchscreen.tap(250,152);
+    assert.match(await copiedText(), /^Assistant uses the same renderer/);
+
+    // Measure actual content displacement from screenshots, independent of
+    // browser device speed. Only compare the static article below the header.
+    const sampler = await browser.newPage();
+    const sample = async () => sampler.evaluate(async data => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image,0,0);
+      const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      const rows = [];
+      for (let y=80; y<image.height; y++) {
+        let ink = 0;
+        for (let x=16; x<image.width-16; x++) ink += pixels[(y*image.width+x)*4+1];
+        rows.push(ink);
+      }
+      return rows;
+    }, (await page.screenshot()).toString('base64'));
+    async function swipe(route, reducedMotion) {
+      await page.emulateMedia({reducedMotion});
+      await go(route);
+      await painted();
+      const before = await sample();
+      await finger('touchStart',310,665);
+      await painted();
+      for (let i=1; i<=4; ++i) {
+        await finger('touchMove',310,665-50*i);
+        await wait(48);
+      }
+      await finger('touchEnd');
+      await wait(1550);
+      const after = await sample();
+      const score = d => after.slice(0,220).reduce((sum,v,i)=>sum+Math.abs(v-before[i+d]),0);
+      let best = 0;
+      for (let d=1; d<=540; ++d) if (score(d)<score(best)) best=d;
+      console.log(route, reducedMotion, 'drag 200 px, total travel', best);
+      return best;
+    }
+    assert.ok(await swipe('buttons','no-preference')>210);
+    assert.ok(Math.abs(await swipe('getting-started','reduce')-200)<=2);
+    await sampler.close();
+    assert.equal(downloads,1);
+    assert.deepEqual(errors,[]);
     return;
   }
   if (process.argv.includes('--playground')) {

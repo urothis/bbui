@@ -861,6 +861,7 @@ mod selection;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};
+pub use selection::{touch_drag, touch_handle, touch_release, touch_select};
 
 mod color_ramp;
 use color_ramp::*;

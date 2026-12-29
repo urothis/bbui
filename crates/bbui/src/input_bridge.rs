@@ -7,6 +7,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
 use bevy::input::mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
+#[cfg(test)]
 use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{CursorLeft, CursorMoved, Ime, WindowFocused};
@@ -25,11 +26,7 @@ pub struct ImeBridgeState {
     active: HashSet<Entity>,
 }
 
-#[derive(Resource, Default)]
-pub struct TouchBridgeState {
-    active: HashMap<Entity, u64>,
-    gestures: HashMap<Entity, (Vec2, Vec2, bool)>,
-}
+use crate::touch::TouchBridgeState;
 
 #[derive(SystemParam)]
 pub struct InputMessages<'w, 's> {
@@ -43,9 +40,7 @@ pub struct InputMessages<'w, 's> {
     modifiers: Local<'s, HashMap<Entity, ButtonInput<KeyCode>>>,
     ime: MessageReader<'w, 's, Ime>,
     focus: MessageReader<'w, 's, WindowFocused>,
-    touches: MessageReader<'w, 's, TouchInput>,
-    scrolls: Query<'w, 's, &'static bbui_core::UiHitBox, With<bbui_layout::UiScroll>>,
-    wheel_controls: Query<'w, 's, &'static bbui_core::UiHitBox, With<bbui_layout::UiWheelHandled>>,
+    touches: MessageReader<'w, 's, bevy::input::touch::TouchInput>,
     touch_state: ResMut<'w, TouchBridgeState>,
 }
 
@@ -68,7 +63,13 @@ pub fn bridge_bevy_input(
     mut queue: ResMut<UiInputQueue>,
 ) {
     let now = time.elapsed_secs_f64();
+    let touched: HashSet<_> = messages.touches.read().map(|t| t.window).collect();
     for event in messages.moves.read() {
+        if touched.contains(&event.window)
+            || messages.touch_state.active.contains_key(&event.window)
+        {
+            continue;
+        }
         if messages.world_pointers.hover_target(event.window).is_some() {
             continue;
         }
@@ -111,104 +112,10 @@ pub fn bridge_bevy_input(
         });
     }
     let modifiers = modifiers_for(&key_state);
-    for event in messages.touches.read() {
-        let position = event.position.to_array();
-        match event.phase {
-            TouchPhase::Started if !messages.touch_state.active.contains_key(&event.window) => {
-                messages.touch_state.active.insert(event.window, event.id);
-                let hit = |bounds: &bbui_core::UiHitBox| {
-                    bounds.window.is_none_or(|w| w == event.window) && bounds.contains(position)
-                };
-                if messages.scrolls.iter().any(hit) && !messages.wheel_controls.iter().any(hit) {
-                    messages
-                        .touch_state
-                        .gestures
-                        .insert(event.window, (event.position, event.position, false));
-                }
-                queue.push(UiInputEvent::PointerMove {
-                    window: event.window,
-                    position,
-                    time_seconds: now,
-                });
-                queue.push(UiInputEvent::PointerButtonWithModifiers {
-                    window: event.window,
-                    button: UiPointerButton::Primary,
-                    pressed: true,
-                    position,
-                    time_seconds: now,
-                    modifiers: UiModifiers::default(),
-                });
-            }
-            TouchPhase::Moved
-                if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
-            {
-                if let Some((start, last, scrolling)) =
-                    messages.touch_state.gestures.get_mut(&event.window)
-                {
-                    let delta = event.position - *last;
-                    let movement = event.position - *start;
-                    if !*scrolling && movement.y.abs() > movement.x.abs().max(8.) {
-                        *scrolling = true;
-                        queue.push(UiInputEvent::PointerCancel {
-                            window: event.window,
-                        });
-                    }
-                    *last = event.position;
-                    if *scrolling {
-                        queue.push(UiInputEvent::Wheel {
-                            window: event.window,
-                            position: start.to_array(),
-                            delta: [0., delta.y],
-                            unit: UiWheelUnit::Pixels,
-                            modifiers: UiModifiers::default(),
-                        });
-                        continue;
-                    }
-                }
-                queue.push(UiInputEvent::PointerMove {
-                    window: event.window,
-                    position,
-                    time_seconds: now,
-                });
-            }
-            TouchPhase::Ended
-                if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
-            {
-                if messages
-                    .touch_state
-                    .gestures
-                    .get(&event.window)
-                    .is_some_and(|g| g.2)
-                {
-                    messages.touch_state.active.remove(&event.window);
-                    messages.touch_state.gestures.remove(&event.window);
-                    continue;
-                }
-                queue.push(UiInputEvent::PointerButtonWithModifiers {
-                    window: event.window,
-                    button: UiPointerButton::Primary,
-                    pressed: false,
-                    position,
-                    time_seconds: now,
-                    modifiers: UiModifiers::default(),
-                });
-                messages.touch_state.active.remove(&event.window);
-                messages.touch_state.gestures.remove(&event.window);
-            }
-            TouchPhase::Canceled
-                if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
-            {
-                queue.push(UiInputEvent::PointerCancel {
-                    window: event.window,
-                });
-                messages.touch_state.active.remove(&event.window);
-                messages.touch_state.gestures.remove(&event.window);
-            }
-            _ => {}
-        }
-    }
     for event in messages.buttons.read() {
-        if messages.touch_state.active.contains_key(&event.window) {
+        if touched.contains(&event.window)
+            || messages.touch_state.active.contains_key(&event.window)
+        {
             continue;
         }
         if messages.world_pointers.hover_target(event.window).is_some()
@@ -242,6 +149,7 @@ pub fn bridge_bevy_input(
         });
     }
     for event in messages.wheels.read() {
+        messages.touch_state.stop(event.window);
         let Ok(window) = windows.get(event.window) else {
             continue;
         };
@@ -416,10 +324,14 @@ pub fn bridge_bevy_input(
     }
     for event in messages.focus.read() {
         if !event.focused {
+            #[cfg(target_arch = "wasm32")]
+            if crate::keyboard::web::owns_focus(event.window) {
+                continue;
+            }
             messages.modifiers.remove(&event.window);
             ime_state.active.remove(&event.window);
             messages.touch_state.active.remove(&event.window);
-            messages.touch_state.gestures.remove(&event.window);
+            messages.touch_state.cancel(event.window);
             queue.push(UiInputEvent::WindowBlur {
                 window: event.window,
             });
@@ -457,7 +369,8 @@ mod tests {
             .init_resource::<CursorCaptureState>()
             .add_systems(
                 Update,
-                bridge_bevy_input
+                (crate::touch::bridge_touch, bridge_bevy_input)
+                    .chain()
                     .in_set(UiSystems::Input)
                     .before(bbui_core::process_ui_input),
             );
@@ -570,7 +483,8 @@ mod tests {
             .init_resource::<CursorCaptureState>()
             .add_systems(
                 Update,
-                bridge_bevy_input
+                (crate::touch::bridge_touch, bridge_bevy_input)
+                    .chain()
                     .in_set(UiSystems::Input)
                     .before(bbui_core::process_ui_input),
             );
@@ -636,9 +550,13 @@ mod tests {
         }
         app.update();
         let events = &app.world().resource::<UiRoutedEvents>().events;
-        assert!(events.iter().any(
-            |e| matches!(e,UiRoutedEvent::Wheel{target:t,delta,..} if *t==target && delta[1]==-30.)
-        ));
+        assert_eq!(
+            app.world()
+                .get::<bbui_layout::UiScroll>(target)
+                .unwrap()
+                .offset,
+            [0., 30.]
+        );
         assert!(
             !events
                 .iter()

@@ -1,8 +1,11 @@
-//! Fulfill one-shot widget clipboard requests through Bevy's desktop clipboard.
+//! Fulfill one-shot widget clipboard requests through the platform clipboard.
 
 use bbui_core::{UiFocus, UiInputEvent, UiInputQueue};
 use bbui_widgets::actions::{ClipboardRequest, ClipboardRequestQueue};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use bevy::clipboard::Clipboard;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+mod mobile;
 use bevy::prelude::*;
 
 #[derive(Default)]
@@ -17,7 +20,7 @@ pub fn process_clipboard_requests(
     mut feedback: Local<CopyFeedback>,
     mut buttons: Query<&mut bbui_widgets::Button>,
     mut requests: ResMut<ClipboardRequestQueue>,
-    mut clipboard: ResMut<Clipboard>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))] mut clipboard: ResMut<Clipboard>,
     focus: Res<UiFocus>,
     mut input: ResMut<UiInputQueue>,
 ) {
@@ -47,7 +50,13 @@ pub fn process_clipboard_requests(
     for request in requests.drain() {
         match request {
             ClipboardRequest::CopyCode { target, text } => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                replies.push((target, mobile::write(text)));
+                #[cfg(not(any(
+                    target_arch = "wasm32",
+                    target_os = "android",
+                    target_os = "ios"
+                )))]
                 replies.push((target, clipboard.set_text(text).is_ok()));
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -72,6 +81,9 @@ pub fn process_clipboard_requests(
                 }
             }
             ClipboardRequest::Write(text) => {
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                mobile::write(text);
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if let Err(error) = clipboard.set_text(text) {
                     warn!("BBUI clipboard write failed: {error}");
                 }
@@ -84,6 +96,11 @@ pub fn process_clipboard_requests(
                 else {
                     continue;
                 };
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                if let Some(text) = mobile::read().filter(|text| !text.is_empty()) {
+                    input.push(UiInputEvent::Text { window, text });
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 match clipboard.fetch_text().poll_result() {
                     Some(Ok(text)) if !text.is_empty() => {
                         input.push(UiInputEvent::Text { window, text })

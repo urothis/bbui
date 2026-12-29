@@ -500,3 +500,52 @@ pub(super) fn nested_scroll_clips_translate_descendant_hitboxes_together() {
 
 #[path = "flow_and_scroll/scroll_input.rs"]
 mod scroll_input;
+
+#[test]
+fn preserve_visible_row_across_preceding_reflow_but_honor_navigation() {
+    let mut app = App::new();
+    app.add_plugins((CorePlugin, LayoutPlugin));
+    let w = app.world_mut().spawn_empty().id();
+    let pane = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            UiLayoutNode::column(0.),
+            UiScroll::at(0., 75.),
+            UiLayoutRoot::new(w, Rect::new(0., 0., 100., 100.), 1.),
+        ))
+        .id();
+    let rows: Vec<_> = (0..7)
+        .map(|_| {
+            let e = app
+                .world_mut()
+                .spawn((
+                    UiNode,
+                    UiLayoutNode::leaf(UiLength::Px(80.), UiLength::Px(50.)),
+                ))
+                .id();
+            set_parent(app.world_mut(), e, pane).unwrap();
+            e
+        })
+        .collect();
+    app.update();
+    let y = app.world().get::<UiLayoutResult>(rows[1]).unwrap().rect.y;
+    assert_eq!(y, -25.);
+    for height in [110., 40.] {
+        app.world_mut()
+            .get_mut::<UiLayoutNode>(rows[0])
+            .unwrap()
+            .size
+            .height = UiLength::Px(height);
+        app.update();
+        assert_eq!(app.world().get::<UiHitBox>(rows[1]).unwrap().rect.y, y);
+    }
+    app.world_mut().get_mut::<UiScroll>(pane).unwrap().offset[1] = 115.;
+    app.world_mut()
+        .get_mut::<UiLayoutNode>(rows[0])
+        .unwrap()
+        .size
+        .height = UiLength::Px(80.);
+    app.update();
+    assert_eq!(app.world().get::<UiScroll>(pane).unwrap().offset[1], 115.);
+}
