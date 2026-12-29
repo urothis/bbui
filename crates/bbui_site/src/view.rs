@@ -16,7 +16,7 @@ pub struct Skin {
     pub line: Rgba,
     pub kind: ThemeKind,
 }
-fn rgb(n: u32) -> Rgba {
+pub fn rgb(n: u32) -> Rgba {
     Rgba(
         ((n >> 16) & 255) as f32 / 255.,
         ((n >> 8) & 255) as f32 / 255.,
@@ -155,88 +155,94 @@ fn sidebar(s: &Site, c: &Skin) -> N {
 }
 fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     let intro=N::column([
-        text("BEVY    /    RUST    /    WEBGPU",12.,c.accent),
-        text("BBUI",if w<500.{52.}else{72.},c.fg),
-        prose("Build interfaces in Rust. Compose native controls, editors and procedural visuals in one Bevy application.",c.fg),
-        N::action_row([
-            c.button("Get started","go:getting-started",true).with_height(Px(40.)),
-            c.link("Widgets","widgets").with_height(Px(40.))
-        ])
-    ]).with_gap(10.).with_width(Fill(1.));
-    let hero = if w > 668. {
-        let width = (w * 0.52).min(530.);
-        row([
-            intro,
-            art(s, width * 0.72)
-                .with_width(Px(width))
-                .with_height(UiLength::Auto)
-                .aspect_ratio(1., 0.72),
-        ])
-        .with_gap(28.)
-        .with_height(Px((width * 0.72).max(275.)))
+        text("BBUI   /   RUST + BEVY",13.,c.accent).bold(),
+        text("Build your first UI",if w<500.{32.}else{46.},c.fg).bold(),
+        prose("Start with a button. Connect it to a counter, arrange the controls and turn them into a working screen.",c.muted),
+        row([c.button("Get started","go:getting-started",true).with_height(Px(40.)),c.link("Browse examples","feature-inventory").with_height(Px(40.))]),
+    ]).with_width(Fill(1.)).with_gap(14.);
+    let demo = N::column([
+        text("TRY IT    /    COUNTER", 12., c.accent),
+        examples::preview("buttons", s, c, if w > 920. { w * 0.46 } else { w }),
+        prose(
+            "Click Add, then edit the increment. The new value applies on your next click.",
+            c.muted,
+        ),
+    ])
+    .with_gap(12.)
+    .with_width(if w > 920. { Px(w * 0.46) } else { Fill(1.) });
+    let mut nodes = vec![
+        if w > 920. {
+            N::row([intro, demo]).with_width(Fill(1.)).with_gap(38.)
+        } else {
+            N::column([intro, demo]).with_gap(26.)
+        },
+        box_of([], c.line, 0.).with_height(Px(1.)),
+        text("Learning path", 26., c.fg),
+    ];
+    let steps = [
+        (
+            "01",
+            "Make a counter",
+            "buttons",
+            "Give a button a stable key and handle the click.",
+        ),
+        (
+            "02",
+            "Arrange controls",
+            "layout",
+            "Compare a row with a column. Adjust spacing.",
+        ),
+        (
+            "03",
+            "Read input",
+            "inputs",
+            "Keep user edits as the screen changes.",
+        ),
+        (
+            "04",
+            "Give feedback",
+            "motion",
+            "Use progress, motion and messages.",
+        ),
+        (
+            "05",
+            "Build a screen",
+            "workspace",
+            "Combine panels, tabs and commands.",
+        ),
+        (
+            "06",
+            "Scale it up",
+            "performance",
+            "Explore a list of 10,000 records.",
+        ),
+    ];
+    let cols = if w > 870. {
+        3
+    } else if w > 560. {
+        2
     } else {
-        N::column([intro, art(s, (w * 0.72).min(350.))]).with_gap(18.)
+        1
     };
-    let mut cards = vec![];
-    for (n, path, desc, ink) in [
-        (
-            "01   Ornaments",
-            "ornament",
-            "Grow a seeded botanical pattern on the GPU.",
-            c.accent,
-        ),
-        (
-            "02   EVA",
-            "eva",
-            "Watch a signal travel through a hex field.",
-            if s.light {
-                rgb(0x993900)
-            } else {
-                rgb(0xffad68)
-            },
-        ),
-        (
-            "03   LCARS",
-            "lcars",
-            "Try a console with curved rails and command keys.",
-            if s.light {
-                rgb(0x6942ab)
-            } else {
-                rgb(0xc1a6ff)
-            },
-        ),
-    ] {
-        cards.push(
+    for chunk in steps.chunks(cols) {
+        let cards = chunk.iter().map(|&(i, title, path, desc)| {
             box_of(
                 [
-                    text(n, 20., ink),
+                    text(i, 14., c.accent).bold(),
+                    text(title, 21., c.fg),
                     prose(desc, c.muted),
-                    N::column([]).with_height(Fill(1.)),
-                    c.link("Open example", path)
-                        .with_style(style(ink, c.bg, 14., 5.)),
+                    c.link("Open lesson", path)
+                        .with_style(style(c.accent, c.bg, 14., 6.)),
                 ],
                 c.panel,
                 18.,
             )
-            .with_width(Fill(1.)),
-        );
+            .with_width(Fill(1.))
+        });
+        nodes.push(N::row(cards).with_width(Fill(1.)).with_gap(14.));
     }
-    vec![
-        hero,
-        box_of([], c.line, 0.).with_height(Px(1.)),
-        text("Live examples", 26., c.fg),
-        if w > 660. {
-            N::row(cards).with_gap(14.)
-        } else {
-            N::column(cards).with_gap(10.)
-        },
-        text("Try the controls", 25., c.fg),
-        examples::preview("selection", s, c, w),
-        prose(
-            "This whole window runs on BBUI. Choose a topic in the sidebar or use Ctrl K to search.",
-            c.muted,
-        ),
-    ]
+    nodes.push(prose("BBUI draws this entire window, including the examples and code blocks. Search with Ctrl K or Cmd K.",c.muted));
+    nodes
 }
 pub fn tree(s: &mut Site) -> WidgetTree {
     let c = Skin::new(s.light);

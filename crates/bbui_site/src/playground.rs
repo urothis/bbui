@@ -26,11 +26,16 @@ impl Field {
     }
 }
 mod schema;
+mod share;
 use schema::schema;
 
 #[derive(Default)]
 pub struct Playgrounds {
     open: Option<String>,
+    filter: String,
+    reference: bool,
+    share: bool,
+    last_route: String,
     pages: HashMap<String, HashMap<String, Values>>,
 }
 #[derive(Default)]
@@ -70,6 +75,14 @@ impl<'a> Settings<'a> {
             _ => "",
         }
     }
+    pub fn accent(self) -> bbui_style::Rgba {
+        let hex = self.text("Accent hex").trim_start_matches('#');
+        view::rgb(if hex.len() == 6 {
+            u32::from_str_radix(hex, 16).unwrap_or(0x79e5cf)
+        } else {
+            0x79e5cf
+        })
+    }
     pub fn snippet(self) -> String {
         // Substitute into the original template only. User text may itself contain braces.
         let mut out = String::new();
@@ -96,6 +109,14 @@ impl<'a> Settings<'a> {
     }
 }
 impl Playgrounds {
+    pub fn route_changed(&self, raw: &str) -> bool {
+        raw != self.last_route
+    }
+
+    pub fn open(&self, page: &str, id: &str) -> bool {
+        self.open.as_deref() == Some(&format!("{page}/{id}"))
+    }
+
     pub fn settings(&self, page: &str, id: &str) -> Settings<'_> {
         let (fields, template) = schema(id);
         Settings {
@@ -119,7 +140,8 @@ impl Playgrounds {
     }
     pub fn handle(&mut self, world: &World, event: &WidgetEvent) -> bool {
         let target = match event {
-            WidgetEvent::Activated { target }
+            WidgetEvent::HsvColorCommitted { target, .. }
+            | WidgetEvent::Activated { target }
             | WidgetEvent::TextChanged { target, .. }
             | WidgetEvent::ValueChanged { target, .. }
             | WidgetEvent::NumericChanging { target, .. }
@@ -137,8 +159,32 @@ impl Playgrounds {
             return false;
         };
         if action == "toggle" {
+            self.share = false;
+            self.reference = false;
+            self.filter.clear();
             self.open = (self.open.as_deref() != Some(key)).then(|| key.to_owned());
             return true;
+        }
+        match action {
+            "filter" => {
+                if let Some(field) = world.get::<TextField>(target) {
+                    self.filter.clone_from(&field.text);
+                }
+                return true;
+            }
+            "reference" => {
+                self.reference = !self.reference;
+                return true;
+            }
+            "share" => {
+                self.share = !self.share;
+                return true;
+            }
+            "reset" => {
+                self.filter.clear();
+                self.share = false;
+            }
+            _ => {}
         }
         let demos = self.pages.entry(page.into()).or_default();
         if action == "reset" {
@@ -152,6 +198,22 @@ impl Playgrounds {
             return false;
         };
         let values = demos.entry(id.into()).or_default();
+        if action == "wheel"
+            && label == "Accent hex"
+            && let Some(color) = world.get::<bbui::widgets::HsvColorEditor>(target)
+        {
+            let bbui_style::Rgba(r, g, b, _) = color.color();
+            values.strings.insert(
+                label.into(),
+                format!(
+                    "{:02x}{:02x}{:02x}",
+                    (r * 255.).round() as u8,
+                    (g * 255.).round() as u8,
+                    (b * 255.).round() as u8
+                ),
+            );
+            return true;
+        }
         let current = values
             .numbers
             .get(label)
@@ -186,7 +248,7 @@ impl Playgrounds {
         values.numbers.insert(label.into(), next);
         true
     }
-    pub fn controls(&self, page: &str, id: &str, c: &Skin, width: f32) -> N {
+    pub fn controls(&self, page: &str, id: &str, c: &Skin, width: f32, pinned: bool) -> N {
         let key = format!("{page}/{id}");
         let open = self.open.as_deref() == Some(&key);
         let mut buttons = vec![
@@ -204,9 +266,31 @@ impl Playgrounds {
                     .with_height(Px(36.)),
             );
         }
+        if open {
+            buttons.push(
+                c.button("Share", &format!("demo:share:{key}"), self.share)
+                    .with_height(Px(36.)),
+            );
+        }
         let mut panel = vec![row(buttons).with_height(Px(36.))];
         if open {
             let settings = self.settings(page, id);
+            if self.share {
+                let url = format!("{}#/{}", browser::base(), self.shared_path(page, id));
+                panel.push(view::prose(
+                    "This link includes your edited text and settings.",
+                    c.muted,
+                ));
+                panel.push(CodeBlock::new("url", url).responsive());
+            }
+            if settings.fields.len() > 8 {
+                panel.push(
+                    N::text_field_with_placeholder("Filter properties", self.filter.clone())
+                        .with_key(format!("demo:filter:{key}"))
+                        .with_width(Fill(1.))
+                        .with_height(Px(36.)),
+                );
+            }
             let columns = if width >= 900. {
                 3
             } else if width >= 570. {
@@ -219,8 +303,16 @@ impl Playgrounds {
                 .fields
                 .iter()
                 .copied()
-                .filter(|f| f.label() != "Design")
+                .filter(|f| {
+                    f.label() != "Design"
+                        && f.label()
+                            .to_lowercase()
+                            .contains(&self.filter.to_lowercase())
+                })
                 .collect();
+            if fields.is_empty() {
+                panel.push(view::prose("No matching properties", c.muted));
+            }
             for group in fields.chunks(columns) {
                 let mut cells = vec![];
                 for &field in group {
@@ -277,7 +369,44 @@ impl Playgrounds {
                 }
                 panel.push(row(cells).with_height(Px(36.)));
             }
-            panel.push(CodeBlock::new("rust", settings.snippet()).responsive());
+            if id == "theme" && self.filter.is_empty() {
+                panel.push(
+                    N::hsv_color("Accent", settings.accent())
+                        .with_key(format!("demo:wheel:{key}/Accent hex"))
+                        .with_height(Px(if width < 432. { 376. } else { 244. }))
+                        .with_width(Fill(1.))
+                        .text_size(13.),
+                );
+            }
+            if !pinned {
+                panel.push(CodeBlock::new("rust", settings.snippet()).responsive());
+            }
+            panel.push(bbui::widgets::document::disclosure(
+                "property reference",
+                &format!("demo:reference:{key}"),
+                self.reference,
+                || {
+                    let mut entries = vec![
+                        N::text_field_with_placeholder("Filter properties", self.filter.clone())
+                            .with_key(format!("demo:filter:{key}/reference"))
+                            .with_width(Fill(1.))
+                            .with_height(Px(36.)),
+                    ];
+                    for field in &fields {
+                        let description = match field {
+                            Range(_, min, v, max) => format!("{min} to {max}   ·   default {v}"),
+                            Flag(_, v) => format!("On or off   ·   default {v}"),
+                            Input(_, v) => format!("Text   ·   {v}"),
+                            Choice(_, v) => v.join("   /   "),
+                        };
+                        entries.push(view::prose(
+                            format!("{}    {description}", field.label()),
+                            c.muted,
+                        ));
+                    }
+                    N::column(entries).with_gap(8.).with_width(Fill(1.))
+                },
+            ));
         }
         N::column(panel)
             .with_gap(10.)
@@ -319,9 +448,9 @@ mod tests {
         for page in catalog::PAGES {
             let mut ids = Vec::new();
             if page.path.is_empty() {
-                ids.push("selection");
-            } else if let Some(id) = document::page_demo(page.path) {
-                ids.push(id);
+                ids.push("buttons");
+            } else if page.path == "feature-inventory" {
+                continue;
             }
             ids.extend(
                 page.source

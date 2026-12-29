@@ -21,6 +21,16 @@ bar.with_progress_style(style).with_height(UiLength::Px({Bar height}.0))"#;
 type Schema = (&'static [Field], &'static str);
 pub(super) fn schema(id: &str) -> Schema {
     match id {
+        "layout" => (
+            &[
+                Flag("Stack", false),
+                Range("Gap", 0, 12, 28),
+                Range("Padding", 0, 16, 28),
+                Range("Radius", 0, 8, 24),
+            ],
+            r#"let group = if {Stack} { WidgetNode::column(controls) } else { WidgetNode::row(controls) };
+group.with_gap({Gap}.).with_padding(UiEdges::all({Padding}.)).with_rect_fill(background, {Radius}.)"#,
+        ),
         "buttons" => (
             &[
                 Range("Increment", 1, 1, 20),
@@ -449,12 +459,12 @@ host.with_height(UiLength::Px({Pane height}.))"#,
                 Range("Corner radius", 0, 8, 24),
                 Range("Text size", 12, 16, 24),
                 Range("Height", 38, 54, 80),
-                Choice("Accent", &["Mint", "Blue", "Gold", "Rose"]),
+                Input("Accent hex", "79e5cf"),
                 Input("Label", "Add one"),
                 Flag("Enabled", true),
             ],
             r#"theme.corner_radius = {Corner radius}.;
-let accent = "{Accent}";
+let accent = u32::from_str_radix({Accent hex}.trim_start_matches('#'), 16)?;
 WidgetNode::button({Label}).text_size({Text size}.).with_height(UiLength::Px({Height}.)).with_enabled({Enabled})"#,
         ),
         "accessibility" => (
@@ -473,13 +483,13 @@ WidgetNode::button({Label}).text_size({Text size}.).with_height(UiLength::Px({He
             &[
                 Range("Panel width", 180, 240, 260),
                 Range("Height", 100, 120, 240),
-                Range("Padding", 0, 8, 16),
+                Range("Yaw", -65, 25, 65),
                 Input("Action", "Activate"),
                 Flag("Enabled", true),
             ],
             r#"surface.resolution = UVec2::new({Panel width}, {Height});
 let action = WidgetNode::button({Action}).with_enabled({Enabled});
-panel.with_padding(UiEdges::all({Padding}.))"#,
+let rotation = Quat::from_rotation_y(({Yaw}_f32).to_radians());"#,
         ),
         "architecture" | "widget-packages" => (
             &[

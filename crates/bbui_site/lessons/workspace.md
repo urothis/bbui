@@ -1,0 +1,20 @@
+Drag the divider to resize panes. Switch tabs or drag a tab into another pane to rearrange the workspace.
+
+```bbui-example
+workspace
+```
+
+## Start with a tab group
+
+Give each pane a permanent ID and register its content separately. A group remembers which pane is active.
+
+```rust
+let group = TabGroup::new("editor", vec!["scene".into(), "layers".into()]);
+let layout = WorkspaceLayout::new(DockNode::Tabs(group));
+```
+
+![The highlighted region previews the drop target.](workspace-drop)
+
+```bbui-detail
+Save a layout|Persist the layout and register the same pane IDs when restoring. Keep the content of each editor in application state.
+```

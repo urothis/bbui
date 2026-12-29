@@ -42,26 +42,12 @@ pub fn link(path: &str, url: &str) -> String {
     )
 }
 
-pub(super) fn page_demo(path: &str) -> Option<&str> {
-    match path {
-        "ornament" | "eva" | "lcars" | "node-graph" | "modal-dialog" | "exact-numbers"
-        | "motion" | "toasts" | "assistant" | "terminal" | "commands" | "theme" | "chrome"
-        | "shortcuts" | "accessibility" | "workspace" | "world-space" | "architecture"
-        | "performance" | "invalidation" | "widget-packages" => Some(path),
-        "feature-inventory" => Some("commands"),
-        "widgets" => Some("buttons"),
-        _ => None,
-    }
-}
-
 pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<Heading>) -> Vec<N> {
     let mut out = vec![
         text(p.section, 12., c.accent),
         text(p.title, if w < 490. { 27. } else { 38. }, c.fg),
     ];
-    if let Some(id) = page_demo(p.path) {
-        out.push(examples::preview(id, s, c, w));
-    }
+
     let mut md = Markdown::new(p.source).with_heading_anchors(true);
     md.hide_title = true;
     md.foreground = Some(c.fg);
@@ -71,10 +57,67 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
             language: "bbui-example",
             source,
         } => Some(examples::preview(source.trim(), s, c, w)),
+        Embed::Fence {
+            language: "bbui-detail",
+            source,
+        } => {
+            let (label, body) = source.trim().split_once('|')?;
+            let key = format!("detail:{}/{label}", p.path);
+            Some(bbui::widgets::document::disclosure(
+                label,
+                &key,
+                s.expanded.contains(&key),
+                || view::prose(body, c.muted),
+            ))
+        }
+        Embed::Fence {
+            language: "bbui-program",
+            ..
+        } => {
+            let key = format!("detail:{}/program", p.path);
+            Some(bbui::widgets::document::disclosure(
+                "complete counter program",
+                &key,
+                s.expanded.contains(&key),
+                || CodeBlock::new("rust", include_str!("../examples/counter.rs")).responsive(),
+            ))
+        }
+        Embed::Image { url, alt } => {
+            let key = format!("detail:{}/{url}", p.path);
+            Some(
+                s.images
+                    .get(url)?
+                    .view(alt, &key, w, s.expanded.contains(&key)),
+            )
+        }
         _ => None,
     });
     *toc = document.headings;
     out.extend(document.blocks);
+    if let Some(variants) = examples::variants(p.path, c, w) {
+        out.push(text("Compare variants", 20., c.fg).bold());
+        out.push(variants);
+    }
+    if p.path == "feature-inventory" {
+        out.extend(learn::gallery(s, c, w));
+    }
+    if let Some(index) = PAGES.iter().position(|v| v.path == p.path) {
+        let mut nav = vec![];
+        if let Some(previous) = index.checked_sub(1).and_then(|i| PAGES.get(i)) {
+            nav.push(c.link(&format!("Back   ·   {}", previous.title), previous.path));
+        }
+        if let Some(next) = PAGES.get(index + 1) {
+            nav.push(
+                c.link(&format!("Next   ·   {}", next.title), next.path)
+                    .with_style(view::style(c.accent, c.selected, 14., 6.)),
+            );
+        }
+        out.push(if w < 540. {
+            N::column(nav).with_gap(8.)
+        } else {
+            view::row(nav)
+        });
+    }
     out
 }
 

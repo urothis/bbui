@@ -11,6 +11,15 @@ mod web {
         }
         false
     }
+    pub fn base() -> String {
+        web_sys::window()
+            .and_then(|w| w.location().href().ok())
+            .unwrap_or_default()
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
     pub fn route() -> String {
         web_sys::window()
             .and_then(|w| w.location().hash().ok())
@@ -57,6 +66,9 @@ mod web {
 pub use web::*;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
+    pub fn base() -> String {
+        String::new()
+    }
     pub fn shortcut() -> bool {
         false
     }

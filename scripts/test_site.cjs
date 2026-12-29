@@ -10,7 +10,11 @@ const documents = process.argv.includes('--documents');
 const capture = process.argv.includes('--capture');
 
 async function test(browser) {
-  const page = await browser.newPage(process.argv.includes('--playground')
+  const visual = process.argv.includes('--desktop') || process.argv.includes('--phone');
+  const screen = process.argv.includes('--phone') ? {width:390,height:844} : {width:1920,height:1080};
+  const page = await browser.newPage(visual
+    ? {viewport:screen, reducedMotion:'reduce', isMobile:screen.width===390, hasTouch:screen.width===390}
+    : process.argv.includes('--playground')
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
     : { viewport: { width: 1400, height: 880 } });
   const errors = [];
@@ -70,6 +74,56 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (visual) {
+    // Compare low-resolution ink coverage across the article, excluding navigation.
+    // Area averages tolerate small font rasterization and GPU differences.
+    const baseline = 'scripts/site-visuals-' + screen.width + '.json';
+    const update = process.argv.includes('--update');
+    const expected = update ? {} : JSON.parse(fs.readFileSync(baseline, 'utf8'));
+    const dir = 'target/site-visuals/';
+    fs.mkdirSync(dir, {recursive:true});
+    const differences = [];
+    const sampler = await browser.newPage();
+    for (const route of routes.keys()) {
+      if (route) await go(route);
+      await painted();
+      await painted();
+      if (route === 'ornament' || route === 'performance') await wait(900);
+      const file = screen.width + '-' + (route || 'home') + '.png';
+      const png = await page.screenshot({path:dir+file});
+      const sample = await sampler.evaluate(async data => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        const w = canvas.width = image.width;
+        const h = canvas.height = image.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image,0,0);
+        const pixels = ctx.getImageData(0,0,w,h).data;
+        const left = w > 1000 ? 240 : 12;
+        const tiles = Array(8*16).fill(0);
+        for (let y=80;y<h;y++) for(let x=left;x<w-left;x++) {
+          const cell = Math.floor((y-80)*16/(h-80))*8 + Math.floor((x-left)*8/(w-2*left));
+          tiles[cell] += Math.min(180,Math.max(0,pixels[(y*w+x)*4+1]-19));
+        }
+        return tiles.map(v=>Math.round(v*128/((w-2*left)*(h-80))));
+      },png.toString('base64'));
+      assert(sample.some(v=>v>6), file + ' has no visible content');
+      if (update) expected[route] = sample;
+      else {
+        assert.equal(expected[route]?.length, sample.length, file + ' needs a baseline');
+        const delta = sample.reduce((sum,v,i)=>sum+Math.abs(v-expected[route][i]),0);
+        if (delta > Math.max(95, sample.reduce((a,b)=>a+b,0)*0.23)) differences.push(file);
+      }
+      assert.deepEqual(errors, []);
+    }
+    await sampler.close();
+    if (update) fs.writeFileSync(baseline,JSON.stringify(expected,null,0)+'\n');
+    assert.deepEqual(differences, [], 'Review visual changes in '+dir+' '+differences.join(', '));
+    assert.equal(downloads,1);
+    return;
+  }
   if (process.argv.includes('--playground')) {
     await page.context().grantPermissions(['clipboard-read','clipboard-write']);
     await go('buttons');
@@ -611,17 +665,11 @@ async function test(browser) {
     await record(8);
     await page.keyboard.press('Control+k');
     await wait(300);
-    for (const c of 'markdown') {
+    for (const c of 'assistant') {
       await page.keyboard.type(c);
       await wait(100);
       await record(1);
     }
-    // Markdown, Widget basics, Live layout, Assistant.
-    await page.keyboard.press("ArrowDown");
-    await wait(150);
-    await page.keyboard.press('ArrowDown');
-    await wait(150);
-    await page.keyboard.press('ArrowDown');
     await wait(350);
     await shot('document-search');
     await record(6);
@@ -642,7 +690,7 @@ async function test(browser) {
   if (capture) {
     await record(26);
     await shot('home');
-    for (const [route, count] of [['eva', 17], ['lcars', 12], ['ornament', 28]]) {
+    for (const [route, count] of [['buttons', 17], ['layout', 12], ['inputs', 28]]) {
       await go(route);
       await record(count);
       await shot(route);

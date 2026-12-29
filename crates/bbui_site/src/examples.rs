@@ -22,7 +22,86 @@ use bbui_eva::{
 use bbui_lcars::{Corner, LcarsTheme};
 use view::{N, Skin, art, box_of, row, text};
 
+/// Let the reader compare real controls without changing the configured example.
+pub fn variants(id: &str, c: &Skin, w: f32) -> Option<N> {
+    let nodes = match id {
+        "buttons" => vec![
+            c.button("Add 1", "increment", true),
+            c.button("Reset", "reset", false)
+                .with_style(view::style(c.fg, c.line, 14., 6.)),
+            c.button("Disabled", "inactive", true).with_enabled(false),
+        ],
+        "inputs" => vec![
+            N::text_field_with_placeholder("Empty field", ""),
+            N::text_field_with_placeholder("Name", "Garden"),
+            N::text_field_with_placeholder("Disabled", "Locked").with_enabled(false),
+        ],
+        "selection" => [
+            ChoiceTabsVariant::Pill,
+            ChoiceTabsVariant::Outline,
+            ChoiceTabsVariant::Underline,
+        ]
+        .into_iter()
+        .map(|variant| N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0).with_variant(variant)))
+        .collect(),
+        "sliders" => vec![
+            N::slider_range("Volume", 0.4, 0., 1., 0.1),
+            N::slider_range("Volume", 0.4, 0., 1., 0.1).with_role("filled-slider"),
+        ],
+        "motion" => vec![
+            N::progress(0.6),
+            N::progress(0.6).with_progress_style(ProgressStyle::solid(c.accent).with_segments(10)),
+            N::indeterminate_progress(),
+        ],
+        "layout" => vec![
+            N::row([N::label("A"), N::label("B")]).with_gap(12.),
+            N::column([N::label("A"), N::label("B")]).with_gap(2.),
+        ],
+        "theme" => vec![
+            N::switch("Notifications", true),
+            N::checkbox("Auto save", true),
+        ],
+        _ => return None,
+    };
+    let nodes = nodes.into_iter().enumerate().map(|(i, child)| {
+        child
+            .with_key(format!(
+                "variant-{i}|{}",
+                match (id, i) {
+                    ("buttons", 0) => "increment",
+                    ("buttons", 1) => "reset",
+                    _ => "sample",
+                }
+            ))
+            .with_width(Fill(1.))
+            .with_height(Px(44.))
+    });
+    Some(
+        box_of(
+            [if w < 600. {
+                N::column(nodes).with_gap(10.)
+            } else {
+                row(nodes)
+            }],
+            c.panel,
+            14.,
+        )
+        .with_width(Px(w.min(680.))),
+    )
+}
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
+    let available = w;
+    let pinned = s.demos.open(s.current(), id)
+        && available >= 820.
+        && !matches!(
+            id,
+            "workspace" | "assistant" | "foundations" | "selection-identity" | "performance"
+        );
+    let w = if pinned {
+        (available * 0.54).max(420.)
+    } else {
+        w
+    };
     let w = match id {
         "colors" | "sliders" | "inputs" | "collections" | "curves" | "node-graph" | "lcars"
         | "terminal" => w.min(660.),
@@ -103,7 +182,43 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             };
             items.push(box_of([text(state, 15., c.accent)], c.bg, 12.).with_width(Fill(1.)));
         }
+        "layout" => {
+            let buttons = [
+                c.button("Add 1", "increment", true),
+                c.button("Reset", "reset", false),
+                text(s.count().to_string(), 18., c.fg),
+            ];
+            let group = if yes("Stack") {
+                N::column(buttons)
+            } else {
+                row(buttons)
+            };
+            items.push(
+                group
+                    .with_gap(f("Gap"))
+                    .with_padding(UiEdges::all(f("Padding")))
+                    .with_width(Fill(1.))
+                    .with_style(view::style(c.fg, c.bg, 15., f("Radius"))),
+            );
+        }
         "foundations" | "performance" => {
+            if id == "performance" {
+                let range = s.list.visible();
+                items.push(text(
+                    format!("{} records   /   {} mounted", s.list.len(), s.learn.mounted),
+                    18.,
+                    c.accent,
+                ));
+                items.push(view::prose(
+                    format!(
+                        "Window {}–{}   ·   {:.1} ms per frame",
+                        range.start + 1,
+                        range.end,
+                        s.learn.frame_ms
+                    ),
+                    c.muted,
+                ));
+            }
             items.push(
                 N::element(Signal(n("Meter") as u32))
                     .with_key("signal")
@@ -117,7 +232,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     if i.is_multiple_of(detail) {
                         row.push(N::wrapped_label("This entry adds a second line. Resize the window to remeasure the visible rows.").muted().text_sm());
                     }
-                    N::column(row).p(pad).gap(gap)
+                    N::column(row).p(pad).gap(gap).with_component(learn::MountedRow)
                 })}
                     .with_key("demo-list")
                     .with_height(Px(f("List height"))),
@@ -306,26 +421,42 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         "theme" => {
             let mut theme = c.theme();
             theme.corner_radius = f("Corner radius");
+            theme.accent = opts.accent();
+            items.push(text("Project settings", 18., c.fg).bold());
+            items.push(
+                N::text_field_with_placeholder("Project name", "Garden")
+                    .with_height(Px(38.))
+                    .with_width(Fill(1.)),
+            );
+            items.push(N::switch("Notifications", true));
             items.push(
                 N::column([
                     c.button(string("Label"), "increment", true)
                         .with_enabled(enabled())
                         .with_height(Px(f("Height")))
                         .with_style(view::style(
-                            c.bg,
-                            match string("Accent") {
-                                "Blue" => bbui_style::Rgba(0.48, 0.7, 1., 1.),
-                                "Gold" => bbui_style::Rgba(1., 0.75, 0.2, 1.),
-                                "Rose" => bbui_style::Rgba(1., 0.52, 0.69, 1.),
-                                _ => c.accent,
+                            {
+                                let bbui_style::Rgba(r, g, b, _) = opts.accent();
+                                if r * 0.3 + g * 0.59 + b * 0.11 > 0.53 {
+                                    view::rgb(0x101820)
+                                } else {
+                                    view::rgb(0xffffff)
+                                }
                             },
+                            opts.accent(),
                             f("Text size"),
                             f("Corner radius"),
                         )),
                     view::prose(format!("Count   {}", s.count()), c.fg),
                 ])
-                .with_gap(10.)
-                .with_theme_scope(bbui_style::UiThemeScope::new(theme)),
+                .with_gap(10.),
+            );
+            let children = std::mem::take(&mut items);
+            items.push(
+                N::column(children)
+                    .with_gap(12.)
+                    .with_width(Fill(1.))
+                    .with_theme_scope(bbui_style::UiThemeScope::new(theme)),
             );
         }
         "chrome" => {
@@ -344,6 +475,31 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             items.push(DesktopChrome::new(string("Title")).view_with(&registry, &appearance));
         }
         "architecture" | "widget-packages" => {
+            if id == "widget-packages" {
+                items.push(
+                    N::element(Signal(1 + (s.count() % 20) as u32))
+                        .with_key("signal")
+                        .with_width(Fill(1.)),
+                );
+            } else {
+                let stages = ["Input", "Event", "State", "Paint"];
+                let active = if s.reduced {
+                    3
+                } else {
+                    (s.learn.phase * 3.) as usize
+                };
+                items.push(row(stages.iter().enumerate().map(|(i, name)| {
+                    text(*name, 14., if i == active { c.bg } else { c.fg })
+                        .with_style(view::style(
+                            if i == active { c.bg } else { c.fg },
+                            if i == active { c.accent } else { c.line },
+                            14.,
+                            4.,
+                        ))
+                        .with_padding(UiEdges::all(6.))
+                        .with_width(Fill(1.))
+                })));
+            }
             let mut children = vec![
                 view::prose(string("Title"), c.muted),
                 c.button(string("Action"), "increment", true)
@@ -362,23 +518,16 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             );
         }
         "world-space" => {
+            items.push(
+                N::element(learn::Surface::new(opts, s.count()))
+                    .with_key("world-panel")
+                    .with_width(Fill(1.))
+                    .with_height(Px(260.)),
+            );
             items.push(view::prose(
-                "Interactive surface preview. The native example maps this panel to a mesh.",
+                "Click the projected grid to activate it. Adjust Yaw to turn it.",
                 c.muted,
             ));
-            items.push(
-                box_of(
-                    [
-                        c.button(string("Action"), "increment", true)
-                            .with_enabled(enabled()),
-                        text(format!("Hits   {}", s.count()), 15., c.fg),
-                    ],
-                    c.bg,
-                    f("Padding"),
-                )
-                .with_width(Px(f("Panel width").min(inner)))
-                .with_height(Px(f("Height"))),
-            );
         }
         "workspace" => items.push(
             N::column([])
@@ -388,6 +537,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         ),
         "accessibility" => {
             items.push(
+                N::text_field_with_placeholder("Name", "")
+                    .with_key("demo-name")
+                    .with_accessible_name("Name")
+                    .with_height(Px(38.)),
+            );
+            items.push(N::checkbox("Notify", true).with_key("demo-check"));
+            items.push(
                 c.button(string("Label"), "increment", true)
                     .with_enabled(enabled())
                     .text_size(f("Text size"))
@@ -396,7 +552,8 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             );
             items.push(view::prose(
                 format!(
-                    "Activations   {}   ·   Focus with Tab, then press Space.",
+                    "Focus   ·   {}     Activations   ·   {}",
+                    s.learn.focus,
                     s.count()
                 ),
                 c.muted,
@@ -479,9 +636,16 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         "modal-dialog" => items.push(c.button("Open dialog", "dialog", true)),
         "sliders" | "shortcuts" => {
             if id == "shortcuts" {
-                items.push(view::prose(
-                    "Focus the slider, then use the arrow keys, Home or End.",
-                    c.muted,
+                items.push(text(
+                    if s.learn.pending {
+                        "G   ·   Waiting for a second G"
+                    } else if s.learn.coarse {
+                        "G G   ·   Step 10%"
+                    } else {
+                        "G G   ·   Use the configured step"
+                    },
+                    16.,
+                    c.accent,
                 ));
             }
             items.push(
@@ -491,8 +655,18 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                         f64::from(n("Initial %")) / 100.,
                         f64::from(n("Min %")) / 100.,
                         f64::from(n("Max %")) / 100.,
-                        f64::from(n("Step (%)")) / 100.,
+                        if id == "shortcuts" && s.learn.coarse {
+                            0.1
+                        } else {
+                            f64::from(n("Step (%)")) / 100.
+                        },
                     );
+                    let slider = if id == "shortcuts" {
+                        let g = Stroke::plain(UiKeyCode::Character('g'));
+                        slider.with_component(KeyContext::new("opacity").bind([g, g], "step"))
+                    } else {
+                        slider
+                    };
                     if yes("Filled") {
                         slider.with_role("filled-slider")
                     } else {
@@ -528,6 +702,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             );
         }
         "motion" | "invalidation" => {
+            if id == "motion" {
+                items.push(learn::tracks(s, c, inner));
+            } else {
+                items.push(c.button("Advance fill", "paint-change", true));
+                let [layout, paint, hit] = s.learn.changes;
+                items.push(view::prose(format!("Last update   ·   layout +{layout}   ·   paint +{paint}   ·   hit test +{hit}"),c.muted));
+            }
             let mut style = if yes("Gradient") {
                 ProgressStyle::gradient([c.accent, c.fg])
             } else {
@@ -542,7 +723,11 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             let bar = if yes("Indeterminate") {
                 N::indeterminate_progress()
             } else {
-                N::progress(f("Progress %") / 100.)
+                N::progress(if id == "invalidation" {
+                    ((n("Progress %") as u32 + s.learn.steps * 10) % 101) as f32 / 100.
+                } else {
+                    f("Progress %") / 100.
+                })
             };
             items.push(
                 bar.with_progress_style(style)
@@ -666,7 +851,26 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         }
         _ => return text(format!("Unknown example {id}"), 14., c.muted),
     }
-    items.push(s.demos.controls(s.current(), id, c, inner));
+    if pinned {
+        let width = available - w - 16.;
+        let editor = N::scroll([s.demos.controls(s.current(), id, c, width - 28., true)])
+            .with_key(format!("options:{id}"))
+            .with_width(Px(width))
+            .with_height(Px((s.size.y - 315.).clamp(320., 680.)))
+            .with_padding(UiEdges::all(12.))
+            .with_style(view::style(c.fg, c.panel, 15., 8.));
+        let demo = N::column([
+            box_of(items, c.panel, 14.).with_width(Fill(1.)),
+            CodeBlock::new("rust", opts.snippet()).responsive(),
+        ])
+        .with_gap(14.)
+        .with_width(Px(w));
+        return N::row([demo, editor])
+            .with_align_items(bbui_layout::UiAlign::Start)
+            .with_width(Fill(1.))
+            .with_gap(16.);
+    }
+    items.push(s.demos.controls(s.current(), id, c, inner, false));
     box_of(items, c.panel, 14.).with_width(Px(w))
 }
 
@@ -747,7 +951,7 @@ pub fn mount_sessions(world: &mut World, s: &Site) {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Signal(u32);
+pub struct Signal(pub u32);
 impl bbui::widgets::Element for Signal {
     fn measure(&self) -> [f32; 2] {
         [240., 52.]
@@ -963,7 +1167,7 @@ impl AnchorDemo {
 }
 
 #[derive(Component, PartialEq)]
-struct WorkspaceSettings(TabGroup);
+struct WorkspaceSettings(TabGroup, bool);
 fn mount_workspace(world: &mut World, s: &Site) {
     let Some(parent) = keyed(world, "workspace-demo") else {
         world.remove_resource::<Workspace>();
@@ -977,14 +1181,26 @@ fn mount_workspace(world: &mut World, s: &Site) {
     group.options.movable = opts.yes("Movable");
     group.options.accepts_drops = opts.yes("Allow drops");
     group.options.show_single_tab = opts.yes("Single tab");
-    let current = WorkspaceSettings(group.clone());
+    let current = WorkspaceSettings(group.clone(), s.size.x < 660.);
     if world.get::<WorkspaceSettings>(parent) == Some(&current)
         && world.contains_resource::<Workspace>()
     {
         return;
     }
     world.entity_mut(parent).insert(current);
-    let layout = WorkspaceLayout::new(DockNode::Tabs(group));
+    let layout = WorkspaceLayout::new(DockNode::Split {
+        id: "workbench".into(),
+        axis: if s.size.x < 660. {
+            SplitAxis::Vertical
+        } else {
+            SplitAxis::Horizontal
+        },
+        children: vec![
+            DockNode::Tabs(group),
+            DockNode::Tabs(TabGroup::new("properties", vec!["details".into()])),
+        ],
+        shares: vec![0.56, 0.44],
+    });
     if let Some(mut workspace) = world.get_resource_mut::<Workspace>() {
         workspace.set_mount_parent(parent);
         if let Err(e) = workspace.restore(layout) {
@@ -1000,6 +1216,15 @@ fn mount_workspace(world: &mut World, s: &Site) {
         });
         workspace.register_pane("layers", "Layers", |world, parent| {
             let _ = WidgetTree::new(N::checkbox("Visible", true)).spawn(world, Some(parent));
+        });
+        workspace.register_pane("details", "Inspector", |world, parent| {
+            let _ = WidgetTree::new(N::column([
+                N::label("Opacity"),
+                N::slider_range("", 0.7, 0., 1., 0.05)
+                    .with_height(Px(38.))
+                    .with_width(Fill(1.)),
+            ]))
+            .spawn(world, Some(parent));
         });
         world.insert_resource(workspace);
     }

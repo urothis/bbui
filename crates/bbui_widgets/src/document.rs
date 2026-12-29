@@ -1,4 +1,5 @@
 //! Shared rich text and Markdown. Destinations are data, never opened by the renderer.
+mod figure;
 use crate::{
     CodeBlock, CodeBlockPalette, WidgetNode as N,
     assistant_media::{RichMediaCache, RichMediaKind},
@@ -12,6 +13,7 @@ use bbui_style::{
 };
 use bbui_text::{UiFontFace, UiReadOnly};
 use bevy_ecs::{component::Component, world::World};
+pub use figure::{DocumentImage, disclosure};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 use bbui_text::{DocumentLink, TextDocument};
