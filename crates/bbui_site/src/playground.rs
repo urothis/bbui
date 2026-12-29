@@ -414,6 +414,16 @@ impl Playgrounds {
             .with_key(format!("editor:{key}"))
     }
 }
+fn example_ids(source: &str) -> impl Iterator<Item = &str> {
+    let mut lines = source.lines();
+    std::iter::from_fn(move || {
+        lines.find(|line| *line == "```bbui-example")?;
+        let id = lines.next()?;
+        (lines.next()? == "```").then_some(id)
+    })
+    .fuse()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +454,13 @@ mod tests {
         );
     }
     #[test]
+    fn example_fences_accept_windows_line_endings() {
+        assert_eq!(
+            example_ids("intro\r\n```bbui-example\r\nbuttons\r\n```\r\n").collect::<Vec<_>>(),
+            ["buttons"]
+        );
+    }
+    #[test]
     fn every_route_has_an_editable_example() {
         for page in catalog::PAGES {
             let mut ids = Vec::new();
@@ -452,12 +469,7 @@ mod tests {
             } else if page.path == "feature-inventory" {
                 continue;
             }
-            ids.extend(
-                page.source
-                    .split("```bbui-example\n")
-                    .skip(1)
-                    .filter_map(|s| s.lines().next()),
-            );
+            ids.extend(example_ids(page.source));
             assert!(!ids.is_empty(), "Missing demo on {}", page.path);
             for id in ids {
                 let demos = Playgrounds::default();

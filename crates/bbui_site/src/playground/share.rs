@@ -51,10 +51,7 @@ impl Playgrounds {
         let Some(route) = page(path) else { return };
         let mut parts = data.split('&');
         let Some(id) = parts.next() else { return };
-        if !(path.is_empty() && id == "buttons"
-            || route
-                .source
-                .contains(&format!("```bbui-example\n{id}\n```")))
+        if !(path.is_empty() && id == "buttons" || example_ids(route.source).any(|name| name == id))
         {
             return;
         }

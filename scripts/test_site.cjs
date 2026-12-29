@@ -52,7 +52,7 @@ async function test(browser) {
   }
   async function check(path) {
     await page.waitForFunction(title => document.title === title, routes.get(path) + ' · BBUI',
-      { timeout: 30000 }).catch(() => assert.fail(path + ' failed ' + errors.join('\n')));
+      { timeout: visual ? 120000 : 30000 }).catch(() => assert.fail(path + ' failed ' + errors.join('\n')));
     await wait(260);
     assert.deepEqual(errors, [], path + ' ' + errors.join('\n'));
     console.log(await page.title());
@@ -90,7 +90,8 @@ async function test(browser) {
       await painted();
       if (route === 'ornament' || route === 'performance') await wait(900);
       const file = screen.width + '-' + (route || 'home') + '.png';
-      const png = await page.screenshot({path:dir+file});
+      // SwiftShader can spend over a minute draining full-resolution ornament frames.
+      const png = await page.screenshot({path:dir+file, timeout:180000});
       const sample = await sampler.evaluate(async data => {
         const image = new Image();
         image.src = 'data:image/png;base64,' + data;
