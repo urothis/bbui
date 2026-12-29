@@ -58,6 +58,9 @@ pub enum ThemeColorToken {
     HoverSurface,
     PressedSurface,
     SelectedSurface,
+    CodeKeyword,
+    CodeLiteral,
+    CodeType,
     AssistantUserSurface,
     AssistantMessageSurface,
     AssistantSectionSurface,
@@ -554,6 +557,18 @@ impl Theme {
             ThemeColorToken::MutedText => self.text_muted,
             ThemeColorToken::DisabledText => self.disabled,
             ThemeColorToken::Accent => self.accent,
+            ThemeColorToken::CodeKeyword => match self.kind {
+                ThemeKind::Dark => Rgba(0.80, 0.65, 1., 1.),
+                ThemeKind::Light => Rgba(0.50, 0.22, 0.65, 1.),
+            },
+            ThemeColorToken::CodeLiteral => match self.kind {
+                ThemeKind::Dark => Rgba(0.52, 0.89, 0.73, 1.),
+                ThemeKind::Light => Rgba(0., 0.43, 0.31, 1.),
+            },
+            ThemeColorToken::CodeType => match self.kind {
+                ThemeKind::Dark => Rgba(0.53, 0.79, 1., 1.),
+                ThemeKind::Light => Rgba(0.09, 0.37, 0.61, 1.),
+            },
             ThemeColorToken::Border => self.border,
             ThemeColorToken::DisabledBorder => self.disabled_border,
             ThemeColorToken::Focus => self.focus,

@@ -520,3 +520,29 @@ fn decorative_child_does_not_intercept_parent_pointer_hit() {
 
 #[path = "tests/cleanup.rs"]
 mod cleanup;
+
+#[test]
+fn page_target_only_receives_unfocused_paging() {
+    let (mut world, window, root, button) = setup();
+    world.entity_mut(root).insert(crate::UiPageTarget);
+    for (focus, expected) in [(None, root), (Some(button), button)] {
+        world.resource_mut::<UiFocus>().state_mut(window).focused = focus;
+        world
+            .resource_mut::<UiInputQueue>()
+            .push(UiInputEvent::Key {
+                window,
+                key: UiKeyCode::PageDown,
+                pressed: true,
+                repeat: false,
+                modifiers: UiModifiers::default(),
+            });
+        process_ui_input(&mut world);
+        assert!(
+            world
+                .resource::<UiRoutedEvents>()
+                .events
+                .iter()
+                .any(|e| matches!(e,UiRoutedEvent::Key{target,..} if *target==expected))
+        );
+    }
+}

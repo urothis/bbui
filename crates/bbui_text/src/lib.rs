@@ -11,6 +11,13 @@ use bevy_text::{Font, FontCx, LayoutCx, TextPipeline};
 use bevy_time::Time;
 use std::collections::HashSet;
 
+/// Regular DejaVu Sans Mono shared by terminal views and code blocks.
+/// See assets/fonts/dejavu/LICENSE-DejaVu.
+pub static UI_MONO_FONT_DATA: &[u8] = &MONO_BYTES;
+// Give the backing array a single symbol even for downstream const slices.
+static MONO_BYTES: [u8; include_bytes!("../../../assets/fonts/dejavu/DejaVuSansMono.ttf").len()] =
+    *include_bytes!("../../../assets/fonts/dejavu/DejaVuSansMono.ttf");
+
 mod embedded_fonts;
 pub mod expression;
 pub mod font_assets;
@@ -38,7 +45,7 @@ pub use text_buffer::{
     UiMultiline, UiReadOnly, UiSubmitOnEnter, UiTextBuffer,
 };
 pub use ui_layout::{
-    UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
+    UiCaption, UiTextLayout, collect_text_widget_changes, measure_text_intrinsics, take_text_sync,
     update_text_layouts, update_text_layouts_if_dirty,
 };
 

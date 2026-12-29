@@ -421,38 +421,27 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 },
             ));
         }
-        let origin = [
-            rect.x
-                + if palette_action {
-                    world
-                        .get::<UiLayoutNode>(entity)
-                        .map_or(12.0, |node| node.padding.left)
-                } else {
-                    theme.spacing.control.padding_x
-                },
-            rect.y
-                + if palette_action {
-                    if rect.height >= 52.0
-                        && world
-                            .get::<crate::commands::PaletteActionText>(entity)
-                            .is_some_and(|text| {
-                                !text.category.is_empty() || !text.description.is_empty()
-                            })
-                    {
-                        10.0
-                    } else {
-                        ((rect.height - theme.font_size * theme.line_height) * 0.5).max(0.0)
-                    }
-                } else {
-                    theme.spacing.control.padding_y
-                },
-        ];
         let text_color = if !enabled || !button.enabled {
             theme.color(ThemeColorToken::DisabledText)
         } else {
             theme.text
         };
-        if palette_action
+        let palette_origin = palette_action.then(|| {
+            let inset = world
+                .get::<UiLayoutNode>(entity)
+                .map_or(12., |node| node.padding.left);
+            let has_detail = rect.height >= 52.
+                && world
+                    .get::<crate::commands::PaletteActionText>(entity)
+                    .is_some_and(|text| !text.category.is_empty() || !text.description.is_empty());
+            let y = if has_detail {
+                10.
+            } else {
+                ((rect.height - theme.font_size * theme.line_height) * 0.5).max(0.)
+            };
+            [rect.x + inset, rect.y + y]
+        });
+        if let Some(origin) = palette_origin
             && let Some(presentation) = world
                 .get::<crate::commands::PaletteActionText>(entity)
                 .cloned()
@@ -763,8 +752,29 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
                 let x = rect.x + inset + (available - width).max(0.);
                 let y = rect.y + (rect.height - theme.font_size * theme.line_height - 2.).max(0.);
                 ([x, y], text)
-            } else {
+            } else if let Some(origin) = palette_origin {
                 (origin, button.label)
+            } else {
+                let align = world
+                    .get::<crate::ButtonCaptionAlign>(entity)
+                    .copied()
+                    .unwrap_or_default();
+                let inset = world
+                    .get::<bbui_text::UiCaption>(entity)
+                    .and_then(|c| c.inset)
+                    .map_or(theme.spacing.control.padding_x, |v| v[0])
+                    .min(rect.width * 0.12);
+                let available = (rect.width - 2. * inset).max(0.);
+                let text = fit_text_to_width(world, entity, &button.label, theme, available);
+                let x = match align {
+                    crate::ButtonCaptionAlign::Start => rect.x + inset,
+                    crate::ButtonCaptionAlign::Center => {
+                        rect.x
+                            + (rect.width - measured_text_width(world, entity, &text, theme)) * 0.5
+                    }
+                };
+                let y = rect.y + (rect.height - theme.font_size * theme.line_height) * 0.5;
+                ([x, y], text)
             };
             camera_items.push(item(
                 clip,

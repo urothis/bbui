@@ -112,6 +112,7 @@ pub(in crate::actions) struct WidgetPaintInvalidations<'w, 's> {
     table_header_face_changes: Query<'w, 's, Entity, Changed<TableHeaderFace>>,
     table_header_face_removals: RemovedComponents<'w, 's, TableHeaderFace>,
     frame_treatment_removals: RemovedComponents<'w, 's, ControlFrameTreatment>,
+    align_removals: RemovedComponents<'w, 's, crate::ButtonCaptionAlign>,
     caption_removals: RemovedComponents<'w, 's, crate::TrailingButtonCaption>,
     centered_fit_removals: RemovedComponents<'w, 's, CenteredTextFit>,
     label_color_changes: Query<'w, 's, Entity, Changed<LabelPaintColor>>,
@@ -188,6 +189,7 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     additional_controls: Query<
         Entity,
         Or<(
+            Changed<crate::ButtonCaptionAlign>,
             Changed<crate::TrailingButtonCaption>,
             Changed<Combobox>,
             Changed<Tag>,
@@ -351,6 +353,9 @@ pub(in crate::actions) fn collect_widget_paint_changes_query(
     for entity in invalidations.frame_treatment_removals.read() {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
+    for entity in invalidations.align_removals.read() {
+        dirty.mark(UiDirtyDomain::Paint, entity);
+    }
     for entity in invalidations.caption_removals.read() {
         dirty.mark(UiDirtyDomain::Paint, entity);
     }
@@ -424,6 +429,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 crate::commands::PaletteActionText,
                 UiRole,
                 ControlFrameTreatment,
+                crate::ButtonCaptionAlign,
                 crate::TrailingButtonCaption,
                 CenteredTextFit,
                 UiTextLayout,
@@ -498,6 +504,7 @@ pub(in crate::actions) fn collect_widget_paint_changes(world: &mut World) {
                 world.register_component::<UiFontFace>(),
                 world.register_component::<TableHeaderFace>(),
                 world.register_component::<ControlFrameTreatment>(),
+                world.register_component::<crate::ButtonCaptionAlign>(),
                 world.register_component::<crate::TrailingButtonCaption>(),
                 world.register_component::<CenteredTextFit>(),
                 world.register_component::<LabelPaintColor>(),

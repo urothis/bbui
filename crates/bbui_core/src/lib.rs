@@ -215,6 +215,10 @@ pub struct UiAccessibleProxy {
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiRawKeyboard;
 
+/// Receives page keys when the window has no focused widget.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct UiPageTarget;
+
 /// Optional keyboard traversal order. Negative indices opt out of Tab traversal.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UiTabIndex(pub i32);

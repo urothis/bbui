@@ -24,6 +24,14 @@ use crate::{
     UiFontAsset, UiFontFace, resolve_text_font,
 };
 
+/// A non-editable caption measured with the same shaping pipeline as labels.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct UiCaption {
+    pub text: String,
+    /// None uses the theme's control spacing and minimum height.
+    pub inset: Option<[f32; 2]>,
+}
+
 #[derive(Resource, Default)]
 pub(crate) struct TextWorkCache {
     cursor: Tick,

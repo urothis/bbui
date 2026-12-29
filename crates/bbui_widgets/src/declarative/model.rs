@@ -440,6 +440,12 @@ impl WidgetNode {
     ) -> Self {
         Self::container(WidgetContainer::Flex { direction, wrap }, children)
     }
+    /// Wrap actions at the parent boundary in source and keyboard order.
+    pub fn action_row(children: impl IntoIterator<Item = Self>) -> Self {
+        Self::inline(children)
+            .with_gap(8.)
+            .with_width(UiLength::Fill(1.))
+    }
     pub fn inline(children: impl IntoIterator<Item = Self>) -> Self {
         Self::container(WidgetContainer::Inline, children)
     }
@@ -763,6 +769,12 @@ impl WidgetNode {
     pub fn keyboard_hint(hint: KeyboardHint) -> Self {
         Self::widget(hint)
     }
+    /// Explicitly request the default centered caption.
+    pub fn centered_button(label: impl Into<String>) -> Self {
+        Self::button(label).with_component(crate::ButtonCaptionAlign::Center)
+    }
+
+    /// Center the caption on both axes. Attach ButtonCaptionAlign::Start for a list row.
     pub fn button(label: impl Into<String>) -> Self {
         Self::new(WidgetSpec::Button {
             label: label.into(),

@@ -1,0 +1,60 @@
+# BBUI in the browser
+
+[Watch the browser tour](visuals/site/tour.webp) · [Getting started](visuals/site/guide.png) · [Mobile layout](visuals/site/mobile.png)
+
+![BBUI overview in Chrome](visuals/site/home.png)
+
+The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. The tested release build transfers about 21.4 MiB for that module and expands to about 131 MiB.
+
+## Run locally
+
+Use Rust 1.99 or newer and a WebGPU browser. From the repository root, run
+
+```sh
+rustup target add wasm32-unknown-unknown
+scripts/build_site.sh
+python3 -m http.server 8166 --bind 127.0.0.1 --directory web/site
+```
+
+Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://127.0.0.1:8166/#/ornament). The build installs a matching wasm-bindgen CLI under target/site-tools if needed. To publish, serve web/site over HTTPS. For GitHub Pages, select GitHub Actions as the Pages source and run the manual **Publish BBUI documentation** workflow on the desired branch.
+
+## Explore
+
+Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and Down change the selection. Enter opens the selected match. Escape dismisses search. Heading links use fragments such as `#/widgets/read-edits`. Back and Forward restore routes. Page Up and Page Down scroll the document. The theme is saved in browser storage when available.
+
+The outline appears above 1140 logical pixels on documentation pages. Below 800 pixels the Menu button opens navigation. Growth and EVA motion respect the browser's reduced-motion setting at launch. The terminal replays local output and the assistant responds locally.
+
+## Add a page or example
+
+Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the doc macro to embed a file from docs. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and include a fence like this one.
+
+```bbui-example
+buttons
+```
+
+Use unique widget keys on a page. Keep the browser bridge in browser.rs. The [shared Markdown renderer](documents.md) also powers completed Assistant messages. Images without a host resolver appear as links. Read-only selection surfaces support copying across inline styles. Browser text selection and screen reader access to individual paragraphs remain limited on the canvas. Copy buttons use the browser clipboard and require permission.
+
+## Browser checks
+
+Keep the local server running and use a Chrome installation with WebGPU. Override CHROME_BIN for a different executable or SITE_URL for a different overview URL.
+
+```sh
+npm install --prefix target/browser playwright-core@1.66.1
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs
+```
+
+The test checks the canvas, module request count, every catalog route, navigation history, clipboard, keyboard search, theme and narrow menu. Supplying `--capture` also writes screenshots to docs/visuals/site and tour frames to target/site-frames. These are Chromium captures. A narrow desktop viewport does not establish performance or touch behavior on a phone.
+
+
+## Shared widget tour
+
+[Watch the recording](visuals/site/documents.webp) · [Markdown](visuals/site/markdown.png) · [Assistant](visuals/site/assistant.png) · [Selection](visuals/site/selection.png) · [Search](visuals/site/document-search.png) · [Mobile](visuals/site/document-mobile.png) · [Drawer](visuals/site/drawer.png)
+
+With the server running, use the browser test's `--documents` option to exercise the embedded example, follow links between Markdown and the Assistant, copy a code sample, drag-select text, search with the keyboard and open mobile navigation. It writes screenshots and a frame sequence under target/document-frames. To rebuild the animated WebP, pass the printed frame count to the encoder with Pillow installed.
+
+```sh
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --documents
+python3 scripts/document_tour.py FRAME_COUNT
+```
+
+[Shared widget defaults, screenshot comparisons and resize tour](defaults-audit.md)

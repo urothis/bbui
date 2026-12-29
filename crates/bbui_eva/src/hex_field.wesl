@@ -7,18 +7,21 @@ struct UiVertexOutput {
     @builtin(position) position: vec4<f32>,
 }
 
-@group(1) @binding(0) var<uniform> parameters: vec4<f32>;
-@group(1) @binding(1) var<uniform> pointer_state: vec4<f32>;
-@group(1) @binding(2) var<uniform> background: vec4<f32>;
-@group(1) @binding(3) var<uniform> grid_color: vec4<f32>;
-@group(1) @binding(4) var<uniform> active_color: vec4<f32>;
-@group(1) @binding(5) var<uniform> accent: vec4<f32>;
-@group(1) @binding(6) var<uniform> active_end: vec4<f32>;
-@group(1) @binding(7) var<uniform> ripple: vec4<f32>;
-@group(1) @binding(8) var<uniform> active_mid: vec4<f32>;
-@group(1) @binding(9) var<uniform> palette_options: vec4<f32>;
-@group(1) @binding(10) var<uniform> background_mid: vec4<f32>;
-@group(1) @binding(11) var<uniform> background_end: vec4<f32>;
+struct FieldUniforms {
+    parameters: vec4<f32>,
+    pointer_state: vec4<f32>,
+    background: vec4<f32>,
+    grid_color: vec4<f32>,
+    active_color: vec4<f32>,
+    accent: vec4<f32>,
+    active_end: vec4<f32>,
+    ripple: vec4<f32>,
+    active_mid: vec4<f32>,
+    palette_options: vec4<f32>,
+    background_mid: vec4<f32>,
+    background_end: vec4<f32>,
+}
+@group(1) @binding(0) var<uniform> field: FieldUniforms;
 
 fn srgb_channel_to_linear(channel: f32) -> f32 {
     if channel <= 0.04045 { return channel / 12.92; }
@@ -105,48 +108,48 @@ fn triangle_edge(uv: vec2<f32>, size: vec2<f32>, up: bool) -> f32 {
 }
 
 fn tile_fragment(input: UiVertexOutput) -> vec4<f32> {
-    let padding = pointer_state.z;
+    let padding = field.pointer_state.z;
     let size = input.size - vec2<f32>(padding * 2.0);
     let uv = (input.uv * input.size - vec2<f32>(padding)) / size;
     let aa = max(fwidth(uv.x) * size.x, 0.8);
     let edge = tile_edge(uv, size);
     let plate = smoothstep(-aa, aa, edge);
-    let border = plate * (1.0 - smoothstep(parameters.y - aa, parameters.y + aa, edge));
+    let border = plate * (1.0 - smoothstep(field.parameters.y - aa, field.parameters.y + aa, edge));
 
-    let settle = clamp(parameters.x, 0.0, 1.0);
-    var plate_target = active_color;
-    if pointer_state.x > 0.5 {
-        let t = select(uv.x, 0.5 - 0.5 * cos((uv.x + pointer_state.y) * 6.2831853), pointer_state.x > 1.5);
-        plate_target = mix(active_color, ripple, t);
+    let settle = clamp(field.parameters.x, 0.0, 1.0);
+    var plate_target = field.active_color;
+    if field.pointer_state.x > 0.5 {
+        let t = select(uv.x, 0.5 - 0.5 * cos((uv.x + field.pointer_state.y) * 6.2831853), field.pointer_state.x > 1.5);
+        plate_target = mix(field.active_color, field.ripple, t);
     }
-    let plate_rgb = mix(background.rgb, plate_target.rgb, settle);
-    let plate_alpha = mix(background.a, plate_target.a, settle) * plate;
+    let plate_rgb = mix(field.background.rgb, plate_target.rgb, settle);
+    let plate_alpha = mix(field.background.a, plate_target.a, settle) * plate;
     var premul = plate_rgb * plate_alpha;
     var alpha = plate_alpha;
 
     // Shape-following diffuse halo outside the tile, in the same GPU draw.
     let halo_radius = max(padding * 0.6, 0.001);
     let halo = (1.0 - plate) * exp(-2.0 * pow(max(-edge, 0.0) / halo_radius, 2.0))
-        * pointer_state.w * plate_target.a * 0.56;
+        * field.pointer_state.w * plate_target.a * 0.56;
     premul = plate_target.rgb * halo + premul * (1.0 - halo);
     alpha = halo + alpha * (1.0 - halo);
 
-    let outline_alpha = grid_color.a * border;
-    premul = grid_color.rgb * outline_alpha + premul * (1.0 - outline_alpha);
+    let outline_alpha = field.grid_color.a * border;
+    premul = field.grid_color.rgb * outline_alpha + premul * (1.0 - outline_alpha);
     alpha = outline_alpha + alpha * (1.0 - outline_alpha);
 
     let triangle = max(triangle_edge(uv, size, true), triangle_edge(uv, size, false));
     let mark = smoothstep(-aa, aa, triangle) * plate;
-    let mark_border = mark * (1.0 - smoothstep(parameters.y - aa, parameters.y + aa, triangle));
-    let mark_fill_alpha = active_end.a * mark;
-    premul = active_end.rgb * mark_fill_alpha + premul * (1.0 - mark_fill_alpha);
+    let mark_border = mark * (1.0 - smoothstep(field.parameters.y - aa, field.parameters.y + aa, triangle));
+    let mark_fill_alpha = field.active_end.a * mark;
+    premul = field.active_end.rgb * mark_fill_alpha + premul * (1.0 - mark_fill_alpha);
     alpha = mark_fill_alpha + alpha * (1.0 - mark_fill_alpha);
-    let mark_outline_alpha = accent.a * mark_border;
-    premul = accent.rgb * mark_outline_alpha + premul * (1.0 - mark_outline_alpha);
+    let mark_outline_alpha = field.accent.a * mark_border;
+    premul = field.accent.rgb * mark_outline_alpha + premul * (1.0 - mark_outline_alpha);
     alpha = mark_outline_alpha + alpha * (1.0 - mark_outline_alpha);
 
     let base = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
-    let grain_strength = clamp(parameters.z, 0.0, 1.0);
+    let grain_strength = clamp(field.parameters.z, 0.0, 1.0);
     if grain_strength <= 0.0 {
         return vec4<f32>(srgb_to_linear(base), alpha);
     }
@@ -200,10 +203,10 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
         vec3<f32>(150.0, 0.0, 1.0), vec3<f32>(230.0, 22.0, 0.78),
         vec3<f32>(280.0, 22.0, 0.78),
     );
-    let masks = array<u32, 5>(u32(pointer_state.x), u32(pointer_state.y),
-        u32(pointer_state.z), u32(pointer_state.w), u32(ripple.x));
-    let glow_strength = clamp(parameters.z, 0.0, 1.0);
-    let glow_radius = select(0.0, max(parameters.y, 0.0), glow_strength > 0.0);
+    let masks = array<u32, 5>(u32(field.pointer_state.x), u32(field.pointer_state.y),
+        u32(field.pointer_state.z), u32(field.pointer_state.w), u32(field.ripple.x));
+    let glow_strength = clamp(field.parameters.z, 0.0, 1.0);
+    let glow_radius = select(0.0, max(field.parameters.y, 0.0), glow_strength > 0.0);
     var on_coverage = 0.0;
     var off_coverage = 0.0;
     var glow_coverage = 0.0;
@@ -240,37 +243,37 @@ fn seven_segment_fragment(input: UiVertexOutput) -> vec4<f32> {
         glow_coverage = max(glow_coverage,
             smoothstep(-glow_radius, 0.0, dot_distance) * (1.0 - dot_coverage));
     }
-    let on_alpha = background.a * on_coverage;
-    let off_alpha = grid_color.a * off_coverage;
-    let glow_alpha = background.a * glow_coverage * glow_strength * 0.4;
+    let on_alpha = field.background.a * on_coverage;
+    let off_alpha = field.grid_color.a * off_coverage;
+    let glow_alpha = field.background.a * glow_coverage * glow_strength * 0.4;
     let alpha = clamp(on_alpha + off_alpha + glow_alpha, 0.0, 1.0);
-    let premul = background.rgb * (on_alpha + glow_alpha) + grid_color.rgb * off_alpha;
+    let premul = field.background.rgb * (on_alpha + glow_alpha) + field.grid_color.rgb * off_alpha;
     let rgb = clamp(premul / max(alpha, 0.0001), vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(srgb_to_linear(rgb), alpha);
 }
 
 fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
     let pixel = input.uv * input.size;
-    if parameters.w >= 8.5 {
+    if field.parameters.w >= 8.5 {
         // Source emergency bands: 12/12 px hazard, or 1/6 px FUI hatch.
-        let thin = parameters.w >= 8.75;
+        let thin = field.parameters.w >= 8.75;
         let period = select(24.0, 7.0, thin);
         let stripe_width = select(12.0, 1.0, thin);
         let coordinate = fract((pixel.x + pixel.y) / period) * period;
         let coverage = 1.0 - smoothstep(stripe_width - 0.5, stripe_width + 0.5, coordinate);
-        let ink = mix(grid_color, background, coverage);
-        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * palette_options.w);
+        let ink = mix(field.grid_color, field.background, coverage);
+        return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * field.palette_options.w);
     }
     let height = input.size.y;
     var coverage = 0.0;
-    var color = background;
-    if parameters.w < 7.5 {
+    var color = field.background;
+    if field.parameters.w < 7.5 {
         // The published emergency mask repeats a 160 x 80 chevron at 62% row height.
         let tile_height = height * 0.62;
         let tile_width = tile_height * 2.0;
-        let x = fract((pixel.x + parameters.x * tile_width) / tile_width) * 160.0;
+        let x = fract((pixel.x + field.parameters.x * tile_width) / tile_width) * 160.0;
         var y = (pixel.y - (height - tile_height) * 0.5) / tile_height * 80.0;
-        if parameters.w >= 6.5 { y = 80.0 - y; }
+        if field.parameters.w >= 6.5 { y = 80.0 - y; }
         let outer = min(min(y - 8.0, 80.0 - y), (y - 8.0) * 80.0 / 72.0 - abs(x - 80.0));
         let inner = min(min(y - 36.0, 80.0 - y), (y - 36.0) * 48.0 / 44.0 - abs(x - 80.0));
         coverage = smoothstep(-1.0, 1.0, outer) * (1.0 - smoothstep(-1.0, 1.0, inner));
@@ -278,7 +281,7 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
         // The alert tape mirrors a 60 x 60 arrow cell into the centre.
         let tile_height = height * 0.84;
         let tile_width = tile_height;
-        var x = fract((pixel.x + parameters.x * tile_width) / tile_width) * 60.0;
+        var x = fract((pixel.x + field.parameters.x * tile_width) / tile_width) * 60.0;
         if pixel.x > input.size.x * 0.5 { x = 60.0 - x; }
         let y = (pixel.y - height * 0.08) / tile_height * 60.0;
         let point = min(min(y - 2.0, 58.0 - y),
@@ -293,7 +296,7 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
         if diamond < height * 0.451 {
             coverage = 1.0;
             if diamond >= height * 0.335 && diamond < height * 0.409 {
-                color = grid_color;
+                color = field.grid_color;
             }
         }
     }
@@ -302,8 +305,8 @@ fn alarm_tape_fragment(input: UiVertexOutput) -> vec4<f32> {
 
 fn chamfered_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     let point = input.uv * input.size;
-    let cut_x = input.size.x * parameters.y;
-    let cut_y = max(input.size.y * parameters.z, 0.001);
+    let cut_x = input.size.x * field.parameters.y;
+    let cut_y = max(input.size.y * field.parameters.z, 0.001);
     let slope = cut_x / cut_y;
     let diagonal_scale = sqrt(1.0 + slope * slope);
     let cut_start = input.size.y - cut_y;
@@ -316,30 +319,30 @@ fn chamfered_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     );
     let aa = max(fwidth(distance), 0.65);
     let coverage = smoothstep(-aa, aa, distance);
-    let edge = 1.0 - smoothstep(parameters.x - aa, parameters.x + aa, distance);
-    var border = grid_color;
-    if pointer_state.x > 0.5 {
+    let edge = 1.0 - smoothstep(field.parameters.x - aa, field.parameters.x + aa, distance);
+    var border = field.grid_color;
+    if field.pointer_state.x > 0.5 {
         let angle = atan2(input.uv.y - 0.5, input.uv.x - 0.5);
-        let phase = fract(angle / 6.2831853 + 0.5 + pointer_state.y);
+        let phase = fract(angle / 6.2831853 + 0.5 + field.pointer_state.y);
         let slot = phase * 4.0;
         if slot < 1.0 {
-            border = mix(active_color, active_end, slot);
+            border = mix(field.active_color, field.active_end, slot);
         } else if slot < 2.0 {
-            border = mix(active_end, accent, slot - 1.0);
+            border = mix(field.active_end, field.accent, slot - 1.0);
         } else if slot < 3.0 {
-            border = mix(accent, ripple, slot - 2.0);
+            border = mix(field.accent, field.ripple, slot - 2.0);
         } else {
-            border = mix(ripple, active_color, slot - 3.0);
+            border = mix(field.ripple, field.active_color, slot - 3.0);
         }
     }
-    let ink = mix(background, border, edge * border.a);
+    let ink = mix(field.background, border, edge * border.a);
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
 fn cut_corner_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     let point = input.uv * input.size;
-    let cut = min(input.size.x, input.size.y) * parameters.y;
-    let corners = u32(pointer_state.z);
+    let cut = min(input.size.x, input.size.y) * field.parameters.y;
+    let corners = u32(field.pointer_state.z);
     var distance = min(
         min(point.x, input.size.x - point.x),
         min(point.y, input.size.y - point.y),
@@ -358,38 +361,38 @@ fn cut_corner_rect_fragment(input: UiVertexOutput) -> vec4<f32> {
     }
     let aa = max(fwidth(distance), 0.65);
     let coverage = smoothstep(-aa, aa, distance);
-    let border = 1.0 - smoothstep(parameters.x - aa, parameters.x + aa, distance);
-    let fill = mix(background, active_color, input.uv.x);
-    let ink = mix(fill, grid_color, border * grid_color.a);
+    let border = 1.0 - smoothstep(field.parameters.x - aa, field.parameters.x + aa, distance);
+    let fill = mix(field.background, field.active_color, input.uv.x);
+    let ink = mix(fill, field.grid_color, border * field.grid_color.a);
     return vec4<f32>(srgb_to_linear(ink.rgb), ink.a * coverage);
 }
 
 fn solenoid_graph_fragment(input: UiVertexOutput) -> vec4<f32> {
-    let vertical = active_end.y > 0.5;
+    let vertical = field.active_end.y > 0.5;
     let axis_size = select(input.size.x, input.size.y, vertical);
     let across_size = select(input.size.y, input.size.x, vertical);
     let u = select(input.uv.x, input.uv.y, vertical);
     let across_uv = select(input.uv.y, input.uv.x, vertical);
-    let across = select(across_uv, 1.0 - across_uv, active_end.x > 0.5) * across_size;
+    let across = select(across_uv, 1.0 - across_uv, field.active_end.x > 0.5) * across_size;
     let center = across_size * 0.5;
-    let amplitude = across_size * parameters.z;
-    let span = pointer_state.x;
-    let phase_offset = active_end.w;
-    let angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + phase_offset;
-    let strands = i32(pointer_state.y);
+    let amplitude = across_size * field.parameters.z;
+    let span = field.pointer_state.x;
+    let phase_offset = field.active_end.w;
+    let angle = u * 6.2831853 * field.parameters.x - 6.2831853 * field.parameters.y + phase_offset;
+    let strands = i32(field.pointer_state.y);
     var coverage = 0.0;
-    var ink = background;
-    let wrap_phase = u * 96.0 / max(pointer_state.z, 1.0);
-    let wrap_strength = active_end.z / 24.0;
+    var ink = field.background;
+    let wrap_phase = u * 96.0 / max(field.pointer_state.z, 1.0);
+    let wrap_strength = field.active_end.z / 24.0;
     {
         // Bend the strand family in a local patch. The same map is
         // used for the inverse lookup, strand position, and tangent so the
         // tube shading follows the actual curve instead of a screen mask.
-        let fold_x = (u - accent.x) / max(accent.y, 0.05);
+        let fold_x = (u - field.accent.x) / max(field.accent.y, 0.05);
         let fold = exp(-fold_x * fold_x);
-        let fold_derivative = -2.0 * fold_x * fold / max(accent.y, 0.05);
-        let fold_scale = 1.0 - accent.w * fold;
-        let fold_shift = accent.z * across_size * fold;
+        let fold_derivative = -2.0 * fold_x * fold / max(field.accent.y, 0.05);
+        let fold_scale = 1.0 - field.accent.w * fold;
+        let fold_shift = field.accent.z * across_size * fold;
         // Invert the sine family. A phase span at most 2pi
         // has two unique roots for a given transverse pixel. Evaluate each
         // root's nearest strand and its neighbors, independent of density.
@@ -405,12 +408,12 @@ fn solenoid_graph_fragment(input: UiVertexOutput) -> vec4<f32> {
                 let strand_angle = angle + fraction * span;
                 let wave_y = center + sin(strand_angle) * amplitude;
                 let y = fold_shift + fold_scale * wave_y;
-                let slope = ((accent.z * across_size - accent.w * wave_y) * fold_derivative
-                    + fold_scale * cos(strand_angle) * amplitude * 6.2831853 * parameters.x) / axis_size;
+                let slope = ((field.accent.z * across_size - field.accent.w * wave_y) * fold_derivative
+                    + fold_scale * cos(strand_angle) * amplitude * 6.2831853 * field.parameters.x) / axis_size;
                 let normal_distance = (across - y) / sqrt(1.0 + slope * slope);
                 let wrap = cos(6.2831853 * (wrap_phase + fraction * 0.35));
                 let ridge = max(wrap, 0.0);
-                let radius = pointer_state.w * 0.5 * (1.0 + wrap_strength * 0.22 * ridge * ridge);
+                let radius = field.pointer_state.w * 0.5 * (1.0 + wrap_strength * 0.22 * ridge * ridge);
                 let transverse = clamp(normal_distance / radius, -1.0, 1.0);
                 let depth = sqrt(max(0.0, 1.0 - transverse * transverse));
                 let diffuse = max(0.0, transverse * 0.35 + depth * 0.94);
@@ -420,7 +423,7 @@ fn solenoid_graph_fragment(input: UiVertexOutput) -> vec4<f32> {
                 let hit = 1.0 - smoothstep(radius - aa, radius + aa, distance);
                 if hit > coverage {
                     coverage = hit;
-                    let base = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+                    let base = select(select(field.background, field.grid_color, fraction >= 0.35), field.active_color, fraction >= 0.7);
                     ink = vec4<f32>(base.rgb * light, base.a);
                 }
             }
@@ -435,15 +438,15 @@ fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
     // the film reference shows strands following the moving tube itself.
     let u = input.uv.x;
     let across = input.uv.y * input.size.y;
-    let wave_angle = u * 6.2831853 * parameters.x - 6.2831853 * parameters.y + active_end.w;
-    let centerline = input.size.y * (0.5 + 0.65 * parameters.z * sin(wave_angle));
+    let wave_angle = u * 6.2831853 * field.parameters.x - 6.2831853 * field.parameters.y + field.active_end.w;
+    let centerline = input.size.y * (0.5 + 0.65 * field.parameters.z * sin(wave_angle));
     let radius = input.size.y * 0.18;
-    let winding_angle = u * 18.849556 * parameters.x - 18.849556 * parameters.y + active_end.w;
-    let strands = i32(pointer_state.y);
+    let winding_angle = u * 18.849556 * field.parameters.x - 18.849556 * field.parameters.y + field.active_end.w;
+    let strands = i32(field.pointer_state.y);
     let value = clamp((across - centerline) / radius, -1.0, 1.0);
     let first_root = asin(value);
     var coverage = 0.0;
-    var ink = background;
+    var ink = field.background;
     for (var branch = 0; branch < 2; branch += 1) {
         let raw_root = select(first_root, 3.14159265 - first_root, branch == 1);
         let root = raw_root + 6.2831853 * round((winding_angle + 3.14159265 - raw_root) / 6.2831853);
@@ -453,14 +456,14 @@ fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
             let fraction = f32(k) / f32(strands - 1);
             let strand_angle = winding_angle + fraction * 6.2831853;
             let y = centerline + radius * sin(strand_angle);
-            let slope = (input.size.y * 0.65 * parameters.z * cos(wave_angle) * 6.2831853 * parameters.x
-                + radius * cos(strand_angle) * 18.849556 * parameters.x) / input.size.x;
+            let slope = (input.size.y * 0.65 * field.parameters.z * cos(wave_angle) * 6.2831853 * field.parameters.x
+                + radius * cos(strand_angle) * 18.849556 * field.parameters.x) / input.size.x;
             let distance = abs(across - y) / sqrt(1.0 + slope * slope);
             let aa = clamp(fwidth(distance), 0.65, 1.25);
-            let hit = 1.0 - smoothstep(pointer_state.w * 0.5 - aa, pointer_state.w * 0.5 + aa, distance);
+            let hit = 1.0 - smoothstep(field.pointer_state.w * 0.5 - aa, field.pointer_state.w * 0.5 + aa, distance);
             if hit > coverage {
                 coverage = hit;
-                let base = select(select(background, grid_color, fraction >= 0.35), active_color, fraction >= 0.7);
+                let base = select(select(field.background, field.grid_color, fraction >= 0.35), field.active_color, fraction >= 0.7);
                 let light = 0.48 + 0.52 * max(0.0, cos(strand_angle));
                 ink = vec4<f32>(base.rgb * light, base.a);
             }
@@ -471,9 +474,9 @@ fn waveform_tube_fragment(input: UiVertexOutput) -> vec4<f32> {
 
 @fragment
 fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
-    if parameters.w >= 12.5 {
+    if field.parameters.w >= 12.5 {
         let pixel = input.uv * input.size;
-        let columns = select(4.0, 2.0, input.size.x <= parameters.y);
+        let columns = select(4.0, 2.0, input.size.x <= field.parameters.y);
         var divider = 0.0;
         for (var column = 1; column < 4; column = column + 1) {
             if f32(column) < columns {
@@ -484,48 +487,48 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         if columns == 2.0 {
             divider = max(divider, 1.0 - smoothstep(0.0, 1.0, abs(pixel.y - input.size.y * 0.5)));
         }
-        let bottom = select(0.0, 1.0, pixel.y >= input.size.y - parameters.x);
-        let ink = select(grid_color, active_color, bottom > 0.0);
-        return vec4<f32>(srgb_to_linear(ink.rgb), max(divider * grid_color.a, bottom * active_color.a));
+        let bottom = select(0.0, 1.0, pixel.y >= input.size.y - field.parameters.x);
+        let ink = select(field.grid_color, field.active_color, bottom > 0.0);
+        return vec4<f32>(srgb_to_linear(ink.rgb), max(divider * field.grid_color.a, bottom * field.active_color.a));
     }
-    if parameters.w >= 11.5 {
+    if field.parameters.w >= 11.5 {
         return solenoid_graph_fragment(input);
     }
-    if parameters.w >= 11.0 {
+    if field.parameters.w >= 11.0 {
         return waveform_tube_fragment(input);
     }
-    if parameters.w >= 10.0 {
-        let ellipse = length((input.uv - pointer_state.xy) / pointer_state.zw);
-        let opacity = (1.0 - smoothstep(0.0, parameters.x, ellipse)) * background.a;
-        return vec4<f32>(srgb_to_linear(background.rgb), opacity);
+    if field.parameters.w >= 10.0 {
+        let ellipse = length((input.uv - field.pointer_state.xy) / field.pointer_state.zw);
+        let opacity = (1.0 - smoothstep(0.0, field.parameters.x, ellipse)) * field.background.a;
+        return vec4<f32>(srgb_to_linear(field.background.rgb), opacity);
     }
-    if parameters.w >= 9.0 {
+    if field.parameters.w >= 9.0 {
         let pixel_y = input.uv.y * input.size.y;
-        let scanline = select(0.0, parameters.x, fract(pixel_y / 3.0) < (1.0 / 3.0));
-        let ellipse = length((input.uv - pointer_state.xy) / pointer_state.zw);
-        let vignette = smoothstep(parameters.z, 1.0, ellipse) * parameters.y;
+        let scanline = select(0.0, field.parameters.x, fract(pixel_y / 3.0) < (1.0 / 3.0));
+        let ellipse = length((input.uv - field.pointer_state.xy) / field.pointer_state.zw);
+        let vignette = smoothstep(field.parameters.z, 1.0, ellipse) * field.parameters.y;
         let opacity = 1.0 - (1.0 - scanline) * (1.0 - vignette);
         return vec4<f32>(0.0, 0.0, 0.0, opacity);
     }
-    if parameters.w >= 6.0 {
+    if field.parameters.w >= 6.0 {
         return alarm_tape_fragment(input);
     }
-    if parameters.w >= 5.75 {
+    if field.parameters.w >= 5.75 {
         return cut_corner_rect_fragment(input);
     }
-    if parameters.w >= 5.5 {
+    if field.parameters.w >= 5.5 {
         return chamfered_rect_fragment(input);
     }
-    if parameters.w >= 5.0 {
+    if field.parameters.w >= 5.0 {
         return seven_segment_fragment(input);
     }
-    if parameters.w >= 3.0 {
+    if field.parameters.w >= 3.0 {
         return tile_fragment(input);
     }
     let point = input.uv * input.size;
-    let mode = parameters.w;
+    let mode = field.parameters.w;
     let radius = select(
-        parameters.x,
+        field.parameters.x,
         input.size.x / clamp(round(input.size.x / 10.0), 26.0, 64.0) / 1.7320508,
         mode >= 1.5 && mode < 2.4,
     );
@@ -549,11 +552,11 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     }
 
     let aa = max(fwidth(nearest), 0.7);
-    let outline = 1.0 - smoothstep(-parameters.y - aa, aa, abs(nearest));
+    let outline = 1.0 - smoothstep(-field.parameters.y - aa, aa, abs(nearest));
     let inside = 1.0 - smoothstep(-aa, aa, nearest);
-    let progress = parameters.z;
+    let progress = field.parameters.z;
     let normalized = center / input.size;
-    let t = pointer_state.z;
+    let t = field.pointer_state.z;
     let strength = clamp(progress, 0.15, 1.0);
     var selected = 0.0;
     var spread_heat = 1.0;
@@ -562,8 +565,8 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         let pulse = 0.012 * sin(t * 2.6 + normalized.x * 6.0 + normalized.y * 5.0);
         let radius_energy = 0.08 + strength * 0.065 + pulse;
         var energy = max(0.0, 1.0 - distance / radius_energy);
-        if pointer_state.x >= 0.0 && pointer_state.y >= 0.0 {
-            let pointer_distance = length(normalized - pointer_state.xy);
+        if field.pointer_state.x >= 0.0 && field.pointer_state.y >= 0.0 {
+            let pointer_distance = length(normalized - field.pointer_state.xy);
             energy = max(energy, max(0.0, 1.0 - pointer_distance / 0.15) * 0.72);
         }
         selected = select(0.0, 1.0, energy > 0.08);
@@ -585,8 +588,8 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         );
         var energy = max(max(0.0, main_energy), max((1.0 - satellite / (0.125 * scale)) * 0.94,
             (1.0 - scatter / (0.12 * scale)) * 0.38));
-        if pointer_state.x >= 0.0 && pointer_state.y >= 0.0 {
-            let pointer_distance = length(normalized - pointer_state.xy);
+        if field.pointer_state.x >= 0.0 && field.pointer_state.y >= 0.0 {
+            let pointer_distance = length(normalized - field.pointer_state.xy);
             energy = max(energy, max(0.0, 1.0 - pointer_distance / 0.15) * 0.95);
         }
         selected = select(0.0, 1.0, energy > 0.08);
@@ -615,7 +618,7 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
         selected = select(0.0, 1.0, fringe > 0.0 && cell_noise > 0.63);
         spread_heat = select(0.55, 1.0, fringe > 0.09 && cell_noise > 0.80);
     }
-    let pointer = pointer_state.xy;
+    let pointer = field.pointer_state.xy;
     var glow = 0.0;
     if pointer.x >= 0.0 && pointer.y >= 0.0 {
         let pixel_pointer = pointer * input.size;
@@ -624,50 +627,50 @@ fn fragment(input: UiVertexOutput) -> @location(0) vec4<f32> {
     let bed_weights = input.size * input.size;
     let bed_position = dot(input.uv, bed_weights) / (bed_weights.x + bed_weights.y);
     let base = select(
-        mix(background, background_mid, clamp(bed_position / 0.42, 0.0, 1.0)),
-        mix(background_mid, background_end, clamp((bed_position - 0.42) / 0.58, 0.0, 1.0)),
+        mix(field.background, field.background_mid, clamp(bed_position / 0.42, 0.0, 1.0)),
+        mix(field.background_mid, field.background_end, clamp((bed_position - 0.42) / 0.58, 0.0, 1.0)),
         bed_position > 0.42,
     );
-    let grid = grid_color;
+    let grid = field.grid_color;
     var rgb = base.rgb;
     rgb = mix(rgb, grid.rgb, outline * grid.a);
-    var fill_color = active_end;
+    var fill_color = field.active_end;
     var fill_opacity = inside * selected;
-    if palette_options.x > 0.5 {
+    if field.palette_options.x > 0.5 {
         // Caller-owned horizontal gradients keep their previous treatment.
-        fill_color = mix(active_color, active_end, input.uv.x);
+        fill_color = mix(field.active_color, field.active_end, input.uv.x);
         fill_opacity *= 0.32 * spread_heat;
     } else {
         // The source uses hot, medium and low cell fills, selected by energy.
-        fill_color = select(active_end, active_mid, spread_heat > 0.5);
-        fill_color = select(fill_color, active_color, spread_heat > 0.9);
+        fill_color = select(field.active_end, field.active_mid, spread_heat > 0.5);
+        fill_color = select(fill_color, field.active_color, spread_heat > 0.9);
     }
     rgb = mix(rgb, fill_color.rgb, fill_opacity * fill_color.a);
-    if palette_options.y > 0.0 && mode < 1.5 {
+    if field.palette_options.y > 0.0 && mode < 1.5 {
         let focal = select(vec2<f32>(0.44, 0.49), vec2<f32>(0.5, 0.43), mode < 0.5);
         let inner = select(8.0, 4.0, mode < 0.5);
         let reach = input.size.x * select(0.38, 0.24, mode < 0.5);
         let halo = 1.0 - smoothstep(inner, reach, length(point - focal * input.size));
-        rgb = min(vec3<f32>(1.0), rgb + active_color.rgb * halo * palette_options.y);
+        rgb = min(vec3<f32>(1.0), rgb + field.active_color.rgb * halo * field.palette_options.y);
     }
-    rgb = mix(rgb, accent.rgb, outline * selected * accent.a * 0.92 + glow * inside);
+    rgb = mix(rgb, field.accent.rgb, outline * selected * field.accent.a * 0.92 + glow * inside);
     if mode >= 2.4 {
         let focal = vec2<f32>(0.65 + 0.025 * sin(t * 0.35), 0.52 + 0.015 * cos(t * 0.27));
         let distance = length((normalized - focal) * vec2<f32>(1.16, 0.9));
-        let halo = exp(-distance * distance / 0.022) * progress * palette_options.y;
-        rgb = min(vec3<f32>(1.0), rgb + active_color.rgb * halo * 0.35);
+        let halo = exp(-distance * distance / 0.022) * progress * field.palette_options.y;
+        rgb = min(vec3<f32>(1.0), rgb + field.active_color.rgb * halo * 0.35);
     }
-    if ripple.z >= 0.0 && ripple.z <= 1.0 {
-        let ring_radius = ripple.z * max(input.size.x, input.size.y) * 0.65;
-        let ring_distance = abs(length(point - ripple.xy * input.size) - ring_radius);
-        let ring = (1.0 - smoothstep(1.0, 5.0, ring_distance)) * (1.0 - ripple.z);
-        rgb = mix(rgb, accent.rgb, ring * inside * accent.a * 0.8);
+    if field.ripple.z >= 0.0 && field.ripple.z <= 1.0 {
+        let ring_radius = field.ripple.z * max(input.size.x, input.size.y) * 0.65;
+        let ring_distance = abs(length(point - field.ripple.xy * input.size) - ring_radius);
+        let ring = (1.0 - smoothstep(1.0, 5.0, ring_distance)) * (1.0 - field.ripple.z);
+        rgb = mix(rgb, field.accent.rgb, ring * inside * field.accent.a * 0.8);
     }
     // The published Original skin lays one dark phosphor column and row
     // every three logical pixels; Modern and Mono pass zero strengths.
-    let vertical = select(1.0, 1.0 - pointer_state.w,
+    let vertical = select(1.0, 1.0 - field.pointer_state.w,
         u32(floor(point.x)) % 3u == 0u);
-    let horizontal = select(1.0, 1.0 - ripple.w,
+    let horizontal = select(1.0, 1.0 - field.ripple.w,
         u32(floor(point.y)) % 3u == 0u);
     rgb *= vertical * horizontal;
     return vec4<f32>(srgb_to_linear(rgb), base.a);

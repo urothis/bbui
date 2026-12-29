@@ -33,6 +33,10 @@ new_tree.reconcile(world, root)?;
 
 The root must still be a mounted declarative node. For responsive sizing, use `UiLayoutNode`, `UiLength::Fill`, and the grid/flex/scroll constructors; see [layout gallery](visuals/examples/layout_gallery.png). Use [keyframe motion](motion.md) for animated properties and [theme tokens](theme.md) for color and spacing.
 
+## Button captions
+
+`WidgetNode::button("Apply")` centers the label horizontally and vertically. For navigation rows, use `WidgetNode::button("Overview").with_component(ButtonCaptionAlign::Start)` to keep a shared left edge. Both placements fit long captions with an ellipsis while retaining the full button label.
+
 ## Display text effects
 
 Apply `UiTextEffects` to a display label to color the shapes of its letters. Fill, outline, and glow may be combined. The four colors can be fixed `Rgba` values or `ThemeColorToken`s. The gradient covers the shaped text block, including wrapped lines, and completes one cycle in `cycle_seconds`. A zero duration or `UiReducedMotion(true)` holds the palette still. This is intended for short display text; editable fields and message body text keep their normal text rendering.
@@ -225,3 +229,34 @@ before mounting or updating the tree.
 
 The public `switch_visuals` and `palette_action_text` fields are also available
 through `component` and `component_mut`. Both access paths edit the same value.
+
+## Button sizing
+
+`WidgetNode::button` uses the shaped caption, theme padding and control height. Give it an explicit width or height for uniform controls. Use `WidgetNode::action_row([WidgetNode::button("Copy"), WidgetNode::button("Read aloud")])` to wrap actions in keyboard order when space runs out. For navigation rows, use `ButtonCaptionAlign::Start` and a fill width.
+
+## Code blocks
+
+Use a read-only code block anywhere a widget node is accepted. The last argument is the available width in logical pixels. The widget calculates its height from the wrapped lines.
+
+```rust
+use bbui::prelude::*;
+
+let sample = WidgetNode::code_block("rust", "let count = 42;", 480.);
+```
+
+For more control, build a CodeBlock and insert its view into your tree. Rebuild the view and reconcile the tree when the width or source changes. Give repeated samples stable keys when reordering them.
+
+```rust
+let sample = CodeBlock::new("toml", "[window]\nwidth = 760")
+    .with_palette(CodeBlockPalette::light())
+    .with_line_numbers(true)
+    .with_copy_button(false)
+    .view(480.)
+    .with_key("window-config");
+```
+
+Code and Markdown inherit the current theme. An explicit palette overrides it. Use `CodeBlock::new("rust", source).responsive()` for a parent-sized snippet that wraps syntax runs during layout. Use `.with_line_numbers(true)` for a gutter in this mode. Markdown and fixed-width previews show numbers automatically for five or more lines above 550 logical pixels. Highlighting is a lightweight, line-based approximation. Fixed-width wrapping assumes one monospace cell per character, so wide glyphs and combining marks may be misaligned.
+
+Copy sends the original source, including tabs and line breaks, through the BBUI clipboard bridge. The desktop and browser bridges show Copied after a successful write or Retry on failure. Custom hosts can handle `ClipboardRequest::CopyCode { target, text }` and update the target after the platform responds. The font loads on first use and requires no terminal feature.
+
+Run the [standalone example](../crates/bbui/examples/code_block.rs) with `cargo run -p bbui --example code_block`.

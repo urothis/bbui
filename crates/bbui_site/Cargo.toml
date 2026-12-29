@@ -1,0 +1,23 @@
+[package]
+name = "bbui_site"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+bbui = { path = "../bbui", features = ["terminal"] }
+bbui_ornament = { path = "../bbui_ornament" }
+bbui_lcars = { path = "../bbui_lcars" }
+bbui_eva = { path = "../bbui_eva" }
+bbui_core = { path = "../bbui_core" }
+bbui_layout = { path = "../bbui_layout" }
+bbui_style = { path = "../bbui_style" }
+bbui_render = { path = "../bbui_render" }
+bevy.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = {version = "=0.3.107", features = ["Window","Location","Storage","Document","Element","MediaQueryList"]}
+
+[lints]
+workspace = true

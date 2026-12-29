@@ -24,29 +24,30 @@ pub(crate) mod scope;
 
 #[derive(Asset, AsBindGroup, Clone, Debug, PartialEq, TypePath)]
 pub struct EvaGpuMaterial {
+    // One binding for all twelve vectors leaves room for Bevy’s view uniforms on WebGPU.
     #[uniform(0)]
     pub(crate) parameters: Vec4,
-    #[uniform(1)]
+    #[uniform(0)]
     pub(crate) pointer: Vec4,
-    #[uniform(2)]
+    #[uniform(0)]
     pub(crate) background: Vec4,
-    #[uniform(3)]
+    #[uniform(0)]
     pub(crate) grid: Vec4,
-    #[uniform(4)]
+    #[uniform(0)]
     pub(crate) active: Vec4,
-    #[uniform(5)]
+    #[uniform(0)]
     pub(crate) accent: Vec4,
-    #[uniform(6)]
+    #[uniform(0)]
     pub(crate) active_end: Vec4,
-    #[uniform(7)]
+    #[uniform(0)]
     pub(crate) ripple: Vec4,
-    #[uniform(8)]
+    #[uniform(0)]
     pub(crate) active_mid: Vec4,
-    #[uniform(9)]
+    #[uniform(0)]
     pub(crate) palette_options: Vec4,
-    #[uniform(10)]
+    #[uniform(0)]
     pub(crate) background_mid: Vec4,
-    #[uniform(11)]
+    #[uniform(0)]
     pub(crate) background_end: Vec4,
 }
 

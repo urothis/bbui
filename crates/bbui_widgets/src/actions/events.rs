@@ -204,13 +204,8 @@ pub fn process_routed_widget_events(world: &mut World) {
                 ..
             } if dragging => {
                 update_menu_pointer(world, target, window, position, true);
-                let modifiers = world
-                    .resource::<WidgetInteractionState>()
-                    .modifiers
-                    .get(&window)
-                    .copied()
-                    .unwrap_or_default();
-                place_text_caret(world, target, position, modifiers.shift);
+                // PointerDown positioned the selection anchor. A drag extends it even without Shift.
+                place_text_caret(world, target, position, true);
                 update_color_ramp_drag(world, window, position);
                 update_hsv_color_drag(world, window, position);
                 update_curve_editor_drag(world, window, position, delta);
@@ -741,10 +736,24 @@ pub fn process_routed_widget_events(world: &mut World) {
             _ => {}
         }
     }
+    publish_events(world, emitted);
+}
+
+pub(super) fn publish_events(world: &mut World, emitted: Vec<WidgetEvent>) {
     {
-        let mut requests = world.resource_mut::<ClipboardRequestQueue>();
+        let mut requests = Vec::new();
         for event in &emitted {
             match event {
+                WidgetEvent::ClipboardWrite { target, text }
+                    if world
+                        .get::<crate::code_block::CopySource>(*target)
+                        .is_some() =>
+                {
+                    requests.push(ClipboardRequest::CopyCode {
+                        target: *target,
+                        text: text.clone(),
+                    })
+                }
                 WidgetEvent::ClipboardWrite { text, .. } => {
                     requests.push(ClipboardRequest::Write(text.clone()))
                 }
@@ -753,6 +762,12 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
                 _ => {}
             }
+        }
+        if !requests.is_empty() {
+            world
+                .resource_mut::<ClipboardRequestQueue>()
+                .0
+                .extend(requests);
         }
     }
     world.resource_mut::<WidgetEventQueue>().0.extend(emitted);

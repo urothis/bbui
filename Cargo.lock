@@ -507,6 +507,7 @@ dependencies = [
  "bbui_macros",
  "bbui_media",
  "bbui_motion",
+ "bbui_ornament",
  "bbui_render",
  "bbui_style",
  "bbui_terminal",
@@ -518,6 +519,8 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "stats_alloc",
+ "wasm-bindgen-futures",
+ "web-sys",
  "x11rb",
 ]
 
@@ -629,6 +632,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bbui_ornament"
+version = "0.1.0"
+dependencies = [
+ "bbui_render",
+ "bevy",
+]
+
+[[package]]
 name = "bbui_render"
 version = "0.1.0"
 dependencies = [
@@ -638,6 +649,22 @@ dependencies = [
  "bbui_text",
  "bevy",
  "stats_alloc",
+]
+
+[[package]]
+name = "bbui_site"
+version = "0.1.0"
+dependencies = [
+ "bbui",
+ "bbui_core",
+ "bbui_eva",
+ "bbui_layout",
+ "bbui_lcars",
+ "bbui_ornament",
+ "bbui_render",
+ "bbui_style",
+ "bevy",
+ "web-sys",
 ]
 
 [[package]]
@@ -663,6 +690,7 @@ dependencies = [
  "bbui_layout",
  "bbui_render",
  "bbui_style",
+ "bbui_text",
  "bevy",
  "rio-vt",
  "rustc-hash 2.1.3",

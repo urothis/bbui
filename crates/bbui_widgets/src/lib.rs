@@ -13,11 +13,14 @@ pub mod assistant_media;
 pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;
+pub mod code_block;
 pub mod collections;
 pub mod combobox;
 pub mod commands;
 pub mod controls;
 pub mod declarative;
+pub mod document;
+pub use crate::document::{Document, Embed, Heading, Hyperlink, Markdown, RichText, TextSpan};
 pub mod editor_chrome;
 pub mod editors;
 pub mod empty_state;
@@ -37,6 +40,11 @@ pub mod panels;
 pub mod popover_panel;
 pub mod progress;
 pub mod readouts;
+pub mod shell;
+pub use crate::shell::{
+    AppShell, Card, DocumentOutline, Drawer, NavItem, NavigationSidebar, ScrollAnchor, SearchHit,
+    SearchResults,
+};
 pub mod skeleton;
 pub mod sliders;
 pub mod telemetry;
@@ -56,6 +64,7 @@ pub use canvas::{Canvas, CanvasObject, CanvasShape};
 pub use choice_tabs::{
     ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
 };
+pub use code_block::{CodeBlock, CodeBlockPalette};
 pub use collections::{
     DataTable, DataTableTreatment, ListItem, ListModel, ListSelection, PreviewGrid,
     PreviewGridItem, TableColumn, TableRow, TreeModel, TreeNode,
@@ -67,11 +76,11 @@ pub use commands::{
     PaletteActionText,
 };
 pub use controls::{
-    Button, CenteredTextFit, Checkbox, CheckboxTreatment, CheckboxValue, ControlFrameTreatment,
-    Dropdown, DropdownPopupMetrics, DropdownTreatment, IconButton, IconButtonAsset,
-    IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label, LabelPaintColor,
-    PressVisualScale, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip, TooltipOptions,
-    TrailingButtonCaption, WidgetStatus,
+    Button, ButtonCaptionAlign, CenteredTextFit, Checkbox, CheckboxTreatment, CheckboxValue,
+    ControlFrameTreatment, Dropdown, DropdownPopupMetrics, DropdownTreatment, IconButton,
+    IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup, Label,
+    LabelPaintColor, PressVisualScale, RadioGroup, RadioRowMetrics, TextArea, TextField, Tooltip,
+    TooltipOptions, TrailingButtonCaption, WidgetStatus,
 };
 pub use declarative::{
     CollectionEditorState, CollectionItemControl, CollectionItemKind, ColorRampEditorState,
@@ -132,26 +141,27 @@ pub use workspace::{
 
 pub mod prelude {
     pub use crate::{
-        Button, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment, ChoiceTabSemantics,
-        ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant, ColorRamp, Combobox,
-        ControlFrameTreatment, CurveEditor, DataTable, DockNode, Dropdown, DropdownOptionControl,
-        DropdownPopupMetrics, DropdownPopupState, DropdownTreatment, HsvColorEditor, HsvColorField,
-        IconButton, IconButtonAsset, IconButtonAssetState, IconButtonAssetStatus, InputGroup,
-        LinkEndpoint, ListModel, MenuSession, NodeCategory, NodeGraph, NodeGraphNodeControl,
-        NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId, NodeLink, NodeModel, NodeSocket,
-        NodeTypeDefinition, NumberField, NumericExpressionVariables, NumericField, PaneId, Panel,
-        PanelGroup, PanelOrderStore, PreviewGrid, Progress, ProgressCorners, ProgressFill,
-        ProgressStyle, RadioGroup, RadioOptionControl, RadioRowMetrics, Slider, SocketDirection,
-        SocketEditorDefinition, SocketId, SocketPlacement, SocketType, SocketTypeDefinition,
-        SplitAxis, SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry,
-        SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea, TextField,
-        TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects,
-        WidgetActionQueue, WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent,
-        WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
-        border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
-        progress_border_phase_binding, progress_border_strength_binding,
-        progress_glow_phase_binding, progress_glow_strength_binding,
-        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
+        Button, ButtonCaptionAlign, Canvas, CenteredTextFit, Checkbox, CheckboxTreatment,
+        ChoiceTabSemantics, ChoiceTabs, ChoiceTabsCorners, ChoiceTabsTreatment, ChoiceTabsVariant,
+        ColorRamp, Combobox, ControlFrameTreatment, CurveEditor, DataTable, DockNode, Dropdown,
+        DropdownOptionControl, DropdownPopupMetrics, DropdownPopupState, DropdownTreatment,
+        HsvColorEditor, HsvColorField, IconButton, IconButtonAsset, IconButtonAssetState,
+        IconButtonAssetStatus, InputGroup, LinkEndpoint, ListModel, MenuSession, NodeCategory,
+        NodeGraph, NodeGraphNodeControl, NodeGraphSocketControl, NodeGraphTypeRegistry, NodeId,
+        NodeLink, NodeModel, NodeSocket, NodeTypeDefinition, NumberField,
+        NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup, PanelOrderStore,
+        PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
+        RadioOptionControl, RadioRowMetrics, Slider, SocketDirection, SocketEditorDefinition,
+        SocketId, SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow,
+        SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry, SwitchStateColors,
+        SwitchVisuals, TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect,
+        UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects, WidgetActionQueue,
+        WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout,
+        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
+        edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
+        progress_border_strength_binding, progress_glow_phase_binding,
+        progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
+        switch_gradient_phase_binding,
     };
 }
 
@@ -163,6 +173,11 @@ impl Plugin for WidgetPlugin {
         if !app.is_plugin_added::<bbui_motion::MotionPlugin>() {
             app.add_plugins(bbui_motion::MotionPlugin);
         }
+        bbui_text::register_embedded_ui_font(
+            app.world_mut(),
+            "DejaVu Sans Mono",
+            bbui_text::UI_MONO_FONT_DATA,
+        );
         actions::install_widget_systems(app);
         app.register_widget::<Tag>()
             .register_widget::<Badge>()

@@ -6,6 +6,10 @@ use bevy_asset::{AssetServer, Assets, Handle, LoadState};
 use bevy_ecs::prelude::{Component, Entity, World};
 use bevy_text::{Font, FontCx, FontSource, TextFont};
 
+/// Request an italic face for this text run. The font system may synthesize the slant.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UiItalic;
+
 /// Family name used for BBUI's bundled proportional default UI face.
 pub const UI_DEFAULT_FONT_FAMILY: &str = "BBUI UI Sans";
 /// Bundled fallback for disclosure arrows and other UI symbols absent from Inter.
@@ -142,6 +146,10 @@ impl UiFontAsset {
 /// `fallback` keeps its size, weight, slant, width, and features. Only its font source changes,
 /// which lets layout shaping and the renderer use identical metrics without losing theme sizing.
 pub fn resolve_text_font(world: &World, entity: Entity, fallback: TextFont) -> TextFont {
+    let mut fallback = fallback;
+    if world.get::<UiItalic>(entity).is_some() {
+        fallback.style = bevy_text::FontStyle::Italic;
+    }
     let mut current = Some(entity);
     let mut remaining = world.entities().len();
     while let Some(at) = current {

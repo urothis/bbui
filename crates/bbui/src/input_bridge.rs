@@ -28,6 +28,7 @@ pub struct ImeBridgeState {
 #[derive(Resource, Default)]
 pub struct TouchBridgeState {
     active: HashMap<Entity, u64>,
+    gestures: HashMap<Entity, (Vec2, Vec2, bool)>,
 }
 
 #[derive(SystemParam)]
@@ -39,12 +40,24 @@ pub struct InputMessages<'w, 's> {
     buttons: MessageReader<'w, 's, MouseButtonInput>,
     wheels: MessageReader<'w, 's, MouseWheel>,
     keys: MessageReader<'w, 's, KeyboardInput>,
+    modifiers: Local<'s, HashMap<Entity, ButtonInput<KeyCode>>>,
     ime: MessageReader<'w, 's, Ime>,
     focus: MessageReader<'w, 's, WindowFocused>,
     touches: MessageReader<'w, 's, TouchInput>,
+    scrolls: Query<'w, 's, &'static bbui_core::UiHitBox, With<bbui_layout::UiScroll>>,
+    wheel_controls: Query<'w, 's, &'static bbui_core::UiHitBox, With<bbui_layout::UiWheelHandled>>,
     touch_state: ResMut<'w, TouchBridgeState>,
 }
 
+fn modifiers_for(key_state: &ButtonInput<KeyCode>) -> UiModifiers {
+    UiModifiers {
+        shift: key_state.pressed(KeyCode::ShiftLeft) || key_state.pressed(KeyCode::ShiftRight),
+        control: key_state.pressed(KeyCode::ControlLeft)
+            || key_state.pressed(KeyCode::ControlRight),
+        alt: key_state.pressed(KeyCode::AltLeft) || key_state.pressed(KeyCode::AltRight),
+        super_key: key_state.pressed(KeyCode::SuperLeft) || key_state.pressed(KeyCode::SuperRight),
+    }
+}
 pub fn bridge_bevy_input(
     mut messages: InputMessages,
     windows: Query<&Window>,
@@ -97,18 +110,21 @@ pub fn bridge_bevy_input(
             window: event.window,
         });
     }
-    let modifiers = UiModifiers {
-        shift: key_state.pressed(KeyCode::ShiftLeft) || key_state.pressed(KeyCode::ShiftRight),
-        control: key_state.pressed(KeyCode::ControlLeft)
-            || key_state.pressed(KeyCode::ControlRight),
-        alt: key_state.pressed(KeyCode::AltLeft) || key_state.pressed(KeyCode::AltRight),
-        super_key: key_state.pressed(KeyCode::SuperLeft) || key_state.pressed(KeyCode::SuperRight),
-    };
+    let modifiers = modifiers_for(&key_state);
     for event in messages.touches.read() {
         let position = event.position.to_array();
         match event.phase {
             TouchPhase::Started if !messages.touch_state.active.contains_key(&event.window) => {
                 messages.touch_state.active.insert(event.window, event.id);
+                let hit = |bounds: &bbui_core::UiHitBox| {
+                    bounds.window.is_none_or(|w| w == event.window) && bounds.contains(position)
+                };
+                if messages.scrolls.iter().any(hit) && !messages.wheel_controls.iter().any(hit) {
+                    messages
+                        .touch_state
+                        .gestures
+                        .insert(event.window, (event.position, event.position, false));
+                }
                 queue.push(UiInputEvent::PointerMove {
                     window: event.window,
                     position,
@@ -126,6 +142,29 @@ pub fn bridge_bevy_input(
             TouchPhase::Moved
                 if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
             {
+                if let Some((start, last, scrolling)) =
+                    messages.touch_state.gestures.get_mut(&event.window)
+                {
+                    let delta = event.position - *last;
+                    let movement = event.position - *start;
+                    if !*scrolling && movement.y.abs() > movement.x.abs().max(8.) {
+                        *scrolling = true;
+                        queue.push(UiInputEvent::PointerCancel {
+                            window: event.window,
+                        });
+                    }
+                    *last = event.position;
+                    if *scrolling {
+                        queue.push(UiInputEvent::Wheel {
+                            window: event.window,
+                            position: start.to_array(),
+                            delta: [0., delta.y],
+                            unit: UiWheelUnit::Pixels,
+                            modifiers: UiModifiers::default(),
+                        });
+                        continue;
+                    }
+                }
                 queue.push(UiInputEvent::PointerMove {
                     window: event.window,
                     position,
@@ -135,6 +174,16 @@ pub fn bridge_bevy_input(
             TouchPhase::Ended
                 if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
             {
+                if messages
+                    .touch_state
+                    .gestures
+                    .get(&event.window)
+                    .is_some_and(|g| g.2)
+                {
+                    messages.touch_state.active.remove(&event.window);
+                    messages.touch_state.gestures.remove(&event.window);
+                    continue;
+                }
                 queue.push(UiInputEvent::PointerButtonWithModifiers {
                     window: event.window,
                     button: UiPointerButton::Primary,
@@ -144,6 +193,7 @@ pub fn bridge_bevy_input(
                     modifiers: UiModifiers::default(),
                 });
                 messages.touch_state.active.remove(&event.window);
+                messages.touch_state.gestures.remove(&event.window);
             }
             TouchPhase::Canceled
                 if messages.touch_state.active.get(&event.window) == Some(&event.id) =>
@@ -152,6 +202,7 @@ pub fn bridge_bevy_input(
                     window: event.window,
                 });
                 messages.touch_state.active.remove(&event.window);
+                messages.touch_state.gestures.remove(&event.window);
             }
             _ => {}
         }
@@ -257,6 +308,26 @@ pub fn bridge_bevy_input(
         }
     }
     for event in messages.keys.read() {
+        // ButtonInput contains the end-of-frame state. Replay modifier edges in order.
+        let held = messages.modifiers.entry(event.window).or_default();
+        if matches!(
+            event.key_code,
+            KeyCode::ShiftLeft
+                | KeyCode::ShiftRight
+                | KeyCode::ControlLeft
+                | KeyCode::ControlRight
+                | KeyCode::AltLeft
+                | KeyCode::AltRight
+                | KeyCode::SuperLeft
+                | KeyCode::SuperRight
+        ) {
+            if event.state == ButtonState::Pressed {
+                held.press(event.key_code);
+            } else {
+                held.release(event.key_code);
+            }
+        }
+        let modifiers = modifiers_for(held);
         let key = match event.key_code {
             KeyCode::Tab => UiKeyCode::Tab,
             KeyCode::Escape => UiKeyCode::Escape,
@@ -345,8 +416,10 @@ pub fn bridge_bevy_input(
     }
     for event in messages.focus.read() {
         if !event.focused {
+            messages.modifiers.remove(&event.window);
             ime_state.active.remove(&event.window);
             messages.touch_state.active.remove(&event.window);
+            messages.touch_state.gestures.remove(&event.window);
             queue.push(UiInputEvent::WindowBlur {
                 window: event.window,
             });
@@ -543,5 +616,33 @@ mod tests {
         assert!(app.world().resource::<UiRoutedEvents>().events.iter().any(|event| {
             matches!(event, UiRoutedEvent::Click { target: clicked, .. } if *clicked == target)
         }));
+
+        // A drag that begins in a scroll pane keeps its original target and cancels the tap.
+        app.world_mut()
+            .entity_mut(target)
+            .insert(bbui_layout::UiScroll::default());
+        for (phase, y) in [
+            (TouchPhase::Started, 60.),
+            (TouchPhase::Moved, 30.),
+            (TouchPhase::Ended, 30.),
+        ] {
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: Vec2::new(20., y),
+                window,
+                force: None,
+                id: 3,
+            });
+        }
+        app.update();
+        let events = &app.world().resource::<UiRoutedEvents>().events;
+        assert!(events.iter().any(
+            |e| matches!(e,UiRoutedEvent::Wheel{target:t,delta,..} if *t==target && delta[1]==-30.)
+        ));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, UiRoutedEvent::Click { .. }))
+        );
     }
 }

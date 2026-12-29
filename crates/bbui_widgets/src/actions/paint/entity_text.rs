@@ -166,10 +166,8 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     origin: [
                         label_x,
                         rect.y
-                            + if sidebar_label {
+                            + if sidebar_label || property_label || centered_label {
                                 ((rect.height - theme.font_size * theme.line_height) * 0.5).max(0.0)
-                            } else if property_label || centered_label {
-                                2.0
                             } else {
                                 0.0
                             },
@@ -209,7 +207,16 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     origin[0] = rect.x + (rect.width - source_width * style.horizontal_scale) * 0.5;
                 }
                 if wrapped_label {
-                    *max_width = rect.width.max(1.0);
+                    // Rounding an intrinsic inline run down to a device pixel can
+                    // otherwise split its final glyph onto a second line.
+                    *max_width = if world
+                        .get::<bbui_layout::UiLayoutNode>(entity)
+                        .is_some_and(|n| n.size.width == bbui_layout::UiLength::Auto)
+                    {
+                        rect.width.ceil().max(1.)
+                    } else {
+                        rect.width.max(1.)
+                    };
                     if centered_label {
                         style.justify = bevy_text::Justify::Center;
                     }

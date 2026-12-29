@@ -2,6 +2,8 @@
 
 Blender-style UI for Bevy, written in Rust. Run it in a desktop window, a WebGPU browser, or on a mesh in a 3D scene.
 
+[Explore the full-window BBUI documentation app](docs/site.md) · [Watch the browser tour](docs/visuals/site/tour.webp)
+
 | Properties editor | UI on a 3D mesh |
 | --- | --- |
 | ![Dark properties editor with transform and visibility controls](docs/visuals/examples/properties_editor.png) | ![The same properties editor on a clickable mesh in an FPS scene](docs/visuals/examples/fps_world_ui.png) |
@@ -144,6 +146,12 @@ The [four-second mock exchange](docs/visuals/animations/assistant-conversation.w
 ![Assistant reply streaming over two seconds at 60 fps](docs/visuals/animations/assistant-stream.webp)
 
 The [assistant showcase](crates/bbui/examples/assistant_showcase.rs) starts with an empty thread and a centered composer. Sending the first turn animates the composer into its bottom dock and starts the deterministic local stream. The user turn has a compact bubble; one assistant response pane contains distinct sections for the answer, thinking summary, diagram, math, tool, source, and a host-approved generated UI tree. The example tree composes a panel, row, choice, and switch with stable child IDs, plus a BBUI tag rendered by a host-registered component. The mock reply shows animated thinking dots until the first summary update, then streams the summary before its answer and adds a diagram while the reply is still streaming. Send, Stop, Edit, Retry, tool approval, and generated controls act on the local conversation; Enter sends and Shift+Enter adds a newline. `ConversationView` accepts sequenced updates or a replacement snapshot; `ConversationMount` appends streaming text to its mounted label and reconciles changed message structure only when needed. The host owns conversation state, persistence, tool execution, and generated-control admission. Math and Mermaid diagrams use one SVG-to-image path on desktop and WebGPU; native cold renders run on a worker and browser hosts can publish prepared images. Voice controls are disabled placeholders. See the [assistant integration guide](docs/assistant.md) for the event and action API. Run `cargo run -p bbui --example assistant_showcase` or use `scripts/build_assistant_web.sh` to package the [browser page](web/assistant_showcase/index.html).
+
+## Procedural ornaments
+
+The optional [`bbui_ornament` crate](docs/ornament.md) provides procedural materials for BBUI surfaces. Run `cargo run -p bbui --example ornament_gallery` to see all six designs side by side.
+
+![Verdant growth in the Moss palette](docs/visuals/ornament/growth.webp)
 
 ## Letter-shaped text effects
 

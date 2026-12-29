@@ -14,6 +14,7 @@ bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_render = { path = "../bbui_render" }
 bbui_style = { path = "../bbui_style" }
+bbui_text = { path = "../bbui_text" }
 rio-vt = { version = "=0.5.32", default-features = false }
 rustc-hash = "=2.1.3"
 

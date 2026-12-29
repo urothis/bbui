@@ -21,7 +21,7 @@ mod view;
 pub use view::{TerminalInputQueue, TerminalResizeQueue, TerminalView, TerminalViewPlugin};
 
 /// Bundled OFL-compatible terminal font. See `assets/LICENSE-DejaVu`.
-pub const MONOSPACE_FONT: &[u8] = include_bytes!("../assets/DejaVuSansMono.ttf");
+pub const MONOSPACE_FONT: &[u8] = bbui_text::UI_MONO_FONT_DATA;
 pub const MONOSPACE_FONT_BOLD: &[u8] = include_bytes!("../assets/DejaVuSansMono-Bold.ttf");
 pub const MONOSPACE_FONT_OBLIQUE: &[u8] = include_bytes!("../assets/DejaVuSansMono-Oblique.ttf");
 pub const MONOSPACE_FONT_BOLD_OBLIQUE: &[u8] =
