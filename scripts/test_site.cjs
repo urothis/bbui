@@ -405,7 +405,7 @@ async function test(browser) {
     await copy(/Live example/);
     await go('assistant');
     await snap(750);
-    await drag(383,380,585,525,10);
+    await drag(383,368,585,513,10);
     await copy(/widget tree\.\nlet save.*\n    .with_key.*\nSee the Markdown guide/);
     await shot('selection-assistant');
     await go('foundations');
@@ -463,9 +463,9 @@ async function test(browser) {
     await drag(735,878,217,/The Assis/);
     await drag(860,1020,217,/sistant uses/,true);
     await follow(870,217,'assistant');
-    await drag(650,477,524,/guide for more/);
-    await drag(382,638,524,/the Markdown guide for more/,true);
-    await follow(476,524,'markdown');
+    await drag(650,477,513,/guide for more/);
+    await drag(382,638,513,/the Markdown guide for more/,true);
+    await follow(476,513,'markdown');
     assert.equal(downloads,1);
     assert.deepEqual(errors,[]);
     fs.writeFileSync(dir + '/durations.json',JSON.stringify(durations));
@@ -646,7 +646,7 @@ async function test(browser) {
     await click(1030, 416);
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /WidgetNode::button\("Save"\)/);
     await record(5);
-    await click(476, 524);
+    await click(476, 513);
     await check('markdown');
     await record(4);
     await click(1260, 235);
