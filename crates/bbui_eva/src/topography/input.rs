@@ -110,6 +110,7 @@ pub struct TopoCameraMotion {
 }
 
 impl TopoCameraMotion {
+    #[cfg(any(feature = "terrain", test))]
     pub(crate) fn from_interaction(state: &TopoInteraction) -> Self {
         Self {
             current: TopoCameraPose::from(state),

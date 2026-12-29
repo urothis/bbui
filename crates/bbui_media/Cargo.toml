@@ -4,15 +4,26 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["video", "raster-formats"]
+raster-formats = [
+    "bevy/png", "bevy/jpeg", "bevy/webp", "image/png", "image/jpeg", "image/webp",
+    "image/bmp", "image/tga", "image/qoi", "image/hdr", "image/pnm",
+]
+video = ["dep:oxideav-core", "dep:oxideav-mp4", "dep:rust_h264", "dep:vp8-decoder", "dep:webm-iterable"]
+
 [dependencies]
 bevy.workspace = true
 image.workspace = true
 resvg.workspace = true
-oxideav-core = "=0.1.43"
-oxideav-mp4 = "=0.0.11"
-rust_h264 = "=0.6.1"
-vp8-decoder.workspace = true
-webm-iterable.workspace = true
+oxideav-core = { version = "=0.1.43", optional = true }
+oxideav-mp4 = { version = "=0.0.11", optional = true }
+rust_h264 = { version = "=0.6.1", optional = true }
+vp8-decoder = { workspace = true, optional = true }
+webm-iterable = { workspace = true, optional = true }
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["bevy_pbr"] }
 
 [lints]
 workspace = true

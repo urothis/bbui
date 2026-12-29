@@ -17,7 +17,7 @@ UiWorldSurface {
 }
 ```
 
-![The native example maps a settings editor onto a panel in the scene.](fps_world_ui)
+Rotate the panel and click near its edge. The hit target moves with the projected surface.
 
 ```bbui-detail
 Full scene|Run cargo run -p bbui --example fps_world_ui to try camera movement, ray input and occlusion.

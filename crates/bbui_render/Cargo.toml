@@ -12,6 +12,7 @@ bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
 
 [dev-dependencies]
+bevy = { workspace = true, features = ["bevy_pbr"] }
 stats_alloc.workspace = true
 
 [lints]

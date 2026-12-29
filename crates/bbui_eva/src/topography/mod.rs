@@ -13,8 +13,11 @@ mod decor;
 pub use decor::*;
 mod projection;
 pub(crate) use projection::TopoProjector;
+#[cfg(feature = "terrain")]
 mod scan;
+#[cfg(feature = "terrain")]
 pub(crate) use scan::register as register_scan_material;
+#[cfg(feature = "terrain")]
 pub use scan::{TopoScanPulse, TopoScanPulseStyle};
 
 pub const MIN_RESOLUTION: usize = 48;
@@ -635,6 +638,7 @@ impl TopoCartography {
     }
 }
 
+#[cfg(feature = "terrain")]
 fn bevy_color(color: bbui_style::Rgba) -> Color {
     Color::srgba(color.0, color.1, color.2, color.3)
 }

@@ -5,7 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
+default = ["media", "pbr"]
 terminal = ["dep:bbui_terminal"]
+pbr = ["bevy/bevy_pbr"]
+media = ["bbui_media/default", "bbui_widgets/file-previews"]
 
 [dependencies]
 bevy = { workspace = true, features = ["mesh_picking"] }
@@ -17,8 +20,8 @@ bbui_motion = { path = "../bbui_motion" }
 bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
 bbui_render = { path = "../bbui_render" }
-bbui_media = { path = "../bbui_media" }
-bbui_widgets = { path = "../bbui_widgets" }
+bbui_media = { path = "../bbui_media", default-features = false }
+bbui_widgets = { path = "../bbui_widgets", default-features = false }
 bbui_macros = { path = "../bbui_macros" }
 bbui_terminal = { path = "../bbui_terminal", optional = true }
 

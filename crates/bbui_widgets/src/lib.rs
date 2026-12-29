@@ -26,6 +26,7 @@ pub mod editors;
 pub mod element;
 pub mod empty_state;
 pub mod file_browser;
+#[cfg(feature = "file-previews")]
 pub mod file_previews;
 pub mod gestures;
 pub mod group_state;
@@ -199,6 +200,7 @@ impl Plugin for WidgetPlugin {
         app.register_widget::<Combobox>();
         app.init_resource::<NodeGraphTypeRegistry>();
         app.init_resource::<SwitchRoleRegistry>();
+        #[cfg(feature = "file-previews")]
         file_previews::install(app);
         icon_assets::install(app);
         app.add_systems(

@@ -4,7 +4,7 @@
 
 ![BBUI overview in Chrome](visuals/site/home.png)
 
-The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. Bundled illustrations decode when their lessons open.
+The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. All lesson visuals are live BBUI examples.
 
 ## Run locally
 
@@ -16,7 +16,7 @@ scripts/build_site.sh
 python3 -m http.server 8166 --bind 127.0.0.1 --directory web/site
 ```
 
-Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://127.0.0.1:8166/#/ornament). The build installs a matching wasm-bindgen CLI under target/site-tools if needed.
+Open [the overview](http://127.0.0.1:8166/#/) or [the layout example](http://127.0.0.1:8166/#/layout). The build installs the matching wasm-bindgen CLI under target/site-tools if needed. Linux x86-64 and Arm64 hosts also fetch and verify Binaryen 130 as needed. Elsewhere, install that version of wasm-opt on PATH. Install libdeflate-tools to match the Pages compression settings. Standard gzip is the fallback. See [release measurements](site-performance.md).
 
 ## GitHub Pages
 
@@ -34,7 +34,7 @@ Select **Edit example** under a preview to change its settings. Use sliders for 
 
 ## Add a page or example
 
-Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the `lesson!` macro to embed a file from `crates/bbui_site/lessons`. Start with a task, show the result and leave implementation details in a `bbui-detail` fence. Use `bbui-program` for the complete counter. Run it with `cargo run -p bbui_site --example counter`. Register local Markdown images in `src/media.rs`. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and define its fields, defaults and Rust fragment in [the editor schema](../crates/bbui_site/src/playground/schema.rs). Include a fence like this one.
+Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the `lesson!` macro to embed a file from `crates/bbui_site/lessons`. Start with a task, show the result and leave implementation details in a `bbui-detail` fence. Use `bbui-program` for the complete counter. Run it with `cargo run -p bbui_site --example counter`. Use a working widget for each illustration. The build rejects embedded screenshots. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and define its fields, defaults and Rust fragment in [the editor schema](../crates/bbui_site/src/playground/schema.rs). Include a fence like this one.
 
 ```bbui-example
 buttons

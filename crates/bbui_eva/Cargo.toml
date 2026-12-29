@@ -4,20 +4,25 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["full-fonts", "terrain", "bbui/default"]
+terrain = ["bbui/pbr"]
+full-fonts = []
+
 [dependencies]
 accesskit.workspace = true
 bevy.workspace = true
 bevy_app = "=0.20.1"
 bevy_ecs.workspace = true
 bevy_text = { version = "=0.20.1", default-features = false }
-bbui = { path = "../bbui" }
+bbui = { path = "../bbui", default-features = false }
 bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_motion = { path = "../bbui_motion" }
 bbui_render = { path = "../bbui_render" }
 bbui_style = { path = "../bbui_style" }
 bbui_text = { path = "../bbui_text" }
-bbui_widgets = { path = "../bbui_widgets" }
+bbui_widgets = { path = "../bbui_widgets", default-features = false }
 smallvec = "=1.16.5"
 
 [lints]

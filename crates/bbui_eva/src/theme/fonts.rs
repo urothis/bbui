@@ -13,7 +13,7 @@ pub(super) const COURIER_BOLD: &str = "BBUI Eva Courier Prime Bold";
 pub(super) const GEIST: &str = "BBUI Eva Geist";
 pub(super) const GEIST_MONO: &str = "BBUI Eva Geist Mono";
 
-const FONTS: [(&str, &[u8]); 10] = [
+const FONTS: &[(&str, &[u8])] = &[
     (
         BARLOW_BOLD,
         include_bytes!(concat!(
@@ -28,6 +28,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/shippori-mincho-extra-bold.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         NEWSREADER,
         include_bytes!(concat!(
@@ -35,6 +36,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/newsreader.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         LEAGUE_GOTHIC,
         include_bytes!(concat!(
@@ -42,6 +44,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/league-gothic.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         SHARE_TECH_MONO,
         include_bytes!(concat!(
@@ -49,6 +52,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/share-tech-mono.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         ARCHIVO,
         include_bytes!(concat!(
@@ -56,6 +60,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/archivo.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         COURIER_REGULAR,
         include_bytes!(concat!(
@@ -63,6 +68,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/courier-prime-regular.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         COURIER_BOLD,
         include_bytes!(concat!(
@@ -77,6 +83,7 @@ const FONTS: [(&str, &[u8]); 10] = [
             "/../../assets/fonts/eva/geist.ttf"
         )),
     ),
+    #[cfg(feature = "full-fonts")]
     (
         GEIST_MONO,
         include_bytes!(concat!(
@@ -88,7 +95,7 @@ const FONTS: [(&str, &[u8]); 10] = [
 
 pub(crate) fn install(world: &mut World) {
     bbui_text::register_barlow_condensed_medium(world);
-    for (family, bytes) in FONTS {
+    for &(family, bytes) in FONTS {
         bbui_text::register_embedded_ui_font(world, family, bytes);
     }
 }

@@ -12,7 +12,7 @@ Give the bar a command registry. Leave room for a title, drag area and platform 
 DesktopChrome::new("Editor").view(&registry)
 ```
 
-![Desktop chrome with application controls.](chrome-desktop-dark)
+Try a longer title and increase the spacing. Check how much room is left for the window controls.
 
 ```bbui-detail
 Native windows|Connect native drag and window actions in the host. This browser example keeps the browser in charge of its own window.
