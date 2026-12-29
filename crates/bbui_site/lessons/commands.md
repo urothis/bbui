@@ -15,7 +15,7 @@ WidgetNode::menu("Navigate to", [
 ])
 ```
 
-![A searchable command palette for larger applications.](command-palette-dark)
+Try the same destination through the menu and the page search. Both should take you to the same lesson.
 
 ```bbui-detail
 Organize a larger app|Register commands once and use the same IDs in menus, keyboard bindings and a command palette.

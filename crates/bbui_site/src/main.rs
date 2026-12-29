@@ -4,7 +4,6 @@ mod catalog;
 mod document;
 mod examples;
 mod learn;
-mod media;
 mod playground;
 mod view;
 
@@ -21,7 +20,6 @@ use std::collections::HashMap;
 
 #[derive(Resource)]
 struct Site {
-    images: HashMap<String, bbui::widgets::document::DocumentImage>,
     expanded: std::collections::HashSet<String>,
     learn: learn::LessonState,
     window: Entity,
@@ -140,7 +138,6 @@ fn setup(world: &mut World) -> Result {
         .resource_mut::<Assets<OrnamentMaterial>>()
         .add(OrnamentMaterial::from(Ornament::default()));
     let mut site = Site {
-        images: default(),
         expanded: default(),
         learn: default(),
         window,
@@ -169,7 +166,6 @@ fn setup(world: &mut World) -> Result {
         reduced: browser::reduced(),
     };
     world.insert_resource(background(site.light));
-    media::prepare(world, &mut site);
     let tree = view::tree(&mut site);
     site.root = tree.spawn(world, None).map_err(|e| format!("{e:?}"))?;
     world.entity_mut(site.root).insert(UiLayoutRoot::new(
@@ -537,7 +533,6 @@ fn update_site(world: &mut World, s: &mut Site) {
         redraw |= s.anchors.apply(world, &action);
     }
     if redraw {
-        media::prepare(world, s);
         let tree = view::tree(s);
         if let Err(e) = tree.reconcile(world, s.root) {
             error!("site reconciliation {e:?}");

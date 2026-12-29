@@ -13,7 +13,7 @@ theme.corner_radius = 12.;
 panel.with_theme_scope(UiThemeScope::new(theme))
 ```
 
-![A larger settings screen using the same grouping pattern.](settings-page-dark)
+Change the accent in the example. Notice which controls inherit it and which keep the page theme.
 
 ```bbui-detail
 Check both appearances|Switch the site between light and dark. Check labels, selected controls and disabled states against the panel.

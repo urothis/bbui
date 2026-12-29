@@ -322,7 +322,7 @@ impl KeyboardHint {
 fn uses_mac_shortcuts() -> bool {
     #[cfg(target_arch = "wasm32")]
     {
-        return web_sys::window()
+        web_sys::window()
             .and_then(|window| {
                 let navigator = window.navigator();
                 navigator
@@ -331,7 +331,7 @@ fn uses_mac_shortcuts() -> bool {
                     .filter(|platform| !platform.is_empty())
                     .or_else(|| navigator.user_agent().ok())
             })
-            .is_some_and(|platform| platform_uses_mac_shortcuts(&platform));
+            .is_some_and(|platform| platform_uses_mac_shortcuts(&platform))
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

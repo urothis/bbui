@@ -480,10 +480,6 @@ pub(super) fn decode_video_block_stream(
     Ok(true)
 }
 
-pub(super) fn is_cancelled(cancelled: Option<&AtomicBool>) -> bool {
-    cancelled.is_some_and(|cancelled| cancelled.load(Ordering::Acquire))
-}
-
 #[derive(Clone, Copy)]
 pub(super) struct VideoTrack {
     number: u64,
@@ -680,19 +676,6 @@ pub(super) fn picture_to_rgba(picture: Picture<'_>) -> Result<RgbaFrame, MediaDe
 
 pub(super) fn clamp_byte(value: i32) -> u8 {
     value.clamp(0, 255) as u8
-}
-
-pub(super) fn unpremultiply_rgba(pixels: &mut [u8]) {
-    for rgba in pixels.as_chunks_mut::<4>().0 {
-        let alpha = u16::from(rgba[3]);
-        if alpha == 0 {
-            rgba[..3].fill(0);
-        } else if alpha < 255 {
-            for channel in &mut rgba[..3] {
-                *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
-            }
-        }
-    }
 }
 
 pub(super) fn timebase_to_ns(

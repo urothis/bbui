@@ -128,6 +128,7 @@ impl Plugin for EvaPlugin {
             ),
         );
         crate::gpu::register(app);
+        #[cfg(feature = "terrain")]
         crate::topography::register_scan_material(app);
         crate::theme::install_fonts(app.world_mut());
         crate::accessibility::register(app);

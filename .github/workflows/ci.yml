@@ -30,13 +30,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.99.0
+          components: clippy
           targets: wasm32-unknown-unknown
       - name: Check terminal-enabled browser library
         run: cargo check -p bbui --features terminal --target wasm32-unknown-unknown --locked
       - name: Check assistant browser showcase
         run: cargo check -p bbui --example assistant_showcase --target wasm32-unknown-unknown --locked
       - name: Check the full-window documentation app
-        run: cargo check -p bbui_site --target wasm32-unknown-unknown --locked
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown --no-default-features \
+            -p bbui_site -p bbui -p bbui_widgets -p bbui_media -p bbui_eva --no-deps -- -D warnings
+          cargo tree --locked -p bbui_site --target wasm32-unknown-unknown -e normal --prefix none > site-deps.txt
+          if grep -E '^(bevy_pbr|rust_h264|vp8-decoder|webm-iterable|oxideav-mp4) ' site-deps.txt; then
+            echo "::error::Unused 3D or video backend linked into the site"
+            exit 1
+          fi
 
   mobile-library-checks:
     strategy:

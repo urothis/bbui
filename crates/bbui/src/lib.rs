@@ -34,6 +34,7 @@ impl Plugin for BbuiPlugin {
         app.add_plugins(bbui_style::StylePlugin);
         app.add_plugins(bbui_layout::LayoutPlugin);
         app.add_plugins(bbui_text::TextPlugin);
+        #[cfg(feature = "media")]
         app.add_plugins(bbui_media::BbuiMediaPlugin);
         app.add_plugins(bbui_render::BbuiRenderPlugin);
         app.add_plugins(bbui_widgets::WidgetPlugin);

@@ -13,7 +13,7 @@ let group = TabGroup::new("editor", vec!["scene".into(), "layers".into()]);
 let layout = WorkspaceLayout::new(DockNode::Tabs(group));
 ```
 
-![The highlighted region previews the drop target.](workspace-drop)
+Drag a tab toward the edge of the other pane. Watch the highlighted drop target before releasing it.
 
 ```bbui-detail
 Save a layout|Persist the layout and register the same pane IDs when restoring. Keep the content of each editor in application state.

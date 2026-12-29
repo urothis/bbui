@@ -36,7 +36,12 @@ pub fn process_clipboard_requests(
         true
     });
     #[cfg(target_arch = "wasm32")]
-    let replies = std::mem::take(&mut *feedback.replies.lock().unwrap());
+    let replies = std::mem::take(
+        &mut *feedback
+            .replies
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
     #[cfg(not(target_arch = "wasm32"))]
     let mut replies = vec![];
     for request in requests.drain() {
@@ -59,7 +64,10 @@ pub fn process_clipboard_requests(
                         } else {
                             false
                         };
-                        replies.lock().unwrap().push((target, ok));
+                        replies
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .push((target, ok));
                     });
                 }
             }

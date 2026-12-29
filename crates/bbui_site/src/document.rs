@@ -82,14 +82,6 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
                 || CodeBlock::new("rust", include_str!("../examples/counter.rs")).responsive(),
             ))
         }
-        Embed::Image { url, alt } => {
-            let key = format!("detail:{}/{url}", p.path);
-            Some(
-                s.images
-                    .get(url)?
-                    .view(alt, &key, w, s.expanded.contains(&key)),
-            )
-        }
         _ => None,
     });
     *toc = document.headings;

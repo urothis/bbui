@@ -1,6 +1,7 @@
 use super::*;
 
 /// Decode a GIF frame-by-frame into a bounded consumer without retaining its full timeline.
+#[cfg(feature = "video")]
 pub(crate) fn decode_gif_stream_cancellable(
     bytes: &[u8],
     cancelled: &AtomicBool,

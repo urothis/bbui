@@ -1,4 +1,5 @@
 //! Retained BBUI viewport and package-owned 3D scene lifecycle.
+#[cfg(feature = "terrain")]
 use super::scan::{TopoTerrainMaterial, configure, extension, height_bounds};
 use super::*;
 use bbui_style::Rgba;
@@ -191,12 +192,14 @@ impl bbui_widgets::WidgetDefinition for EvaTopoMap {
     }
 }
 
+#[cfg(feature = "terrain")]
 #[derive(Resource)]
 struct TopoLayerIds {
     next: usize,
     free: Vec<usize>,
 }
 
+#[cfg(feature = "terrain")]
 impl Default for TopoLayerIds {
     fn default() -> Self {
         Self {
@@ -206,6 +209,7 @@ impl Default for TopoLayerIds {
     }
 }
 
+#[cfg(feature = "terrain")]
 impl TopoLayerIds {
     fn take(&mut self) -> Result<usize, TopoError> {
         if let Some(layer) = self.free.pop() {
@@ -221,6 +225,7 @@ impl TopoLayerIds {
     }
 }
 
+#[cfg(feature = "terrain")]
 /// GPU scene owned by the host. `update_elevation` modifies only the mesh asset;
 /// settled scenes do not run a terrain generation system.
 #[derive(Debug)]
@@ -255,6 +260,7 @@ pub struct TopoZonesVisible(pub bool);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TopoSpikesVisible(pub bool);
 
+#[cfg(feature = "terrain")]
 impl TopoScene {
     pub fn spawn(
         world: &mut World,
@@ -892,6 +898,7 @@ impl TopoScene {
     }
 }
 
+#[cfg(feature = "terrain")]
 #[cfg(test)]
 mod tests {
     use super::*;

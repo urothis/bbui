@@ -13,7 +13,7 @@ toasts.post(window, ToastSeverity::Success, Some("Export".into()),
     "Preview saved", ToastLifetime::For(Duration::from_secs(4)));
 ```
 
-![Notifications grouped by severity.](toasts-dark)
+Post two different severities in quick succession. Watch how the stack changes as messages expire.
 
 ```bbui-detail
 Drive the timer|Advance the toast center with elapsed time, pass it widget events and redraw when its generation changes.

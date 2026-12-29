@@ -564,12 +564,6 @@ pub(super) fn normalize_h264_timeline(frames: Vec<H264DecodedFrame>) -> Vec<Vide
         .collect()
 }
 
-pub(super) fn rgba_frame_byte_len(width: u32, height: u32) -> Result<usize, MediaDecodeError> {
-    RgbaFrame::check_dimensions(width, height)?;
-    usize::try_from(u64::from(width) * u64::from(height) * 4)
-        .map_err(|_| MediaDecodeError::DimensionsOverflow)
-}
-
 pub(super) fn checked_avcc_nal_count(
     sample: &[u8],
     length_size: usize,

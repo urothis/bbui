@@ -16,7 +16,7 @@ concurrency:
 jobs:
   browser-selection:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -29,10 +29,26 @@ jobs:
       - name: Prepare Chromium and software Vulkan
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers
+          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers libdeflate-tools
           google-chrome --version
           npm install --prefix target/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+      - name: Fetch deployed main for comparison
+        run: |
+          mkdir -p target/site-report
+          if curl -fsSL --retry 2 --max-time 60 https://urothis.github.io/bbui/pkg/bbui_site_bg.wasm.gz -o target/site-report/download.gz && gzip -t target/site-report/download.gz; then
+            mv target/site-report/{download,main}.gz
+          else
+            echo "::warning::Deployed size unavailable. Absolute budgets still apply."
+          fi
       - run: scripts/build_site.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: site-size-and-symbols
+          retention-days: 14
+          path: |
+            target/site-report/sizes.json
+            target/site-report/functions.map
       - name: Test the released WASM in Chrome
         env:
           BBUI_SWIFTSHADER: "1"
@@ -45,6 +61,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$SITE_URL" >/dev/null
           export NODE_PATH="$PWD/target/browser/node_modules"
+          xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/bench_site.cjs
           for mode in keyboard continuous interactions links anchors playground phone desktop; do
             xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
           done

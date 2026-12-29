@@ -12,28 +12,33 @@ use std::{
     error::Error,
     fmt,
     io::Cursor,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
 use image::{
     AnimationDecoder, GenericImageView, ImageDecoder, ImageReader, Limits, codecs::gif::GifDecoder,
 };
+#[cfg(feature = "video")]
 use oxideav_core::{Demuxer, MediaType, NullCodecResolver};
+#[cfg(feature = "video")]
 use rust_h264::{
     decoder::{ChromaFormat as H264ChromaFormat, Frame as H264Frame, OrderedDecoder},
     nal::{NalUnitType, parse_avcc, parse_avcc_config, parse_sps_info},
 };
+#[cfg(feature = "video")]
+use std::sync::Arc;
+#[cfg(feature = "video")]
 use vp8_decoder::{Decoder as Vp8Decoder, Picture};
+#[cfg(feature = "video")]
 use webm_iterable::{
     WebmIterator,
     matroska_spec::{Block, EbmlTag, Master, MatroskaSpec, SimpleBlock},
 };
 
+#[cfg(feature = "video")]
 pub mod bevy_assets;
+#[cfg(feature = "video")]
 pub use bevy_assets::{
     BbuiMediaDecodedBudget, BbuiMediaFrameCache, BbuiMediaLimits, BbuiMediaPlayer,
     BbuiMediaPlayerState, BbuiMediaPlugin, BbuiMediaSequence, MediaAssetLoadError,
@@ -48,18 +53,24 @@ pub const MAX_DECODED_FRAMES: usize = 600;
 pub const MAX_DECODED_SEQUENCE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_THUMBNAIL_SOURCE_DIMENSION: u32 = 4096;
 const MAX_THUMBNAIL_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_H264_PARAMETER_BYTES: usize = 64 * 1024;
-const MAX_H264_SAMPLE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_H264_SAMPLE_NALS: usize = 4096;
-const MAX_H264_DEMUX_PACKETS: usize = 512;
-const MAX_H264_VIDEO_SAMPLES: usize = 64;
-const MAX_H264_SEQUENCE_PACKETS: usize = MAX_DECODED_FRAMES * 4 + 32;
-const MAX_H264_STREAM_PACKETS: usize = 1_000_000;
-const MAX_STREAMED_MEDIA_FRAMES: usize = 1_000_000;
-const MIN_STREAM_FRAME_DURATION: Duration = Duration::from_millis(10);
-const DEFAULT_H264_FRAME_DURATION_NS: u64 = 33_333_333;
-const MAX_H264_REORDER_DEPTH: u32 = 16;
-const MAX_H264_WORKING_LUMA_SAMPLES: u64 = 32 * 1024 * 1024;
+#[cfg(feature = "video")]
+mod video_limits {
+    use super::{Duration, MAX_DECODED_FRAMES};
+    pub(super) const MAX_H264_PARAMETER_BYTES: usize = 64 * 1024;
+    pub(super) const MAX_H264_SAMPLE_BYTES: usize = 8 * 1024 * 1024;
+    pub(super) const MAX_H264_SAMPLE_NALS: usize = 4096;
+    pub(super) const MAX_H264_DEMUX_PACKETS: usize = 512;
+    pub(super) const MAX_H264_VIDEO_SAMPLES: usize = 64;
+    pub(super) const MAX_H264_SEQUENCE_PACKETS: usize = MAX_DECODED_FRAMES * 4 + 32;
+    pub(super) const MAX_H264_STREAM_PACKETS: usize = 1_000_000;
+    pub(super) const MAX_STREAMED_MEDIA_FRAMES: usize = 1_000_000;
+    pub(super) const MIN_STREAM_FRAME_DURATION: Duration = Duration::from_millis(10);
+    pub(super) const DEFAULT_H264_FRAME_DURATION_NS: u64 = 33_333_333;
+    pub(super) const MAX_H264_REORDER_DEPTH: u32 = 16;
+    pub(super) const MAX_H264_WORKING_LUMA_SAMPLES: u64 = 32 * 1024 * 1024;
+}
+#[cfg(feature = "video")]
+use video_limits::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RgbaFrame {
@@ -118,6 +129,7 @@ pub enum MediaDecodeError {
     RasterIo(std::io::Error),
     Svg(String),
     Video(String),
+    #[cfg(feature = "video")]
     Vp8(vp8_decoder::DecodeError),
     InvalidData(&'static str),
     DimensionsOverflow,
@@ -133,6 +145,7 @@ impl fmt::Display for MediaDecodeError {
             Self::RasterIo(error) => write!(f, "could not inspect raster image: {error}"),
             Self::Svg(error) => write!(f, "SVG decode failed: {error}"),
             Self::Video(error) => write!(f, "video decode failed: {error}"),
+            #[cfg(feature = "video")]
             Self::Vp8(error) => write!(f, "VP8 frame decode failed: {error}"),
             Self::InvalidData(reason) => write!(f, "invalid media data: {reason}"),
             Self::DimensionsOverflow => f.write_str("media dimensions overflow"),
@@ -151,6 +164,7 @@ impl Error for MediaDecodeError {
         match self {
             Self::Raster(error) => Some(error),
             Self::RasterIo(error) => Some(error),
+            #[cfg(feature = "video")]
             Self::Vp8(error) => Some(error),
             _ => None,
         }
@@ -250,6 +264,7 @@ pub fn decode_gif_thumbnail(
 }
 
 /// Decode only the first IVF/VP8 frame and downsample it for a file-browser poster preview.
+#[cfg(feature = "video")]
 pub fn decode_ivf_vp8_thumbnail(
     bytes: &[u8],
     max_width: u32,
@@ -274,6 +289,7 @@ pub fn decode_ivf_vp8_thumbnail(
 }
 
 /// Decode only the first WebM/Matroska VP8 frame for a file-browser poster preview.
+#[cfg(feature = "video")]
 pub fn decode_webm_vp8_thumbnail(
     bytes: &[u8],
     max_width: u32,
@@ -297,39 +313,83 @@ pub fn decode_webm_vp8_thumbnail(
     video_frame_thumbnail(frame.frame, max_width, max_height)
 }
 
+#[cfg(feature = "video")]
 mod h264_pixels;
+#[cfg(feature = "video")]
 use h264_pixels::*;
 
+#[cfg(feature = "video")]
 mod h264;
+#[cfg(feature = "video")]
 #[cfg(test)]
 pub(crate) use h264::decode_mp4_h264_sequence_cancellable;
+#[cfg(feature = "video")]
 pub(crate) use h264::decode_mp4_h264_stream_cancellable;
+#[cfg(feature = "video")]
+#[cfg(test)]
 use h264::*;
+#[cfg(feature = "video")]
 pub use h264::{decode_mp4_h264, decode_mp4_h264_thumbnail, decode_mp4_h264_thumbnail_cancellable};
 
 mod gif;
+#[cfg(feature = "video")]
 pub(crate) use gif::decode_gif_stream_cancellable;
 use gif::*;
 
+fn unpremultiply_rgba(pixels: &mut [u8]) {
+    for rgba in pixels.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(rgba[3]);
+        if alpha == 0 {
+            rgba[..3].fill(0);
+        } else if alpha < 255 {
+            for channel in &mut rgba[..3] {
+                *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
+fn is_cancelled(cancelled: Option<&AtomicBool>) -> bool {
+    cancelled.is_some_and(|cancelled| cancelled.load(Ordering::Acquire))
+}
+
+fn rgba_frame_byte_len(width: u32, height: u32) -> Result<usize, MediaDecodeError> {
+    RgbaFrame::check_dimensions(width, height)?;
+    usize::try_from(u64::from(width) * u64::from(height) * 4)
+        .map_err(|_| MediaDecodeError::DimensionsOverflow)
+}
+
 mod svg;
+#[cfg(feature = "video")]
 pub(crate) use svg::decode_svg_with_max_bytes;
 use svg::*;
 pub use svg::{decode_svg, decode_svg_thumbnail};
 
+#[cfg(feature = "video")]
 mod ivf;
+#[cfg(feature = "video")]
 pub use ivf::decode_ivf_vp8;
+#[cfg(feature = "video")]
 #[cfg(test)]
 pub(crate) use ivf::decode_ivf_vp8_cancellable_with_limits;
+#[cfg(feature = "video")]
 pub(crate) use ivf::decode_ivf_vp8_stream_cancellable;
+#[cfg(feature = "video")]
 use ivf::*;
 
+#[cfg(feature = "video")]
 mod webm;
+#[cfg(feature = "video")]
 pub use webm::decode_webm_vp8;
+#[cfg(feature = "video")]
 #[cfg(test)]
 pub(crate) use webm::decode_webm_vp8_cancellable_with_limits;
+#[cfg(feature = "video")]
 pub(crate) use webm::decode_webm_vp8_stream_cancellable;
+#[cfg(feature = "video")]
 use webm::*;
 
+#[cfg(feature = "video")]
 #[cfg(test)]
 #[path = "media/tests.rs"]
 mod tests;
