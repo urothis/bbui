@@ -8,6 +8,9 @@ use view::{N, Skin, box_of, row, text};
 
 #[derive(Default)]
 pub struct LessonState {
+    pub key_runs: HashMap<String, usize>,
+    pub pinned: std::collections::HashSet<String>,
+    pub favorites: std::collections::HashSet<String>,
     filter: String,
     pub phase: f32,
     pub focus: String,
@@ -145,12 +148,38 @@ pub fn tick(world: &mut World, s: &mut Site, dt: f32) -> bool {
 
 pub fn gallery(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     let mut out = vec![
-        N::text_field_with_placeholder("Filter examples", s.learn.filter.clone())
+        N::text_field_with_placeholder("Find an editor in any lesson", s.learn.filter.clone())
             .with_key("filter-lessons")
             .with_width(Fill(1.))
             .with_height(Px(42.)),
     ];
     let filter = s.learn.filter.to_lowercase();
+    if !filter.is_empty() {
+        for page in PAGES {
+            for (id, title) in page.named_examples() {
+                let label = if page.title == title {
+                    title.to_owned()
+                } else {
+                    format!("{}  ·  {title}", page.title)
+                };
+                if label.to_lowercase().contains(&filter) || id.contains(&filter) {
+                    out.push(
+                        c.button(
+                            &label,
+                            &format!("edit-lesson|go:{}?example={id}", page.path),
+                            true,
+                        )
+                        .with_width(Fill(1.))
+                        .with_height(Px(40.)),
+                    );
+                }
+            }
+        }
+        if out.len() == 1 {
+            out.push(text("No matching examples", 15., c.muted));
+        }
+        return out;
+    }
     let pages: Vec<_> = PAGES
         .iter()
         .filter(|p| {
@@ -174,13 +203,7 @@ pub fn gallery(s: &Site, c: &Skin, w: f32) -> Vec<N> {
                     | "assistant"
                     | "node-graph"
                     | "curves"
-            ) && (p.title.to_lowercase().contains(&filter)
-                || p.source
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .to_lowercase()
-                    .contains(&filter))
+            )
         })
         .collect();
     let cols = if w > 850. {

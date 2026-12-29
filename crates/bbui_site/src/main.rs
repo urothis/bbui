@@ -5,6 +5,7 @@ mod document;
 mod examples;
 mod learn;
 mod playground;
+use bbui::widgets::ProgressStyle;
 mod view;
 
 use bbui::{
@@ -43,7 +44,7 @@ struct Site {
     toasts: ToastCenter,
     positions: HashMap<String, f32>,
     pending: Option<String>,
-    handle: Handle<OrnamentMaterial>,
+    artwork: HashMap<&'static str, Handle<OrnamentMaterial>>,
     elapsed: f32,
     reduced: bool,
 }
@@ -54,8 +55,8 @@ impl Site {
     fn current(&self) -> &str {
         self.path.split('/').next().unwrap_or_default()
     }
-    fn art(&self) -> Ornament {
-        let opt = self.demos.settings(self.current(), "ornament");
+    fn art(&self, id: &str) -> Ornament {
+        let opt = self.demos.settings(self.current(), id);
         let palette = match opt.text("Palette") {
             "Plum" => Palette::Plum,
             "Linen" => Palette::Linen,
@@ -72,6 +73,32 @@ impl Site {
             "Placement" => Stage::Placement,
             _ => Stage::Finished,
         };
+        let base = Ornament {
+            seed: opt.n("Seed") as u32,
+            density: opt.f("Density"),
+            growth: opt.f("Growth %") / 100.,
+            ..default()
+        };
+        if id == "stages" {
+            return Ornament {
+                stage,
+                design: Design::Verdant,
+                palette: Palette::Plum,
+                branching: opt.f("Branching %") / 100.,
+                curvature: opt.f("Curvature %") / 100.,
+                ..base
+            };
+        }
+        if id == "circuit" {
+            return Ornament {
+                design: Design::Circuit,
+                palette,
+                flowers: opt.f("Flowers %") / 100.,
+                stroke: opt.f("Stroke ×100") / 100.,
+                hue: opt.f("Hue °") / 360.,
+                ..base
+            };
+        }
         let growth = if self.reduced {
             1.
         } else {
@@ -134,9 +161,17 @@ fn setup(world: &mut World) -> Result {
     let size = state.resolution.size();
     let mut demos = playground::Playgrounds::default();
     let path = demos.route(browser::route());
-    let handle = world
-        .resource_mut::<Assets<OrnamentMaterial>>()
-        .add(OrnamentMaterial::from(Ornament::default()));
+    let artwork = ["ornament", "stages", "circuit"]
+        .into_iter()
+        .map(|id| {
+            (
+                id,
+                world
+                    .resource_mut::<Assets<OrnamentMaterial>>()
+                    .add(OrnamentMaterial::from(Ornament::default())),
+            )
+        })
+        .collect();
     let mut site = Site {
         expanded: default(),
         learn: default(),
@@ -144,7 +179,7 @@ fn setup(world: &mut World) -> Result {
         root: window,
         size,
         path,
-        handle,
+        artwork,
         light: browser::theme(None),
         drawer: false,
         query: String::new(),
@@ -185,6 +220,16 @@ fn keyed(world: &mut World, k: &str) -> Option<Entity> {
         .find_map(|(e, key)| (key.0 == k).then_some(e))
 }
 fn restore(world: &mut World, site: &mut Site) {
+    if let Some(key) = &site.demos.jump {
+        if let Some(body) = keyed(world, "reading")
+            && let Some(target) = keyed(world, key)
+            && ScrollAnchor::jump(world, body, target, 12.).is_some()
+        {
+            site.demos.jump = None;
+            site.pending = None;
+        }
+        return;
+    }
     let Some(path) = site.pending.as_ref() else {
         return;
     };
@@ -247,6 +292,16 @@ fn update_site(world: &mut World, s: &mut Site) {
         .iter()
         .find(|a| a.window == s.window && a.context == "selection-demo")
         .map(|a| a.id.clone());
+    if actions
+        .events
+        .iter()
+        .any(|a| a.window == s.window && a.context == "practice" && a.id == "run")
+        && s.demos.settings(s.current(), "keycap").yes("Enabled")
+    {
+        let page = s.current().to_owned();
+        *s.learn.key_runs.entry(page).or_default() += 1;
+        redraw = true;
+    }
     if s.current() == "live-layout" {
         let waiting = actions.pending(s.window);
         let completed = actions
@@ -404,6 +459,23 @@ fn update_site(world: &mut World, s: &mut Site) {
                 world.insert_resource(background(s.light));
                 redraw = true;
             }
+            "key-action" => {
+                let page = s.current().to_owned();
+                *s.learn.key_runs.entry(page).or_default() += 1;
+                redraw = true;
+            }
+            "pin" | "favorite" => {
+                let page = s.current().to_owned();
+                let active = if action == "pin" {
+                    &mut s.learn.pinned
+                } else {
+                    &mut s.learn.favorites
+                };
+                if !active.remove(&page) {
+                    active.insert(page);
+                }
+                redraw = true;
+            }
             "increment" => {
                 s.learn.phase = 0.;
                 let page = s.current().to_owned();
@@ -483,7 +555,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     if let Some(path) = go {
         browser::go(&path);
-        next = path;
+        next = s.demos.route(path);
         s.drawer = false;
         s.query.clear();
         redraw = true;
@@ -542,26 +614,51 @@ fn update_site(world: &mut World, s: &mut Site) {
             world.resource_mut::<UiFocus>().state_mut(s.window).focused = Some(input);
         }
     }
-    if matches!(s.current(), "" | "ornament")
-        && let Some(e) = keyed(world, "art")
-        && let Some(layout) = world.get::<UiLayoutResult>(e)
-    {
-        let rect = layout.rect;
-        if rect.y + rect.height > 64. && rect.y < size.y {
-            s.elapsed += dt;
-            let mut art = s.art();
+    if s.current() == "ornament" {
+        for (&id, handle) in &s.artwork {
+            let Some(e) = keyed(world, &format!("art:{id}")) else {
+                continue;
+            };
+            let Some(rect) = world.get::<UiLayoutResult>(e).map(|l| l.rect) else {
+                continue;
+            };
+            if rect.y + rect.height <= 64. || rect.y >= size.y {
+                continue;
+            }
+            if id == "ornament" {
+                s.elapsed += dt;
+            }
+            let mut art = s.art(id);
             art.pointer = cursor
-                .filter(|_| s.demos.settings(s.current(), "ornament").yes("Pointer"))
+                .filter(|_| s.demos.settings(s.current(), id).yes("Pointer"))
                 .map(|p| (p - Vec2::new(rect.x, rect.y)) / Vec2::new(rect.width, rect.height))
                 .filter(|p| p.min_element() >= 0. && p.max_element() <= 1.);
             let mut assets = world.resource_mut::<Assets<OrnamentMaterial>>();
-            if let Some(m) = assets.get(&s.handle) {
+            if let Some(m) = assets.get(handle) {
                 let next = m.updated_for_size(art, Vec2::new(rect.width, rect.height));
                 if next != *m
-                    && let Some(mut m) = assets.get_mut(&s.handle)
+                    && let Some(mut m) = assets.get_mut(handle)
                 {
                     *m = next;
                 }
+            }
+        }
+    }
+    if s.current() == "eva" && !s.reduced {
+        for (mut wave, rect) in world
+            .query::<(&mut bbui_eva::waveform::EvaWaveform, &UiLayoutResult)>()
+            .iter_mut(world)
+        {
+            if !wave.paused && rect.rect.y + rect.rect.height > 64. && rect.rect.y < size.y {
+                let _ = wave.advance(dt);
+            }
+        }
+        for (mut coil, rect) in world
+            .query::<(&mut bbui_eva::solenoid::EvaSolenoidGraph, &UiLayoutResult)>()
+            .iter_mut(world)
+        {
+            if !coil.paused && rect.rect.y + rect.rect.height > 64. && rect.rect.y < size.y {
+                let _ = coil.advance(dt);
             }
         }
     }

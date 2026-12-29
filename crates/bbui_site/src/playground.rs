@@ -25,18 +25,23 @@ impl Field {
         }
     }
 }
+pub(crate) mod practice;
 mod schema;
 mod share;
 use schema::schema;
 
 #[derive(Default)]
 pub struct Playgrounds {
-    open: Option<String>,
+    panels: HashMap<String, Panel>,
+    pub jump: Option<String>,
+    last_route: String,
+    pages: HashMap<String, HashMap<String, Values>>,
+}
+#[derive(Default)]
+struct Panel {
     filter: String,
     reference: bool,
     share: bool,
-    last_route: String,
-    pages: HashMap<String, HashMap<String, Values>>,
 }
 #[derive(Default)]
 struct Values {
@@ -114,7 +119,7 @@ impl Playgrounds {
     }
 
     pub fn open(&self, page: &str, id: &str) -> bool {
-        self.open.as_deref() == Some(&format!("{page}/{id}"))
+        self.panels.contains_key(&format!("{page}/{id}"))
     }
 
     pub fn settings(&self, page: &str, id: &str) -> Settings<'_> {
@@ -155,42 +160,38 @@ impl Playgrounds {
         else {
             return false;
         };
+        let key = if action == "filter" {
+            key.strip_suffix("/reference").unwrap_or(key)
+        } else {
+            key
+        };
         let Some((page, rest)) = key.split_once('/') else {
             return false;
         };
         if action == "toggle" {
-            self.share = false;
-            self.reference = false;
-            self.filter.clear();
-            self.open = (self.open.as_deref() != Some(key)).then(|| key.to_owned());
+            if self.panels.remove(key).is_none() {
+                self.panels.insert(key.to_owned(), Panel::default());
+            }
             return true;
         }
-        match action {
-            "filter" => {
-                if let Some(field) = world.get::<TextField>(target) {
-                    self.filter.clone_from(&field.text);
+        if let Some(panel) = self.panels.get_mut(key) {
+            match action {
+                "filter" => {
+                    if let Some(field) = world.get::<TextField>(target) {
+                        panel.filter.clone_from(&field.text);
+                    }
                 }
-                return true;
+                "reference" => panel.reference = !panel.reference,
+                "share" => panel.share = !panel.share,
+                "reset" => {
+                    *panel = Panel::default();
+                    self.pages.entry(page.into()).or_default().remove(rest);
+                }
+                _ => return false,
             }
-            "reference" => {
-                self.reference = !self.reference;
-                return true;
-            }
-            "share" => {
-                self.share = !self.share;
-                return true;
-            }
-            "reset" => {
-                self.filter.clear();
-                self.share = false;
-            }
-            _ => {}
+            return true;
         }
         let demos = self.pages.entry(page.into()).or_default();
-        if action == "reset" {
-            demos.remove(rest);
-            return true;
-        }
         let Some((id, label)) = rest.split_once('/') else {
             return false;
         };
@@ -250,7 +251,8 @@ impl Playgrounds {
     }
     pub fn controls(&self, page: &str, id: &str, c: &Skin, width: f32, pinned: bool) -> N {
         let key = format!("{page}/{id}");
-        let open = self.open.as_deref() == Some(&key);
+        let state = self.panels.get(&key);
+        let open = state.is_some();
         let mut buttons = vec![
             c.button(
                 if open { "Done" } else { "Edit example" },
@@ -266,16 +268,16 @@ impl Playgrounds {
                     .with_height(Px(36.)),
             );
         }
-        if open {
+        if let Some(state) = state {
             buttons.push(
-                c.button("Share", &format!("demo:share:{key}"), self.share)
+                c.button("Share", &format!("demo:share:{key}"), state.share)
                     .with_height(Px(36.)),
             );
         }
         let mut panel = vec![row(buttons).with_height(Px(36.))];
-        if open {
+        if let Some(state) = state {
             let settings = self.settings(page, id);
-            if self.share {
+            if state.share {
                 let url = format!("{}#/{}", browser::base(), self.shared_path(page, id));
                 panel.push(view::prose(
                     "This link includes your edited text and settings.",
@@ -285,7 +287,7 @@ impl Playgrounds {
             }
             if settings.fields.len() > 8 {
                 panel.push(
-                    N::text_field_with_placeholder("Filter properties", self.filter.clone())
+                    N::text_field_with_placeholder("Filter properties", state.filter.clone())
                         .with_key(format!("demo:filter:{key}"))
                         .with_width(Fill(1.))
                         .with_height(Px(36.)),
@@ -304,10 +306,10 @@ impl Playgrounds {
                 .iter()
                 .copied()
                 .filter(|f| {
-                    f.label() != "Design"
+                    (id != "ornament" || f.label() != "Design")
                         && f.label()
                             .to_lowercase()
-                            .contains(&self.filter.to_lowercase())
+                            .contains(&state.filter.to_lowercase())
                 })
                 .collect();
             if fields.is_empty() {
@@ -369,7 +371,7 @@ impl Playgrounds {
                 }
                 panel.push(row(cells).with_height(Px(36.)));
             }
-            if id == "theme" && self.filter.is_empty() {
+            if id == "theme" && state.filter.is_empty() {
                 panel.push(
                     N::hsv_color("Accent", settings.accent())
                         .with_key(format!("demo:wheel:{key}/Accent hex"))
@@ -384,10 +386,10 @@ impl Playgrounds {
             panel.push(bbui::widgets::document::disclosure(
                 "property reference",
                 &format!("demo:reference:{key}"),
-                self.reference,
+                state.reference,
                 || {
                     let mut entries = vec![
-                        N::text_field_with_placeholder("Filter properties", self.filter.clone())
+                        N::text_field_with_placeholder("Filter properties", state.filter.clone())
                             .with_key(format!("demo:filter:{key}/reference"))
                             .with_width(Fill(1.))
                             .with_height(Px(36.)),
@@ -414,12 +416,20 @@ impl Playgrounds {
             .with_key(format!("editor:{key}"))
     }
 }
-fn example_ids(source: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn named_examples<'a>(
+    source: &'a str,
+    mut title: &'a str,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
     let mut lines = source.lines();
     std::iter::from_fn(move || {
-        lines.find(|line| *line == "```bbui-example")?;
+        lines.find(|line| {
+            if let Some(heading) = line.strip_prefix("## ") {
+                title = heading;
+            }
+            *line == "```bbui-example"
+        })?;
         let id = lines.next()?;
-        (lines.next()? == "```").then_some(id)
+        (lines.next()? == "```").then_some((id, title))
     })
     .fuse()
 }
@@ -456,21 +466,22 @@ mod tests {
     #[test]
     fn example_fences_accept_windows_line_endings() {
         assert_eq!(
-            example_ids("intro\r\n```bbui-example\r\nbuttons\r\n```\r\n").collect::<Vec<_>>(),
-            ["buttons"]
+            named_examples("intro\r\n```bbui-example\r\nbuttons\r\n```\r\n", "Intro")
+                .collect::<Vec<_>>(),
+            [("buttons", "Intro")]
         );
     }
     #[test]
-    fn every_route_has_an_editable_example() {
+    fn every_route_has_three_independent_editors() {
         for page in catalog::PAGES {
-            let mut ids = Vec::new();
-            if page.path.is_empty() {
-                ids.push("buttons");
-            } else if page.path == "feature-inventory" {
-                continue;
-            }
-            ids.extend(example_ids(page.source));
-            assert!(!ids.is_empty(), "Missing demo on {}", page.path);
+            let ids: Vec<_> = page.examples().collect();
+            assert!(ids.len() >= 3, "Too few examples on {}", page.path);
+            assert_eq!(
+                ids.len(),
+                ids.iter().collect::<std::collections::HashSet<_>>().len(),
+                "Duplicate editor on {}",
+                page.path
+            );
             for id in ids {
                 let demos = Playgrounds::default();
                 let settings = demos.settings(page.path, id);

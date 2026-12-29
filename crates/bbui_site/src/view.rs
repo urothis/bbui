@@ -132,10 +132,10 @@ pub fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N
 pub fn row(children: impl IntoIterator<Item = N>) -> N {
     N::toolbar(children).with_gap(10.)
 }
-pub fn art(s: &Site, h: f32) -> N {
+pub fn art(s: &Site, id: &str, h: f32) -> N {
     N::column([])
-        .with_key("art")
-        .with_component(ornament_paint(s.handle.clone()))
+        .with_key(format!("art:{id}"))
+        .with_component(ornament_paint(s.artwork[id].clone()))
         .with_width(Fill(1.))
         .with_height(Px(h))
         .with_accessible_name("Procedural botanical illustration")
@@ -162,7 +162,12 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     ]).with_width(Fill(1.)).with_gap(14.);
     let demo = N::column([
         text("TRY IT    /    COUNTER", 12., c.accent),
-        examples::preview("buttons", s, c, if w > 920. { w * 0.46 } else { w }),
+        examples::preview(
+            catalog::HOME[0].0,
+            s,
+            c,
+            if w > 920. { w * 0.46 } else { w },
+        ),
         prose(
             "Click Add, then edit the increment. The new value applies on your next click.",
             c.muted,
@@ -240,6 +245,10 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
             .with_width(Fill(1.))
         });
         nodes.push(N::row(cards).with_width(Fill(1.)).with_gap(14.));
+    }
+    for &(id, title) in &catalog::HOME[1..] {
+        nodes.push(text(title, 22., c.fg));
+        nodes.push(examples::preview(id, s, c, w.min(960.)));
     }
     nodes.push(prose("BBUI draws this entire window, including the examples and code blocks. Search with Ctrl K or Cmd K.",c.muted));
     nodes

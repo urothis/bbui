@@ -319,6 +319,68 @@ chat.set_appearance(appearance);
 let reply = {Reply};
 root.with_height(UiLength::Px({Chat height}.0))"#,
         ),
+        "ansi" => (
+            &[
+                Input("Text", "BUILD COMPLETE"),
+                Range("Foreground", 30, 36, 37),
+                Range("Background", 40, 40, 47),
+                Flag("Bold", true),
+                Range("Font size", 10, 15, 19),
+                Range("Leading", 1, 4, 10),
+                Range("Rows", 2, 3, 8),
+                Range("Columns", 18, 36, 72),
+            ],
+            r#"let mut term = Terminal::new({Columns}, {Rows})?;
+let weight = if {Bold} { 1 } else { 22 };
+term.feed(format!("\x1b[{weight};{Foreground};{Background}m {} \x1b[0m\r\nNormal text", {Text}).as_bytes());
+TerminalView::new(term, CellMetrics { width:{Font size}. * 0.57, height:{Font size}. + {Leading}. }, {Font size}.)"#,
+        ),
+        "log" => (
+            &[
+                Input("Task", "Rendering"),
+                Range("Lines", 2, 18, 80),
+                Range("Warning every", 2, 5, 10),
+                Range("Rows", 3, 6, 14),
+                Range("Columns", 20, 42, 90),
+                Range("Font size", 10, 13, 18),
+                Range("Leading", 1, 4, 10),
+            ],
+            r#"let mut term = Terminal::new({Columns}, {Rows})?;
+for i in 1..={Lines} {
+    let flag = if i % {Warning every} == 0 { "\x1b[33mWARN" } else { "\x1b[32m OK " };
+    term.feed(format!("{flag}\x1b[0m {} {i:02}\r\n", {Task}).as_bytes());
+}
+TerminalView::new(term, CellMetrics { width:{Font size}. * 0.57, height:{Font size}. + {Leading}. }, {Font size}.)"#,
+        ),
+        "stages" => (
+            &[
+                Choice(
+                    "Stage",
+                    &["Branches", "Seeds", "Cells", "Placement", "Finished"],
+                ),
+                Range("Seed", 1, 125, 999),
+                Range("Density", 2, 5, 10),
+                Range("Branching %", 0, 70, 100),
+                Range("Curvature %", 0, 64, 100),
+                Range("Growth %", 0, 100, 100),
+            ],
+            r#"Ornament { stage:Stage::{Stage}, design:Design::Verdant, palette:Palette::Plum, seed:{Seed}, density:{Density}., branching:{Branching %}. / 100., curvature:{Curvature %}. / 100., growth:{Growth %}. / 100., ..default() }"#,
+        ),
+        "circuit" => (
+            &[
+                Choice(
+                    "Palette",
+                    &["Lagoon", "Ember", "Moss", "Iris", "Plum", "Original"],
+                ),
+                Range("Seed", 1, 208, 999),
+                Range("Density", 2, 7, 10),
+                Range("Stroke ×100", 25, 120, 600),
+                Range("Hue °", 0, 0, 360),
+                Range("Growth %", 0, 85, 100),
+                Range("Flowers %", 0, 34, 100),
+            ],
+            r#"Ornament { design:Design::Circuit, palette:Palette::{Palette}, seed:{Seed}, density:{Density}., stroke:{Stroke ×100}. / 100., hue:{Hue °}. / 360., growth:{Growth %}. / 100., flowers:{Flowers %}. / 100., ..default() }"#,
+        ),
         "terminal" => (
             &[
                 Range("Font size", 10, 14, 19),
@@ -505,6 +567,6 @@ let action = WidgetNode::button({Action}).with_enabled({Enabled});
 let show_events = {Show events};
 WidgetNode::column(children).with_gap({Spacing}.).with_padding(UiEdges::all({Padding}.))"#,
         ),
-        _ => (&[], ""),
+        _ => super::practice::schema(id),
     }
 }

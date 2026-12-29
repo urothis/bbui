@@ -4,11 +4,27 @@ Click Add twice. The count belongs to your app. A button reports what happened a
 buttons
 ```
 
+## Store a toggle
+
+Click twice. The button keeps its identity while the label and state change.
+
+```bbui-example
+action
+```
+
+## Handle two input paths
+
+Click the action. While it has focus, use the displayed key to update the same count.
+
+```bbui-example
+keycap
+```
+
 ## Read edits
 
 After the widget systems run, drain the queue once. Match the target key and change your model.
 
-```rust
+```bbui-source
 for event in events.take() {
     if let WidgetEvent::Activated { target } = event
         && keys.get(target).is_ok_and(|k| k.0 == "increment")

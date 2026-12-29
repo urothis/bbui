@@ -37,3 +37,11 @@ Click a link to open it or drag across it to select text. Double-click a word, t
 ```bbui-example
 selection-surface
 ```
+
+## Copy a code block
+
+Edit the language and source. Copy the fragment and compare it with the Rust that creates the block.
+
+```bbui-example
+snippet
+```

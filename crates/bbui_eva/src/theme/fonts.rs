@@ -44,7 +44,7 @@ const FONTS: &[(&str, &[u8])] = &[
             "/../../assets/fonts/eva/league-gothic.ttf"
         )),
     ),
-    #[cfg(feature = "full-fonts")]
+    #[cfg(feature = "instrument-fonts")]
     (
         SHARE_TECH_MONO,
         include_bytes!(concat!(
@@ -52,7 +52,7 @@ const FONTS: &[(&str, &[u8])] = &[
             "/../../assets/fonts/eva/share-tech-mono.ttf"
         )),
     ),
-    #[cfg(feature = "full-fonts")]
+    #[cfg(feature = "instrument-fonts")]
     (
         ARCHIVO,
         include_bytes!(concat!(
@@ -83,7 +83,7 @@ const FONTS: &[(&str, &[u8])] = &[
             "/../../assets/fonts/eva/geist.ttf"
         )),
     ),
-    #[cfg(feature = "full-fonts")]
+    #[cfg(feature = "instrument-fonts")]
     (
         GEIST_MONO,
         include_bytes!(concat!(

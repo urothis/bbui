@@ -41,59 +41,82 @@ impl Playgrounds {
     pub fn route(&mut self, raw: String) -> String {
         if self.last_route != raw {
             self.last_route.clone_from(&raw);
+            self.jump = None;
             if let Some((path, data)) = raw.split_once("?edit=") {
-                self.restore(path, data);
+                self.restore(path, data, true);
+            } else if let Some((path, id)) = raw.split_once("?example=") {
+                self.restore(path, id, false);
             }
         }
         raw.split('?').next().unwrap_or_default().into()
     }
-    fn restore(&mut self, path: &str, data: &str) {
+    fn restore(&mut self, path: &str, data: &str, shared: bool) {
         let Some(route) = page(path) else { return };
         let mut parts = data.split('&');
         let Some(id) = parts.next() else { return };
-        if !(path.is_empty() && id == "buttons" || example_ids(route.source).any(|name| name == id))
-        {
+        if !route.examples().any(|v| v == id) {
             return;
-        }
-        let mut values = Values::default();
-        for part in parts {
-            let Some((key, raw)) = part.split_once('=') else {
-                continue;
-            };
-            let Some(name) = decode(key) else { continue };
-            let Some(field) = schema(id).0.iter().find(|f| f.label() == name) else {
-                continue;
-            };
-            if matches!(field, Input(..)) {
-                if raw.len() <= 8192
-                    && let Some(text) = decode(raw)
-                {
-                    values.strings.insert(name, text);
+        };
+        if shared {
+            let mut values = Values::default();
+            for part in parts {
+                let Some((key, raw)) = part.split_once('=') else {
+                    continue;
+                };
+                let Some(name) = decode(key) else { continue };
+                let Some(field) = schema(id).0.iter().find(|f| f.label() == name) else {
+                    continue;
+                };
+                if matches!(field, Input(..)) {
+                    if raw.len() <= 8192
+                        && let Some(text) = decode(raw)
+                    {
+                        values.strings.insert(name, text);
+                    }
+                    continue;
                 }
-                continue;
+                let Ok(n) = raw.parse::<i32>() else { continue };
+                let valid = match field {
+                    Range(_, min, _, max) => (*min..=*max).contains(&n),
+                    Choice(_, options) => (0..options.len() as i32).contains(&n),
+                    Flag(..) => matches!(n, 0 | 1),
+                    Input(..) => false,
+                };
+                if valid {
+                    values.numbers.insert(name, n);
+                }
             }
-            let Ok(n) = raw.parse::<i32>() else { continue };
-            let valid = match field {
-                Range(_, min, _, max) => (*min..=*max).contains(&n),
-                Choice(_, options) => (0..options.len() as i32).contains(&n),
-                Flag(..) => matches!(n, 0 | 1),
-                Input(..) => false,
-            };
-            if valid {
-                values.numbers.insert(name, n);
-            }
+            self.pages
+                .entry(path.into())
+                .or_default()
+                .insert(id.into(), values);
         }
-        self.pages
-            .entry(path.into())
-            .or_default()
-            .insert(id.into(), values);
-        self.filter.clear();
-        self.open = Some(format!("{path}/{id}"));
+        self.panels.insert(format!("{path}/{id}"), Panel::default());
+        self.jump = Some(format!("preview:{path}/{id}"));
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_links_open_each_editor_without_closing_its_neighbors() {
+        let mut demos = Playgrounds::default();
+        for route in crate::catalog::PAGES {
+            for id in route.examples() {
+                let link = demos.shared_path(route.path, id);
+                assert_eq!(demos.route(link), route.path);
+                assert_eq!(
+                    demos.jump.take(),
+                    Some(format!("preview:{}/{id}", route.path))
+                );
+            }
+            assert!(route.examples().all(|id| demos.open(route.path, id)));
+        }
+        demos.route("buttons?edit=wave".into());
+        assert!(!demos.open("buttons", "wave"));
+        assert!(demos.jump.is_none());
+    }
+
     #[test]
     fn shared_text_stays_data_and_unknown_values_are_ignored() {
         let mut a = Playgrounds::default();

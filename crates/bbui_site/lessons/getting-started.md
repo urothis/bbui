@@ -21,3 +21,19 @@ counter
 ## What happened?
 
 The camera draws the window. The layout root gives the controls space. Your update system receives the button event, changes the count and updates the same tree. The next three lessons take those steps apart.
+
+## Keep a value between clicks
+
+Pin the item, then change its two captions. The same button reports both actions.
+
+```bbui-example
+action
+```
+
+## Give controls room
+
+Change the shares to divide a row between a control and its readout.
+
+```bbui-example
+split
+```

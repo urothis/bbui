@@ -2,8 +2,8 @@ use super::*;
 use bbui::widgets::{ChoiceTabsVariant, Interpolation, ProgressStyle};
 use bbui_eva::hex_field::HexFieldBands;
 use bbui_layout::UiEdges;
-use playground::Settings;
-fn interpolation(opts: Settings) -> Interpolation {
+use playground::{Settings, practice};
+pub(crate) fn interpolation(opts: Settings) -> Interpolation {
     match opts.text("Interpolation") {
         "Smooth" => Interpolation::Smooth,
         "Constant" => Interpolation::Constant,
@@ -90,6 +90,9 @@ pub fn variants(id: &str, c: &Skin, w: f32) -> Option<N> {
     )
 }
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
+    build_preview(id, s, c, w).with_key(format!("preview:{}/{id}", s.current()))
+}
+fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let available = w;
     let pinned = s.demos.open(s.current(), id)
         && available >= 820.
@@ -258,9 +261,9 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     .with_height(Px(f("Chat height"))),
             );
         }
-        "terminal" => items.push(
+        "terminal" | "ansi" | "log" => items.push(
             N::column([])
-                .with_key(session_key(opts))
+                .with_key(session_key(id, opts))
                 .with_height(Px((f("Font size") + f("Leading")) * f("Rows") + 16.))
                 .with_width(Fill(1.)),
         ),
@@ -310,8 +313,9 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     .with_width(Fill(1.)),
             );
         }
+        "stages" | "circuit" => items.push(art(s, id, (inner * 0.65).min(420.))),
         "ornament" => {
-            items.push(art(s, (inner * 0.72).min(580.)));
+            items.push(art(s, id, (inner * 0.72).min(580.)));
             let choices = [
                 "Gilded",
                 "Porcelain",
@@ -849,7 +853,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     .with_width(Fill(1.)),
             );
         }
-        _ => return text(format!("Unknown example {id}"), 14., c.muted),
+        _ => items.push(practice::render(id, s, c, inner, opts)),
     }
     if pinned {
         let width = available - w - 16.;
@@ -906,36 +910,58 @@ pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text:
     }
 }
 
-fn session_key(opts: Settings) -> String {
-    format!(
-        "session-{}-{}-{}-{}-{}-{}",
-        opts.n("Columns"),
-        opts.n("Rows"),
-        opts.n("Font size"),
-        opts.n("Leading"),
-        opts.yes("Color"),
-        opts.text("Command")
-    )
+fn session_key(id: &str, opts: Settings) -> String {
+    format!("session:{id}:{}", opts.snippet())
 }
 pub fn mount_sessions(world: &mut World, s: &Site) {
     mount_workspace(world, s);
     if s.current() != "terminal" {
         return;
     }
-    let opts = s.demos.settings("terminal", "terminal");
+    for id in ["terminal", "ansi", "log"] {
+        mount_terminal(world, id, s.demos.settings("terminal", id));
+    }
+}
+fn mount_terminal(world: &mut World, id: &str, opts: Settings) {
     let font = opts.f("Font size");
     use bbui::terminal::{CellMetrics, Terminal, TerminalView};
-    if let Some(e) = keyed(world, &session_key(opts))
+    if let Some(e) = keyed(world, &session_key(id, opts))
         && world.get::<TerminalView>(e).is_none()
         && let Ok(mut term) = Terminal::new(opts.n("Columns") as usize, opts.n("Rows") as usize)
     {
-        let (cyan, green, reset) = if opts.yes("Color") {
-            ("\x1b[36m", "\x1b[32m", "\x1b[0m")
-        } else {
-            ("", "", "")
-        };
-        let cmd = opts.text("Command");
-        term.feed(format!("{cyan}BBUI{reset}  /  recorded session\r\n\r\n$ {cmd}\r\n    {green}Checking{reset} bbui\r\n    {green}Finished{reset} dev profile\r\n$ ").as_bytes());
+        match id {
+            "ansi" => {
+                let weight = if opts.yes("Bold") { 1 } else { 22 };
+                term.feed(
+                    format!(
+                        "\x1b[{weight};{};{}m {} \x1b[0m\r\nNormal text",
+                        opts.n("Foreground"),
+                        opts.n("Background"),
+                        opts.text("Text")
+                    )
+                    .as_bytes(),
+                );
+            }
+            "log" => {
+                for i in 1..=opts.n("Lines") {
+                    let flag = if i % opts.n("Warning every") == 0 {
+                        "\x1b[33mWARN"
+                    } else {
+                        "\x1b[32m OK "
+                    };
+                    term.feed(format!("{flag}\x1b[0m {} {i:02}\r\n", opts.text("Task")).as_bytes());
+                }
+            }
+            _ => {
+                let (cyan, green, reset) = if opts.yes("Color") {
+                    ("\x1b[36m", "\x1b[32m", "\x1b[0m")
+                } else {
+                    ("", "", "")
+                };
+                let cmd = opts.text("Command");
+                term.feed(format!("{cyan}BBUI{reset}  /  recorded session\r\n\r\n$ {cmd}\r\n    {green}Checking{reset} bbui\r\n    {green}Finished{reset} dev profile\r\n$ ").as_bytes());
+            }
+        }
         world.entity_mut(e).insert((
             bbui_core::UiFocusable,
             TerminalView::new(

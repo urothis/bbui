@@ -71,6 +71,18 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
             ))
         }
         Embed::Fence {
+            language: "bbui-source",
+            source,
+        } => {
+            let key = format!("detail:{}/rust", p.path);
+            Some(bbui::widgets::document::disclosure(
+                "Rust reference",
+                &key,
+                s.expanded.contains(&key),
+                || CodeBlock::new("rust", source).responsive(),
+            ))
+        }
+        Embed::Fence {
             language: "bbui-program",
             ..
         } => {
@@ -85,13 +97,13 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
         _ => None,
     });
     *toc = document.headings;
+    if p.path == "feature-inventory" {
+        out.extend(learn::gallery(s, c, w));
+    }
     out.extend(document.blocks);
     if let Some(variants) = examples::variants(p.path, c, w) {
         out.push(text("Compare variants", 20., c.fg).bold());
         out.push(variants);
-    }
-    if p.path == "feature-inventory" {
-        out.extend(learn::gallery(s, c, w));
     }
     if let Some(index) = PAGES.iter().position(|v| v.path == p.path) {
         let mut nav = vec![];

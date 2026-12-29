@@ -5,6 +5,23 @@ pub struct Page {
     pub title: &'static str,
     pub source: &'static str,
 }
+pub const HOME: [(&str, &str); 3] = [
+    ("buttons", "Build a counter"),
+    ("split", "Divide the available space"),
+    ("meter", "Report progress"),
+];
+
+impl Page {
+    pub fn examples(&self) -> impl Iterator<Item = &'static str> {
+        self.named_examples().map(|(id, _)| id)
+    }
+    pub fn named_examples(&self) -> impl Iterator<Item = (&'static str, &'static str)> {
+        let home = if self.path.is_empty() { &HOME[..] } else { &[] };
+        home.iter()
+            .copied()
+            .chain(crate::playground::named_examples(self.source, self.title))
+    }
+}
 macro_rules! pages {
  ($($section:literal => [$(($path:literal,$title:literal,$source:expr)),* $(,)?]),* $(,)?)=>{
  pub const PAGES:&[Page]=&[$($(Page{section:$section,path:$path,title:$title,source:$source},)*)*];

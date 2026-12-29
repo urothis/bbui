@@ -32,3 +32,11 @@ entries.view(|record| {
 ```
 
 Try the [virtualization lesson](performance.md) to see how many rows BBUI mounts while you scroll.
+
+## Compare a fixed row model
+
+Set a row height and reverse the order. Each entry keeps its own record ID.
+
+```bbui-example
+records
+```
