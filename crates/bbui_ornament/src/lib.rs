@@ -121,12 +121,27 @@ impl From<Ornament> for OrnamentMaterial {
     }
 }
 impl OrnamentMaterial {
+    /// Animate on the current design surface without changing its aspect ratio.
     pub fn updated(&self, o: Ornament) -> Self {
+        self.update_aspect(o, self.geometry.counts.z)
+    }
+
+    /// Fit the arrangement to the measured panel. Uniform scaling keeps the
+    /// same cells. Extreme ratios beyond the planner limits are centered.
+    pub fn updated_for_size(&self, o: Ornament, size: Vec2) -> Self {
+        if !size.is_finite() || size.min_element() <= 0. {
+            return self.updated(o);
+        }
+        self.update_aspect(o, (size.x / size.y).clamp(0.5, 6.))
+    }
+
+    fn update_aspect(&self, o: Ornament, aspect: f32) -> Self {
         if self.seed != o.seed
             || self.layout.w != o.density.clamp(2., 10.5)
-            || self.shape.y != o.branching
+            || self.shape.y != o.branching.clamp(0., 1.)
+            || self.geometry.counts.z != aspect
         {
-            return Self::from(o);
+            return Self::pack(o, plan::Plan::build_for_aspect(o, aspect));
         }
         Self::pack(
             o,
@@ -191,6 +206,32 @@ mod tests {
         assert_eq!(material.shape.w, 0.);
         assert_eq!(material.shape.x, 1.);
         assert_eq!(material.motion.x, 6.);
+    }
+
+    #[test]
+    fn responsive_layout_tracks_aspect_and_keeps_density() {
+        let settings = Ornament {
+            density: 6.,
+            ..default()
+        };
+        let material = OrnamentMaterial::from(settings);
+        let wide = material.updated_for_size(settings, Vec2::new(1392., 580.));
+        assert_eq!(wide.geometry.counts.z, 2.4);
+        assert_eq!(wide.geometry.counts.x, 86.);
+        assert!(wide.geometry.sites.iter().any(|p| p.x > 2.));
+        let animated = Ornament {
+            seconds: 1.,
+            ..settings
+        };
+        assert_eq!(
+            wide.updated_for_size(animated, Vec2::new(696., 290.)),
+            wide.updated(animated)
+        );
+        assert_eq!(wide.updated_for_size(settings, Vec2::ZERO), wide);
+        assert_eq!(
+            wide.updated_for_size(settings, Vec2::new(856., 616.)),
+            material
+        );
     }
 
     #[test]
