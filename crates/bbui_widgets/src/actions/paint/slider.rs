@@ -276,6 +276,29 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         ));
         return;
     }
+    let paint_value = |origin, value, color| {
+        let mut value_primitive = styled_text_primitive_for_entity(
+            world,
+            entity,
+            clip,
+            TextPlacement {
+                origin,
+                text: value,
+            },
+            color,
+            theme,
+            false,
+        );
+        if let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
+            && let Primitive::TextWrapped {
+                style: Some(style), ..
+            } = &mut value_primitive
+        {
+            style.font = Some(font);
+            style.letter_spacing = LetterSpacing::default();
+        }
+        value_primitive
+    };
     if let Some(fui) = source_fui {
         let layout = SliderTrackLayout::SourceScalar;
         let (left, right) = slider_track_x(rect, theme, layout);
@@ -321,26 +344,11 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 false,
             ),
         ));
-        let mut value_primitive = styled_text_primitive_for_entity(
-            world,
-            entity,
-            clip,
-            TextPlacement {
-                origin: [rect.x + rect.width - value_width, text_y],
-                text: value,
-            },
+        let value_primitive = paint_value(
+            [rect.x + rect.width - value_width, text_y],
+            value,
             if enabled { theme.text } else { theme.disabled },
-            theme,
-            false,
         );
-        if let Some(font) = slider_value_text_font(world, entity, slider.value_face.as_ref(), theme)
-            && let Primitive::TextWrapped {
-                style: Some(style), ..
-            } = &mut value_primitive
-        {
-            style.font = Some(font);
-            style.letter_spacing = LetterSpacing::default();
-        }
         output.push(item(clip, z.saturating_add(2), value_primitive));
         return;
     }
@@ -372,16 +380,19 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         }
         let value = value_text.unwrap_or_default().to_owned();
         let value_width = value_width.unwrap_or(0.0);
-        let value_text = styled_text_primitive(
-            clip,
+        let line_height = world
+            .get::<UiTextLayout>(entity)
+            .map_or(theme.font_size * theme.line_height, |layout| {
+                text_line_height_pixels(layout, theme)
+            });
+        // Snap the inset, not the control position, so the baseline follows fractional scrolling.
+        let value_text = paint_value(
             [
                 rect.x + (rect.width - value_width).max(0.0) * 0.5,
-                rect.y + theme.spacing.control.padding_y,
+                rect.y + ((rect.height - line_height) * 0.5).ceil(),
             ],
             value,
             theme.text,
-            theme,
-            false,
         );
         output.push(item(clip, z.saturating_add(2), value_text));
         return;
