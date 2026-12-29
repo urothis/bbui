@@ -349,11 +349,10 @@ async function test(browser) {
         if (record) await capture(70);
       }
       await page.mouse.up();
-      await wait(200);
-      await page.keyboard.press('Control+c');
-      await wait(250);
+      await painted();
+      await page.keyboard.press('Control+c', {delay: 100});
+      assert.match(await copiedText(), expected);
       assert.equal(page.url(),url,'selection navigated');
-      assert.match(await page.evaluate(() => navigator.clipboard.readText()),expected);
       if (record) await capture(1000);
     };
     const follow = async (x,y,path) => {
