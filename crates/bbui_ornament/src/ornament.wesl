@@ -432,12 +432,13 @@ fn fragment(input:UiVertexOutput)->@location(0) vec4<f32> {
         paint=vec3<f32>(1.0,0.77,0.29);
         gold=vec3<f32>(1.0,0.28,0.07);
     }
-    let px=1.0/input.size.y;
+    let span0=vec2<f32>(plan.counts.z,1.0);
+    let scale_px=min(input.size.x/span0.x,input.size.y);
+    let px=1.0/scale_px;
     let w=px*motion.x*0.48;
     // A consistent inset lets the perimeter motifs finish inside the surface.
     let frame=select(0.012,0.0,circuit || mode==5);
-    let span0=vec2<f32>(plan.counts.z,1.0);
-    let p=(uv*span0-frame)*span0/(span0-2.0*frame);
+    let p=(uv-0.5)*input.size*px/(1.0-2.0*frame)+0.5*span0;
     if any(p < vec2<f32>(0.0)) || any(p > span0) {return vec4<f32>(select(bg,rotate_palette(bg),stage>=3),1.0);}
     let clock=shape.w*(plan.counts.w+0.23);
     var id=0;

@@ -458,7 +458,7 @@ fn update_site(world: &mut World, s: &mut Site) {
                 .filter(|p| p.min_element() >= 0. && p.max_element() <= 1.);
             let mut assets = world.resource_mut::<Assets<OrnamentMaterial>>();
             if let Some(m) = assets.get(&s.handle) {
-                let next = m.updated(art);
+                let next = m.updated_for_size(art, Vec2::new(rect.width, rect.height));
                 if next != *m
                     && let Some(mut m) = assets.get_mut(&s.handle)
                 {

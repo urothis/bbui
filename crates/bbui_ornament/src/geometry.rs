@@ -1,6 +1,6 @@
 //! Independent implementation of the geometry described in Huang's ornalt.dh.
 //! All coordinates use the planner's isotropic design space.
-use super::plan::{WIDTH, cell, turn};
+use super::plan::{cell, turn};
 use bevy::prelude::*;
 
 pub fn centroid(poly: &[Vec2]) -> Vec2 {
@@ -22,7 +22,7 @@ pub fn centroid(poly: &[Vec2]) -> Vec2 {
     }
 }
 
-pub fn relax(points: &mut [Vec2], sites: &[Vec2], cells: &[Vec<usize>]) {
+pub fn relax(points: &mut [Vec2], sites: &[Vec2], cells: &[Vec<usize>], width: f32) {
     let mut heavy = vec![Vec::new(); points.len()];
     for (i, ids) in cells.iter().take(sites.len() / 10).enumerate() {
         for &id in ids {
@@ -32,11 +32,11 @@ pub fn relax(points: &mut [Vec2], sites: &[Vec2], cells: &[Vec<usize>]) {
     for _ in 0..3 {
         let old = points.to_vec();
         for (i, &p) in old.iter().enumerate() {
-            let dual = cell(p, &old);
+            let dual = cell(p, &old, width);
             // A clipped dual polygon would give a biased centroid.
             if dual
                 .iter()
-                .any(|v| v.x < 1e-6 || v.y < 1e-6 || v.x > WIDTH - 1e-6 || v.y > 1. - 1e-6)
+                .any(|v| v.x < 1e-6 || v.y < 1e-6 || v.x > width - 1e-6 || v.y > 1. - 1e-6)
             {
                 continue;
             }
@@ -46,7 +46,7 @@ pub fn relax(points: &mut [Vec2], sites: &[Vec2], cells: &[Vec<usize>]) {
                 .sum::<Vec2>()
                 * 0.1;
             let next = p.lerp(centroid(&dual), 0.5) + push;
-            if next.x > 0. && next.x < WIDTH && next.y > 0. && next.y < 1. {
+            if next.x > 0. && next.x < width && next.y > 0. && next.y < 1. {
                 points[i] = next;
             }
         }

@@ -1,4 +1,4 @@
-//! Geometry in a 1.39 by 1 design space. Rebuilt only when layout controls change.
+//! Geometry in units of surface height. Rebuilt only when layout controls change.
 use super::*;
 pub const N: usize = 160;
 pub(super) const WIDTH: f32 = 856. / 616.;
@@ -32,7 +32,7 @@ fn clearance(p: Vec2, sites: &[Vec2], weights: &[f32]) -> f32 {
         .map(|(q, w)| p.distance_squared(*q) / (w * w))
         .fold(f32::INFINITY, f32::min)
 }
-fn sample(mut seed: u32, n: usize) -> Vec<Vec2> {
+fn sample(mut seed: u32, n: usize, width: f32) -> Vec<Vec2> {
     let mut rand = || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (seed >> 8) as f32 / 16777216.
@@ -49,7 +49,7 @@ fn sample(mut seed: u32, n: usize) -> Vec<Vec2> {
         let mut choice = Vec2::ZERO;
         for _ in 0..16 {
             let p = Vec2::new(
-                pad + rand() * (WIDTH - 2. * pad),
+                pad + rand() * (width - 2. * pad),
                 pad + rand() * (1. - 2. * pad),
             );
             let score = clearance(p, &sites, &weights);
@@ -64,11 +64,11 @@ fn sample(mut seed: u32, n: usize) -> Vec<Vec2> {
 }
 
 // Clip by the half-plane on this site's side of each perpendicular bisector.
-pub(super) fn cell(p: Vec2, sites: &[Vec2]) -> Vec<Vec2> {
+pub(super) fn cell(p: Vec2, sites: &[Vec2], width: f32) -> Vec<Vec2> {
     let mut poly = vec![
         Vec2::ZERO,
-        Vec2::new(WIDTH, 0.),
-        Vec2::new(WIDTH, 1.),
+        Vec2::new(width, 0.),
+        Vec2::new(width, 1.),
         Vec2::Y,
     ];
     let mut out = Vec::new();
@@ -129,7 +129,12 @@ struct Walk {
 
 // Shape runs of roughly eight edges into alternating arcs before fitting
 // flowers and leaves. Move shared corners once, including any fork bases.
-fn sweep_paths(points: &mut [Vec2], cells: &[Vec<usize>], graph: &mut Walk) -> Vec<f32> {
+fn sweep_paths(
+    points: &mut [Vec2],
+    cells: &[Vec<usize>],
+    graph: &mut Walk,
+    width: f32,
+) -> Vec<f32> {
     let mut rhythm = vec![0.; points.len()];
     let mut wedges = vec![Vec::new(); points.len()];
     for face in cells {
@@ -173,7 +178,7 @@ fn sweep_paths(points: &mut [Vec2], cells: &[Vec<usize>], graph: &mut Walk) -> V
                 for _ in 0..6 {
                     let q = original[i] + delta;
                     if q.x > 0.
-                        && q.x < WIDTH
+                        && q.x < width
                         && q.y > 0.
                         && q.y < 1.
                         && wedges[v].iter().all(|&(l, r)| {
@@ -207,6 +212,7 @@ fn walk(
     cells: &[Vec<usize>],
     centers: &[Vec2],
     branching: f32,
+    width: f32,
 ) -> Walk {
     use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
     let heavy = cells.len() / 10;
@@ -227,7 +233,7 @@ fn walk(
     }
     let mut visited: Vec<_> = pts
         .iter()
-        .map(|p| p.x < 1e-6 || p.y < 1e-6 || p.x > WIDTH - 1e-6 || p.y > 1. - 1e-6)
+        .map(|p| p.x < 1e-6 || p.y < 1e-6 || p.x > width - 1e-6 || p.y > 1. - 1e-6)
         .collect();
     let mut forks = Vec::new();
     // At the default control value use the original (-45°,90°) turn window.
@@ -510,16 +516,20 @@ fn leaf_profile(
 
 impl Plan {
     pub fn build(o: Ornament) -> (Self, Fit, Faces) {
-        let n = (WIDTH * o.density.clamp(2., 10.5).powi(2))
+        Self::build_for_aspect(o, WIDTH)
+    }
+
+    pub fn build_for_aspect(o: Ornament, width: f32) -> (Self, Fit, Faces) {
+        let n = (width * o.density.clamp(2., 10.5).powi(2))
             .round()
             .clamp(8., N as f32) as usize;
-        let sites = sample(o.seed, n);
+        let sites = sample(o.seed, n, width);
         let mut pts: Vec<Vec2> = vec![];
         let mut adj = vec![Vec::new(); V];
         let mut cells = Vec::new();
         for &p in &sites {
             let mut ids = Vec::new();
-            for v in cell(p, &sites) {
+            for v in cell(p, &sites, width) {
                 let id = pts
                     .iter()
                     .position(|q| q.distance_squared(v) < 1e-10)
@@ -537,7 +547,7 @@ impl Plan {
             }
             cells.push(ids);
         }
-        geometry::relax(&mut pts, &sites, &cells);
+        geometry::relax(&mut pts, &sites, &cells, width);
         let mut fit = Fit {
             profiles: [Vec4::ZERO; N],
             handles: [Vec4::ZERO; V],
@@ -554,8 +564,8 @@ impl Plan {
             .iter()
             .map(|ids| geometry::centroid(&ids.iter().map(|&j| pts[j]).collect::<Vec<_>>()))
             .collect();
-        let mut walk = walk(&pts, &adj, &cells, &centers, o.branching);
-        let rhythm = sweep_paths(&mut pts, &cells, &mut walk);
+        let mut walk = walk(&pts, &adj, &cells, &centers, o.branching, width);
+        let rhythm = sweep_paths(&mut pts, &cells, &mut walk, width);
         let centers: Vec<_> = cells
             .iter()
             .map(|ids| geometry::centroid(&ids.iter().map(|&j| pts[j]).collect::<Vec<_>>()))
@@ -615,7 +625,7 @@ impl Plan {
             sites: [Vec4::ZERO; N],
             stems: [Vec4::ZERO; N],
             corners: [Vec4::ZERO; V],
-            counts: Vec4::new(n as f32, pts.len() as f32, WIDTH, 0.),
+            counts: Vec4::new(n as f32, pts.len() as f32, width, 0.),
         };
         for (i, &p) in pts.iter().enumerate() {
             plan.corners[i] = Vec4::new(p.x, p.y, parent[i] as f32, time[i]);
@@ -797,10 +807,10 @@ mod tests {
                 ..default()
             };
             let (plan, _, _) = Plan::build(o);
-            let sites = sample(seed, plan.counts.x as usize);
+            let sites = sample(seed, plan.counts.x as usize, WIDTH);
             let mut area = 0.;
             for &site in &sites {
-                let poly = cell(site, &sites);
+                let poly = cell(site, &sites, WIDTH);
                 for (&a, &b) in poly.iter().zip(poly.iter().cycle().skip(1)) {
                     assert!(a.distance_squared(site) <= clearance(a, &sites, &[1.; N]) + 1e-5);
                     area += a.perp_dot(b) * 0.5;
@@ -813,6 +823,33 @@ mod tests {
                 if b.w == 0. {
                     assert_eq!(a.xy(), b.xy());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn resized_faces_cover_the_panel() {
+        for width in [0.5, 1., 1.58, 2.4, 3.51, 6.] {
+            for seed in [0, 42, 123] {
+                let (plan, fit, faces) = Plan::build_for_aspect(
+                    Ornament {
+                        seed,
+                        density: 6.,
+                        ..default()
+                    },
+                    width,
+                );
+                let mut area = 0.;
+                for range in &faces.ranges[..plan.counts.x as usize] {
+                    let point = |k: usize| plan.corners[faces.indices[k / 4][k % 4] as usize].xy();
+                    let first = range.x as usize;
+                    let count = range.y as usize;
+                    for i in 0..count {
+                        area += point(first + i).perp_dot(point(first + (i + 1) % count)) * 0.5;
+                    }
+                }
+                assert!((area - width).abs() < 1e-4, "{width} {seed}: {area}");
+                assert!(fit.handles.iter().all(|v| v.is_finite()));
             }
         }
     }
@@ -878,7 +915,7 @@ mod tests {
             buds: vec![],
         };
         let before = points.clone();
-        let rhythm = sweep_paths(&mut points, &[], &mut graph);
+        let rhythm = sweep_paths(&mut points, &[], &mut graph, WIDTH);
         assert_eq!(points[0], before[0]);
         assert_eq!(points[8], before[8]);
         assert!(points[2].y > 0.54 && points[6].y < 0.46);
