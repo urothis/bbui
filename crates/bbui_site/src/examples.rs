@@ -1,4 +1,16 @@
 use super::*;
+use bbui::widgets::{ChoiceTabsVariant, Interpolation, ProgressStyle};
+use bbui_eva::hex_field::HexFieldBands;
+use bbui_layout::UiEdges;
+use playground::Settings;
+fn interpolation(opts: Settings) -> Interpolation {
+    match opts.text("Interpolation") {
+        "Smooth" => Interpolation::Smooth,
+        "Constant" => Interpolation::Constant,
+        _ => Interpolation::Linear,
+    }
+}
+
 use UiLength::{Fill, Px};
 use bbui::widgets::{
     DataTable, NodeCategory, NodeSocket, SocketType, TableColumn, TableRow, TreeNode,
@@ -20,24 +32,36 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         _ => w.min(620.),
     };
     let inner = (w - 28.).max(1.);
-    let value = s.demos.value(s.current(), id);
-    let setting = value as f32;
+    let opts = s.demos.settings(s.current(), id);
+    let n = |key: &str| opts.n(key);
+    let f = |key: &str| opts.f(key);
+    let yes = |key: &str| opts.yes(key);
+    let string = |key: &str| opts.text(key);
+    let enabled = || yes("Enabled");
     let mut items = Vec::new();
     match id {
-        "selection-identity" => items.extend(s.anchors.view(c, w, setting)),
+        "selection-identity" => items.extend(s.anchors.view(c, w, opts)),
         "live-layout" => {
-            let size = if s.scale_up { setting * 1.6 } else { setting };
+            let size = if s.scale_up {
+                f("Local font") * 1.6
+            } else {
+                f("Local font")
+            };
             items.push(text("Relative widths", 18., c.fg).bold());
             for (caption, length, tint) in [
-                ("36 vw", UiUnits::vw(36.), c.accent),
                 (
-                    "16 em",
-                    UiUnits::em(16.),
+                    format!("{} vw", n("Viewport %")),
+                    UiUnits::vw(f("Viewport %")),
+                    c.accent,
+                ),
+                (
+                    format!("{} em", n("Em")),
+                    UiUnits::em(f("Em")),
                     bbui_style::Rgba(0.52, 0.65, 1., 1.),
                 ),
                 (
-                    "18 rem",
-                    UiUnits::rem(18.),
+                    format!("{} rem", n("Rem")),
+                    UiUnits::rem(f("Rem")),
                     bbui_style::Rgba(0.92, 0.62, 0.39, 1.),
                 ),
             ] {
@@ -54,7 +78,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 "Select across paragraphs, including **café** and **β**."
             );
             let context = KeyContext::new("live-layout")
-                .with_timeout(std::time::Duration::from_millis(1200))
+                .with_timeout(std::time::Duration::from_millis(n("Timeout ms") as u64))
                 .bind([g, g], "scale");
             items.push(
                 Markdown::new(sample)
@@ -65,7 +89,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             );
             items.push(text("Keyboard shortcut", 18., c.fg).bold());
             items.push(view::prose(
-                "Focus the text above and press G twice within 1.2 seconds to change the local font size.",
+                format!("Focus the text above and press G twice within {} seconds to change the local font size.", f("Timeout ms")/1000.),
                 c.muted,
             ));
             let state = if s.waiting {
@@ -73,7 +97,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             } else if s.timed_out {
                 "Time expired    ·    Press G to try again"
             } else if s.scale_up {
-                "G  G    ·    Local font enlarged to 24 px"
+                "G  G    ·    Local font enlarged"
             } else {
                 "Ready    ·    Press G twice"
             };
@@ -81,27 +105,30 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         }
         "foundations" | "performance" => {
             items.push(
-                N::element(Signal(12))
+                N::element(Signal(n("Meter") as u32))
                     .with_key("signal")
                     .with_width(Fill(1.)),
             );
             items.push(
-                s.list.view(|&i| {
-                    let mut row = vec![N::label(format!("Entry {:05}", i + 1)).bold()];
-                    if i.is_multiple_of(3) {
+                {
+ let (pad,gap,detail,prefix)=(n("Padding") as u16,n("Spacing") as u16,n("Detail every") as usize,string("Prefix").to_owned());
+ s.list.view(move |&i| {
+                    let mut row = vec![N::label(format!("{prefix} {:05}", i + 1)).bold()];
+                    if i.is_multiple_of(detail) {
                         row.push(N::wrapped_label("This entry adds a second line. Resize the window to remeasure the visible rows.").muted().text_sm());
                     }
-                    N::column(row).p(2).gap(1)
-                })
+                    N::column(row).p(pad).gap(gap)
+                })}
                     .with_key("demo-list")
-                    .with_height(Px(setting)),
+                    .with_height(Px(f("List height"))),
             );
         }
         "selection-surface" => {
-            let mut markdown = Markdown::new(
-                "**BBUI** keeps the original text available for [selection](live-layout.md) and copying.",
-            );
-            markdown.size = setting;
+            let mut markdown = Markdown::new(string("Markdown"));
+            markdown.foreground = yes("Accent").then_some(c.accent);
+            markdown.hide_title = yes("Hide title");
+            markdown.anchors = yes("Anchors");
+            markdown.size = f("Text size");
             items.push(markdown.view(inner));
         }
         "assistant" => {
@@ -113,13 +140,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 s.chat
                     .widget_tree(&chat::GeneratedCatalog::default())
                     .root
-                    .with_height(Px(setting)),
+                    .with_height(Px(f("Chat height"))),
             );
         }
         "terminal" => items.push(
             N::column([])
-                .with_key(format!("session-{value}"))
-                .with_height(Px((setting + 5.) * 7. + 16.))
+                .with_key(session_key(opts))
+                .with_height(Px((f("Font size") + f("Leading")) * f("Rows") + 16.))
                 .with_width(Fill(1.)),
         ),
         "toasts" => {
@@ -128,21 +155,45 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         }
         "commands" => {
             use bbui::widgets::MenuEntry;
-            items.push(N::menu(
-                "Navigate to",
-                ["ornament", "lcars", "eva", "buttons", "colors", "curves"]
-                    .into_iter()
-                    .take(value as usize)
-                    .map(|id| MenuEntry::command(id, id.to_uppercase())),
-            ));
+            let mut destinations = ["ornament", "lcars", "eva", "buttons", "colors", "curves"];
+            if yes("Reverse") {
+                destinations.reverse();
+            }
+            items.push(
+                N::menu(
+                    string("Label"),
+                    destinations
+                        .into_iter()
+                        .take(n("Destinations") as usize)
+                        .map(|id| {
+                            MenuEntry::command(
+                                id,
+                                if yes("Uppercase") {
+                                    id.to_uppercase()
+                                } else {
+                                    id.to_owned()
+                                },
+                            )
+                        }),
+                )
+                .with_enabled(enabled()),
+            );
         }
         "effects" => {
-            let mut effect =
-                bbui::widgets::UiTextEffects::gradient([c.accent, c.fg, c.muted, c.accent]);
-            if !s.reduced {
-                effect = effect.with_cycle(3.);
+            let mut colors = [c.accent, c.fg, c.muted, c.accent];
+            if yes("Reverse") {
+                colors.reverse();
             }
-            items.push(text("Chromatic", setting.min(inner / 5.6), c.fg).with_text_effects(effect));
+            let mut effect = bbui::widgets::UiTextEffects::gradient(colors);
+            if !s.reduced && yes("Animate") {
+                effect = effect.with_cycle(f("Cycle (s)"));
+            }
+            items.push(
+                text(string("Text"), f("Text size"), c.fg)
+                    .with_letter_spacing(f("Tracking"))
+                    .with_text_effects(effect)
+                    .with_width(Fill(1.)),
+            );
         }
         "ornament" => {
             items.push(art(s, (inner * 0.72).min(580.)));
@@ -157,7 +208,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             for chunk in choices.chunks(if w < 640. { 2 } else { 3 }) {
                 items.push(
                     row(chunk.iter().map(|v| {
-                        c.button(v, &format!("design:{v}"), format!("{:?}", s.design) == *v)
+                        c.button(v, &format!("design:{v}"), string("Design") == *v)
                             .with_width(Fill(1.))
                     }))
                     .with_height(Px(36.)),
@@ -166,12 +217,37 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             items.push(c.button("Replay growth", "replay", true));
         }
         "eva" => {
-            let mut field = EvaHexField::new(EvaTheme::new(EvaPreset::Original, c.kind));
-            field.mode = HexFieldMode::Spread;
-            field.title = Some("PROPAGATION".into());
-            field.eyebrow = Some("EVA  /  FIELD MONITOR".into());
-            field.cell_radius = setting;
-            field.progress = 0.42;
+            let preset = match string("Preset") {
+                "Modern" => EvaPreset::Modern,
+                "Mono" => EvaPreset::Mono,
+                _ => EvaPreset::Original,
+            };
+            let mut field = EvaHexField::new(EvaTheme::new(preset, c.kind));
+            field.mode = match string("Mode") {
+                "Operation" => HexFieldMode::Operation,
+                "Breach" => HexFieldMode::Breach,
+                "Lattice" => HexFieldMode::Lattice,
+                _ => HexFieldMode::Spread,
+            };
+            field.bands = match string("Bands") {
+                "Top" => HexFieldBands::Top,
+                "Bottom" => HexFieldBands::Bottom,
+                "None" => HexFieldBands::None,
+                _ => HexFieldBands::Both,
+            };
+            let caption = |name: &str, max: usize| {
+                (!string(name).is_empty()).then(|| string(name).chars().take(max).collect())
+            };
+            field.title = caption("Title", 24);
+            field.eyebrow = caption("Eyebrow", 28);
+            field.subtitle = caption("Subtitle", 16);
+            field.frame = yes("Frame");
+            field.label = yes("Label");
+            field.interactive = yes("Interactive");
+            field.progress = f("Progress %") / 100.;
+            field.cell_radius = f("Cell radius");
+            field.line_width = f("Line ×10") / 10.;
+            field.bloom_strength = f("Bloom %") / 100.;
             items.push(
                 field
                     .view()
@@ -181,21 +257,29 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             );
         }
         "lcars" => {
-            let t = LcarsTheme::default();
-            let a = t.palette.upper;
+            let t = LcarsTheme {
+                geometry: bbui_lcars::LcarsGeometry::new(f("Rail"), f("Turn"), f("Bar"), f("Gap"))
+                    .unwrap_or_default(),
+                ..default()
+            };
+            let a = match string("Color") {
+                "lower" => t.palette.lower,
+                "accent" => t.palette.accent,
+                _ => t.palette.upper,
+            };
             let b = t.highlight;
             let header = N::row([
                 t.elbow(Corner::TopLeft, a),
                 N::column([
                     t.rail([(a, Fill(1.)), (b, Px(42.))]),
-                    t.label_in(bbui_lcars::TextRole::Readout, "SCIENCE", b),
+                    t.label_in(bbui_lcars::TextRole::Readout, string("Readout"), b),
                 ])
                 .with_gap(18.)
                 .with_width(Fill(1.)),
             ])
-            .with_height(Px(104.));
+            .with_height(Px(f("Turn")));
             let keys = t.button_bank([
-                t.pill_button("SCAN", a)
+                t.pill_button(string("Action"), a)
                     .with_key("increment")
                     .with_width(Fill(1.)),
                 t.pill_button("RESET", b)
@@ -221,12 +305,23 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
         }
         "theme" => {
             let mut theme = c.theme();
-            theme.corner_radius = setting;
+            theme.corner_radius = f("Corner radius");
             items.push(
                 N::column([
-                    c.button("Add one", "increment", true)
-                        .with_height(Px(54.))
-                        .with_style(view::style(c.bg, c.accent, 16., setting)),
+                    c.button(string("Label"), "increment", true)
+                        .with_enabled(enabled())
+                        .with_height(Px(f("Height")))
+                        .with_style(view::style(
+                            c.bg,
+                            match string("Accent") {
+                                "Blue" => bbui_style::Rgba(0.48, 0.7, 1., 1.),
+                                "Gold" => bbui_style::Rgba(1., 0.75, 0.2, 1.),
+                                "Rose" => bbui_style::Rgba(1., 0.52, 0.69, 1.),
+                                _ => c.accent,
+                            },
+                            f("Text size"),
+                            f("Corner radius"),
+                        )),
                     view::prose(format!("Count   {}", s.count()), c.fg),
                 ])
                 .with_gap(10.)
@@ -239,61 +334,65 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 let _ = registry.register(bbui::widgets::Command::new(id, id.to_uppercase()));
             }
             let appearance = DesktopChromeAppearance {
-                height: setting,
-                menu_label: "Go to".into(),
+                height: f("Bar height"),
+                menu_label: string("Menu").into(),
+                gap: f("Gap"),
+                padding: UiEdges::horizontal_vertical(f("Inset"), f("Vertical")),
                 show_window_controls: false,
                 ..default()
             };
-            items.push(DesktopChrome::new("BBUI editor").view_with(&registry, &appearance));
+            items.push(DesktopChrome::new(string("Title")).view_with(&registry, &appearance));
         }
-        "architecture" | "widget-packages" => items.push(
-            N::column([
-                view::prose("Widget tree", c.muted),
-                c.button("Dispatch event", "increment", true),
-                view::prose(format!("Events received   {}", s.count()), c.accent),
-            ])
-            .with_gap(setting),
-        ),
-        "invalidation" => {
-            items.push(view::prose(
-                "Edit progress to update the fill without moving the surrounding labels.",
-                c.muted,
-            ));
+        "architecture" | "widget-packages" => {
+            let mut children = vec![
+                view::prose(string("Title"), c.muted),
+                c.button(string("Action"), "increment", true)
+                    .with_enabled(enabled()),
+            ];
+            if yes("Show events") {
+                children.push(view::prose(
+                    format!("Events received   {}", s.count()),
+                    c.accent,
+                ));
+            }
             items.push(
-                N::progress(setting / 100.)
-                    .with_width(Fill(1.))
-                    .with_height(Px(26.)),
+                N::column(children)
+                    .with_gap(f("Spacing"))
+                    .with_padding(UiEdges::all(f("Padding"))),
             );
         }
         "world-space" => {
             items.push(view::prose(
-                "2:1 surface preview. The native example maps this panel to a mesh.",
+                "Interactive surface preview. The native example maps this panel to a mesh.",
                 c.muted,
             ));
             items.push(
                 box_of(
                     [
-                        c.button("Activate", "increment", true),
+                        c.button(string("Action"), "increment", true)
+                            .with_enabled(enabled()),
                         text(format!("Hits   {}", s.count()), 15., c.fg),
                     ],
                     c.bg,
-                    8.,
+                    f("Padding"),
                 )
-                .with_width(Px(setting.min(inner)))
-                .with_height(Px(setting.min(inner) / 2.)),
+                .with_width(Px(f("Panel width").min(inner)))
+                .with_height(Px(f("Height"))),
             );
         }
         "workspace" => items.push(
             N::column([])
                 .with_key("workspace-demo")
                 .with_width(Fill(1.))
-                .with_height(Px(setting)),
+                .with_height(Px(f("Pane height"))),
         ),
         "accessibility" => {
             items.push(
-                c.button("Activate", "increment", true)
-                    .with_height(Px(setting))
-                    .with_accessible_name("Increment activation count"),
+                c.button(string("Label"), "increment", true)
+                    .with_enabled(enabled())
+                    .text_size(f("Text size"))
+                    .with_height(Px(f("Target height")))
+                    .with_accessible_name(string("Name")),
             );
             items.push(view::prose(
                 format!(
@@ -303,42 +402,75 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 c.muted,
             ));
         }
-        "buttons" => items.push(
-            row([
-                c.button(&format!("Add {value}"), "increment", true),
-                c.button("Reset", "reset", false)
-                    .with_style(view::style(c.fg, c.line, 14., 6.)),
-                text(s.count().to_string(), 20., c.accent),
-            ])
-            .with_height(Px(42.)),
-        ),
+        "buttons" => {
+            let primary = yes("Primary");
+            let action = c
+                .button(
+                    &format!("{} {}", string("Label"), n("Increment")),
+                    "increment",
+                    primary,
+                )
+                .with_style(view::style(
+                    if primary { c.accent } else { c.fg },
+                    if primary { c.selected } else { c.line },
+                    f("Text size"),
+                    f("Radius"),
+                ))
+                .with_enabled(enabled())
+                .with_height(Px(f("Height")));
+            let mut buttons = vec![action];
+            if yes("Show reset") {
+                buttons.push(
+                    c.button("Reset", "reset", false)
+                        .with_style(view::style(c.fg, c.line, 14., 6.)),
+                );
+            }
+            buttons.push(text(s.count().to_string(), 20., c.accent));
+            items.push(row(buttons).with_height(Px(f("Height").max(42.))));
+        }
         "inputs" => {
             items.push(
-                N::text_field_with_placeholder("Type something", "")
+                N::text_field_with_placeholder(string("Placeholder"), string("Initial text"))
+                    .text_size(f("Text size"))
+                    .with_enabled(enabled())
                     .with_width(Fill(1.))
-                    .with_height(Px(40.)),
+                    .with_height(Px(f("Field height"))),
             );
             items.push(
-                N::text_area("Notes", "A native multiline text field.")
-                    .with_height(Px(setting))
+                N::text_area("Notes", string("Notes"))
+                    .text_size(f("Text size"))
+                    .with_enabled(enabled())
+                    .with_height(Px(f("Notes height")))
                     .with_width(Fill(1.)),
             );
         }
         "selection" => {
             let entries = [
                 row([
-                    N::switch("", true)
+                    N::switch("", yes("Notifications"))
+                        .with_enabled(enabled())
                         .with_accessible_name("Notifications")
                         .with_width(Px(48.)),
                     text("Notifications", 15., c.fg),
                 ])
                 .with_width(Px(168.))
                 .with_height(Px(36.)),
-                N::checkbox("Auto save", false).with_width(Px(124.)),
-                N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0))
-                    .with_width(Px(setting.min(inner))),
+                N::checkbox("Auto save", yes("Auto save"))
+                    .with_enabled(enabled())
+                    .with_width(Px(124.)),
+                N::choice_tabs(
+                    ChoiceTabs::new(["List", "Grid"], n("View") as usize)
+                        .with_variant(match string("Variant") {
+                            "Outline" => ChoiceTabsVariant::Outline,
+                            "Underline" => ChoiceTabsVariant::Underline,
+                            _ => ChoiceTabsVariant::Pill,
+                        })
+                        .with_animated_selection(yes("Animate")),
+                )
+                .with_enabled(enabled())
+                .with_width(Px(f("Tab width").min(inner))),
             ];
-            items.push(if inner > 320. + setting {
+            items.push(if inner > 320. + f("Tab width") {
                 row(entries).with_height(Px(44.))
             } else {
                 N::column(entries).with_gap(10.)
@@ -353,43 +485,102 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 ));
             }
             items.push(
-                N::slider_range("Opacity", 0.65, 0., 1., f64::from(value) / 100.)
-                    .with_width(Fill(1.))
-                    .with_height(Px(44.)),
+                {
+                    let slider = N::slider_range(
+                        string("Label"),
+                        f64::from(n("Initial %")) / 100.,
+                        f64::from(n("Min %")) / 100.,
+                        f64::from(n("Max %")) / 100.,
+                        f64::from(n("Step (%)")) / 100.,
+                    );
+                    if yes("Filled") {
+                        slider.with_role("filled-slider")
+                    } else {
+                        slider
+                    }
+                }
+                .with_enabled(enabled())
+                .with_width(Fill(1.))
+                .with_height(Px(44.)),
             );
             items.push(
                 row([
                     text("Columns", 15., c.fg).with_width(Px(86.)),
-                    N::stepper("Columns", 3., 1., 8., 1.).with_width(Fill(1.)),
+                    N::stepper("Columns", f64::from(n("Columns")), 1., 8., 1.)
+                        .with_enabled(enabled())
+                        .with_width(Fill(1.)),
                 ])
                 .with_height(Px(36.)),
             );
         }
-        "exact-numbers" => items.push(
-            N::exact_i64("Integer", (1_i64 << 53) + i64::from(value))
-                .with_width(Fill(1.))
-                .with_height(Px(36.)),
-        ),
-        "motion" => items.push(
-            N::indeterminate_progress()
-                .with_width(Fill(1.))
-                .with_height(Px(setting)),
-        ),
+        "exact-numbers" => {
+            let num = (1_i64 << n("Exponent")) + i64::from(n("Offset"));
+            let input = if yes("Unsigned") {
+                N::exact_u64(string("Label"), num.unsigned_abs())
+            } else {
+                N::exact_i64(string("Label"), num)
+            };
+            items.push(
+                input
+                    .with_enabled(enabled())
+                    .with_width(Fill(1.))
+                    .with_height(Px(36.)),
+            );
+        }
+        "motion" | "invalidation" => {
+            let mut style = if yes("Gradient") {
+                ProgressStyle::gradient([c.accent, c.fg])
+            } else {
+                ProgressStyle::solid(c.accent)
+            };
+            if n("Segments") > 0 {
+                style = style.with_segments(n("Segments") as usize);
+            }
+            if n("Ticks") > 0 {
+                style = style.with_ticks(n("Ticks") as usize);
+            }
+            let bar = if yes("Indeterminate") {
+                N::indeterminate_progress()
+            } else {
+                N::progress(f("Progress %") / 100.)
+            };
+            items.push(
+                bar.with_progress_style(style)
+                    .with_width(Fill(1.))
+                    .with_height(Px(f("Bar height"))),
+            );
+        }
         "colors" => {
             let mut ramp = ColorRamp::default();
-            ramp.add_stop(setting / 100., bbui_style::Rgba(0.16, 0.75, 0.69, 1.));
+            let color = bbui_style::Rgba(
+                f("Red %") / 100.,
+                f("Green %") / 100.,
+                f("Blue %") / 100.,
+                f("Alpha %") / 100.,
+            );
+            ramp.interpolation = interpolation(opts);
+            ramp.add_stop(f("Stop (%)") / 100., color);
             items.push(
                 N::color_ramp("Gradient", ramp)
                     .with_width(Fill(1.))
                     .with_height(Px(200.))
                     .text_size(13.),
             );
-            items.push(
-                N::hsv_color_default("Color")
+            if yes("Show wheel") {
+                items.push(
+                    N::hsv_color(
+                        "Color",
+                        if yes("Match wheel") {
+                            color
+                        } else {
+                            bbui_style::Rgba(1., 0., 0., 1.)
+                        },
+                    )
                     .with_width(Fill(1.))
                     .with_height(Px(if inner < 432. { 376. } else { 244. }))
                     .text_size(13.),
-            );
+                );
+            }
         }
         "collections" => {
             let rows = ["Sky", "Ocean", "Forest", "Stone"]
@@ -405,15 +596,16 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     "Layers",
                     DataTable {
                         columns: vec![
-                            TableColumn::new("Layer", 145.),
-                            TableColumn::new("Index", 110.),
+                            TableColumn::new("Layer", f("Layer width")),
+                            TableColumn::new("Index", f("Index width")),
                         ],
                         rows,
-                        row_height: value as u32,
+                        row_height: n("Row height") as u32,
+                        multi_select: yes("Multi-select"),
                         ..default()
                     },
                 )
-                .with_height(Px(5. * setting + 22.))
+                .with_height(Px(5. * f("Row height") + 22.))
                 .with_width(Fill(1.)),
             );
             let nodes = ["Scene", "Camera", "Light"]
@@ -424,50 +616,57 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     parent: (i != 0).then_some(1),
                     children: if i == 0 { vec![2, 3] } else { vec![] },
                     value: v.to_string(),
-                    expanded: true,
+                    expanded: yes("Expanded"),
                     enabled: true,
                 })
                 .collect();
             items.push(
                 N::tree("Scene", TreeModel { nodes, ..default() })
+                    .with_enabled(yes("Tree enabled"))
                     .with_height(Px(120.))
                     .with_width(Fill(1.)),
             );
         }
         "node-graph" => {
             let mut g = NodeGraph::default();
-            g.zoom = setting / 100.;
+            g.zoom = f("Zoom (%)") / 100.;
+            g.pan = [f("Pan X"), f("Pan Y")];
             let a = g.add_node_with_category(
-                "Noise",
+                string("Source"),
                 [20., 40.],
                 vec![NodeSocket::output("Value", SocketType::Float)],
                 NodeCategory::Texture,
             );
             let b = g.add_node_with_category(
-                "Ramp",
+                string("Target"),
                 if w > 480. { [250., 100.] } else { [48., 160.] },
                 vec![NodeSocket::input("Factor", SocketType::Float)],
                 NodeCategory::Color,
             );
-            let _ = g.create_link(a, 0, b, 0);
+            if yes("Connected") {
+                let _ = g.create_link(a, 0, b, 0);
+            }
             items.push(
                 N::node_graph("Shader graph", g)
-                    .with_height(Px(350.))
+                    .with_height(Px(f("Height")))
                     .with_width(Fill(1.)),
             );
         }
         "curves" => {
             let mut curve = CurveEditor::default();
-            curve.add_point(0.5, setting / 100.);
+            curve.add_point(f("Position %") / 100., f("Midpoint (%)") / 100.);
+            curve.interpolation = interpolation(opts);
+            curve.zoom = f("Zoom %") / 100.;
+            curve.pan = [f("Pan X") / 100., f("Pan Y") / 100.];
             items.push(
-                N::curve_editor("Envelope", curve)
+                N::curve_editor(string("Label"), curve)
                     .with_height(Px((inner * 0.58).clamp(245., 360.)))
                     .with_width(Fill(1.)),
             );
         }
         _ => return text(format!("Unknown example {id}"), 14., c.muted),
     }
-    items.push(s.demos.controls(s.current(), id, c));
+    items.push(s.demos.controls(s.current(), id, c, inner));
     box_of(items, c.panel, 14.).with_width(Px(w))
 }
 
@@ -503,22 +702,43 @@ pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text:
     }
 }
 
+fn session_key(opts: Settings) -> String {
+    format!(
+        "session-{}-{}-{}-{}-{}-{}",
+        opts.n("Columns"),
+        opts.n("Rows"),
+        opts.n("Font size"),
+        opts.n("Leading"),
+        opts.yes("Color"),
+        opts.text("Command")
+    )
+}
 pub fn mount_sessions(world: &mut World, s: &Site) {
-    mount_workspace(world);
-    let font = s.demos.value("terminal", "terminal") as f32;
+    mount_workspace(world, s);
+    if s.current() != "terminal" {
+        return;
+    }
+    let opts = s.demos.settings("terminal", "terminal");
+    let font = opts.f("Font size");
     use bbui::terminal::{CellMetrics, Terminal, TerminalView};
-    if let Some(e) = keyed(world, &format!("session-{font}"))
+    if let Some(e) = keyed(world, &session_key(opts))
         && world.get::<TerminalView>(e).is_none()
-        && let Ok(mut term) = Terminal::new(60, 7)
+        && let Ok(mut term) = Terminal::new(opts.n("Columns") as usize, opts.n("Rows") as usize)
     {
-        term.feed(b"\x1b[36mBBUI\x1b[0m  /  recorded session\r\n\r\n$ cargo check\r\n    \x1b[32mChecking\x1b[0m bbui\r\n    \x1b[32mFinished\x1b[0m dev profile\r\n$ ");
+        let (cyan, green, reset) = if opts.yes("Color") {
+            ("\x1b[36m", "\x1b[32m", "\x1b[0m")
+        } else {
+            ("", "", "")
+        };
+        let cmd = opts.text("Command");
+        term.feed(format!("{cyan}BBUI{reset}  /  recorded session\r\n\r\n$ {cmd}\r\n    {green}Checking{reset} bbui\r\n    {green}Finished{reset} dev profile\r\n$ ").as_bytes());
         world.entity_mut(e).insert((
             bbui_core::UiFocusable,
             TerminalView::new(
                 term,
                 CellMetrics {
                     width: font * 0.57,
-                    height: font + 5.,
+                    height: font + opts.f("Leading"),
                 },
                 font,
             ),
@@ -654,7 +874,11 @@ impl AnchorDemo {
             false
         }
     }
-    fn view(&self, c: &Skin, w: f32, padding: f32) -> Vec<N> {
+    fn view(&self, c: &Skin, w: f32, opts: Settings) -> Vec<N> {
+        let padding = opts.f("Row padding");
+        let size = opts.f("Text size");
+        let width = opts.f("Key width");
+        let highlight = opts.yes("Highlight");
         let line = self.line.clone();
         let colors = (c.muted, c.accent, c.fg, c.selected, c.bg);
         let list = self.list.view(move |&key| {
@@ -664,16 +888,16 @@ impl AnchorDemo {
                 "assets" => ("Assets", "Loaded  ·  42 textures", colors.0),
                 name => (name, "Cached", colors.0),
             };
-            let heading = text(caption, 16., color).bold().with_width(Px(115.));
+            let heading = text(caption, 16., color).bold().with_width(Px(width));
             let value = if key == "renderer" {
                 N::document(&line).with_style(view::style(
                     colors.2,
                     bbui_style::Rgba(0., 0., 0., 0.),
-                    17.,
+                    size,
                     0.,
                 ))
             } else {
-                text(value, 17., colors.2)
+                text(value, size, colors.2)
             }
             .with_width(Fill(1.))
             .with_key(format!("{key}-line"));
@@ -684,7 +908,7 @@ impl AnchorDemo {
             };
             box_of(
                 [inner],
-                if key == "renderer" {
+                if key == "renderer" && highlight {
                     colors.3
                 } else {
                     colors.4
@@ -738,18 +962,36 @@ impl AnchorDemo {
     }
 }
 
-fn mount_workspace(world: &mut World) {
+#[derive(Component, PartialEq)]
+struct WorkspaceSettings(TabGroup);
+fn mount_workspace(world: &mut World, s: &Site) {
     let Some(parent) = keyed(world, "workspace-demo") else {
         world.remove_resource::<Workspace>();
         return;
     };
-    if world.contains_resource::<Workspace>() {
+
+    let opts = s.demos.settings("workspace", "workspace");
+    let mut group = TabGroup::new("editor", vec!["scene".into(), "layers".into()]);
+    group.active = Some(opts.text("Active").into());
+    group.options.reorderable = opts.yes("Reorder");
+    group.options.movable = opts.yes("Movable");
+    group.options.accepts_drops = opts.yes("Allow drops");
+    group.options.show_single_tab = opts.yes("Single tab");
+    let current = WorkspaceSettings(group.clone());
+    if world.get::<WorkspaceSettings>(parent) == Some(&current)
+        && world.contains_resource::<Workspace>()
+    {
         return;
     }
-    let layout = WorkspaceLayout::new(DockNode::Tabs(TabGroup::new(
-        "editor",
-        vec!["scene".into(), "layers".into()],
-    )));
+    world.entity_mut(parent).insert(current);
+    let layout = WorkspaceLayout::new(DockNode::Tabs(group));
+    if let Some(mut workspace) = world.get_resource_mut::<Workspace>() {
+        workspace.set_mount_parent(parent);
+        if let Err(e) = workspace.restore(layout) {
+            warn!("{e:?}");
+        }
+        return;
+    }
     if let Ok(mut workspace) = Workspace::new(layout) {
         workspace.set_mount_parent(parent);
         workspace.register_pane("scene", "Scene", |world, parent| {

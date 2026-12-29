@@ -40,7 +40,6 @@ struct Site {
     toasts: ToastCenter,
     positions: HashMap<String, f32>,
     pending: Option<String>,
-    design: Design,
     handle: Handle<OrnamentMaterial>,
     elapsed: f32,
     reduced: bool,
@@ -53,26 +52,53 @@ impl Site {
         self.path.split('/').next().unwrap_or_default()
     }
     fn art(&self) -> Ornament {
+        let opt = self.demos.settings(self.current(), "ornament");
+        let palette = match opt.text("Palette") {
+            "Plum" => Palette::Plum,
+            "Linen" => Palette::Linen,
+            "Lagoon" => Palette::Lagoon,
+            "Ember" => Palette::Ember,
+            "Iris" => Palette::Iris,
+            "Moss" => Palette::Moss,
+            _ => Palette::Original,
+        };
+        let stage = match opt.text("Stage") {
+            "Seeds" => Stage::Seeds,
+            "Cells" => Stage::Cells,
+            "Branches" => Stage::Branches,
+            "Placement" => Stage::Placement,
+            _ => Stage::Finished,
+        };
+        let growth = if self.reduced {
+            1.
+        } else {
+            (self.elapsed * 1000. / opt.f("Duration ms")).min(1.)
+        };
         Ornament {
-            design: if self.current().is_empty() {
-                Design::Verdant
-            } else {
-                self.design
+            design: match opt.text("Design") {
+                "Gilded" => Design::Gilded,
+                "Porcelain" => Design::Porcelain,
+                "Circuit" => Design::Circuit,
+                "Nocturne" => Design::Nocturne,
+                "Illuminated" => Design::Illuminated,
+                _ => Design::Verdant,
             },
             palette: if self.current().is_empty() {
                 Palette::Lagoon
             } else {
-                Palette::Original
+                palette
             },
-            density: self.demos.value(self.current(), "ornament") as f32,
-            stroke: 1.,
+            stage,
+            seed: opt.n("Seed") as u32,
+            density: opt.f("Density"),
+            flowers: opt.f("Flowers %") / 100.,
+            curvature: opt.f("Curvature %") / 100.,
+            branching: opt.f("Branching %") / 100.,
+            hue: opt.f("Hue °") / 360.,
+            stroke: opt.f("Stroke ×100") / 100.,
+            growth: growth * opt.f("Growth %") / 100.,
             seconds: self.elapsed,
-            growth: if self.reduced {
-                1.
-            } else {
-                (self.elapsed / 2.7).min(1.)
-            },
-            ..default()
+            pointer: None,
         }
     }
     fn page_size(&self) -> usize {
@@ -130,7 +156,6 @@ fn setup(world: &mut World) -> Result {
         toasts: ToastCenter::default(),
         positions: default(),
         pending: None,
-        design: Design::Verdant,
         elapsed: 0.,
         reduced: browser::reduced(),
     };
@@ -263,6 +288,21 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     for event in events {
         if s.demos.handle(world, &event) {
+            if s.current() == "assistant" {
+                use bbui_style::{UiStyleProperty as P, UiStyleValue as V};
+                let opts = s.demos.settings("assistant", "assistant");
+                let mut appearance = bbui::widgets::assistant::AssistantAppearance::default();
+                appearance
+                    .assistant
+                    .set(P::CornerRadius, V::Scalar(opts.f("Reply radius")));
+                appearance
+                    .user
+                    .set(P::CornerRadius, V::Scalar(opts.f("User radius")));
+                appearance
+                    .assistant
+                    .set(P::BorderWidth, V::Scalar(opts.f("Border")));
+                s.chat.set_appearance(appearance);
+            }
             redraw = true;
             continue;
         }
@@ -278,7 +318,14 @@ fn update_site(world: &mut World, s: &mut Site) {
                     .route_event(world, &event, &GeneratedCatalog::default())
             {
                 examples::message(&mut s.chat, MessageRole::User, text);
-                examples::message(&mut s.chat,MessageRole::Assistant,"Received locally. This example uses a **recorded reply** and sends nothing to a server.".into());
+                examples::message(
+                    &mut s.chat,
+                    MessageRole::Assistant,
+                    s.demos
+                        .settings("assistant", "assistant")
+                        .text("Reply")
+                        .into(),
+                );
             }
             redraw |= s.chat.revision != rev;
         }
@@ -340,10 +387,10 @@ fn update_site(world: &mut World, s: &mut Site) {
             "increment" => {
                 let page = s.current().to_owned();
                 let step = match page.as_str() {
-                    "lcars" => s.demos.value(&page, "lcars"),
+                    "lcars" => s.demos.settings(&page, "lcars").n("Scans per tap"),
                     "accessibility" | "theme" | "architecture" | "world-space"
                     | "widget-packages" => 1,
-                    _ => s.demos.value(&page, "buttons"),
+                    _ => s.demos.settings(&page, "buttons").n("Increment"),
                 };
                 *s.counts.entry(page).or_default() += step as usize;
                 redraw = true;
@@ -355,32 +402,44 @@ fn update_site(world: &mut World, s: &mut Site) {
             }
             "replay" => s.elapsed = 0.,
             "notify" => {
+                let opts = s.demos.settings("toasts", "toasts");
+                let severity = match opts.text("Severity") {
+                    "Warning" => ToastSeverity::Warning,
+                    "Error" => ToastSeverity::Error,
+                    "Info" => ToastSeverity::Info,
+                    _ => ToastSeverity::Success,
+                };
+                let lifetime = if opts.yes("Persistent") {
+                    ToastLifetime::Persistent
+                } else {
+                    ToastLifetime::For(std::time::Duration::from_secs(opts.n("Seconds") as u64))
+                };
                 s.toasts.post(
                     s.window,
-                    ToastSeverity::Success,
-                    Some("Export".into()),
-                    "Preview saved",
-                    ToastLifetime::For(std::time::Duration::from_secs(
-                        s.demos.value("toasts", "toasts") as u64,
-                    )),
+                    severity,
+                    Some(opts.text("Title").into()),
+                    opts.text("Message"),
+                    lifetime,
                 );
                 redraw = true;
             }
             "dialog" => {
-                if let Err(e) = ModalDialog::new(
-                    "Save changes?",
-                    "Try Tab to move focus or Escape to dismiss.",
+                let opts = s.demos.settings("modal-dialog", "modal-dialog");
+                let mut dialog = ModalDialog::new(
+                    opts.text("Title"),
+                    opts.text("Message"),
                     [
-                        ModalAction::new("save", "Save"),
+                        ModalAction::new("save", opts.text("Confirm")),
                         ModalAction::new("cancel", "Cancel"),
                         ModalAction::new("discard", "Discard"),
                     ]
                     .into_iter()
-                    .take(s.demos.value("modal-dialog", "modal-dialog") as usize)
+                    .take(opts.n("Actions") as usize)
                     .collect(),
                 )
-                .show(world, s.window)
-                {
+                .with_escape_dismissal(opts.yes("Escape"));
+                dialog.full_screen = opts.yes("Full screen");
+                if let Err(e) = dialog.show(world, s.window) {
                     warn!("{e:?}");
                 }
             }
@@ -390,14 +449,7 @@ fn update_site(world: &mut World, s: &mut Site) {
                 } else if let Some(url) = action.strip_prefix("url:") {
                     browser::open(url);
                 } else if let Some(design) = action.strip_prefix("design:") {
-                    s.design = match design {
-                        "Gilded" => Design::Gilded,
-                        "Porcelain" => Design::Porcelain,
-                        "Circuit" => Design::Circuit,
-                        "Nocturne" => Design::Nocturne,
-                        "Illuminated" => Design::Illuminated,
-                        _ => Design::Verdant,
-                    };
+                    s.demos.choose("ornament", "ornament", "Design", design);
                     s.elapsed = 0.;
                     redraw = true;
                 }
@@ -478,6 +530,7 @@ fn update_site(world: &mut World, s: &mut Site) {
             s.elapsed += dt;
             let mut art = s.art();
             art.pointer = cursor
+                .filter(|_| s.demos.settings(s.current(), "ornament").yes("Pointer"))
                 .map(|p| (p - Vec2::new(rect.x, rect.y)) / Vec2::new(rect.width, rect.height))
                 .filter(|p| p.min_element() >= 0. && p.max_element() <= 1.);
             let mut assets = world.resource_mut::<Assets<OrnamentMaterial>>();
@@ -493,6 +546,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     if s.current() == "eva"
         && !s.reduced
+        && s.demos.settings("eva", "eva").yes("Animate")
         && let Some(e) = keyed(world, "field")
         && world
             .get::<UiLayoutResult>(e)
@@ -503,8 +557,11 @@ fn update_site(world: &mut World, s: &mut Site) {
             .query::<&mut bbui_eva::hex_field::EvaHexField>()
             .iter_mut(world)
         {
-            field.animation_seconds = s.elapsed;
-            field.progress = 0.38 + 0.23 * (s.elapsed * 0.8).sin();
+            let opts = s.demos.settings("eva", "eva");
+            field.animation_seconds = s.elapsed * opts.f("Speed %") / 100.;
+            field.progress = (opts.f("Progress %") / 100.
+                + 0.23 * (field.animation_seconds * 0.8).sin())
+            .clamp(0., 1.);
         }
     }
 }

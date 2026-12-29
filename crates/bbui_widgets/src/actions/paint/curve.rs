@@ -54,7 +54,13 @@ pub(in crate::actions) fn paint_curve_editor(
             styled_text_primitive(
                 clip,
                 [
-                    rect.x + rect.width - curve_spacing.selected_status_width - spacing.padding_x,
+                    rect.x + rect.width
+                        - if rect.width < 360. {
+                            curve_spacing.selected_status_width
+                        } else {
+                            curve_spacing.selected_status_width.max(224.)
+                        }
+                        - spacing.padding_x,
                     rect.y + spacing.padding_y,
                 ],
                 if rect.width < 360. {

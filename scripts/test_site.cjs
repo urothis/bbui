@@ -80,14 +80,23 @@ async function test(browser) {
     }
     async function snippet() {
       await page.evaluate(() => navigator.clipboard.writeText(''));
-      await tap(317, 428);
+      await tap(317, 745);
       return copiedText();
     }
     await tap(78, 322); // Open the inline editor.
     await tap(280, 374);
-    assert.match(await snippet(), /^count \+= 1[2-5];$/);
-    await tap(140, 322); // Restore the default increment.
-    assert.equal(await snippet(), 'count += 1;');
+    await tap(234, 409); // Edit the label alongside the increment.
+    await page.keyboard.press('Control+a', {delay: 100});
+    await painted();
+    await page.keyboard.type('Grow', {delay: 110});
+    await tap(247, 638); // Disable only the example button.
+    const edited = await snippet();
+    assert.match(edited, /"Grow", 1[2-5]/);
+    assert.match(edited, /with_enabled\(false\)/);
+    await tap(140, 322);
+    const restored = await snippet();
+    assert.match(restored, /"Add", 1\)/);
+    assert.match(restored, /with_enabled\(true\)/);
     assert.deepEqual(errors, []);
     return;
   }
