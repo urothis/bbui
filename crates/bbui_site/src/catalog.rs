@@ -10,60 +10,63 @@ macro_rules! pages {
  pub const PAGES:&[Page]=&[$($(Page{section:$section,path:$path,title:$title,source:$source},)*)*];
  }
 }
-macro_rules! doc {
+macro_rules! lesson {
     ($path:literal) => {
-        include_str!(concat!("../../../docs/", $path, ".md"))
+        include_str!(concat!("../lessons/", $path, ".md"))
     };
 }
 pages! {
-"START HERE"=>[
+"01   GET STARTED"=>[
  ("","Overview",""),
- ("getting-started","Getting started",doc!("getting-started")),
- ("architecture","Architecture",doc!("architecture")),
- ("widgets","Widget basics",doc!("widgets")),
+ ("getting-started","Getting started",lesson!("getting-started")),
+ ("buttons","Buttons",lesson!("buttons")),
+ ("widgets","Events and state",lesson!("widgets")),
+ ("layout","Rows and columns",lesson!("layout")),
+ ("live-layout","Responsive layout",lesson!("live-layout")),
 ],
-"SHOWCASE"=>[
- ("ornament","Ornaments",doc!("ornament")),
- ("eva","EVA",doc!("eva/widget-namespace")),
- ("lcars","LCARS",include_str!("../../bbui_lcars/README.md")),
+"02   COLLECT INPUT"=>[
+ ("inputs","Text inputs",lesson!("inputs")),
+ ("selection","Selection",lesson!("selection")),
+ ("sliders","Sliders",lesson!("sliders")),
+ ("exact-numbers","Exact numbers",lesson!("exact-numbers")),
+ ("accessibility","Accessible controls",lesson!("accessibility")),
+ ("shortcuts","Keyboard shortcuts",lesson!("shortcuts")),
 ],
-"COMPONENTS"=>[
- ("markdown","Markdown",doc!("documents")),
- ("buttons","Buttons","Activate a command with a click, Space or Enter. Try the counter below.\n\n```bbui-example\nbuttons\n```\n\n## Usage\n\n```rust\nWidgetNode::button(\"Add one\").with_key(\"increment\")\n```\n\n## Events\n\nRead `WidgetEvent::Activated` after the widget systems run. Use the target entity to find its stable key. See [Widget basics](widgets.md)."),
- ("inputs","Text inputs","Edit the single-line and multiline values. Use Tab to move focus.\n\n```bbui-example\ninputs\n```\n\n## Usage\n\n```rust\nWidgetNode::text_field_with_placeholder(\"Search\", \"\")\n```"),
- ("selection","Selection","Choose a view, flip the switch or check an option.\n\n```bbui-example\nselection\n```\n\n## Usage\n\n```rust\nWidgetNode::switch(\"Notifications\", true)\n```"),
- ("sliders","Sliders","Drag the handle or adjust the numeric value.\n\n```bbui-example\nsliders\n```\n\n## Usage\n\n```rust\nWidgetNode::slider_range(\"Opacity\", 0.65, 0., 1., 0.01)\n```"),
- ("exact-numbers","Exact numbers",doc!("exact-numbers")),
- ("colors","Color controls","Adjust the hue and saturation or edit the gradient stops.\n\n```bbui-example\ncolors\n```\n\n## Usage\n\n```rust\nWidgetNode::color_ramp_default(\"Gradient\")\n```"),
- ("collections","Tables and trees","Browse the built-in sample models.\n\n```bbui-example\ncollections\n```\n\n## Usage\n\n```rust\nWidgetNode::data_table_default(\"Files\")\n```"),
- ("modal-dialog","Dialogs",doc!("modal-dialog")),
- ("toasts","Toasts",doc!("toasts")),
- ("commands","Commands",doc!("commands")),
+"03   GIVE FEEDBACK"=>[
+ ("theme","Themes",lesson!("theme")),
+ ("colors","Color controls",lesson!("colors")),
+ ("motion","Motion",lesson!("motion")),
+ ("effects","Text effects",lesson!("effects")),
+ ("toasts","Toasts",lesson!("toasts")),
+ ("modal-dialog","Dialogs",lesson!("modal-dialog")),
 ],
-"FOUNDATIONS"=>[
- ("foundations","Application primitives",doc!("foundations")),
- ("live-layout","Live layout",doc!("live-layout")),
- ("effects","Text effects","A four-color GPU gradient moves across a shaped label. Reduced motion keeps the colors still.\n\n```bbui-example\neffects\n```\n\n## Usage\n\n```rust\nlet effect = UiTextEffects::gradient(colors).with_cycle(3.);\nWidgetNode::label(\"Chromatic\").with_text_effects(effect)\n```"),
- ("theme","Themes",doc!("theme")),
- ("motion","Motion",doc!("motion")),
- ("chrome","Window chrome",doc!("chrome")),
- ("shortcuts","Shortcuts",doc!("shortcuts")),
- ("accessibility","Accessibility",doc!("accessibility")),
+"04   BUILD A SCREEN"=>[
+ ("collections","Tables and trees",lesson!("collections")),
+ ("markdown","Markdown",lesson!("markdown")),
+ ("commands","Commands",lesson!("commands")),
+ ("chrome","Window chrome",lesson!("chrome")),
+ ("workspace","Workspace",lesson!("workspace")),
+ ("assistant","Assistant",lesson!("assistant")),
+ ("terminal","Terminal",lesson!("terminal")),
 ],
-"EXAMPLES"=>[
- ("node-graph","Node graph",doc!("node-graph")),
- ("curves","Curves","Drag a keyframe in the curve editor.\n\n```bbui-example\ncurves\n```\n\n## Usage\n\n```rust\nWidgetNode::curve_editor_default(\"Envelope\")\n```"),
- ("assistant","Assistant",doc!("assistant")),
- ("terminal","Terminal",doc!("terminal")),
- ("world-space","World space",doc!("world-space")),
- ("workspace","Workspace",doc!("workspace")),
+"05   GO DEEPER"=>[
+ ("architecture","Frame lifecycle",lesson!("architecture")),
+ ("foundations","Application primitives",lesson!("foundations")),
+ ("invalidation","Invalidation",lesson!("invalidation")),
+ ("performance","Virtualization",lesson!("performance")),
+ ("widget-packages","Custom widgets",lesson!("widget-packages")),
+ ("curves","Curves",lesson!("curves")),
+ ("node-graph","Node graph",lesson!("node-graph")),
+ ("world-space","World space",lesson!("world-space")),
 ],
 "REFERENCE"=>[
- ("performance","Performance",doc!("performance")),
- ("invalidation","Invalidation",doc!("invalidation")),
- ("widget-packages","Widget packages",doc!("widget-packages")),
- ("feature-inventory","Feature inventory",doc!("feature-inventory")),
-]
+ ("feature-inventory","Component gallery",lesson!("feature-inventory")),
+],
+"SHOWCASE"=>[
+ ("ornament","Ornaments",lesson!("ornament")),
+ ("eva","EVA",lesson!("eva")),
+ ("lcars","LCARS",lesson!("lcars")),
+],
 }
 pub fn page(path: &str) -> Option<&'static Page> {
     PAGES.iter().find(|p| p.path == path)

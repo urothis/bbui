@@ -4,7 +4,7 @@
 
 ![BBUI overview in Chrome](visuals/site/home.png)
 
-The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. The tested release build transfers about 21.4 MiB for that module and expands to about 131 MiB.
+The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. Bundled illustrations decode when their lessons open.
 
 ## Run locally
 
@@ -30,9 +30,11 @@ Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and D
 
 The outline appears above 1140 logical pixels on documentation pages. Below 800 pixels the Menu button opens navigation. Growth and EVA motion respect the browser's reduced-motion setting at launch. The terminal replays local output and the assistant responds locally.
 
+Select **Edit example** under a preview to change its settings. Use sliders for numbers, type into text fields and tap a choice to cycle through variants. The preview and the copyable Rust fragment change together. **Defaults** restores all settings in that example and **Done** collapses the controls. Each page keeps its own settings until reload. Ordinary code listings stay read-only. The world-space example shows the interactive surface in 2D. Run the native example to see mesh projection.
+
 ## Add a page or example
 
-Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the doc macro to embed a file from docs. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and include a fence like this one.
+Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the `lesson!` macro to embed a file from `crates/bbui_site/lessons`. Start with a task, show the result and leave implementation details in a `bbui-detail` fence. Use `bbui-program` for the complete counter. Run it with `cargo run -p bbui_site --example counter`. Register local Markdown images in `src/media.rs`. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and define its fields, defaults and Rust fragment in [the editor schema](../crates/bbui_site/src/playground/schema.rs). Include a fence like this one.
 
 ```bbui-example
 buttons
@@ -47,7 +49,12 @@ Keep the local server running and use a Chrome installation with WebGPU. Overrid
 ```sh
 npm install --prefix target/browser playwright-core@1.66.1
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --playground
 ```
+
+Use Edit to change a live preview. Wide layouts keep the preview and Rust snippet together as you scroll through properties. Share includes edited text in the URL fragment. Reset restores the example defaults.
+
+Run `node scripts/test_site.cjs --phone` and `node scripts/test_site.cjs --desktop` with the same NODE_PATH to check the first viewport of each route. Inspect the PNGs in `target/site-visuals`. The tests compare coarse regions of article content to tolerate minor rendering differences. Append `--update` to each command after reviewing intentional changes and commit the updated JSON baselines.
 
 The test checks the canvas, module request count, every catalog route, navigation history, clipboard, keyboard search, theme and narrow menu. Supplying `--capture` also writes screenshots to docs/visuals/site and tour frames to target/site-frames. These are Chromium captures. A narrow desktop viewport does not establish performance or touch behavior on a phone.
 

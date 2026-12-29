@@ -8,6 +8,10 @@ bevy = "=0.20.1"
 bbui = { git = "https://github.com/urothis/bbui", package = "bbui" }
 ```
 
+```bbui-example
+buttons
+```
+
 A window UI needs a Bevy camera, a `UiLayoutRoot`, and a mounted `WidgetTree`. This example uses the same public path as [`controls.rs`](../crates/bbui/examples/controls.rs):
 
 ```rust

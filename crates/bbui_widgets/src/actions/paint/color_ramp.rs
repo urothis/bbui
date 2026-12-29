@@ -41,7 +41,11 @@ pub(in crate::actions) fn paint_color_ramp(paint: ColorRampPaint<'_>, output: &m
         styled_text_primitive(
             clip,
             [rect.x + spacing.title_x, rect.y + spacing.title_y],
-            format!("{label} · {mode}"),
+            if rect.width < 350. {
+                label.to_owned()
+            } else {
+                format!("{label} · {mode}")
+            },
             theme.text,
             theme,
             false,
@@ -182,10 +186,14 @@ pub(in crate::actions) fn paint_color_ramp(paint: ColorRampPaint<'_>, output: &m
         styled_text_primitive(
             clip,
             [rect.x + spacing.details_x, rect.y + spacing.details_y],
-            format!(
-                "Stop {:.3}   RGBA {:.2}, {:.2}, {:.2}, {:.2}",
-                selected.position, channels[0], channels[1], channels[2], channels[3]
-            ),
+            if rect.width < 350. {
+                format!("Stop {:.3}", selected.position)
+            } else {
+                format!(
+                    "Stop {:.3}   RGBA {:.2}, {:.2}, {:.2}, {:.2}",
+                    selected.position, channels[0], channels[1], channels[2], channels[3]
+                )
+            },
             theme.text_muted,
             theme,
             false,

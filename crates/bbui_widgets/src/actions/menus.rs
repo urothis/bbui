@@ -7,7 +7,7 @@ pub(super) fn click_hsv_color_editor(world: &mut World, target: Entity, position
     else {
         return;
     };
-    let spacing = hsv_spacing(world);
+    let spacing = hsv_input_spacing(world, target, rect);
     let value_rect = hsv_value_rect(rect, spacing);
     let alpha_rect = hsv_alpha_rect(rect, spacing);
     if value_rect.contains(position[0], position[1])

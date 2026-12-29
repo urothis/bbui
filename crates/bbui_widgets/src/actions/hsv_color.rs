@@ -1,9 +1,32 @@
 use super::*;
 
-pub(super) fn hsv_spacing(world: &World) -> bbui_style::ThemeHsvSpacing {
-    world
-        .get_resource::<Theme>()
-        .map_or_else(|| Theme::default().spacing.hsv, |theme| theme.spacing.hsv)
+// Paint and pointer routing must agree on the stacked editor's field positions.
+pub(super) fn hsv_spacing(
+    rect: Rect,
+    mut spacing: bbui_style::ThemeHsvSpacing,
+) -> bbui_style::ThemeHsvSpacing {
+    let required =
+        spacing.controls_x + 3. * spacing.field_cell_width + 2. * spacing.field_gap + 12.;
+    let shift = spacing.wheel_outer_radius * 2. + 12.;
+    if rect.width < required && rect.height >= spacing.field_hex_y + spacing.field_height + shift {
+        spacing.wheel_center_x = rect.width * 0.5;
+        spacing.wheel_center_y = spacing.wheel_outer_radius + 26.;
+        spacing.controls_x = 8.;
+        spacing.value_track_width_inset = 16.;
+        spacing.alpha_track_width_inset = spacing.alpha_field_right_inset + 16.;
+        spacing.field_cell_width = ((rect.width - 16. - 2. * spacing.field_gap) / 3.).max(1.);
+        spacing.field_hex_width_inset = 16.;
+        spacing.value_label_y += shift - 4.;
+        spacing.value_track_y += shift;
+        spacing.alpha_label_y += shift - 4.;
+        spacing.alpha_track_y += shift;
+        spacing.alpha_field_y += shift;
+        spacing.field_first_row_y += shift;
+        spacing.field_second_row_y += shift;
+        spacing.field_hex_y += shift;
+        spacing.help_y += shift;
+    }
+    spacing
 }
 
 pub(super) fn hsv_wheel_geometry(
@@ -208,7 +231,7 @@ pub(super) fn begin_hsv_color_pointer(
         return;
     };
     let rect = layout.rect;
-    let spacing = hsv_spacing(world);
+    let spacing = hsv_input_spacing(world, target, rect);
     let (center, outer_radius, _) = hsv_wheel_geometry(rect, spacing);
     let dx = position[0] - center[0];
     let dy = position[1] - center[1];
@@ -286,7 +309,7 @@ pub(super) fn update_hsv_color_drag(world: &mut World, window: Entity, position:
     else {
         return;
     };
-    let spacing = hsv_spacing(world);
+    let spacing = hsv_input_spacing(world, target, rect);
     if let Some(mut editor) = world.get_mut::<HsvColorEditor>(target) {
         match kind {
             HsvColorDragKind::Wheel => {
@@ -343,4 +366,21 @@ pub(super) fn finish_hsv_color_drag(
             after,
         });
     }
+}
+
+pub(super) fn hsv_input_spacing(
+    world: &World,
+    target: Entity,
+    rect: Rect,
+) -> bbui_style::ThemeHsvSpacing {
+    hsv_spacing(
+        rect,
+        styled_theme(
+            world,
+            target,
+            &world.get_resource::<Theme>().cloned().unwrap_or_default(),
+        )
+        .spacing
+        .hsv,
+    )
 }
