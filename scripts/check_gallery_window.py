@@ -159,9 +159,9 @@ def check(env, example, scale, mode):
             click(65, 144)
             log_region = (640, 240, 1070, 380)
             before = grab(log_region)
-            event(X.MotionNotify, x=730, y=402)
+            event(X.MotionNotify, x=730, y=410)
             event(X.ButtonPress, 1)
-            event(X.MotionNotify, x=950, y=402)
+            event(X.MotionNotify, x=950, y=410)
             event(X.ButtonRelease, 1)
             changed(before, log_region, "scrollbar drag")
             # The verifying-buffer animation runs independently on the left.
