@@ -24,8 +24,6 @@ Open [the overview](http://127.0.0.1:8166/#/) or [the ornament example](http://1
 
 To republish, select **Run workflow** on `main`. Keep the Pages source set to **GitHub Actions** and the `github-pages` environment restricted to `main`. Use hash routes such as [the ornament example](https://urothis.github.io/bbui/#/ornament) so direct links work on the static host.
 
-To regenerate the [social preview](../web/site/social-preview.png), run `cargo run --locked -p bbui --example social_preview` with a software graphics adapter such as Mesa llvmpipe. The example renders an offscreen BBUI widget tree and writes the 1280 × 640 PNG used by Pages. Upload that same file under **Settings → General → Social preview** to update the repository card.
-
 ## Explore
 
 Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and Down change the selection. Enter opens the selected match. Escape dismisses search. Heading links use fragments such as `#/widgets/read-edits`. Back and Forward restore routes. Page Up and Page Down scroll the document. The theme is saved in browser storage when available.
