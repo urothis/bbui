@@ -258,9 +258,28 @@ fn capture_console() {
     }
     let pixels = unpack(&read_frame(&mut app, &target));
     // Both modal actions sit above the dimmed station.
-    let action = |x: usize| pixels[(340 * WIDTH as usize + x) * 4];
-    assert!(action(260) > 200 && action(440) > 200);
     save_png(&output.with_file_name("confirmation.png"), &pixels);
+    // Intrinsic button widths vary with font metrics. Check each actual
+    // action surface, excluding the glyphs and rounded corners.
+    let world = app.world_mut();
+    let mut previous_right = 0.;
+    for caption in ["CANCEL", "RESET"] {
+        let rect = world
+            .query::<(&bbui_widgets::Button, &bbui_layout::UiLayoutResult)>()
+            .iter(world)
+            .find(|(button, _)| button.label == caption)
+            .expect("modal action")
+            .1
+            .rect;
+        assert!(rect.x >= previous_right && rect.width >= 40. && rect.height >= 24.);
+        previous_right = rect.x + rect.width;
+        let x = (rect.x + 6.) as usize;
+        let y = (rect.y + rect.height / 2.) as usize;
+        assert!(
+            pixels[(y * WIDTH as usize + x) * 4] > 200,
+            "{caption} is dimmed"
+        );
+    }
     let world = app.world_mut();
     let window = world
         .query_filtered::<Entity, With<PrimaryWindow>>()
