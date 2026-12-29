@@ -81,8 +81,16 @@ async function test(browser) {
       durations.push(ms);
     }
     await frame(1000);
-    await page.mouse.click(503,318,{clickCount:2,delay:75});
-    await wait(350);
+    // Settle the hover before dispatching both clicks inside BBUI's
+    // double-click interval, even on a slow software renderer.
+    await page.mouse.move(503,318);
+    await painted();
+    await page.mouse.dblclick(503,318);
+    await painted();
+    // Verify the initial range independently of later row moves and edits.
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.keyboard.press('Control+c',{delay:100});
+    assert.equal(await copiedText(),'Ready');
     await frame(1300);
     const samples = [];
     for (const key of ['m','v','i','v','m','d','m','r']) {
