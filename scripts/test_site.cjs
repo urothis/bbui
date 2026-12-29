@@ -178,11 +178,13 @@ async function test(browser) {
       const before = await sample();
       await finger('touchStart',310,665);
       await painted();
-      for (let i=1; i<=4; ++i) {
+      for (let i=1; i<4; ++i) {
         await finger('touchMove',310,665-50*i);
-        await wait(48);
+        await wait(55);
       }
-      await finger('touchEnd');
+      // Queue release with the last movement. Waiting for the GPU to
+      // acknowledge that frame can turn a flick into a deliberate hold.
+      await Promise.all([finger('touchMove',310,465), finger('touchEnd')]);
       await wait(1550);
       const after = await sample();
       const score = d => after.slice(0,220).reduce((sum,v,i)=>sum+Math.abs(v-before[i+d]),0);
