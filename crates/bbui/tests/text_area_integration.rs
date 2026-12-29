@@ -8,7 +8,8 @@ use bbui_core::{
 };
 use bbui_layout::{Rect, UiLayoutNode, UiLayoutResult, UiLayoutRoot, UiLength};
 use bbui_render::{DisplayList, Primitive};
-use bbui_text::{TextBuffer, UiTextLayout};
+use bbui_text::TextDocument;
+use bbui_text::UiTextLayout;
 use bbui_widgets::{ClipboardRequestQueue, TextArea, WidgetEvent, WidgetEventQueue};
 use bevy::{
     asset::{AssetPlugin, Assets},
@@ -111,19 +112,9 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
         initial_lines >= 8,
         "expected wrapped content, got {initial_lines} lines"
     );
-    let initial_buffer = app
-        .world()
-        .get::<TextBuffer>(area)
-        .unwrap()
-        .as_str()
-        .to_owned();
-    let buffer = app.world().get::<TextBuffer>(area).unwrap();
-    let caret = app
-        .world()
-        .get::<UiTextLayout>(area)
-        .unwrap()
-        .caret_rect(buffer)
-        .unwrap();
+    let initial_buffer = app.world().get::<TextDocument>(area).unwrap().text();
+    let editor = TextDocument::editor_state(app.world(), area).unwrap();
+    let caret = editor.rect.unwrap();
     assert!(
         caret.y >= area_result.rect.y,
         "focused caret should be scrolled into view"
@@ -133,20 +124,22 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
         "focused caret should remain inside the TextArea viewport: {caret:?}"
     );
 
-    let before_up = app.world().get::<TextBuffer>(area).unwrap().caret();
-    let before_up_rect = app
-        .world()
-        .get::<UiTextLayout>(area)
+    let before_up = TextDocument::editor_state(app.world(), area)
         .unwrap()
-        .caret_rect(app.world().get::<TextBuffer>(area).unwrap())
+        .caret
+        .byte_index;
+    let before_up_rect = TextDocument::editor_state(app.world(), area)
+        .unwrap()
+        .rect
         .unwrap();
     push_key(&mut app, window, UiKeyCode::ArrowUp, UiModifiers::default());
-    let after_up = app.world().get::<TextBuffer>(area).unwrap().caret();
-    let after_up_rect = app
-        .world()
-        .get::<UiTextLayout>(area)
+    let after_up = TextDocument::editor_state(app.world(), area)
         .unwrap()
-        .caret_rect(app.world().get::<TextBuffer>(area).unwrap())
+        .caret
+        .byte_index;
+    let after_up_rect = TextDocument::editor_state(app.world(), area)
+        .unwrap()
+        .rect
         .unwrap();
     assert!(
         after_up < before_up,
@@ -159,21 +152,16 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
     push_key(&mut app, window, UiKeyCode::Enter, UiModifiers::default());
     assert!(
         app.world()
-            .get::<TextBuffer>(area)
+            .get::<TextDocument>(area)
             .unwrap()
-            .as_str()
+            .text()
             .contains("\n")
     );
-    let before_composition = app
-        .world()
-        .get::<TextBuffer>(area)
-        .unwrap()
-        .as_str()
-        .to_owned();
+    let before_composition = app.world().get::<TextDocument>(area).unwrap().text();
     assert_eq!(
         app.world().get::<TextArea>(area).unwrap().field.text,
-        app.world().get::<TextBuffer>(area).unwrap().as_str(),
-        "the legacy widget view must sync in the same frame"
+        app.world().get::<TextDocument>(area).unwrap().text(),
+        "the widget view must sync in the same frame"
     );
 
     push_key(
@@ -222,7 +210,7 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
         value: "é".into(),
     });
     app.update();
-    assert_eq!(app.world().get::<TextBuffer>(area).unwrap().as_str(), "é");
+    assert_eq!(app.world().get::<TextDocument>(area).unwrap().text(), "é");
     push_key(
         &mut app,
         window,
@@ -233,7 +221,7 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
         },
     );
     assert_eq!(
-        app.world().get::<TextBuffer>(area).unwrap().as_str(),
+        app.world().get::<TextDocument>(area).unwrap().text(),
         before_composition
     );
     assert_eq!(
@@ -243,11 +231,8 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
 
     // Ctrl+V asks the host for a one-shot read. Injecting its response through
     // UiInputQueue exercises the same focused Text event path as the platform bridge.
-    let end = app.world().get::<TextBuffer>(area).unwrap().len_bytes();
-    app.world_mut()
-        .get_mut::<TextBuffer>(area)
-        .unwrap()
-        .collapse_to(end);
+    let end = app.world().get::<TextDocument>(area).unwrap().text().len();
+    assert!(TextDocument::select(app.world_mut(), area, end, end));
     app.update();
     push_key(
         &mut app,
@@ -287,7 +272,7 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
     app.update();
     let expected_paste = format!("{before_composition}host paste\nsecond line");
     assert_eq!(
-        app.world().get::<TextBuffer>(area).unwrap().as_str(),
+        app.world().get::<TextDocument>(area).unwrap().text(),
         expected_paste
     );
     assert_eq!(
@@ -299,10 +284,7 @@ fn text_area_wraps_navigates_composes_uses_clipboard_and_scrolls_end_to_end() {
         area_result.rect.x + area_result.rect.width / 2.0,
         area_result.rect.y + area_result.rect.height / 2.0,
     ];
-    app.world_mut()
-        .get_mut::<TextBuffer>(area)
-        .unwrap()
-        .collapse_to(0);
+    assert!(TextDocument::select(app.world_mut(), area, 0, 0));
     app.world_mut()
         .get_mut::<TextArea>(area)
         .unwrap()

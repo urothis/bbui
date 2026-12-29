@@ -1,7 +1,7 @@
 use super::*;
 use UiLength::{Fill, Px};
 pub use bbui::prelude::WidgetNode as N;
-use bbui_layout::{UiAlign, UiEdges};
+use bbui_layout::UiEdges;
 use bbui_style::{
     Rgba, ThemeKind, UiInlineStyle, UiStyleProperty as P, UiStyleValue as V, UiThemeScope,
 };
@@ -73,15 +73,17 @@ impl Skin {
         }
     }
     pub fn button(&self, name: &str, key: &str, selected: bool) -> N {
-        N::button(name)
-            .with_key(key.to_owned())
+        let button = N::button(name)
+            .with_key(key)
             .with_accessible_name(name)
-            .with_style(style(
-                if selected { self.accent } else { self.fg },
-                if selected { self.selected } else { self.panel },
-                14.,
-                6.,
-            ))
+            .rounded_md()
+            .text_size(14.)
+            .property(P::BorderWidth, V::Scalar(0.));
+        if selected {
+            button.primary()
+        } else {
+            button.surface().fg(bbui_style::ThemeColorToken::Text)
+        }
     }
     pub fn link(&self, text: &str, path: &str) -> N {
         self.button(text, &format!("go:{path}"), false)
@@ -128,9 +130,7 @@ pub fn box_of(children: impl IntoIterator<Item = N>, color: Rgba, pad: f32) -> N
     .view(children)
 }
 pub fn row(children: impl IntoIterator<Item = N>) -> N {
-    N::row(children)
-        .with_gap(10.)
-        .with_align_items(UiAlign::Center)
+    N::toolbar(children).with_gap(10.)
 }
 pub fn art(s: &Site, h: f32) -> N {
     N::column([])
@@ -165,9 +165,15 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     ]).with_gap(10.).with_width(Fill(1.));
     let hero = if w > 668. {
         let width = (w * 0.52).min(530.);
-        row([intro, art(s, width * 0.72).with_width(Px(width))])
-            .with_gap(28.)
-            .with_height(Px((width * 0.72).max(275.)))
+        row([
+            intro,
+            art(s, width * 0.72)
+                .with_width(Px(width))
+                .with_height(UiLength::Auto)
+                .aspect_ratio(1., 0.72),
+        ])
+        .with_gap(28.)
+        .with_height(Px((width * 0.72).max(275.)))
     } else {
         N::column([intro, art(s, (w * 0.72).min(350.))]).with_gap(18.)
     };
@@ -204,15 +210,10 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
             box_of(
                 [
                     text(n, 20., ink),
-                    prose(desc, c.muted).with_height(Px(if w > 660. && w < 970. {
-                        64.
-                    } else {
-                        44.
-                    })),
+                    prose(desc, c.muted),
+                    N::column([]).with_height(Fill(1.)),
                     c.link("Open example", path)
-                        .with_style(style(ink, c.bg, 14., 5.))
-                        .with_width(Px(136.))
-                        .with_height(Px(36.)),
+                        .with_style(style(ink, c.bg, 14., 5.)),
                 ],
                 c.panel,
                 18.,
@@ -225,9 +226,7 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
         box_of([], c.line, 0.).with_height(Px(1.)),
         text("Live examples", 26., c.fg),
         if w > 660. {
-            N::row(cards)
-                .with_gap(14.)
-                .with_height(Px(if w < 970. { 192. } else { 172. }))
+            N::row(cards).with_gap(14.)
         } else {
             N::column(cards).with_gap(10.)
         },
@@ -270,6 +269,12 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             s.query.clone(),
         )
         .with_key("query")
+        .with_component(
+            KeyContext::new("site.search")
+                .bind([Stroke::plain(UiKeyCode::ArrowDown)], "next")
+                .bind([Stroke::plain(UiKeyCode::ArrowUp)], "previous")
+                .bind([Stroke::plain(UiKeyCode::Enter)], "open"),
+        )
         .with_width(Fill(1.))
         .with_height(Px(34.)),
     );

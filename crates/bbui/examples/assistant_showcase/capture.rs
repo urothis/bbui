@@ -335,7 +335,7 @@ fn capture_assistant_showcase() {
             status: MessageStatus::Streaming,
             run_id: Some(RunId(1)),
             parent_id: Some(MessageId(2)),
-            parts: vec![part(9, PartContent::Text(String::new()))],
+            parts: vec![part(9, PartContent::Text("".into()))],
         }),
     );
     showcase.active_run = Some(ActiveRun {
@@ -487,7 +487,7 @@ fn benchmark_assistant_frames() {
                     parent_id: None,
                     parts: vec![part(
                         1_000 + index,
-                        PartContent::Text(format!("Earlier conversation turn {index}")),
+                        PartContent::Text(format!("Earlier conversation turn {index}").into()),
                     )],
                 }),
             );

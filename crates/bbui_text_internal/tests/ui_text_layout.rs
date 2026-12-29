@@ -7,7 +7,8 @@ use bbui_layout::{
     UiLength, UiSize,
 };
 use bbui_style::{StylePlugin, UiBaseLayoutNode};
-use bbui_text::{TextBuffer, UiMultiline, UiTextLayout, measure_text_intrinsics};
+use bbui_text_internal::TextBuffer;
+use bbui_text_internal::{UiMultiline, UiTextLayout, measure_text_intrinsics};
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
 use bevy_ecs::schedule::IntoScheduleConfigs;
@@ -16,7 +17,12 @@ use bevy_text::{Font, TextFont};
 #[test]
 fn text_widget_uses_shared_shaping_for_layout_and_edit_geometry() {
     let mut app = App::new();
-    app.add_plugins((CorePlugin, LayoutPlugin, StylePlugin, bbui_text::TextPlugin));
+    app.add_plugins((
+        CorePlugin,
+        LayoutPlugin,
+        StylePlugin,
+        bbui_text_internal::TextPlugin,
+    ));
     app.add_systems(
         Update,
         bevy_text::load_font_assets_into_font_collection
@@ -27,7 +33,9 @@ fn text_widget_uses_shared_shaping_for_layout_and_edit_geometry() {
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     let window = app.world_mut().spawn_empty().id();
     let root = app
         .world_mut()
@@ -97,7 +105,7 @@ fn text_widget_uses_shared_shaping_for_layout_and_edit_geometry() {
 
     let mut selected_buffer = buffer.clone();
     selected_buffer.set_selection(0, "AV🙂".len());
-    let selection = metrics.selection_rects(&selected_buffer);
+    let selection = metrics.selection_rects(selected_buffer.selection());
     assert!(!selection.is_empty());
     let caret = metrics
         .caret_rect(&selected_buffer)
@@ -108,7 +116,12 @@ fn text_widget_uses_shared_shaping_for_layout_and_edit_geometry() {
 #[test]
 fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_position() {
     let mut app = App::new();
-    app.add_plugins((CorePlugin, LayoutPlugin, StylePlugin, bbui_text::TextPlugin));
+    app.add_plugins((
+        CorePlugin,
+        LayoutPlugin,
+        StylePlugin,
+        bbui_text_internal::TextPlugin,
+    ));
     app.add_systems(
         Update,
         bevy_text::load_font_assets_into_font_collection
@@ -118,7 +131,9 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
     let font_handle = app
         .world_mut()
         .resource_mut::<Assets<Font>>()
-        .add(Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()));
+        .add(Font::from_bytes(
+            bbui_text_internal::UI_DEFAULT_FONT_DATA.to_vec(),
+        ));
     let window = app.world_mut().spawn_empty().id();
     let root = app
         .world_mut()
@@ -172,7 +187,7 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
         .get_mut::<TextBuffer>(field)
         .unwrap()
         .collapse_to(start_byte);
-    bbui_text::update_text_layouts(app.world_mut());
+    bbui_text_internal::update_text_layouts(app.world_mut());
 
     let press = |app: &mut App, key| {
         app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![UiRoutedEvent::Key {
@@ -183,8 +198,8 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
             repeat: false,
             modifiers: UiModifiers::default(),
         }];
-        bbui_text::process_text_events(app.world_mut());
-        bbui_text::update_text_layouts(app.world_mut());
+        bbui_text_internal::process_text_events(app.world_mut());
+        bbui_text_internal::update_text_layouts(app.world_mut());
     };
 
     let first_layout = app.world().get::<UiTextLayout>(field).unwrap();
@@ -234,7 +249,7 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
             ..UiModifiers::default()
         },
     }];
-    bbui_text::process_text_events(app.world_mut());
+    bbui_text_internal::process_text_events(app.world_mut());
     let selection_buffer = app.world().get::<TextBuffer>(field).unwrap();
     assert_eq!(selection_buffer.anchor(), start_byte);
     assert_ne!(selection_buffer.caret(), start_byte);
@@ -276,7 +291,7 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
     assert_eq!(wrap_downstream.caret(), line_end_byte);
     assert_eq!(
         wrap_downstream.caret_affinity(),
-        bbui_text::CaretAffinity::Downstream
+        bbui_text_internal::CaretAffinity::Downstream
     );
     assert!(wrap_downstream_caret.y > line_end.y);
 
@@ -288,14 +303,14 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
     assert_eq!(wrap_return.caret(), line_end_byte);
     assert_eq!(
         wrap_return.caret_affinity(),
-        bbui_text::CaretAffinity::Downstream
+        bbui_text_internal::CaretAffinity::Downstream
     );
     press(&mut app, UiKeyCode::ArrowLeft);
     let wrap_upstream = app.world().get::<TextBuffer>(field).unwrap();
     assert_eq!(wrap_upstream.caret(), line_end_byte);
     assert_eq!(
         wrap_upstream.caret_affinity(),
-        bbui_text::CaretAffinity::Upstream
+        bbui_text_internal::CaretAffinity::Upstream
     );
     let wrap_upstream_caret = app
         .world()
@@ -309,7 +324,12 @@ fn wrapped_text_area_navigation_follows_visual_lines_and_retains_horizontal_posi
 #[test]
 fn changing_parent_baseline_alignment_remeasures_child_text_once() {
     let mut app = App::new();
-    app.add_plugins((CorePlugin, LayoutPlugin, StylePlugin, bbui_text::TextPlugin));
+    app.add_plugins((
+        CorePlugin,
+        LayoutPlugin,
+        StylePlugin,
+        bbui_text_internal::TextPlugin,
+    ));
     let window = app.world_mut().spawn_empty().id();
     let root = app
         .world_mut()

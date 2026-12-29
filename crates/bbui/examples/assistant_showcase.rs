@@ -224,7 +224,7 @@ fn sample_view() -> ConversationView {
                 ] },
             AssistantMessage { id: MessageId(3), role: MessageRole::Assistant, status: MessageStatus::Streaming,
                 run_id: Some(RunId(1)), parent_id: Some(MessageId(2)),
-                parts: vec![part(9, PartContent::Text(String::new()))] },
+                parts: vec![part(9, PartContent::Text("".into()))] },
         ],
     })
 }
@@ -374,7 +374,7 @@ fn start_reply(showcase: &mut Showcase, parent_id: MessageId, started_at: f64) {
                         status: ReasoningStatus::Thinking,
                     }),
                 ),
-                part(part_id.0, PartContent::Text(String::new())),
+                part(part_id.0, PartContent::Text("".into())),
             ],
         }),
     );
@@ -400,7 +400,7 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
             showcase.next_message += 1;
             let mut parts = Vec::new();
             if !text.is_empty() {
-                parts.push(part(showcase.next_part, PartContent::Text(text)));
+                parts.push(part(showcase.next_part, PartContent::Text(text.into())));
                 showcase.next_part += 1;
             }
             for attachment_id in attachments {
@@ -622,7 +622,7 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
                     .iter_mut()
                     .find(|part| matches!(&part.content, PartContent::Text(_)))
             {
-                part.content = PartContent::Text(text);
+                part.content = PartContent::Text(text.into());
                 apply(
                     &mut showcase.view,
                     ConversationChange::UpsertMessage(message),
@@ -642,8 +642,8 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
                         .parts
                         .iter()
                         .filter_map(|part| match &part.content {
-                            PartContent::Text(text) => Some(text.as_str()),
-                            PartContent::Code { source, .. } => Some(source.as_str()),
+                            PartContent::Text(text) => Some(text.text()),
+                            PartContent::Code { source, .. } => Some(source.clone()),
                             _ => None,
                         })
                         .collect::<Vec<_>>()

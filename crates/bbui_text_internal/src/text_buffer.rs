@@ -1,5 +1,7 @@
 //! Unicode-safe text editing state with local undo, selection, and IME support.
 
+mod anchors;
+pub use anchors::{AnchorBias, InvalidTextEdit, TextAnchor, TextEdit};
 use bevy_ecs::prelude::Component;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -79,6 +81,8 @@ struct EditRecord {
 #[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
 #[component(summary_tick)]
 pub struct TextBuffer {
+    pub(crate) binding: crate::text_document::EditorBinding,
+    anchors: anchors::Anchors,
     text: String,
     anchor: usize,
     caret: usize,
@@ -92,7 +96,61 @@ pub struct TextBuffer {
     last_edit_millis: Option<u64>,
 }
 
+// Walk history from the current revision toward older snapshots. Each
+// disjoint record maps the incoming edit into the next coordinate space.
+fn rebase(history: &mut Vec<EditRecord>, edit: &TextEdit, undo: bool) {
+    let mut range = edit.range;
+    let len = edit.insert.len();
+    let adjust = |snapshot: &mut Snapshot, r: TextRange| {
+        for pos in [&mut snapshot.anchor, &mut snapshot.caret] {
+            if *pos > r.start {
+                *pos = (*pos).max(r.end) - r.len() + len;
+            }
+        }
+    };
+    for i in (0..history.len()).rev() {
+        let record = &mut history[i];
+        let (current, prior, after, before) = if undo {
+            (
+                record.inserted.len(),
+                record.deleted.len(),
+                &mut record.after,
+                &mut record.before,
+            )
+        } else {
+            (
+                record.deleted.len(),
+                record.inserted.len(),
+                &mut record.before,
+                &mut record.after,
+            )
+        };
+        adjust(after, range);
+        if range.start >= record.start + current {
+            range = TextRange::new(range.start - current + prior, range.end - current + prior);
+        } else if range.end <= record.start {
+            record.start = record.start - range.len() + len;
+        } else {
+            history.drain(..=i);
+            break;
+        }
+        adjust(before, range);
+    }
+}
 impl TextBuffer {
+    pub(crate) fn external(&mut self, edit: &TextEdit) {
+        self.break_undo_group();
+        self.preferred_column = None;
+        if edit.range.start <= self.anchor.max(self.caret)
+            && edit.range.end >= self.anchor.min(self.caret)
+        {
+            self.composition = None;
+        }
+        rebase(&mut self.undo, edit, true);
+        rebase(&mut self.redo, edit, false);
+        (self.anchor, self.caret) = self.transformed_selection(edit.range, &edit.insert);
+    }
+
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();
         let end = text.len();
@@ -112,7 +170,8 @@ impl TextBuffer {
 
     /// Append externally supplied display text without creating edit history.
     pub fn append_presentation_text(&mut self, text: &str) {
-        self.text.push_str(text);
+        let end = self.text.len();
+        self.splice(TextRange::new(end, end), text);
         self.anchor = self.text.len();
         self.caret = self.anchor;
         self.composition = None;
@@ -199,8 +258,7 @@ impl TextBuffer {
         let before = self.snapshot();
         let selection = self.selection();
         let deleted = self.text[selection.start..selection.end].to_owned();
-        self.text
-            .replace_range(selection.start..selection.end, inserted);
+        self.splice(selection, inserted);
         self.caret = ceil_boundary(&self.text, selection.start + inserted.len());
         self.anchor = self.caret;
         self.anchor_affinity = CaretAffinity::Downstream;
@@ -386,8 +444,8 @@ impl TextBuffer {
         let Some(record) = self.undo.pop() else {
             return false;
         };
-        self.text.replace_range(
-            record.start..record.start + record.inserted.len(),
+        self.splice(
+            TextRange::new(record.start, record.start + record.inserted.len()),
             &record.deleted,
         );
         self.restore_selection(&record.before);
@@ -400,8 +458,8 @@ impl TextBuffer {
         let Some(record) = self.redo.pop() else {
             return false;
         };
-        self.text.replace_range(
-            record.start..record.start + record.deleted.len(),
+        self.splice(
+            TextRange::new(record.start, record.start + record.deleted.len()),
             &record.inserted,
         );
         self.restore_selection(&record.after);
@@ -428,7 +486,11 @@ impl TextBuffer {
     /// Replace committed text and its directed byte-offset selection without
     /// recording a local edit. Historical restore also cancels IME composition.
     pub fn restore_committed_text(&mut self, text: impl Into<String>, anchor: usize, caret: usize) {
-        self.text = text.into();
+        self.anchors = Default::default();
+        let text = text.into();
+        self.binding
+            .commit(TextRange::new(0, self.text.len()), &text);
+        self.text = text;
         self.anchor = floor_boundary(&self.text, anchor.min(self.text.len()));
         self.caret = floor_boundary(&self.text, caret.min(self.text.len()));
         self.anchor_affinity = CaretAffinity::Downstream;
@@ -474,7 +536,7 @@ impl TextBuffer {
         }
         let before = self.snapshot();
         let deleted = self.text[range.start..range.end].to_owned();
-        self.text.replace_range(range.start..range.end, "");
+        self.splice(range, "");
         self.anchor = range.start;
         self.caret = range.start;
         self.anchor_affinity = CaretAffinity::Downstream;
@@ -495,8 +557,8 @@ impl TextBuffer {
     }
 
     fn restore_selection(&mut self, snapshot: &Snapshot) {
-        self.anchor = snapshot.anchor;
-        self.caret = snapshot.caret;
+        self.anchor = floor_boundary(&self.text, snapshot.anchor);
+        self.caret = floor_boundary(&self.text, snapshot.caret);
         self.anchor_affinity = snapshot.anchor_affinity;
         self.caret_affinity = snapshot.caret_affinity;
         self.composition = None;
@@ -562,10 +624,6 @@ impl TextBuffer {
         self.redo.clear();
     }
 }
-
-/// Component form used by text widgets.
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
-pub struct UiTextBuffer(pub TextBuffer);
 
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct UiMultiline;

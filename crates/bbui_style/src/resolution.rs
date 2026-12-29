@@ -66,49 +66,7 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         let scoped_theme = theme_override_for_entity(world, entity).cloned();
         let theme = scoped_theme.as_ref().unwrap_or(&global_theme);
         let base_layout = capture_base_layout_node(world, entity);
-        let role = world.get::<UiRole>(entity);
-        let classes = world.get::<UiClasses>(entity);
-        let mut state = world
-            .get::<UiStyleState>(entity)
-            .copied()
-            .unwrap_or_default();
-        if world
-            .get::<UiEnabled>(entity)
-            .is_some_and(|enabled| !enabled.0)
-        {
-            state = state.union(UiStyleState::DISABLED);
-        }
-        if let Some(focus) = world.get_resource::<UiFocus>() {
-            for window_state in focus.windows.values() {
-                if window_state.hovered == Some(entity) {
-                    state = state.union(UiStyleState::HOVERED);
-                }
-                if window_state.captured == Some(entity) {
-                    state = state.union(UiStyleState::PRESSED);
-                }
-                if window_state.focused == Some(entity) {
-                    state = state.union(UiStyleState::FOCUSED);
-                }
-            }
-        }
-        let default_inline = UiInlineStyle::default();
-        let inline = world
-            .get::<UiInlineStyle>(entity)
-            .unwrap_or(&default_inline);
-        let parent_style = if world
-            .get::<UiThemeScope>(entity)
-            .is_some_and(|scope| scope.semantic().is_some())
-        {
-            None
-        } else {
-            world.get::<UiParent>(entity).and_then(|parent| {
-                world
-                    .get::<UiTargetStyle>(parent.0)
-                    .map(|style| &style.0)
-                    .or_else(|| world.get::<UiComputedStyle>(parent.0))
-            })
-        };
-        let mut target = resolve_style(theme, &sheet, role, classes, state, parent_style, inline);
+        let mut target = cascade(world, entity, theme, &sheet, |_, _| {});
         add_base_layout_values(&mut target, base_layout);
         if world
             .get::<UiTargetStyle>(entity)
@@ -157,4 +115,100 @@ pub(super) fn resolve_ui_styles_pass(world: &mut World, dirty: Option<UiDirtyBat
         // Direct edits after this pass must be newer than its own outputs.
         world.increment_change_tick();
     }
+}
+
+fn cascade(
+    world: &World,
+    entity: Entity,
+    theme: &Theme,
+    sheet: &UiStyleSheet,
+    mut record: impl FnMut(UiStyleProperty, StyleOrigin),
+) -> UiComputedStyle {
+    let role = world.get::<UiRole>(entity);
+    let classes = world.get::<UiClasses>(entity);
+    let mut state = world
+        .get::<UiStyleState>(entity)
+        .copied()
+        .unwrap_or_default();
+    if world
+        .get::<UiEnabled>(entity)
+        .is_some_and(|enabled| !enabled.0)
+    {
+        state = state.union(UiStyleState::DISABLED);
+    }
+    if let Some(focus) = world.get_resource::<UiFocus>() {
+        for window_state in focus.windows.values() {
+            if window_state.hovered == Some(entity) {
+                state = state.union(UiStyleState::HOVERED);
+            }
+            if window_state.captured == Some(entity) {
+                state = state.union(UiStyleState::PRESSED);
+            }
+            if window_state.focused == Some(entity) {
+                state = state.union(UiStyleState::FOCUSED);
+            }
+        }
+    }
+    let default_inline = UiInlineStyle::default();
+    let inline = world
+        .get::<UiInlineStyle>(entity)
+        .unwrap_or(&default_inline);
+    let parent_style = if world
+        .get::<UiThemeScope>(entity)
+        .is_some_and(|scope| scope.semantic().is_some())
+    {
+        None
+    } else {
+        world.get::<UiParent>(entity).and_then(|parent| {
+            world
+                .get::<UiTargetStyle>(parent.0)
+                .map(|style| &style.0)
+                .or_else(|| world.get::<UiComputedStyle>(parent.0))
+        })
+    };
+    let mut target = resolve::resolve_traced(
+        theme,
+        sheet,
+        role,
+        classes,
+        state,
+        parent_style,
+        inline,
+        &mut record,
+    );
+    if let Some(styles) = world.get::<UiStateStyles>(entity) {
+        for (required, values) in &styles.0 {
+            if state.contains(*required) {
+                target.properties.extend(values.0.iter().map(|(k, v)| {
+                    record(*k, StyleOrigin::Variant);
+                    (*k, resolve::resolve_theme_color_token(theme, v.clone()))
+                }));
+            }
+        }
+    }
+    target
+}
+
+/// Replay the same cascade only for a requested node, without recording every node each frame.
+pub fn style_origins(world: &World, entity: Entity) -> HashMap<UiStyleProperty, StyleOrigin> {
+    let mut origins = HashMap::new();
+    if world.contains_resource::<Theme>()
+        && let Some(sheet) = world.get_resource::<UiStyleSheet>()
+    {
+        cascade(
+            world,
+            entity,
+            theme_for_entity(world, entity),
+            sheet,
+            |key, source| {
+                origins.insert(key, source);
+            },
+        );
+    }
+    if let Some(computed) = world.get::<UiComputedStyle>(entity) {
+        for k in computed.properties.keys() {
+            origins.entry(*k).or_insert(StyleOrigin::Layout);
+        }
+    }
+    origins
 }

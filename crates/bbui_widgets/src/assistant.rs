@@ -11,22 +11,21 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::assistant_media::{RichMediaCache, RichMediaKind};
-use crate::declarative::{WidgetElement, WidgetSpec};
+
 use crate::document::Markdown;
 use crate::{
-    EmptyState, Label, UiTextEffects, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError,
-    WidgetValue,
+    EmptyState, UiTextEffects, WidgetEvent, WidgetNode, WidgetTree, WidgetTreeError, WidgetValue,
 };
-use bbui_core::{UiChildren, UiDirty, UiDirtyDomain, UiKey, UiLiveRegion, UiParent};
+use bbui_core::{UiChildren, UiKey, UiLiveRegion, UiParent};
 use bbui_layout::{UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutResult, UiLength, UiScroll};
 use bbui_motion::{
     Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPlayer, MotionPriority,
 };
 use bbui_style::{
     Rgba, Theme, ThemeColorToken, ThemeKind, ThemeMotionToken, UiInlineStyle, UiReducedMotion,
-    UiRole, UiStyleProperty, UiStyleValue, style_motion_binding,
+    UiStyleProperty, UiStyleValue, style_motion_binding,
 };
-use bbui_text::TextBuffer;
+
 use bevy_ecs::world::World;
 
 macro_rules! id {
@@ -43,7 +42,6 @@ macro_rules! id {
 pub struct ConversationMount {
     pub root: bevy_ecs::entity::Entity,
     message_entities: HashMap<MessageId, bevy_ecs::entity::Entity>,
-    text_entities: HashMap<PartId, bevy_ecs::entity::Entity>,
     transcript: Option<bevy_ecs::entity::Entity>,
     body: Option<bevy_ecs::entity::Entity>,
     composer_dock: Option<bevy_ecs::entity::Entity>,
@@ -188,7 +186,6 @@ impl ConversationMount {
         let mut mount = Self {
             root,
             message_entities: HashMap::new(),
-            text_entities: HashMap::new(),
             transcript: None,
             body: None,
             composer_dock: None,
@@ -196,10 +193,8 @@ impl ConversationMount {
             media_theme: media_theme(world),
         };
         mount.rebuild_index(view, world);
-        mount.rebuild_text_index(world);
         mount.sync_thinking_dots(view, world);
         view.dirty_messages.clear();
-        view.force_reconcile.clear();
         view.structure_dirty = false;
         mount
     }
@@ -251,7 +246,6 @@ impl ConversationMount {
             let tree = view.widget_tree_with_media(catalog, cache, world);
             self.root = tree.reconcile(world, self.root)?;
             self.rebuild_index(view, world);
-            self.rebuild_text_index(world);
             self.sync_thinking_dots(view, world);
             if let Some(offset) = dock_offset
                 && let Some(dock) = self.composer_dock
@@ -259,7 +253,6 @@ impl ConversationMount {
                 animate_composer_dock(world, dock, offset);
             }
         } else {
-            let appends = std::mem::take(&mut view.append_only);
             for id in &view.dirty_messages {
                 let Some(entity) = self.message_entities.get(id).copied() else {
                     continue;
@@ -267,13 +260,6 @@ impl ConversationMount {
                 let Some(message) = view.message(*id) else {
                     continue;
                 };
-                if !view.force_reconcile.contains(id)
-                    && appends.get(id).is_some_and(|patches| {
-                        apply_text_appends(world, &self.text_entities, message, patches)
-                    })
-                {
-                    continue;
-                }
                 let presentation = view.presentation(message, catalog);
                 let tree = WidgetTree::new(message_node_with_media(
                     message,
@@ -282,10 +268,6 @@ impl ConversationMount {
                     world,
                 ));
                 tree.reconcile(world, entity)?;
-                for part in &message.parts {
-                    self.text_entities.remove(&part.id);
-                }
-                self.index_text_parts(world, entity);
                 if needs_thinking_indicator(message) {
                     start_thinking_dots(world, entity);
                 }
@@ -303,8 +285,6 @@ impl ConversationMount {
         self.revision = view.revision;
         self.media_theme = current_theme;
         view.dirty_messages.clear();
-        view.append_only.clear();
-        view.force_reconcile.clear();
         view.structure_dirty = false;
         view.media_dirty = false;
         Ok(true)
@@ -363,102 +343,6 @@ impl ConversationMount {
             }
         }
     }
-
-    fn rebuild_text_index(&mut self, world: &World) {
-        self.text_entities.clear();
-        for entity in self.message_entities.values().copied().collect::<Vec<_>>() {
-            self.index_text_parts(world, entity);
-        }
-    }
-
-    fn index_text_parts(&mut self, world: &World, root: bevy_ecs::entity::Entity) {
-        let mut stack = vec![root];
-        while let Some(entity) = stack.pop() {
-            if world
-                .get::<UiRole>(entity)
-                .is_some_and(|role| role.0 == "assistant-streaming-text")
-                && let Some(part_id) = world
-                    .get::<UiKey>(entity)
-                    .and_then(|key| key.0.strip_prefix("part-"))
-                    .and_then(|id| id.parse::<u64>().ok())
-            {
-                self.text_entities.insert(PartId(part_id), entity);
-            }
-            if let Some(children) = world.get::<UiChildren>(entity) {
-                stack.extend(children.0.iter().copied());
-            }
-        }
-    }
-}
-
-fn apply_text_appends(
-    world: &mut World,
-    entities: &HashMap<PartId, bevy_ecs::entity::Entity>,
-    message: &Message,
-    patches: &HashMap<PartId, String>,
-) -> bool {
-    let mut targets = Vec::with_capacity(patches.len());
-    for (part_id, delta) in patches {
-        let Some(entity) = entities.get(part_id).copied() else {
-            return false;
-        };
-        let Some(PartContent::Text(current)) = message
-            .parts
-            .iter()
-            .find(|part| part.id == *part_id)
-            .map(|part| &part.content)
-        else {
-            return false;
-        };
-        let Some(label) = world.get::<Label>(entity) else {
-            return false;
-        };
-        let Some(buffer) = world.get::<TextBuffer>(entity) else {
-            return false;
-        };
-        let Some(element) = world.get::<WidgetElement>(entity) else {
-            return false;
-        };
-        let WidgetSpec::Label { text: declared, .. } = &element.spec else {
-            return false;
-        };
-        if current.len() != label.text.len() + delta.len()
-            || !current.ends_with(delta)
-            || label.text.len() != buffer.len_bytes()
-            || label.text.len() != declared.len()
-        {
-            return false;
-        }
-        targets.push((entity, delta));
-    }
-    for (entity, delta) in targets {
-        let Some(mut label) = world.get_mut::<Label>(entity) else {
-            return false;
-        };
-        label.text.push_str(delta);
-        let Some(mut buffer) = world.get_mut::<TextBuffer>(entity) else {
-            return false;
-        };
-        buffer.append_presentation_text(delta);
-        let Some(mut element) = world.get_mut::<WidgetElement>(entity) else {
-            return false;
-        };
-        let WidgetSpec::Label { text, .. } = &mut element.spec else {
-            return false;
-        };
-        text.push_str(delta);
-        if let Some(mut dirty) = world.get_resource_mut::<UiDirty>() {
-            for domain in [
-                UiDirtyDomain::TextMeasure,
-                UiDirtyDomain::TextLayout,
-                UiDirtyDomain::Paint,
-                UiDirtyDomain::Accessibility,
-            ] {
-                dirty.mark(domain, entity);
-            }
-        }
-    }
-    true
 }
 
 id!(ThreadId);
@@ -648,9 +532,51 @@ impl GeneratedNodeKind {
     }
 }
 
+/// A message owns its Markdown document. Cloning a conversation snapshots
+/// its contents, while mounted views share the original document.
+#[derive(Debug)]
+pub struct MessageText(bbui_text::TextDocument);
+impl MessageText {
+    pub fn text(&self) -> String {
+        self.0.text()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.text_equals("")
+    }
+}
+impl From<String> for MessageText {
+    fn from(s: String) -> Self {
+        Self(bbui_text::TextDocument::markdown(s))
+    }
+}
+impl From<&str> for MessageText {
+    fn from(s: &str) -> Self {
+        s.to_owned().into()
+    }
+}
+impl Clone for MessageText {
+    fn clone(&self) -> Self {
+        self.text().into()
+    }
+}
+impl PartialEq for MessageText {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.text_equals(&other.text())
+    }
+}
+impl Serialize for MessageText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.text())
+    }
+}
+impl<'de> Deserialize<'de> for MessageText {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(Into::into)
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PartContent {
-    Text(String),
+    Text(MessageText),
     Reasoning(String),
     ReasoningSummary(ReasoningSummary),
     Code { language: String, source: String },
@@ -683,7 +609,11 @@ pub enum ReasoningStatus {
 impl PartContent {
     fn append_text(&mut self, text: &str) -> bool {
         match self {
-            Self::Text(value) | Self::Reasoning(value) => {
+            Self::Text(value) => {
+                value.0.append(text);
+                true
+            }
+            Self::Reasoning(value) => {
                 value.push_str(text);
                 true
             }
@@ -1103,8 +1033,6 @@ pub struct ConversationView {
     message_index: HashMap<MessageId, usize>,
     part_index: HashMap<PartId, (MessageId, usize)>,
     dirty_messages: HashSet<MessageId>,
-    append_only: HashMap<MessageId, HashMap<PartId, String>>,
-    force_reconcile: HashSet<MessageId>,
     structure_dirty: bool,
     media_dirty: bool,
     visible_limit: usize,
@@ -1224,8 +1152,6 @@ impl ConversationView {
             message_index,
             part_index,
             dirty_messages: HashSet::new(),
-            append_only: HashMap::new(),
-            force_reconcile: HashSet::new(),
             structure_dirty: true,
             media_dirty: false,
             visible_limit: HISTORY_PAGE_SIZE,
@@ -1348,8 +1274,6 @@ impl ConversationView {
                 self.rebuild_indexes();
                 self.needs_snapshot = false;
                 self.dirty_messages.clear();
-                self.append_only.clear();
-                self.force_reconcile.clear();
                 self.structure_dirty = true;
                 self.media_dirty = true;
                 self.revision = self.revision.wrapping_add(1);
@@ -1445,8 +1369,6 @@ impl ConversationView {
                     }
                 }
                 self.dirty_messages.insert(id);
-                self.append_only.remove(&id);
-                self.force_reconcile.insert(id);
                 self.media_dirty = true;
             }
             ConversationChange::UpsertPart { message_id, part } => {
@@ -1468,8 +1390,6 @@ impl ConversationView {
                     self.part_index.insert(part_id, (message_id, index));
                 }
                 self.dirty_messages.insert(message_id);
-                self.append_only.remove(&message_id);
-                self.force_reconcile.insert(message_id);
                 self.media_dirty = true;
             }
             ConversationChange::AppendText {
@@ -1483,21 +1403,13 @@ impl ConversationView {
                     return Err(StreamError::StaleRun);
                 }
                 let part = self.part_mut(message_id, part_id)?;
+                let live = matches!(&part.content,PartContent::Text(t) if !t.is_empty());
                 if !part.content.append_text(&text) {
                     return Err(StreamError::InvalidTarget);
                 }
-                let is_text = matches!(part.content, PartContent::Text(_));
-                self.dirty_messages.insert(message_id);
-                if is_text {
-                    self.append_only
-                        .entry(message_id)
-                        .or_default()
-                        .entry(part_id)
-                        .or_default()
-                        .push_str(&text);
-                } else {
-                    self.append_only.remove(&message_id);
-                    self.force_reconcile.insert(message_id);
+                if !live {
+                    // A previously empty part may need to replace the thinking indicator.
+                    self.dirty_messages.insert(message_id);
                 }
             }
             ConversationChange::AppendReasoningSummary {
@@ -1510,8 +1422,6 @@ impl ConversationView {
                     .summary
                     .push_str(&text);
                 self.dirty_messages.insert(message_id);
-                self.append_only.remove(&message_id);
-                self.force_reconcile.insert(message_id);
             }
             ConversationChange::AppendReasoningDetail {
                 message_id,
@@ -1524,8 +1434,6 @@ impl ConversationView {
                     .push_str(&text);
                 if self.expanded_reasoning.contains(&part_id) {
                     self.dirty_messages.insert(message_id);
-                    self.append_only.remove(&message_id);
-                    self.force_reconcile.insert(message_id);
                 }
             }
             ConversationChange::SetReasoningStatus {
@@ -1537,8 +1445,6 @@ impl ConversationView {
                 self.active_reasoning_mut(message_id, part_id, run_id)?
                     .status = status;
                 self.dirty_messages.insert(message_id);
-                self.append_only.remove(&message_id);
-                self.force_reconcile.insert(message_id);
             }
             ConversationChange::SetStatus {
                 message_id,
@@ -1553,8 +1459,6 @@ impl ConversationView {
                     != (status == MessageStatus::Streaming);
                 message.status = status;
                 self.dirty_messages.insert(message_id);
-                self.append_only.remove(&message_id);
-                self.force_reconcile.insert(message_id);
                 self.structure_dirty |= changed_running;
             }
             ConversationChange::RemoveMessage(id) => {
@@ -1578,7 +1482,6 @@ impl ConversationView {
                     .retain(|part_id| self.part_index.contains_key(part_id));
                 self.structure_dirty = true;
                 self.media_dirty = true;
-                self.append_only.clear();
             }
         }
         Ok(())
@@ -1827,7 +1730,7 @@ impl ConversationView {
                 let PartContent::Text(source) = &part.content else {
                     return None;
                 };
-                let url = Markdown::new(source).destination(ordinal)?;
+                let url = Markdown::from_document(&source.0).destination(ordinal)?;
                 Some(ConversationAction::OpenLink {
                     thread_id,
                     message_id,
@@ -1855,8 +1758,6 @@ impl ConversationView {
                             self.expanded_reasoning.remove(&part_id);
                         }
                         self.dirty_messages.insert(message_id);
-                        self.append_only.remove(&message_id);
-                        self.force_reconcile.insert(message_id);
                         self.revision = self.revision.wrapping_add(1);
                         None
                     }
@@ -1866,13 +1767,11 @@ impl ConversationView {
                             return None;
                         }
                         let text = message.parts.iter().find_map(|part| match &part.content {
-                            PartContent::Text(text) => Some(text.clone()),
+                            PartContent::Text(text) => Some(text.text()),
                             _ => None,
                         })?;
                         self.editing = Some((MessageId(id), text));
                         self.dirty_messages.insert(MessageId(id));
-                        self.append_only.remove(&MessageId(id));
-                        self.force_reconcile.insert(MessageId(id));
                         self.revision = self.revision.wrapping_add(1);
                         None
                     }
@@ -1883,8 +1782,6 @@ impl ConversationView {
                             return None;
                         }
                         self.dirty_messages.insert(message_id);
-                        self.append_only.remove(&message_id);
-                        self.force_reconcile.insert(message_id);
                         self.revision = self.revision.wrapping_add(1);
                         Some(ConversationAction::Edit {
                             thread_id,
@@ -1900,8 +1797,6 @@ impl ConversationView {
                         {
                             self.editing = None;
                             self.dirty_messages.insert(MessageId(id));
-                            self.append_only.remove(&MessageId(id));
-                            self.force_reconcile.insert(MessageId(id));
                             self.revision = self.revision.wrapping_add(1);
                         }
                         None
@@ -2205,17 +2100,12 @@ fn thread_node(
     } else {
         messages
     };
-    let mut title_style = UiInlineStyle::default();
-    title_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(19.0));
-    let mut meta_style = UiInlineStyle::default();
-    meta_style.set_color_token(UiStyleProperty::Foreground, ThemeColorToken::MutedText);
-    meta_style.set(UiStyleProperty::FontSize, UiStyleValue::Scalar(11.0));
+
     let mut viewport_layout = UiLayoutNode::column(18.0);
     viewport_layout.align_items = UiAlign::Center;
     let mut composer_row = UiLayoutNode::row(0.0);
     composer_row.justify_content = UiJustify::Center;
-    let mut toolbar_layout = UiLayoutNode::row(8.0);
-    toolbar_layout.align_items = UiAlign::Center;
+
     let compact = reading_width < 460.0;
     let primary_action = if let Some(message_id) = running {
         WidgetNode::button("Stop").with_key(format!("stop-{}", message_id.0))
@@ -2275,12 +2165,7 @@ fn thread_node(
         );
     }
     toolbar.push(primary_action);
-    composer_children.push(
-        WidgetNode::row(toolbar)
-            .with_layout(toolbar_layout)
-            .with_width(UiLength::Fill(1.0))
-            .with_height(UiLength::Px(32.0)),
-    );
+    composer_children.push(WidgetNode::toolbar(toolbar));
     let composer = WidgetNode::row([WidgetNode::column(composer_children)
         .with_key("composer")
         .with_role("assistant-composer")
@@ -2321,6 +2206,7 @@ fn thread_node(
         vec![
             WidgetNode::scroll(transcript_children)
                 .with_key("transcript")
+                .with_component(crate::document::SelectionScope)
                 .with_role("assistant-transcript")
                 .with_layout(viewport_layout)
                 .with_width(UiLength::Fill(1.0))
@@ -2331,9 +2217,9 @@ fn thread_node(
     WidgetNode::column([
         WidgetNode::row([
             WidgetNode::label("BBUI Assistant")
-                .with_style(title_style)
+                .text_lg()
                 .with_width(UiLength::Fill(1.0)),
-            WidgetNode::label("LOCAL DEMO").with_style(meta_style),
+            WidgetNode::label("LOCAL DEMO").muted().text_size(11.),
         ])
         .with_key("assistant-header")
         .with_height(UiLength::Px(38.0))
@@ -2352,9 +2238,8 @@ fn thread_node(
 
 fn has_visible_part(part: &MessagePart) -> bool {
     match &part.content {
-        PartContent::Text(text) | PartContent::Reasoning(text) | PartContent::Mermaid(text) => {
-            !text.is_empty()
-        }
+        PartContent::Text(text) => !text.is_empty(),
+        PartContent::Reasoning(text) | PartContent::Mermaid(text) => !text.is_empty(),
         PartContent::Code { source, .. } | PartContent::Math { source, .. } => !source.is_empty(),
         PartContent::ReasoningSummary(reasoning) => {
             !reasoning.summary.is_empty() || reasoning.status != ReasoningStatus::Thinking
@@ -2479,7 +2364,6 @@ fn message_node(message: &Message, presentation: &MessagePresentation<'_>) -> Wi
                         part,
                         catalog,
                         expanded_reasoning.contains(&part.id),
-                        message.status == MessageStatus::Streaming,
                         reading_width,
                     );
                     if is_user {
@@ -2669,14 +2553,10 @@ fn part_node(
     part: &MessagePart,
     catalog: &GeneratedCatalog,
     reasoning_expanded: bool,
-    streaming: bool,
     reading_width: f32,
 ) -> WidgetNode {
     let node = match &part.content {
-        PartContent::Text(text) if streaming => WidgetNode::wrapped_label(text.clone())
-            .with_role("assistant-streaming-text")
-            .with_width(UiLength::Fill(1.0)),
-        PartContent::Text(text) => markdown_node(text, part.id, reading_width),
+        PartContent::Text(text) => markdown_node(&text.0, part.id, reading_width),
         PartContent::Reasoning(text) => {
             let mut children = vec![
                 WidgetNode::button(if reasoning_expanded {
@@ -2813,6 +2693,7 @@ fn part_node(
         _ => UiLength::Fill(1.0),
     };
     node.with_key(format!("part-{}", part.id.0))
+        .with_component(crate::document::SelectionPart(part.id.0))
         .with_width(width)
 }
 
@@ -2891,8 +2772,12 @@ fn response_content_width(width: f32) -> f32 {
     (width - avatar_and_gap - 2. * (MESSAGE_PADDING + SECTION_PADDING)).max(1.)
 }
 
-fn markdown_node(source: &str, part_id: PartId, reading_width: f32) -> WidgetNode {
-    let mut doc = Markdown::new(source).with_namespace(part_id.0.to_string());
+fn markdown_node(
+    source: &bbui_text::TextDocument,
+    part_id: PartId,
+    reading_width: f32,
+) -> WidgetNode {
+    let mut doc = Markdown::from_document(source).with_namespace(part_id.0.to_string());
     doc.role_prefix = "assistant-".into();
     doc.size = 14.;
     doc.view(response_content_width(reading_width))
@@ -3015,7 +2900,7 @@ mod tests {
                     },
                     MessagePart {
                         id: PartId(2),
-                        content: PartContent::Text(String::new()),
+                        content: PartContent::Text("".into()),
                     },
                 ],
             }],
@@ -3063,7 +2948,7 @@ mod tests {
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(3),
-                    content: PartContent::Text(String::new()),
+                    content: PartContent::Text("".into()),
                 }],
             }],
         });
@@ -3106,7 +2991,7 @@ mod tests {
                 parent_id: None,
                 parts: vec![MessagePart {
                     id: PartId(1),
-                    content: PartContent::Text(String::new()),
+                    content: PartContent::Text("".into()),
                 }],
             }],
         });
@@ -3140,7 +3025,7 @@ mod tests {
     #[test]
     fn streaming_append_reuses_mounted_text_entity() {
         let mut world = World::new();
-        world.insert_resource(UiDirty::default());
+        world.insert_resource(bbui_core::UiDirty::default());
         let mut view = ConversationView::new(ConversationSnapshot {
             thread_id: ThreadId(1),
             sequence: 0,
@@ -3159,7 +3044,23 @@ mod tests {
         let catalog = GeneratedCatalog::default();
         let root = view.widget_tree(&catalog).spawn(&mut world, None).unwrap();
         let mut mount = ConversationMount::new(root, &mut view, &mut world);
-        let entity = mount.text_entities[&PartId(1)];
+        let message_document = |view: &ConversationView| {
+            view.part(PartId(1))
+                .and_then(|(_, part)| match &part.content {
+                    PartContent::Text(text) => Some(text.0.clone()),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let document = message_document(&view);
+
+        let entity = world
+            .query::<(bevy_ecs::entity::Entity, &crate::Label)>()
+            .iter(&world)
+            .find(|(_, l)| l.text == "Hello")
+            .unwrap()
+            .0;
+        let anchor = document.create_anchor(5, bbui_text::AnchorBias::After);
         push_change(
             &mut view,
             ConversationChange::AppendText {
@@ -3178,18 +3079,43 @@ mod tests {
                 &mut world,
             )
             .unwrap();
-        assert_eq!(mount.text_entities[&PartId(1)], entity);
-        assert_eq!(world.get::<Label>(entity).unwrap().text, "Hello world");
+        crate::document::sync_documents(&mut world);
+        assert_eq!(document.resolve_anchor(&anchor), Some(11));
         assert_eq!(
-            world.get::<TextBuffer>(entity).unwrap().as_str(),
+            world.get::<crate::Label>(entity).unwrap().text,
             "Hello world"
+        );
+        push_change(
+            &mut view,
+            ConversationChange::SetStatus {
+                message_id: MessageId(1),
+                run_id: Some(RunId(1)),
+                status: MessageStatus::Complete,
+            },
+        )
+        .unwrap();
+        mount
+            .sync(
+                &mut view,
+                &catalog,
+                &mut RichMediaCache::default(),
+                &mut world,
+            )
+            .unwrap();
+        assert_eq!(message_document(&view), document);
+        assert_eq!(
+            world
+                .get::<crate::document::SourceMap>(entity)
+                .unwrap()
+                .source,
+            document
         );
     }
 
     #[test]
     fn part_insert_and_text_append_in_one_frame_mounts_new_part() {
         let mut world = World::new();
-        world.insert_resource(UiDirty::default());
+        world.insert_resource(bbui_core::UiDirty::default());
         let mut view = ConversationView::new(ConversationSnapshot {
             thread_id: ThreadId(1),
             sequence: 0,
@@ -3266,9 +3192,17 @@ mod tests {
                 }],
             }],
         });
-        let tree = format!("{:?}", view.widget_tree(&GeneratedCatalog::default()));
-        assert!(tree.contains("assistant-markdown-strong"));
-        assert!(tree.contains("assistant-markdown-emphasis"));
+        let mounted = view.widget_tree(&GeneratedCatalog::default());
+        fn has_run(node: &WidgetNode, pred: fn(&bbui_text::UiTextRun) -> bool) -> bool {
+            node.component::<bbui_text::UiTextRuns>()
+                .is_some_and(|r| r.0.iter().any(pred))
+                || node.children.iter().any(|n| has_run(n, pred))
+        }
+        assert!(has_run(&mounted.root, |r| r.font.style
+            == bevy_text::FontStyle::Italic));
+        assert!(has_run(&mounted.root, |r| r.font.weight
+            == bevy_text::FontWeight(700)));
+        let tree = format!("{mounted:?}");
         assert!(tree.contains("assistant-markdown-link"));
         assert!(tree.contains("assistant-table"));
         assert_eq!(
@@ -3294,9 +3228,17 @@ mod tests {
             "word ".repeat(2_500)
         );
         for width in [240.0, 800.0] {
-            let node = markdown_node(&source, PartId(1), width);
+            let node = markdown_node(
+                &bbui_text::TextDocument::markdown(&source),
+                PartId(1),
+                width,
+            );
             assert!(count_nodes(&node) < 160, "too many Markdown widgets");
-            assert!(format!("{node:?}").contains("assistant-markdown-strong"));
+            assert!(
+                node.children[0]
+                    .component::<bbui_text::UiTextRuns>()
+                    .is_some()
+            );
         }
     }
 
@@ -3471,7 +3413,7 @@ mod tests {
                 parts: vec![
                     MessagePart {
                         id: PartId(1),
-                        content: PartContent::Text(String::new()),
+                        content: PartContent::Text("".into()),
                     },
                     MessagePart {
                         id: PartId(2),
@@ -3699,7 +3641,7 @@ mod tests {
             parent_id: None,
             parts: vec![MessagePart {
                 id: PartId(1),
-                content: PartContent::Text(String::new()),
+                content: PartContent::Text("".into()),
             }],
         };
         assert_eq!(

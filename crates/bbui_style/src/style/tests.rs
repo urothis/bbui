@@ -218,3 +218,41 @@ mod cascade_and_transitions;
 mod layout_and_cache;
 #[path = "tests/themes_and_defaults.rs"]
 mod themes_and_defaults;
+
+#[test]
+fn removing_local_state_restores_base_declaration() {
+    let mut app = style_app();
+    let mut base = UiInlineStyle::default();
+    let mut active = UiInlineStyle::default();
+    let prop = UiStyleProperty::FontSize;
+    base.set(prop, UiStyleValue::Scalar(14.));
+    active.set(prop, UiStyleValue::Scalar(20.));
+    let e = app
+        .world_mut()
+        .spawn((
+            UiNode,
+            base,
+            UiStyleState::SELECTED,
+            UiStateStyles(vec![(UiStyleState::SELECTED, active)]),
+        ))
+        .id();
+    app.update();
+    assert_eq!(
+        app.world().get::<UiComputedStyle>(e).unwrap().get(prop),
+        Some(UiStyleValue::Scalar(20.))
+    );
+    assert_eq!(
+        crate::style_origins(app.world(), e)[&prop],
+        crate::StyleOrigin::Variant
+    );
+    app.world_mut().entity_mut(e).remove::<UiStateStyles>();
+    app.update();
+    assert_eq!(
+        crate::style_origins(app.world(), e)[&prop],
+        crate::StyleOrigin::Inline
+    );
+    assert_eq!(
+        app.world().get::<UiComputedStyle>(e).unwrap().get(prop),
+        Some(UiStyleValue::Scalar(14.))
+    );
+}

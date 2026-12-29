@@ -537,7 +537,7 @@ struct IntrinsicLabelBufferObservation {
 }
 
 fn observe_intrinsic_label_buffers(
-    buffers: Query<Ref<TextBuffer>, With<IntrinsicLabelText>>,
+    buffers: Query<Ref<TextBuffer>, With<crate::document::Projection>>,
     mut observation: ResMut<IntrinsicLabelBufferObservation>,
 ) {
     observation.changed = Some(buffers.iter().any(|buffer| buffer.is_changed()));
@@ -607,7 +607,10 @@ fn reconcile_reorders_keyed_controls_without_losing_live_edits() {
     ]));
     let root = original.spawn(&mut world, None).unwrap();
     let before = world.get::<UiChildren>(root).unwrap().0.clone();
-    world.get_mut::<TextField>(before[0]).unwrap().text = "edited".to_owned();
+    world
+        .get::<bbui_text::TextDocument>(before[0])
+        .unwrap()
+        .set_text("edited");
     let window = world.spawn_empty().id();
     world.insert_resource(bbui_core::UiFocus::default());
     world
@@ -623,7 +626,13 @@ fn reconcile_reorders_keyed_controls_without_losing_live_edits() {
     let after = world.get::<UiChildren>(root).unwrap().0.clone();
     assert_eq!(after[0], before[1]);
     assert_eq!(after[1], before[0]);
-    assert_eq!(world.get::<TextField>(before[0]).unwrap().text, "edited");
+    assert_eq!(
+        world
+            .get::<bbui_text::TextDocument>(before[0])
+            .unwrap()
+            .text(),
+        "edited"
+    );
     assert_eq!(
         world
             .resource::<bbui_core::UiFocus>()
@@ -742,7 +751,7 @@ fn intrinsic_label_sync_skips_idle_buffers_and_reconciles_changed_or_new_labels(
     assert_eq!(
         app.world().get::<TextBuffer>(entity).unwrap().as_str(),
         "Stable label",
-        "a direct buffer edit must be reconciled with the public label"
+        "a direct buffer edit must be reconciled with the document"
     );
     assert_eq!(
         app.world()
@@ -863,8 +872,10 @@ fn label_intrinsic_width_uses_shared_font_and_tracks_theme_size() {
         "the full Unicode title must not be clipped to the old 160px default: {first_width}"
     );
 
-    app.world_mut().get_mut::<Label>(entity).unwrap().text =
-        "A runtime replacement label with a longer value — Ωmega".to_owned();
+    app.world()
+        .get::<bbui_text::TextDocument>(entity)
+        .unwrap()
+        .set_text("A runtime replacement label with a longer value — Ωmega");
     app.update();
     let replaced_width = app.world().get::<UiIntrinsicSize>(entity).unwrap().0[0];
     assert!(replaced_width > first_width);

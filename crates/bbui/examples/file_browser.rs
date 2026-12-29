@@ -9,8 +9,8 @@
 use bbui::prelude::*;
 use bbui::widgets::actions::WidgetValue;
 use bbui::widgets::{
-    Button as WidgetButton, Dropdown, FileSort, FileView, Label as BbuiLabel, WidgetAction,
-    WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue, WidgetNode,
+    Button as WidgetButton, Dropdown, FileSort, FileView, WidgetAction, WidgetActionKind,
+    WidgetActionQueue, WidgetEvent, WidgetEventQueue, WidgetNode,
 };
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -64,9 +64,9 @@ struct LocationChoices {
 
 #[derive(SystemParam)]
 struct BrowserControlQueries<'w, 's> {
-    fields: Query<'w, 's, &'static TextField>,
+    fields: Query<'w, 's, &'static bbui_text::TextDocument>,
     browsers: Query<'w, 's, &'static FileBrowser>,
-    labels: Query<'w, 's, &'static mut BbuiLabel>,
+    labels: Query<'w, 's, &'static bbui_text::TextDocument>,
 }
 
 fn button(label: &str, key: &str) -> WidgetNode {
@@ -186,14 +186,14 @@ fn dispatch_controls(
     locations: Res<LocationChoices>,
     mut events: ResMut<WidgetEventQueue>,
     mut actions: ResMut<WidgetActionQueue>,
-    mut controls: BrowserControlQueries,
+    controls: BrowserControlQueries,
     mut pending_delete: ResMut<PendingDelete>,
 ) {
     let field = |key: &str| {
         ui.controls
             .get(key)
             .and_then(|entity| controls.fields.get(*entity).ok())
-            .map(|field| field.text.trim().to_owned())
+            .map(|field| field.text().trim().to_owned())
             .unwrap_or_default()
     };
     let mut status = None;
@@ -348,9 +348,9 @@ fn dispatch_controls(
     }
     if let Some(status) = status
         && let Some(entity) = ui.controls.get("status")
-        && let Ok(mut label) = controls.labels.get_mut(*entity)
+        && let Ok(label) = controls.labels.get(*entity)
     {
-        label.text = status;
+        label.set_text(status);
     }
 }
 
@@ -359,7 +359,7 @@ fn sync_locations(
     browsers: Query<&FileBrowser>,
     mut locations: ResMut<LocationChoices>,
     mut dropdowns: Query<&mut Dropdown>,
-    mut fields: Query<&mut TextField>,
+    fields: Query<&bbui_text::TextDocument>,
     mut buttons: Query<&mut WidgetButton>,
 ) {
     let Ok(browser) = browsers.get(ui.browser) else {
@@ -399,11 +399,9 @@ fn sync_locations(
     locations.paths = paths;
     if locations.displayed_directory.as_ref() != Some(&browser.directory) {
         if let Some(path_entity) = ui.controls.get("path")
-            && let Ok(mut field) = fields.get_mut(*path_entity)
+            && let Ok(field) = fields.get(*path_entity)
         {
-            field.text = browser.directory.display().to_string();
-            field.caret = field.text.chars().count();
-            field.selection = None;
+            field.set_text(browser.directory.display().to_string());
         }
         locations.displayed_directory = Some(browser.directory.clone());
     }
@@ -465,7 +463,10 @@ mod tests {
         browser_state.select(0, false, false);
         let browser = app.world_mut().spawn(browser_state).id();
         let button = app.world_mut().spawn_empty().id();
-        let status = app.world_mut().spawn(BbuiLabel::new("Ready")).id();
+        let status = app
+            .world_mut()
+            .spawn(bbui_text::TextDocument::new("Ready"))
+            .id();
         app.world_mut().insert_resource(BrowserUi {
             browser,
             controls: HashMap::from([("delete".to_owned(), button), ("status".to_owned(), status)]),
@@ -507,9 +508,15 @@ mod tests {
             .spawn(FileBrowser::new(&directory).unwrap())
             .id();
         let new_button = app.world_mut().spawn_empty().id();
-        let name_field = app.world_mut().spawn(TextField::new("Created")).id();
-        let filter_field = app.world_mut().spawn(TextField::new("")).id();
-        let status = app.world_mut().spawn(BbuiLabel::new("Ready")).id();
+        let name_field = app
+            .world_mut()
+            .spawn(bbui_text::TextDocument::new("Created"))
+            .id();
+        let filter_field = app.world_mut().spawn(bbui_text::TextDocument::new("")).id();
+        let status = app
+            .world_mut()
+            .spawn(bbui_text::TextDocument::new("Ready"))
+            .id();
         app.world_mut().insert_resource(BrowserUi {
             browser,
             controls: HashMap::from([
@@ -571,7 +578,7 @@ mod tests {
             .id();
         let path_field = app
             .world_mut()
-            .spawn(TextField::new(child.display().to_string()))
+            .spawn(bbui_text::TextDocument::new(child.display().to_string()))
             .id();
         let go_button = app.world_mut().spawn_empty().id();
         let locations = app
@@ -616,7 +623,10 @@ mod tests {
             directory
         );
         assert_eq!(
-            app.world().get::<TextField>(path_field).unwrap().text,
+            app.world()
+                .get::<bbui_text::TextDocument>(path_field)
+                .unwrap()
+                .text(),
             directory.display().to_string()
         );
         std::fs::remove_dir_all(directory).unwrap();
@@ -659,9 +669,14 @@ mod tests {
             .id();
         let path_field = app
             .world_mut()
-            .spawn(TextField::new(directory.display().to_string()))
+            .spawn(bbui_text::TextDocument::new(
+                directory.display().to_string(),
+            ))
             .id();
-        let status = app.world_mut().spawn(BbuiLabel::new("Ready")).id();
+        let status = app
+            .world_mut()
+            .spawn(bbui_text::TextDocument::new("Ready"))
+            .id();
         app.world_mut().insert_resource(BrowserUi {
             browser,
             controls: HashMap::from([
@@ -702,7 +717,10 @@ mod tests {
 
         app.update();
         assert_eq!(
-            app.world().get::<BbuiLabel>(status).unwrap().text,
+            app.world()
+                .get::<bbui_text::TextDocument>(status)
+                .unwrap()
+                .text(),
             "0 bookmark(s) saved"
         );
         std::fs::remove_dir_all(directory).unwrap();

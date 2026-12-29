@@ -93,7 +93,13 @@ pub fn compute_layout(world: &mut World) {
         }
         let structural = match (&change.previous, &change.current) {
             (Some(previous), Some(current)) => {
-                previous.is_node != current.is_node
+                (current.root.is_some()
+                    || world
+                        .resource::<UiViewports>()
+                        .0
+                        .contains_key(&change.entity))
+                    && previous.layout.map(|n| n.font_size) != current.layout.map(|n| n.font_size)
+                    || previous.is_node != current.is_node
                     || previous.parent != current.parent
                     || previous.children != current.children
                     || previous.visible != current.visible

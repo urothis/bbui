@@ -398,12 +398,12 @@ fn benchmark_text_effect_cold_changes() {
     let mut edit_times = Vec::new();
     for index in 0..72 {
         app.world_mut()
-            .get_mut::<bbui_widgets::Label>(label)
+            .get::<bbui_text::TextDocument>(label)
             .expect("label")
-            .text = format!(
-            "{} {index:03}",
-            "Wrapped text for mask pressure. ".repeat(20)
-        );
+            .set_text(format!(
+                "{} {index:03}",
+                "Wrapped text for mask pressure. ".repeat(20)
+            ));
         let started = Instant::now();
         for _ in 0..3 {
             app.update();

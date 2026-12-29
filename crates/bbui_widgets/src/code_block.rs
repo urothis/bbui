@@ -1,7 +1,7 @@
 //! Read-only, syntax-colored code samples composed from ordinary BBUI nodes.
 use crate::WidgetNode as N;
 use bbui_layout::{
-    UiAlign, UiEdges,
+    UiEdges,
     UiLength::{Fill, Px},
 };
 use bbui_style::{
@@ -138,15 +138,18 @@ fn style(fg: Rgba, bg: Rgba, size: f32, radius: f32) -> UiInlineStyle {
     }
     s
 }
-fn ink_style(palette: Option<CodeBlockPalette>, ink: Ink, size: f32) -> UiInlineStyle {
-    let c = palette.unwrap_or_else(CodeBlockPalette::dark);
-    let (fg, token) = match ink {
+fn ink_color(c: CodeBlockPalette, ink: Ink) -> (Rgba, Token) {
+    match ink {
         Ink::Plain => (c.fg, Token::Text),
         Ink::Comment => (c.muted, Token::MutedText),
         Ink::Keyword => (c.keyword, Token::CodeKeyword),
         Ink::Literal => (c.literal, Token::CodeLiteral),
         Ink::Type => (c.ty, Token::CodeType),
-    };
+    }
+}
+fn ink_style(palette: Option<CodeBlockPalette>, ink: Ink, size: f32) -> UiInlineStyle {
+    let c = palette.unwrap_or_else(CodeBlockPalette::dark);
+    let (fg, token) = ink_color(c, ink);
     let mut s = style(fg, Rgba::TRANSPARENT, size, 0.);
     if palette.is_none() {
         s.set_color_token(P::Foreground, token);
@@ -180,9 +183,7 @@ fn panel(
         .with_padding(UiEdges::all(if divider { 0. } else { 14. }))
 }
 fn row(children: impl IntoIterator<Item = N>) -> N {
-    N::row(children)
-        .with_gap(10.)
-        .with_align_items(UiAlign::Center)
+    N::toolbar(children).with_gap(10.)
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Ink {
@@ -342,31 +343,46 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             } else {
                 limit
             };
-            for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
-                if responsive {
-                    let value: String = run.iter().map(|v| v.0).collect();
-                    for word in value.split_inclusive(char::is_whitespace) {
-                        runs.push(
-                            N::wrapped_label(word)
-                                .with_width(bbui_layout::UiLength::Auto)
-                                .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
-                                .with_style(ink_style(block.palette, run[0].1, size)),
-                        );
-                    }
-                } else {
-                    runs.push(mono(
-                        run.iter().map(|v| v.0).collect(),
-                        size,
-                        block.palette,
-                        run[0].1,
-                        cell * run.len() as f32,
-                    ));
+            if end > 0 {
+                let mut text = String::new();
+                let mut spans = bbui_text::UiTextRuns::default();
+                let mut font = bbui_text::ui_default_text_font(size);
+                font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
+                for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
+                    text.extend(run.iter().map(|v| v.0));
+                    let (fg, token) = ink_color(c, run[0].1);
+                    spans.0.push(bbui_text::UiTextRun {
+                        end: text.len(),
+                        font: font.clone(),
+                        color: block.palette.map(|_| fg),
+                        token: block.palette.is_none().then_some(token),
+                        strike: false,
+                    });
                 }
+                let document = bbui_text::TextDocument::styled(&text, spans.clone())
+                    .unwrap_or_else(|| bbui_text::TextDocument::new(&text))
+                    .declaration();
+                let label = if responsive {
+                    N::wrapped_label(text).with_width(Fill(1.))
+                } else {
+                    N::label(text)
+                        .with_width(Px(cell * end as f32))
+                        .with_height(Px(22.))
+                };
+                runs.push(
+                    crate::document::selectable_label(label)
+                        .with_component(document)
+                        .with_component(crate::document::CodeLine(n))
+                        .with_component(spans)
+                        .with_font_face(UiFontFace::new("DejaVu Sans Mono", 400))
+                        .with_style(ink_style(block.palette, Ink::Plain, size)),
+                );
             }
-            body.push(if responsive && !runs.is_empty() {
-                N::inline(runs).with_gap(0.).with_width(Fill(1.))
+            let row = N::row(runs).with_gap(0.);
+            body.push(if responsive && end > 0 {
+                row.with_width(Fill(1.))
             } else {
-                N::row(runs).with_gap(0.).with_height(Px(22.))
+                row.with_height(Px(22.))
             });
             rest = &rest[end..];
             if rest.is_empty() {
@@ -375,8 +391,13 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             first = false;
         }
     }
-    lines.push(N::column(body).with_gap(0.));
+    lines.push(
+        N::column(body)
+            .with_component(crate::document::CodeBody)
+            .with_gap(0.),
+    );
     panel(lines, block.palette, false)
+        .with_component(crate::document::CodePanel)
         .with_gap(10.)
         .with_width(if responsive { Fill(1.) } else { Px(w) })
 }
@@ -393,8 +414,8 @@ mod tests {
         let fixed = build(CodeBlock::new("rust", source).with_palette(CodeBlockPalette::light()));
         assert_eq!(themed.layout.unwrap().size.width, Fill(1.));
         assert_ne!(
-            themed.children[2].children[0].children[0].style,
-            fixed.children[2].children[0].children[0].style
+            themed.children[2].children[0].children[0].component::<bbui_text::UiTextRuns>(),
+            fixed.children[2].children[0].children[0].component::<bbui_text::UiTextRuns>()
         );
         let text: String = themed.children[2].children[0]
             .children

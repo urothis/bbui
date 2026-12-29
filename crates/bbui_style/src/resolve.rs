@@ -9,6 +9,41 @@ pub fn resolve_style(
     parent: Option<&UiComputedStyle>,
     inline: &UiInlineStyle,
 ) -> UiComputedStyle {
+    resolve_traced(
+        theme,
+        sheet,
+        role,
+        classes,
+        state,
+        parent,
+        inline,
+        |_, _| {},
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StyleOrigin {
+    Theme,
+    Inherited,
+    Role,
+    State,
+    Rule(usize),
+    Inline,
+    Variant,
+    Layout,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_traced(
+    theme: &Theme,
+    sheet: &UiStyleSheet,
+    role: Option<&UiRole>,
+    classes: Option<&UiClasses>,
+    state: UiStyleState,
+    parent: Option<&UiComputedStyle>,
+    inline: &UiInlineStyle,
+    mut record: impl FnMut(UiStyleProperty, StyleOrigin),
+) -> UiComputedStyle {
     let mut result = UiComputedStyle::default();
     for property in [
         UiStyleProperty::Foreground,
@@ -20,6 +55,7 @@ pub fn resolve_style(
         UiStyleProperty::LineHeight,
     ] {
         if let Some(value) = parent.and_then(|style| style.get(property)) {
+            record(property, StyleOrigin::Inherited);
             result.properties.insert(property, value);
         }
     }
@@ -54,6 +90,7 @@ pub fn resolve_style(
                     | UiStyleProperty::LineHeight
             ) || !result.properties.contains_key(&property))
         {
+            record(property, StyleOrigin::Theme);
             result.properties.insert(property, value);
         }
     }
@@ -61,26 +98,32 @@ pub fn resolve_style(
         result.properties.extend(
             role_style_values(theme, &role.0)
                 .into_iter()
+                .inspect(|(k, _)| record(*k, StyleOrigin::Role))
                 .map(|(key, value)| (key, resolve_theme_color_token(theme, value))),
         );
     }
     if state.contains(UiStyleState::DISABLED) {
+        record(UiStyleProperty::Background, StyleOrigin::State);
         result.properties.insert(
             UiStyleProperty::Background,
             UiStyleValue::Color(theme.disabled_surface),
         );
+        record(UiStyleProperty::Foreground, StyleOrigin::State);
         result.properties.insert(
             UiStyleProperty::Foreground,
             UiStyleValue::Color(theme.disabled),
         );
+        record(UiStyleProperty::BorderColor, StyleOrigin::State);
         result.properties.insert(
             UiStyleProperty::BorderColor,
             UiStyleValue::Color(theme.disabled_border),
         );
+        record(UiStyleProperty::Opacity, StyleOrigin::State);
         result.properties.insert(
             UiStyleProperty::Opacity,
             UiStyleValue::Scalar(nonnegative(theme.disabled_opacity).min(1.0)),
         );
+        record(UiStyleProperty::DisabledIconColor, StyleOrigin::State);
         result.properties.insert(
             UiStyleProperty::DisabledIconColor,
             UiStyleValue::Color(theme.disabled),
@@ -105,23 +148,27 @@ pub fn resolve_style(
             None
         };
         if let Some(background) = background {
+            record(UiStyleProperty::Background, StyleOrigin::State);
             result
                 .properties
                 .insert(UiStyleProperty::Background, UiStyleValue::Color(background));
         }
         if state.contains(UiStyleState::FOCUSED) || state.contains(UiStyleState::ACTIVE) {
+            record(UiStyleProperty::BorderColor, StyleOrigin::State);
             result.properties.insert(
                 UiStyleProperty::BorderColor,
                 UiStyleValue::Color(theme.focus),
             );
         }
         if state.contains(UiStyleState::CHECKED) {
+            record(UiStyleProperty::AccentColor, StyleOrigin::State);
             result.properties.insert(
                 UiStyleProperty::AccentColor,
                 UiStyleValue::Color(theme.accent),
             );
         }
         if state.contains(UiStyleState::ERROR) {
+            record(UiStyleProperty::BorderColor, StyleOrigin::State);
             result.properties.insert(
                 UiStyleProperty::BorderColor,
                 UiStyleValue::Color(theme.error),
@@ -136,11 +183,12 @@ pub fn resolve_style(
         .map(|(index, rule)| (rule.selector.specificity(), rule.priority, index, rule))
         .collect();
     matches.sort_by_key(|(specificity, priority, index, _)| (*specificity, *priority, *index));
-    for (_, _, _, rule) in matches {
+    for (_, _, index, rule) in matches {
         result.properties.extend(
             rule.declaration
                 .0
                 .iter()
+                .inspect(|(k, _)| record(**k, StyleOrigin::Rule(index)))
                 .map(|(key, value)| (*key, resolve_theme_color_token(theme, value.clone()))),
         );
     }
@@ -148,6 +196,7 @@ pub fn resolve_style(
         inline
             .0
             .iter()
+            .inspect(|(k, _)| record(**k, StyleOrigin::Inline))
             .map(|(key, value)| (*key, resolve_theme_color_token(theme, value.clone()))),
     );
     result

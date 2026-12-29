@@ -8,6 +8,7 @@ rust-version.workspace = true
 accesskit.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_platform = "=0.20.1"
 
 [lints]
 workspace = true

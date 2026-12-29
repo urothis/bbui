@@ -1178,3 +1178,51 @@ pub(super) fn numeric_group_escape_restores_every_selected_value_and_ends_captur
     assert!(matches!(requests[1], CursorCaptureRequest::End { target, .. } if target == first));
     assert_eq!(app.world().resource::<bbui_core::UiHistory>().undo_len(), 0);
 }
+
+#[test]
+fn filled_slider_centers_value_at_compact_and_tall_heights() {
+    for (height, font_size) in [(20., 12.), (32., 16.), (46., 22.)] {
+        let mut app = App::new();
+        app.add_plugins(WidgetPlugin);
+        app.world_mut().resource_mut::<Theme>().font_size = font_size;
+        let window = app.world_mut().spawn_empty().id();
+        let rect = UiRect::new(20., 30., 344., height);
+        let entity = app
+            .world_mut()
+            .spawn((
+                UiNode,
+                UiVisible(true),
+                UiEnabled(true),
+                UiRole("filled-slider".into()),
+                Slider::new(0.82, 0., 1., 0.01).unwrap(),
+                UiLayoutResult {
+                    window,
+                    rect,
+                    clip: None,
+                    z: 1,
+                    content_size: [rect.width, rect.height],
+                    dpi_scale: 1.,
+                },
+            ))
+            .id();
+        app.update();
+        let theme = app.world().resource::<Theme>().clone();
+        let width = measured_text_width(app.world_mut(), entity, "0.820", &theme);
+        let origin = app
+            .world()
+            .resource::<DisplayList>()
+            .widget_items()
+            .iter()
+            .find_map(|item| match &item.primitive {
+                Primitive::TextWrapped { text, origin, .. } if text == "0.820" => Some(*origin),
+                _ => None,
+            })
+            .expect("filled slider value");
+        assert_eq!(origin[0] + width * 0.5, rect.x + rect.width * 0.5);
+        let center = origin[1] + font_size * theme.line_height * 0.5;
+        assert!(
+            (center - (rect.y + height * 0.5)).abs() < 1.,
+            "{height}: {origin:?}"
+        );
+    }
+}

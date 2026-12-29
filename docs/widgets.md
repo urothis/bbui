@@ -185,7 +185,7 @@ Use `WidgetNode::combobox(Combobox::new(["Red", "Green", "Blue"]))` for a search
 
 ### Input groups
 
-`WidgetNode::input_group(value, placeholder, InputGroup::search().with_shortcut("⌘ K"))` mounts a regular `TextField` with a shared frame, icon, clear button and shortcut hint. The clear button is a separate accessible control: Tab to it and press Enter or Space, or click it, to clear the field. The shortcut is a visual hint; bind the actual shortcut in your application. The field's `TextBuffer` remains the source of edited text, and its text lane reserves space for the trailing controls. Use `.with_accessible_name("Search")` to label an icon-only field. See the [dark](visuals/examples/input-group-dark.png) and [light](visuals/examples/input-group-light.png) captures.
+`WidgetNode::input_group(value, placeholder, InputGroup::search().with_shortcut("⌘ K"))` mounts a regular `TextField` with a shared frame, icon, clear button and shortcut hint. The clear button is a separate accessible control: Tab to it and press Enter or Space, or click it, to clear the field. The shortcut is a visual hint; bind the actual shortcut in your application. The field's `TextDocument` is the source of edited text, and its text lane reserves space for the trailing controls. Use `.with_accessible_name("Search")` to label an icon-only field. See the [dark](visuals/examples/input-group-dark.png) and [light](visuals/examples/input-group-light.png) captures.
 
 ### Compact choice tabs
 

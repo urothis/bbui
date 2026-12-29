@@ -65,11 +65,25 @@ fn hover_button_status(world: &mut World, window: Entity, target: Entity) {
     button_status(world, target, status);
 }
 
+/// Keep pointer capture on the shaped text. Buttons supply only navigation and accessibility.
+#[derive(Debug)]
+pub(super) struct InlinePress {
+    link: Entity,
+    start: [f32; 2],
+}
+impl InlinePress {
+    fn inside_slop(&self, point: [f32; 2]) -> bool {
+        (self.start[0] - point[0]).hypot(self.start[1] - point[1]) < 4.
+    }
+}
+
 pub fn process_routed_widget_events(world: &mut World) {
+    selection::refresh(world);
     let events = world
         .get_resource::<UiRoutedEvents>()
         .map(|events| events.events.clone())
         .unwrap_or_default();
+    let mut released_links = HashMap::new();
     let mut suppress_checkbox_clicks = HashSet::new();
     let mut suppress_menu_clicks = HashSet::new();
     let mut suppress_color_ramp_clicks = HashSet::new();
@@ -79,7 +93,8 @@ pub fn process_routed_widget_events(world: &mut World) {
     let mut suppress_panel_clicks = HashSet::new();
     let mut emitted = Vec::new();
 
-    for event in events {
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.next() {
         if process_node_graph_event(world, &event, &mut emitted) {
             continue;
         }
@@ -133,7 +148,25 @@ pub fn process_routed_widget_events(world: &mut World) {
                     .get(&window)
                     .copied()
                     .unwrap_or_default();
-                place_text_caret(world, target, position, modifiers.shift);
+                let modifiers = match events.peek() {
+                    Some(UiRoutedEvent::PointerDownWithModifiers { modifiers, .. }) => *modifiers,
+                    _ => modifiers,
+                };
+                let link = crate::document::link_at(world, target, position);
+                let presses = &mut world.resource_mut::<WidgetInteractionState>().link_presses;
+                presses.remove(&window);
+                if let Some(link) = link.filter(|_| !modifiers.shift) {
+                    presses.insert(
+                        window,
+                        InlinePress {
+                            link,
+                            start: position,
+                        },
+                    );
+                }
+                if !selection::begin(world, window, target, position, modifiers.shift) {
+                    place_text_caret(world, target, position, modifiers.shift);
+                }
                 begin_color_ramp_pointer(world, window, target, position);
                 begin_hsv_color_pointer(world, window, target, position);
                 begin_curve_editor_pointer(world, window, target, position, modifiers);
@@ -205,7 +238,14 @@ pub fn process_routed_widget_events(world: &mut World) {
             } if dragging => {
                 update_menu_pointer(world, target, window, position, true);
                 // PointerDown positioned the selection anchor. A drag extends it even without Shift.
-                place_text_caret(world, target, position, true);
+                // Once the core drag threshold is crossed, returning to the link cannot activate it.
+                world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window);
+                if !selection::drag(world, window, target, position) {
+                    place_text_caret(world, target, position, true);
+                }
                 update_color_ramp_drag(world, window, position);
                 update_hsv_color_drag(world, window, position);
                 update_curve_editor_drag(world, window, position, delta);
@@ -231,6 +271,19 @@ pub fn process_routed_widget_events(world: &mut World) {
                 cancelled,
                 ..
             } => {
+                selection::release(world, window);
+                if let Some(press) = world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window)
+                    && !cancelled
+                {
+                    if press.inside_slop(position) {
+                        released_links.insert(window, press.link);
+                    } else {
+                        place_text_caret(world, target, position, true);
+                    }
+                }
                 release_pressed_button(world, window);
                 if !cancelled
                     && world
@@ -396,6 +449,11 @@ pub fn process_routed_widget_events(world: &mut World) {
                 }
             }
             UiRoutedEvent::PointerCancel { window, .. } => {
+                selection::release(world, window);
+                world
+                    .resource_mut::<WidgetInteractionState>()
+                    .link_presses
+                    .remove(&window);
                 release_pressed_button(world, window);
                 cancel_gestures(world, window, &mut emitted)
             }
@@ -410,6 +468,20 @@ pub fn process_routed_widget_events(world: &mut World) {
                 click_count,
                 position,
             } => {
+                let released = released_links.remove(&window);
+                if released.is_none()
+                    && selection::multi_click(world, window, target, position, click_count)
+                {
+                    continue;
+                }
+                let target = if let Some(link) = crate::document::link_at(world, target, position) {
+                    if Some(link) != released {
+                        continue;
+                    }
+                    link
+                } else {
+                    target
+                };
                 if let Some(owner) = popover_trigger_owner(world, target)
                     && let Some(panel) = world.get::<PopoverPanel>(owner)
                 {
@@ -567,7 +639,10 @@ pub fn process_routed_widget_events(world: &mut World) {
                 {
                     continue;
                 }
-                if pressed && !handle_menu_key(world, target, key, modifiers, &mut emitted) {
+                if pressed
+                    && !handle_menu_key(world, target, key, modifiers, &mut emitted)
+                    && !selection::shortcut(world, window, target, key, modifiers, &mut emitted)
+                {
                     handle_key(world, target, key, modifiers, &mut emitted);
                 }
                 if pressed
@@ -736,6 +811,8 @@ pub fn process_routed_widget_events(world: &mut World) {
             _ => {}
         }
     }
+    selection::advance_copy(world, &mut emitted);
+    selection::tick(world);
     publish_events(world, emitted);
 }
 

@@ -81,9 +81,7 @@ pub(super) fn distribute_flex(
     let available = [inner.width, inner.height];
     let mut items = Vec::with_capacity(children.len());
     for entity in children {
-        let child_style = world
-            .get::<UiLayoutNode>(*entity)
-            .copied()
+        let child_style = resolved_node(world, *entity)
             .unwrap_or_default()
             .sanitized();
         let item = world.get::<UiFlexItem>(*entity).copied();
@@ -91,6 +89,7 @@ pub(super) fn distribute_flex(
         let measured = measured_node_with_available(world, *entity, available, measurements);
         let main_length = item
             .and_then(|value| value.basis)
+            .map(|v| resolve_unit(world, *entity, v))
             .unwrap_or(axis_length(child_style.size, main_axis));
         let (basis, fill_weight) = resolve_length(main_length, main_extent, measured[main_axis]);
         let basis = constrain_dimension(

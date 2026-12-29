@@ -22,11 +22,7 @@ pub(super) fn distribute_linear(
     let mut main_sizes = Vec::with_capacity(children.len());
     let mut fill_weight = 0.0;
     for child in children {
-        let child_style = world
-            .get::<UiLayoutNode>(*child)
-            .copied()
-            .unwrap_or_default()
-            .sanitized();
+        let child_style = resolved_node(world, *child).unwrap_or_default().sanitized();
         let length = if horizontal {
             child_style.size.width
         } else {
@@ -43,10 +39,7 @@ pub(super) fn distribute_linear(
     let remaining = (main_extent - fixed_total).max(0.0);
     if fill_weight > 0.0 {
         for (index, child) in children.iter().enumerate() {
-            let child_style = world
-                .get::<UiLayoutNode>(*child)
-                .copied()
-                .unwrap_or_default();
+            let child_style = resolved_node(world, *child).unwrap_or_default();
             let length = if horizontal {
                 child_style.size.width
             } else {
@@ -70,11 +63,7 @@ pub(super) fn distribute_linear(
     cursor += start_offset;
     let mut output = Vec::with_capacity(children.len());
     for (index, child) in children.iter().enumerate() {
-        let child_style = world
-            .get::<UiLayoutNode>(*child)
-            .copied()
-            .unwrap_or_default()
-            .sanitized();
+        let child_style = resolved_node(world, *child).unwrap_or_default().sanitized();
         let measured =
             measured_node_with_available(world, *child, [inner.width, inner.height], measurements);
         let main = main_sizes[index];
@@ -85,13 +74,20 @@ pub(super) fn distribute_linear(
         };
         let cross_basis = if horizontal { measured[1] } else { measured[0] };
         let mut cross = resolve_length(cross_length, cross_extent, cross_basis).0;
-        if style.align_items == UiAlign::Stretch
+        let align = child_style.align_self.unwrap_or(style.align_items);
+        if cross_length == UiLength::Auto
+            && let Some(r) = child_style
+                .aspect_ratio
+                .filter(|r| r.is_finite() && *r > 0.)
+        {
+            cross = if horizontal { main / r } else { main * r };
+        } else if align == UiAlign::Stretch
             && matches!(cross_length, UiLength::Auto | UiLength::Fill(_))
         {
             cross = cross_extent;
         }
         cross = cross.min(cross_extent).max(0.0);
-        let cross_offset = match style.align_items {
+        let cross_offset = match align {
             UiAlign::Start | UiAlign::Stretch | UiAlign::Baseline => 0.0,
             UiAlign::Center => (cross_extent - cross) * 0.5,
             UiAlign::End => cross_extent - cross,
@@ -239,11 +235,7 @@ pub(super) fn align_child(
     slot: Rect,
     measurements: &mut MeasurementMap,
 ) -> Rect {
-    let style = world
-        .get::<UiLayoutNode>(entity)
-        .copied()
-        .unwrap_or_default()
-        .sanitized();
+    let style = resolved_node(world, entity).unwrap_or_default().sanitized();
     // A stretched child with an explicit height needs no intrinsic width:
     // placement uses the full slot width regardless of the measured value.
     if parent.align_items == UiAlign::Stretch
@@ -381,7 +373,9 @@ pub(super) fn constrain_dimension(value: f32, min: Option<f32>, max: Option<f32>
 
 pub(super) fn resolve_length(length: UiLength, available: f32, measured: f32) -> (f32, f32) {
     match length {
-        UiLength::Auto => (measured, 0.0),
+        UiLength::Em(_) | UiLength::Rem(_) | UiLength::Vh(_) | UiLength::Vw(_) | UiLength::Auto => {
+            (measured, 0.0)
+        }
         UiLength::Px(value) => (nonnegative(value), 0.0),
         UiLength::Percent(value) => (available * nonnegative(value), 0.0),
         UiLength::Fill(weight) => (0.0, nonnegative(weight)),
@@ -390,7 +384,11 @@ pub(super) fn resolve_length(length: UiLength, available: f32, measured: f32) ->
 
 pub(super) fn sanitize_length(length: UiLength) -> UiLength {
     match length {
-        UiLength::Auto => UiLength::Auto,
+        v @ (UiLength::Em(_)
+        | UiLength::Rem(_)
+        | UiLength::Vh(_)
+        | UiLength::Vw(_)
+        | UiLength::Auto) => v,
         UiLength::Px(value) => UiLength::Px(nonnegative(value)),
         UiLength::Percent(value) => UiLength::Percent(nonnegative(value)),
         UiLength::Fill(value) => UiLength::Fill(nonnegative(value)),

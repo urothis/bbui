@@ -235,6 +235,35 @@ pub(super) fn paint_text_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                     });
                 }
             }
+            if world.get::<UiReadOnly>(entity).is_some()
+                && let Some(layout) = world.get::<UiTextLayout>(entity)
+                && let Some(buffer) = world.get::<TextBuffer>(entity)
+                && (world
+                    .get::<crate::document::SelectableText>(entity)
+                    .is_some()
+                    || world
+                        .resource::<UiFocus>()
+                        .state(paint.layout.window)
+                        .is_some_and(|state| state.focused == Some(entity)))
+            {
+                for selection in layout.selection_rects(buffer.selection()) {
+                    if let Some(bounds) =
+                        Rect::new(selection.x, selection.y, selection.width, selection.height)
+                            .intersection(rect)
+                    {
+                        camera_items.push(item(
+                            clip,
+                            z,
+                            Primitive::RoundedRect {
+                                rect: bounds.into(),
+                                radius: 1.,
+                                color: theme.color(ThemeColorToken::TextSelectionOverlay),
+                            },
+                        ));
+                    }
+                }
+            }
+            let primitive = apply_runs(world, entity, base_theme, primitive);
             camera_items.push(item(clip, z, primitive));
             return true;
         }

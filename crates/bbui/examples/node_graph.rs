@@ -4,6 +4,9 @@
 //! and use middle-drag/wheel to pan and zoom. Ctrl+A, arrows, C, N, Delete,
 //! Ctrl+Z, and Ctrl+Y edit the graph.
 
+//! Pass `-- --colors` to open the three-node color example.
+#[path = "node_graph/material.rs"]
+mod material;
 use bbui::prelude::*;
 use bbui::widgets::{
     NodeCategory, NodeGraphTypeRegistry, NodeSocket, NodeTypeDefinition, SocketId, SocketType,
@@ -16,42 +19,15 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 
 fn sample_graph(registry: &NodeGraphTypeRegistry) -> Result<NodeGraph, String> {
-    let mut graph = NodeGraph::default();
-    let noise = graph.add_node_with_category(
-        "Noise Texture",
-        [55.0, 185.0],
-        vec![NodeSocket::output("Factor", SocketType::Float)],
-        NodeCategory::Texture,
-    );
-    let color = graph.add_node_with_category(
-        "Color Ramp",
-        [330.0, 165.0],
-        vec![
-            NodeSocket::input("Factor", SocketType::Float),
-            NodeSocket::output("Color", SocketType::Color),
-        ],
-        NodeCategory::Color,
-    );
-    let base_color = graph.add_node_with_category(
-        "Base Color",
-        [330.0, 390.0],
-        vec![NodeSocket::output("Color", SocketType::Color)],
-        NodeCategory::Color,
-    );
-    let mix = graph.add_node_with_category(
-        "Mix Color",
-        [625.0, 160.0],
-        vec![
-            NodeSocket::input("A", SocketType::Color),
-            NodeSocket::input("B", SocketType::Color),
-            NodeSocket::input("Factor", SocketType::Float),
-            NodeSocket::output("Color", SocketType::Color),
-        ],
-        NodeCategory::Converter,
-    );
+    let (mut graph, base_color, mix) = material::graph(registry)?;
+    let compact = std::env::args().any(|arg| arg == "--colors");
+    graph.pan = [if compact { -225. } else { -430. }, -18.];
+    if compact {
+        return Ok(graph);
+    }
     let output = graph.add_node_with_category(
         "Material Output",
-        [925.0, 270.0],
+        [1350.0, 215.0],
         vec![NodeSocket::input("Surface", SocketType::Color)],
         NodeCategory::Output,
     );
@@ -59,22 +35,19 @@ fn sample_graph(registry: &NodeGraphTypeRegistry) -> Result<NodeGraph, String> {
         registry,
         "example:bottom_mix",
         "Bottom Mix",
-        [625.0, 285.0],
+        [993.0, 454.0],
         serde_json::json!({"clamp": true}),
     )?;
     if let Some(node) = graph.nodes.iter_mut().find(|node| node.id == bottom_ports) {
-        node.size = [235.0, 180.0];
+        node.size = [226.0, 154.0];
     }
     let preview = graph.add_node_with_category(
         "Preview",
-        [925.0, 430.0],
+        [1350.0, 466.0],
         vec![NodeSocket::input("Color", SocketType::Color)],
         NodeCategory::Output,
     );
     for (from, from_socket, to, to_socket) in [
-        (noise, 0, color, 0),
-        (color, 1, mix, 0),
-        (base_color, 0, mix, 1),
         (mix, 3, output, 0),
         (base_color, 0, bottom_ports, 0),
         (bottom_ports, 1, preview, 0),
@@ -83,15 +56,17 @@ fn sample_graph(registry: &NodeGraphTypeRegistry) -> Result<NodeGraph, String> {
             .create_link_with_registry(registry, from, from_socket, to, to_socket)
             .map_err(|error| format!("sample graph link: {error:?}"))?;
     }
-    // Center the sample network inside the editor viewport while keeping its model coordinates
-    // independent from the current window and layout size.
-    graph.pan = [35.0, 45.0];
     Ok(graph)
 }
 
 fn setup(world: &mut World) {
+    material::theme(&mut world.resource_mut());
     {
         let mut registry = world.resource_mut::<NodeGraphTypeRegistry>();
+        if let Err(error) = material::register(&mut registry) {
+            eprintln!("material node types: {error}");
+            return;
+        }
         let tint = SocketType::custom("example:tint");
         if let Err(error) = registry.register(SocketTypeDefinition::new(
             "example:tint",
@@ -217,7 +192,7 @@ fn setup(world: &mut World) {
         return;
     };
     layout.size.width = UiLength::Px(1232.0);
-    layout.size.height = UiLength::Px(600.0);
+    layout.size.height = UiLength::Px(660.0);
     layout.clip_contents = true;
 }
 
@@ -241,7 +216,157 @@ fn main() {
         .add_systems(Startup, setup)
         .add_systems(
             Update,
+            material::evaluate.after(bbui_core::UiSystems::Widgets),
+        )
+        .add_systems(
+            Update,
             log_widget_events.after(bbui_core::UiSystems::Widgets),
         )
         .run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bbui::widgets::{
+        Checkbox, ColorRamp, HsvColorEditor, Slider, WidgetAction, WidgetActionKind as Action,
+        WidgetActionQueue,
+    };
+    use bbui_layout::UiLayoutResult;
+    use bevy::{asset::AssetPlugin, clipboard::ClipboardPlugin, input::InputPlugin};
+
+    fn click(app: &mut App, window: Entity, entity: Entity, offset: f32, time: f64) {
+        let rect = app.world().get::<UiLayoutResult>(entity).unwrap().rect;
+        for pressed in [true, false] {
+            app.world_mut()
+                .resource_mut::<bbui_core::UiInputQueue>()
+                .push(bbui_core::UiInputEvent::PointerButton {
+                    window,
+                    button: bbui_core::UiPointerButton::Primary,
+                    pressed,
+                    position: [rect.x + offset, rect.y + rect.height * 0.5],
+                    time_seconds: time + if pressed { 0. } else { 0.1 },
+                });
+            app.update();
+            tick(app);
+        }
+    }
+
+    fn tick(app: &mut App) {
+        for _ in 0..4 {
+            app.update();
+        }
+    }
+    fn control<T: Component>(world: &mut World) -> Entity {
+        world
+            .query_filtered::<Entity, With<T>>()
+            .single(world)
+            .unwrap()
+    }
+    fn edit(app: &mut App, target: Entity, action: Action) {
+        app.world_mut()
+            .resource_mut::<WidgetActionQueue>()
+            .push(WidgetAction::new(target, action));
+        tick(app);
+    }
+    fn result(app: &App, owner: Entity) -> serde_json::Value {
+        app.world().get::<NodeGraph>(owner).unwrap().nodes[2].sockets[3]
+            .value
+            .clone()
+            .unwrap()
+    }
+    #[test]
+    fn material_edits_follow_mounted_controls_and_connections() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .add_plugins(WindowPlugin {
+                primary_window: None,
+                ..default()
+            })
+            .add_plugins((ImagePlugin::default(), InputPlugin, ClipboardPlugin))
+            .add_plugins(BbuiPlugin)
+            .add_systems(
+                Update,
+                material::evaluate.after(bbui_core::UiSystems::Widgets),
+            );
+        let world = app.world_mut();
+        material::theme(&mut world.resource_mut());
+        material::register(&mut world.resource_mut()).unwrap();
+        let (graph, base, _) = material::graph(world.resource()).unwrap();
+        let window = world.spawn(Window::default()).id();
+        let owner = WidgetTree::new(
+            WidgetNode::node_graph("", graph)
+                .with_width(UiLength::Px(1280.))
+                .with_height(UiLength::Px(680.)),
+        )
+        .spawn(world, None)
+        .unwrap();
+        world.entity_mut(owner).insert(UiLayoutRoot::new(
+            window,
+            Rect::new(0., 0., 1280., 680.),
+            1.,
+        ));
+        tick(&mut app);
+        let hsv = control::<HsvColorEditor>(app.world_mut());
+        let start = app.world().get::<UiLayoutResult>(hsv).unwrap().rect;
+        let old = result(&app, owner);
+        edit(&mut app, hsv, Action::HsvColorSetHex("#FF0000FF".into()));
+        let red = result(&app, owner);
+        assert_ne!(old, red);
+        let ramp = control::<ColorRamp>(app.world_mut());
+        edit(
+            &mut app,
+            ramp,
+            Action::ColorRampSetChannel {
+                channel: bbui::widgets::ColorChannel::Green,
+                value: 0.9,
+            },
+        );
+        let green = result(&app, owner);
+        assert_ne!(red, green);
+        let swap = control::<Checkbox>(app.world_mut());
+        click(&mut app, window, swap, 9., 1.);
+        assert_ne!(green, result(&app, owner));
+        let factor = app
+            .world_mut()
+            .query::<(Entity, &Slider, &UiLayoutResult)>()
+            .iter(app.world())
+            .max_by_key(|(_, _, l)| l.rect.x as i32)
+            .unwrap()
+            .0;
+        click(&mut app, window, factor, 1., 2.);
+        assert_eq!(result(&app, owner), serde_json::json!([1., 0., 0., 1.]));
+        app.world_mut()
+            .get_mut::<NodeGraph>(owner)
+            .unwrap()
+            .pan_by([25., 10.]);
+        tick(&mut app);
+        assert_eq!(
+            app.world().get::<UiLayoutResult>(hsv).unwrap().rect.x,
+            start.x + 25.
+        );
+        {
+            let mut graph = app.world_mut().get_mut::<NodeGraph>(owner).unwrap();
+            graph.select(base, false);
+            graph.toggle_selected_collapsed();
+        }
+        tick(&mut app);
+        assert!(app.world().get::<HsvColorEditor>(hsv).is_none());
+        app.world_mut()
+            .get_mut::<NodeGraph>(owner)
+            .unwrap()
+            .toggle_selected_collapsed();
+        tick(&mut app);
+        let restored = control::<HsvColorEditor>(app.world_mut());
+        assert_eq!(
+            app.world().get::<HsvColorEditor>(restored).unwrap().hex(),
+            "#FF0000FF"
+        );
+        let mut graph = app.world_mut().get_mut::<NodeGraph>(owner).unwrap();
+        let link = graph.links[0].id;
+        graph.remove_link(link);
+        tick(&mut app);
+        assert_eq!(result(&app, owner), serde_json::json!([0., 0., 0., 1.]));
+    }
 }

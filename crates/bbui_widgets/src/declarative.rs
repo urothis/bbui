@@ -15,9 +15,9 @@ use bbui_style::{
     UiThemeScope,
 };
 use bbui_text::{
-    TextBuffer, UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter,
-    UiTextLayout,
+    UiExternalClipboard, UiFontAsset, UiFontFace, UiMultiline, UiSubmitOnEnter, UiTextLayout,
 };
+use bbui_text_internal::TextBuffer;
 use bevy_ecs::prelude::{Changed, Component, Entity, Or, Query, ResMut, With, World};
 use bevy_text::LetterSpacing;
 use std::path::PathBuf;
@@ -38,8 +38,8 @@ pub use registered::{RegisteredWidget, WidgetDefinition, WidgetPaintOwner, Widge
 mod attachment;
 pub use attachment::WidgetAttachment;
 
+mod fluent;
 mod model;
-pub(crate) use model::IntrinsicLabelText;
 pub use model::*;
 mod tree;
 pub use tree::*;
@@ -50,6 +50,7 @@ use mount::*;
 
 mod reconcile;
 use reconcile::*;
+pub(crate) use reconcile::{refresh_blocks, refresh_children, refresh_link_targets};
 
 pub(crate) fn remove_widget_subtree(world: &mut World, entity: Entity) {
     remove_subtree(world, entity);

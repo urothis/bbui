@@ -13,9 +13,81 @@ use view::{N, Skin, art, box_of, row, text};
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let mut items = Vec::new();
     match id {
+        "selection-identity"=>items.extend(s.anchors.view(c,w)),
+        "live-layout" => {
+            let size = if s.scale_up { 24. } else { 15. };
+            items.push(text("Relative widths", 18., c.fg).bold());
+            for (caption, length, tint) in [
+                ("36 vw", UiUnits::vw(36.), c.accent),
+                (
+                    "16 em",
+                    UiUnits::em(16.),
+                    bbui_style::Rgba(0.52, 0.65, 1., 1.),
+                ),
+                (
+                    "18 rem",
+                    UiUnits::rem(18.),
+                    bbui_style::Rgba(0.92, 0.62, 0.39, 1.),
+                ),
+            ] {
+                let bar = box_of([], tint, 0.)
+                    .text_size(size)
+                    .with_height(Px(16.))
+                    .clamp_width(0., length, (w - 132.).max(1.));
+                items.push(row([text(caption, 15., c.fg).with_width(Px(72.)), bar]));
+            }
+            items.push(text("Select across styles", 18., c.fg).bold());
+            let g = Stroke::plain(UiKeyCode::Character('g'));
+            let sample = concat!(
+                "From **bold type** to *italics*, then `inline code` and ~~deleted words~~.\n\n",
+                "Select across paragraphs, including **café** and **β**."
+            );
+            let context = KeyContext::new("live-layout")
+                .with_timeout(std::time::Duration::from_millis(1200))
+                .bind([g, g], "scale");
+            items.push(
+                Markdown::new(sample)
+                    .view(w).with_height(Px(92.))
+                    .with_key("live-selection")
+                    .with_component(context),
+            );
+            items.push(text("Keyboard shortcut", 18., c.fg).bold());
+            items.push(view::prose(
+                "Focus the text above and press G twice within 1.2 seconds to change the local font size.",
+                c.muted,
+            ));
+            let state = if s.waiting {
+                "G    ›    Waiting for the second G…"
+            } else if s.timed_out {
+                "Time expired    ·    Press G to try again"
+            } else if s.scale_up {
+                "G  G    ·    Local font enlarged to 24 px"
+            } else {
+                "Ready    ·    Local font 15 px"
+            };
+            items.push(box_of([text(state, 15., c.accent)], c.bg, 12.).with_width(Fill(1.)));
+        }
+        "foundations" => {
+            items.push(
+                N::element(Signal(12))
+                    .with_key("signal")
+                    .with_width(Fill(1.)),
+            );
+            items.push(
+                s.list.view(|&i| {
+                    let mut row = vec![N::label(format!("Entry {:05}", i + 1)).bold()];
+                    if i.is_multiple_of(3) {
+                        row.push(N::wrapped_label("This entry adds a second line. Resize the window to remeasure the visible rows.").muted().text_sm());
+                    }
+                    N::column(row).p(2).gap(1)
+                })
+                    .with_key("demo-list")
+                    .with_height(Px(285.)),
+            );
+        }
         "selection-surface" => items.push(
-            Markdown::new("**BBUI** keeps the original text available for selection and copying.")
-                .selectable(86.),
+            Markdown::new("**BBUI** keeps the original text available for [selection](live-layout.md) and copying.")
+                .view(w).with_height(Px(86.)),
         ),
         "assistant" => {
             items.push(view::prose(
@@ -252,7 +324,7 @@ pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text:
         parent_id: None,
         parts: vec![chat::MessagePart {
             id: chat::PartId(seq),
-            content: chat::PartContent::Text(text),
+            content: chat::PartContent::Text(text.into()),
         }],
     };
     if let Err(e) = view.apply(chat::ConversationInput::Update(chat::ConversationUpdate {
@@ -282,5 +354,217 @@ pub fn mount_terminal(world: &mut World) {
                 14.,
             ),
         ));
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal(u32);
+impl bbui::widgets::Element for Signal {
+    fn measure(&self) -> [f32; 2] {
+        [240., 52.]
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn event(&mut self, event: &bbui_core::UiRoutedEvent) {
+        use bbui_core::UiRoutedEvent::*;
+        if matches!(
+            event,
+            Click { .. }
+                | Key {
+                    key: UiKeyCode::Enter,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
+        ) {
+            self.0 = self.0 % 20 + 1;
+        }
+    }
+    fn paint(&self, b: Rect, theme: &Theme) -> Vec<bbui::render::Primitive> {
+        let step = b.width / 20.;
+        (0..20)
+            .map(|i| {
+                let h = b.height * (0.25 + 0.75 * i as f32 / 19.);
+                bbui::render::Primitive::RoundedRect {
+                    rect: Rect::new(b.x + i as f32 * step, b.y + b.height - h, step * 0.81, h)
+                        .into(),
+                    radius: 3.,
+                    color: if i < self.0 {
+                        theme.accent
+                    } else {
+                        let mut inactive = theme.text_muted;
+                        inactive.3 = 0.35;
+                        inactive
+                    },
+                }
+            })
+            .collect()
+    }
+}
+
+pub struct AnchorDemo {
+    pub list: VirtualList<&'static str>,
+    line: TextDocument,
+    status: &'static str,
+}
+impl AnchorDemo {
+    const COPY: &'static str = "Ready    ";
+    const LINE: &'static str = "Ready    Ready    Ready";
+    pub fn new() -> Self {
+        Self {
+            list: VirtualList::items(["compiler", "renderer", "assets"], 60.).with_key(|key| *key),
+            line: TextDocument::new(Self::LINE),
+            status: "Select a word to begin",
+        }
+    }
+    pub fn apply(&mut self, world: &mut World, action: &str) -> bool {
+        const EXTRA: [&str; 12] = [
+            "Shaders", "Fonts", "Icons", "Audio", "Textures", "Meshes", "Network", "Scripts",
+            "Scenes", "Effects", "Styles", "Logs",
+        ];
+        if action == "toggle" {
+            if self.list.len() == 3 {
+                for name in EXTRA {
+                    self.list.insert(self.list.len(), name);
+                }
+                self.list.move_row(
+                    self.list.position("renderer").unwrap_or(1),
+                    self.list.len() - 1,
+                );
+                self.status = "Renderer is offscreen · row 15 of 15";
+            } else {
+                self.list.move_row(self.list.len() - 1, 1);
+                while self.list.len() > 3 {
+                    self.list.remove(self.list.len() - 1);
+                }
+                self.status = "Renderer remounted · selection restored";
+            }
+            self.list.scroll_to(0);
+            return true;
+        }
+        if action == "move" && self.list.len() == 3 {
+            self.list.move_row(2, 0);
+            self.status = match self.list.position("renderer") {
+                Some(0) => "Renderer moved to row 1 of 3",
+                Some(1) => "Renderer moved to row 2 of 3",
+                _ => "Renderer moved to row 3 of 3",
+            };
+            return true;
+        }
+        let line = self.line.text();
+        let offscreen = keyed(world, "renderer-line").is_none();
+        let (end, insert, status) = match action {
+            "insert" if line.starts_with("Ready") && line.len() < 60 => (
+                0,
+                Self::COPY,
+                if offscreen {
+                    "Inserted “Ready” while Renderer was unmounted"
+                } else {
+                    "Inserted an identical word at the start"
+                },
+            ),
+            "delete" if line.starts_with(Self::COPY) => {
+                (Self::COPY.len(), "", "Deleted the first word")
+            }
+            "replace" => (
+                line.len(),
+                Self::LINE,
+                "Replaced the whole line and cleared the selection",
+            ),
+            _ => return false,
+        };
+        if self
+            .line
+            .apply_edits(&[TextEdit::new(TextRange::new(0, end), insert)])
+            .is_ok()
+        {
+            self.status = status;
+            true
+        } else {
+            false
+        }
+    }
+    fn view(&self, c: &Skin, w: f32) -> Vec<N> {
+        let line = self.line.clone();
+        let colors = (c.muted, c.accent, c.fg, c.selected, c.bg);
+        let list = self.list.view(move |&key| {
+            let (caption, value, color) = match key {
+                "compiler" => ("Compiler", "Compiled  ·  183 modules", colors.0),
+                "renderer" => ("Renderer", "", colors.1),
+                "assets" => ("Assets", "Loaded  ·  42 textures", colors.0),
+                name => (name, "Cached", colors.0),
+            };
+            let heading = text(caption, 16., color).bold().with_width(Px(115.));
+            let value = if key == "renderer" {
+                N::document(&line).with_style(view::style(
+                    colors.2,
+                    bbui_style::Rgba(0., 0., 0., 0.),
+                    17.,
+                    0.,
+                ))
+            } else {
+                text(value, 17., colors.2)
+            }
+            .with_width(Fill(1.))
+            .with_key(format!("{key}-line"));
+            let inner = if w > 540. {
+                row([heading, value])
+            } else {
+                N::column([heading, value]).with_gap(4.)
+            };
+            box_of(
+                [inner],
+                if key == "renderer" {
+                    colors.3
+                } else {
+                    colors.4
+                },
+                14.,
+            )
+            .with_width(Fill(1.))
+        });
+        let mut context = KeyContext::new("selection-demo");
+        let mut keys = Vec::new();
+        for (key, action, caption) in [
+            ('i', "insert", "Insert"),
+            ('m', "move", "Move row"),
+            ('d', "delete", "Delete"),
+            ('r', "replace", "Replace"),
+            (
+                'v',
+                "toggle",
+                if self.list.len() == 3 {
+                    "Move offscreen"
+                } else {
+                    "Bring back"
+                },
+            ),
+        ] {
+            context = context.bind([Stroke::plain(UiKeyCode::Character(key))], action);
+            keys.push(row([
+                box_of(
+                    [text(key.to_ascii_uppercase().to_string(), 15., c.accent).bold()],
+                    c.bg,
+                    7.,
+                ),
+                text(caption, 14., c.fg),
+            ]));
+        }
+        vec![
+            row([
+                text("BUILD LOG", 14., c.accent).bold(),
+                N::label("").with_width(Fill(1.)),
+                text(self.status, 15., c.muted),
+            ]),
+            list.with_component(context)
+                .with_key("anchor-list")
+                .with_height(Px(if w > 540. { 150. } else { 246. })),
+            if w > 760. {
+                row(keys).with_gap(16.)
+            } else {
+                N::column(keys)
+            },
+        ]
     }
 }

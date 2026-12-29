@@ -440,6 +440,68 @@ pub(super) fn reconcile_node(
         }
     }
 
+    reconcile_children(world, entity, node)
+}
+
+pub(crate) fn refresh_children(
+    world: &mut World,
+    entity: Entity,
+    node: &WidgetNode,
+) -> Result<Entity, WidgetTreeError> {
+    preflight_reconcile(world, entity, node)?;
+    reconcile_children(world, entity, node)
+}
+fn reconcile_children(
+    world: &mut World,
+    entity: Entity,
+    node: &WidgetNode,
+) -> Result<Entity, WidgetTreeError> {
+    reconcile_child_slice(world, entity, &node.children, 0)
+}
+
+/// A parser checkpoint owns the prefix. In the common append case
+/// only the final paragraph needs reconciliation, without copying siblings.
+pub(crate) fn refresh_blocks(
+    world: &mut World,
+    root: Entity,
+    first: usize,
+    blocks: &[WidgetNode],
+    isolated: bool,
+) -> Result<Entity, WidgetTreeError> {
+    if let [block] = blocks
+        && let Some(children) = world.get::<UiChildren>(root)
+        && (isolated || children.0.len() == first + 1)
+        && let Some(&last) = children.0.get(first)
+        && world
+            .get::<WidgetElement>(last)
+            .is_some_and(|old| old.spec.same_kind(&block.spec))
+        && world.get::<UiKey>(last).map(|key| &key.0) == block.key.as_ref()
+    {
+        preflight_reconcile(world, last, block)?;
+        reconcile_node(world, last, block)?;
+        return Ok(root);
+    }
+    if isolated {
+        return Err(WidgetTreeError::MissingRoot);
+    }
+    reconcile_child_slice(world, root, blocks, first)
+}
+
+// Keep the live text projection at the start of a linked paragraph.
+pub(crate) fn refresh_link_targets(
+    world: &mut World,
+    root: Entity,
+    targets: Vec<WidgetNode>,
+) -> Result<Entity, WidgetTreeError> {
+    reconcile_child_slice(world, root, &targets, 1)
+}
+
+fn reconcile_child_slice(
+    world: &mut World,
+    entity: Entity,
+    declarations: &[WidgetNode],
+    preserve: usize,
+) -> Result<Entity, WidgetTreeError> {
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {
@@ -450,15 +512,20 @@ pub(super) fn reconcile_node(
                 .filter(|child| world.get::<WidgetElement>(*child).is_some())
                 .collect()
         });
+    if old_children.len() < preserve {
+        return Err(WidgetTreeError::MissingRoot);
+    }
+    let mut ordered = Vec::with_capacity(preserve + declarations.len());
+    ordered.extend_from_slice(&old_children[..preserve]);
+    let old_children = &old_children[preserve..];
     let mut keyed = HashMap::new();
-    for child in &old_children {
+    for child in old_children {
         if let Some(key) = world.get::<UiKey>(*child) {
             keyed.insert(key.0.clone(), *child);
         }
     }
     let mut used = HashSet::new();
-    let mut ordered = Vec::with_capacity(node.children.len());
-    for (index, declaration) in node.children.iter().enumerate() {
+    for (index, declaration) in declarations.iter().enumerate() {
         let existing = declaration
             .key
             .as_ref()
@@ -487,8 +554,8 @@ pub(super) fn reconcile_node(
         }
         ordered.push(child);
     }
-    for old in old_children {
-        if !ordered.contains(&old) {
+    for &old in old_children {
+        if !used.contains(&old) {
             remove_subtree(world, old);
         }
     }

@@ -2,7 +2,7 @@
 
 use super::*;
 use bbui_core::{UiAccessibleName, UiChildren, UiKey};
-use bbui_widgets::Label;
+use bbui_text::TextDocument;
 use bevy_ecs::{entity::Entity, world::World};
 use std::collections::HashMap;
 
@@ -124,8 +124,8 @@ impl LevelBarsHandle {
                     .is_none_or(|current| current.0 != value_text)
                 || (options.show_values
                     && (world
-                        .get::<Label>(entity)
-                        .is_none_or(|label| label.text != format!("{:.0}", column.value))
+                        .get::<TextDocument>(entity)
+                        .is_none_or(|label| label.text() != format!("{:.0}", column.value))
                         || world.get::<LabelPaintColor>(entity)
                             != Some(&LabelPaintColor(resolved.color))))
             {
@@ -184,7 +184,7 @@ impl LevelBarsHandle {
             || world.get::<UiAccessibleName>(column.entity).is_none()
             || world.get::<MeterValueText>(column.entity).is_none()
             || (self.show_values
-                && (world.get::<Label>(column.entity).is_none()
+                && (world.get::<TextDocument>(column.entity).is_none()
                     || world.get::<LabelPaintColor>(column.entity).is_none()))
             || column.label.as_ref().is_some_and(|(key, entity)| {
                 world
@@ -242,10 +242,10 @@ impl LevelBarsHandle {
         }
         if self.show_values {
             let displayed = format!("{value:.0}");
-            if let Some(mut label) = world.get_mut::<Label>(column.entity)
-                && label.text != displayed
+            if let Some(label) = world.get::<TextDocument>(column.entity)
+                && label.text() != displayed
             {
-                label.text = displayed;
+                label.set_text(displayed);
             }
             if let Some(mut paint_color) = world.get_mut::<LabelPaintColor>(column.entity)
                 && paint_color.0 != resolved.color
@@ -337,7 +337,10 @@ mod tests {
         );
         assert_eq!(world.get::<MeterValue>(second).copied(), second_before);
         assert_eq!(
-            world.get::<Label>(first).map(|label| label.text.as_str()),
+            world
+                .get::<TextDocument>(first)
+                .map(TextDocument::text)
+                .as_deref(),
             Some("70")
         );
         assert_eq!(
@@ -415,7 +418,7 @@ mod tests {
         let mut handle = LevelBarsHandle::bind(&world, root, &columns, &options, &theme, &visuals)
             .expect("bound bars");
         let value_entity = handle.columns[0].entity;
-        assert!(world.get::<Label>(value_entity).is_none());
+        assert!(world.get::<TextDocument>(value_entity).is_none());
         assert_eq!(handle.set_value(&mut world, 0, 150.0), Ok(true));
         assert_eq!(
             world

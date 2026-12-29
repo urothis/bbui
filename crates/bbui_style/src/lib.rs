@@ -111,6 +111,7 @@ impl Plugin for StylePlugin {
             UiStyleState,
             UiEnabled,
             UiInlineStyle,
+            UiStateStyles,
             UiAutoAnimations,
             UiBaseLayoutNode,
             UiLayoutNode,
@@ -241,7 +242,8 @@ pub use motion::style_motion_binding;
 use motion::*;
 
 mod resolve;
-pub use resolve::resolve_style;
+pub use resolution::style_origins;
+pub use resolve::{StyleOrigin, resolve_style};
 
 mod layout_apply;
 use layout_apply::*;

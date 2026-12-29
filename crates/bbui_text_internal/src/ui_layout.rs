@@ -332,7 +332,7 @@ fn settle_text_cursor(world: &mut World) {
 
 /// Text drawing and editing state shared by layout, widgets, and paint.
 ///
-/// Add this to an entity with a [`TextBuffer`]. BBUI shapes the visible text
+/// Add this to an entity with [`crate::TextDocument::bind_editor`]. BBUI shapes the visible text
 /// using Bevy's text pipeline, stores the shared [`TextLayout`], and publishes
 /// absolute logical-pixel caret/selection geometry. `prefix` supports widgets
 /// that paint a label before their editable value; `placeholder` is drawn only
@@ -460,6 +460,21 @@ impl UiTextLayout {
             .map(|_| self.display_text.as_str())
     }
 
+    pub fn range_rects(&self, range: Range<usize>) -> Vec<TextRect> {
+        let (Some(layout), Some(origin)) = (&self.text_layout, self.text_origin) else {
+            return vec![];
+        };
+        if self.display_text.get(range.clone()).is_none() {
+            return vec![];
+        }
+        let mut rects = layout.selection_rects(range);
+        for rect in &mut rects {
+            scale_rect(rect, 1. / self.layout_scale_factor());
+            translate(rect, origin);
+        }
+        rects
+    }
+
     pub fn text_origin(&self) -> Option<[f32; 2]> {
         self.text_origin
     }
@@ -494,6 +509,7 @@ impl UiTextLayout {
     }
 
     /// Place or extend a buffer selection at a logical window point.
+    #[doc(hidden)]
     pub fn place_caret(&self, buffer: &mut TextBuffer, position: [f32; 2], extend: bool) -> bool {
         let Some(position) = self.hit_test_caret(position) else {
             return false;
@@ -505,6 +521,7 @@ impl UiTextLayout {
     /// preferred horizontal position across repeated Up/Down keys. Returns
     /// `None` when the text has not been shaped yet, allowing callers to use
     /// logical newline navigation until geometry is available.
+    #[doc(hidden)]
     pub fn move_caret_visual_line(
         &mut self,
         buffer: &mut TextBuffer,
@@ -558,6 +575,7 @@ impl UiTextLayout {
 
     /// Move to the start or end of the shaped visual line containing the
     /// caret. This respects soft wrapping as well as explicit newlines.
+    #[doc(hidden)]
     pub fn move_caret_visual_line_edge(
         &mut self,
         buffer: &mut TextBuffer,
@@ -582,6 +600,7 @@ impl UiTextLayout {
 
     /// Move left or right through the shaped visual caret order, including the
     /// two visual positions at a soft-wrap boundary.
+    #[doc(hidden)]
     pub fn move_caret_visual_horizontal(
         &mut self,
         buffer: &mut TextBuffer,
@@ -635,6 +654,7 @@ impl UiTextLayout {
     }
 
     /// Caret geometry in absolute logical window pixels.
+    #[doc(hidden)]
     pub fn caret_rect(&self, buffer: &TextBuffer) -> Option<TextRect> {
         let layout = self.text_layout.as_ref()?;
         let origin = self.text_origin?;
@@ -648,25 +668,13 @@ impl UiTextLayout {
     }
 
     /// Selection geometry in absolute logical window pixels.
-    pub fn selection_rects(&self, buffer: &TextBuffer) -> Vec<TextRect> {
-        let (Some(layout), Some(origin)) = (&self.text_layout, self.text_origin) else {
-            return Vec::new();
-        };
-        if self.preedit_range.is_some() {
-            return Vec::new();
-        }
-        let range = buffer.selection();
-        if range.is_empty() {
+    pub fn selection_rects(&self, range: TextRange) -> Vec<TextRect> {
+        if self.preedit_range.is_some() || range.is_empty() {
             return Vec::new();
         }
         let start = self.prefix_bytes + range.start.min(self.value_len);
         let end = self.prefix_bytes + range.end.min(self.value_len);
-        let mut rects = layout.selection_rects(start..end);
-        for rect in &mut rects {
-            scale_rect(rect, 1.0 / self.layout_scale_factor());
-            translate(rect, origin);
-        }
-        rects
+        self.range_rects(start..end)
     }
 
     /// Logical window rectangles occupied by the active IME preedit text.
@@ -804,6 +812,7 @@ impl UiTextLayout {
 
     fn cache_key(&self, text: &str, width: f32, context: ShapeContext) -> ShapeKey {
         ShapeKey {
+            runs: Default::default(),
             text: text.to_owned(),
             width,
             font: context.font,
@@ -833,6 +842,7 @@ impl UiTextLayout {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ShapeKey {
+    runs: crate::UiTextRuns,
     text: String,
     width: f32,
     font: TextFont,

@@ -3,7 +3,8 @@
 use crate::{Dropdown, TextField};
 use bbui_core::{UiFocusable, UiTabIndex};
 use bbui_layout::{UiLayoutNode, UiLength, UiWheelHandled};
-use bbui_text::{TextBuffer, UiExternalClipboard, UiTextLayout};
+use bbui_text::{UiExternalClipboard, UiTextLayout};
+use bbui_text_internal::TextBuffer;
 use bevy_ecs::prelude::{Changed, Component, Or, With};
 use bevy_ecs::prelude::{Entity, World};
 
@@ -35,7 +36,7 @@ impl crate::WidgetDefinition for Combobox {
             self.clone(),
             Dropdown::new(self.options.clone(), None),
             field,
-            TextBuffer::new(""),
+            bbui_text::TextDocument::editor_bundle(""),
             UiExternalClipboard,
             layout,
             UiWheelHandled,

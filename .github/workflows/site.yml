@@ -1,26 +1,75 @@
 name: Publish BBUI documentation
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency: github-pages
+concurrency:
+  group: site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
+  browser-selection:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.99.0
           targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Prepare Chromium and software Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-vulkan-drivers
+          google-chrome --version
+          npm install --prefix target/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
       - run: scripts/build_site.sh
-      - uses: actions/upload-pages-artifact@v3
+      - name: Test the released WASM in Chrome
+        env:
+          BBUI_SWIFTSHADER: "1"
+        run: |
+          mkdir -p target/browser/www
+          ln -s "$PWD/web/site" target/browser/www/bbui
+          export SITE_URL=http://127.0.0.1:8166/bbui/
+          python3 -m http.server 8166 --bind 127.0.0.1 --directory target/browser/www >target/browser/http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$SITE_URL" >/dev/null
+          export NODE_PATH="$PWD/target/browser/node_modules"
+          for mode in keyboard continuous interactions links anchors; do
+            xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
+          done
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-selection-failure
+          path: |
+            target/browser/http.log
+            target/continuous/
+            target/anchors/
+            target/interactions/
+            target/link-selection/
+            target/browser/failure.png
+      - name: Package the tested site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: web/site
+
   publish:
-    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: browser-selection
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -28,5 +77,5 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: publish

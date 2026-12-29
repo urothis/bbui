@@ -65,7 +65,7 @@ pub fn measure_text_intrinsics(world: &mut World) {
                             target.entity,
                             text_layout.font(theme, computed_style.as_ref()),
                         );
-                        let key = text_layout.cache_key(
+                        let mut key = text_layout.cache_key(
                             &display_text,
                             max_width,
                             ShapeContext {
@@ -76,6 +76,9 @@ pub fn measure_text_intrinsics(world: &mut World) {
                                 viewport_size: viewport,
                             },
                         );
+                        if let Some(runs) = world.get::<crate::UiTextRuns>(target.entity) {
+                            key.runs = runs.clone();
+                        }
                         let minimum = if caption.is_some_and(|c| c.inset.is_none()) {
                             theme.control_height
                         } else {
@@ -99,10 +102,11 @@ pub fn measure_text_intrinsics(world: &mut World) {
                             sync_baseline(world, target.entity, &text_layout, scale_factor);
                             continue;
                         }
-                        let shaped = TextLayout::shape_with_bevy_config(
+                        let shaped = TextLayout::shape_runs(
                             &display_text,
                             max_width,
                             UiTextLayout::config(&key),
+                            &key.runs,
                             &mut pipeline,
                             &fonts,
                             &mut font_cx,

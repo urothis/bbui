@@ -1,7 +1,7 @@
 //! An interactive engineering panel. Native controls own their current values.
 use super::*;
 use bbui_lcars::Direction;
-use bbui_widgets::{Button, Label, OptionValues, RangeSlider, Slider};
+use bbui_widgets::{Button, OptionValues, RangeSlider, Slider};
 
 #[derive(Component, Clone, Debug, PartialEq)]
 struct Feedback;
@@ -165,9 +165,9 @@ pub(super) fn feedback(world: &mut World) -> Result {
     });
     if let Some(text) = message {
         world
-            .query_filtered::<&mut Label, With<Feedback>>()
-            .single_mut(world)?
-            .text = text;
+            .query_filtered::<&bbui_text::TextDocument, With<Feedback>>()
+            .single(world)?
+            .set_text(text);
     }
     Ok(())
 }
@@ -241,9 +241,9 @@ mod tests {
             feedback(&mut world)?;
             assert_eq!(
                 world
-                    .query_filtered::<&Label, With<Feedback>>()
+                    .query_filtered::<&bbui_text::TextDocument, With<Feedback>>()
                     .single(&world)?
-                    .text,
+                    .text(),
                 expected
             );
         }

@@ -2,7 +2,7 @@
 
 use bbui::prelude::*;
 use bbui::widgets::{
-    Dropdown, EditorChrome, IconButton, Label, MenuEntry, Panel, PanelGroup, Progress, WidgetEvent,
+    Dropdown, EditorChrome, IconButton, MenuEntry, Panel, PanelGroup, Progress, WidgetEvent,
     WidgetNode,
 };
 use bbui_layout::{Rect, UiEdges};

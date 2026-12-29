@@ -264,3 +264,116 @@ pub(super) fn text_area_uses_shared_shape_for_caret_paint_and_scrolling() {
         .clear();
     app.update();
 }
+
+#[test]
+fn wrapped_link_shares_selection_capture_and_keeps_keyboard_activation() {
+    let mut app = App::new();
+    app.add_plugins((bbui_style::StylePlugin, bbui_text::TextPlugin, WidgetPlugin));
+    app.init_resource::<UiFocus>();
+    app.world_mut()
+        .resource_mut::<bevy_asset::Assets<bevy_text::Font>>()
+        .insert(
+            bevy_asset::AssetId::default(),
+            bevy_text::Font::from_bytes(bbui_text::UI_DEFAULT_FONT_DATA.to_vec()),
+        )
+        .unwrap();
+    let window = app.world_mut().spawn_empty().id();
+    let root = WidgetTree::new(
+        crate::RichText::new()
+            .text("A ")
+            .link("wrapped guide across lines", "guide")
+            .text(" end")
+            .view(100.),
+    )
+    .spawn(app.world_mut(), None)
+    .unwrap();
+    let children = &app.world().get::<UiChildren>(root).unwrap().0;
+    let (target, link) = (children[0], children[1]);
+    assert!(
+        app.world()
+            .get::<bbui_core::UiHitTestExclude>(link)
+            .is_some()
+    );
+    assert!(app.world().get::<UiFocusable>(link).is_some());
+    app.world_mut().entity_mut(target).insert(UiLayoutResult {
+        window,
+        rect: UiRect::new(0., 0., 100., 160.),
+        clip: None,
+        z: 0,
+        content_size: [100., 160.],
+        dpi_scale: 1.,
+    });
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = Some(target);
+    app.update();
+    bbui_text::update_text_layouts(app.world_mut());
+    let layout = app.world().get::<UiTextLayout>(target).unwrap();
+    let rects = layout.range_rects(2..2 + "wrapped guide across lines".len());
+    assert!(rects.len() > 1);
+    let point = |index: usize| [rects[index].x + 3., rects[index].y + 5.];
+    let start = point(0);
+    let end = point(1);
+    let button = UiPointerButton::Primary;
+    let send = |app: &mut App, events: Vec<UiRoutedEvent>| {
+        app.world_mut().resource_mut::<UiRoutedEvents>().events = events;
+        process_routed_widget_events(app.world_mut());
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .take()
+            .into_iter()
+            .any(|event| matches!(event,WidgetEvent::Activated{target} if target==link))
+    };
+    let down = |position| UiRoutedEvent::PointerDown {
+        window,
+        target,
+        button,
+        position,
+    };
+    let up = |position| UiRoutedEvent::PointerUp {
+        window,
+        target,
+        button,
+        position,
+        cancelled: false,
+    };
+    let click = |position| UiRoutedEvent::Click {
+        window,
+        target,
+        button,
+        position,
+        click_count: 1,
+    };
+    assert!(send(&mut app, vec![down(end), up(end), click(end)]));
+    assert!(!send(&mut app, vec![down(start)]));
+    assert!(!send(
+        &mut app,
+        vec![UiRoutedEvent::PointerMoved {
+            window,
+            target,
+            position: end,
+            delta: [0., 20.],
+            dragging: true
+        }]
+    ));
+    assert!(
+        app.world()
+            .get::<TextBuffer>(target)
+            .unwrap()
+            .selected_text()
+            .is_some()
+    );
+    assert!(!send(&mut app, vec![up(start), click(start)]));
+    assert!(send(
+        &mut app,
+        vec![UiRoutedEvent::Key {
+            window,
+            target: link,
+            key: UiKeyCode::Enter,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default()
+        }]
+    ));
+}

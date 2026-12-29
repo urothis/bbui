@@ -179,3 +179,54 @@ fn undo_history_stores_changes_instead_of_whole_document_snapshots() {
     }
     assert_eq!(buffer.len_bytes(), original.len() + 100);
 }
+
+#[test]
+fn anchors_follow_the_second_identical_passage_and_boundary_bias() {
+    let mut b = TextBuffer::new("OK OK OK");
+    let start = b.create_anchor(3, AnchorBias::After);
+    let end = b.create_anchor(5, AnchorBias::Before);
+    let before = b.create_anchor(3, AnchorBias::Before);
+    b.apply_edits(&[
+        TextEdit::new(TextRange::new(0, 0), "OK "),
+        TextEdit::new(TextRange::new(6, 6), "β "),
+        TextEdit::new(TextRange::new(11, 11), "!"),
+    ])
+    .unwrap();
+    assert_eq!(b.resolve_anchor(&before), Some(6));
+    assert_eq!(b.resolve_anchor(&start), Some(9));
+    assert_eq!(b.resolve_anchor(&end), Some(11));
+    assert_eq!(&b.as_str()[9..11], "OK");
+    b.apply_edits(&[TextEdit::new(TextRange::new(0, 3), "")])
+        .unwrap();
+    assert_eq!(b.resolve_anchor(&start), Some(6));
+    assert_eq!(b.resolve_anchor(&end), Some(8));
+    assert_eq!(b.clone().resolve_anchor(&start), None);
+    b.apply_edits(&[TextEdit::new(TextRange::new(0, b.len_bytes()), b.as_str())])
+        .unwrap();
+    assert_eq!(b.resolve_anchor(&start), None);
+    assert_eq!(b.resolve_anchor(&end), None);
+}
+
+#[test]
+fn transaction_rejects_split_grapheme_without_partial_writes() {
+    let mut b = TextBuffer::new("e\u{301}x");
+    let anchor = b.create_anchor(3, AnchorBias::After);
+    assert_eq!(
+        b.apply_edits(&[
+            TextEdit::new(TextRange::new(0, 0), "y"),
+            TextEdit::new(TextRange::new(2, 2), "z")
+        ]),
+        Err(InvalidTextEdit { index: 1 })
+    );
+    assert_eq!(b.as_str(), "e\u{301}x");
+    assert_eq!(b.resolve_anchor(&anchor), Some(3));
+    b.collapse_to(0);
+    b.insert_text("🐈");
+    assert_eq!(b.resolve_anchor(&anchor), Some(7));
+    assert!(b.undo());
+    assert_eq!(b.resolve_anchor(&anchor), Some(3));
+    assert!(b.redo());
+    assert_eq!(b.resolve_anchor(&anchor), Some(7));
+    b.restore_committed_text("reset", 0, 0);
+    assert_eq!(b.resolve_anchor(&anchor), None);
+}

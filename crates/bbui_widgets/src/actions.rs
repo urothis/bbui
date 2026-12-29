@@ -50,9 +50,10 @@ use bbui_style::{
     UiStyleValue, set_ui_style_state,
 };
 use bbui_text::{
-    BevyTextLayoutConfig, TextBuffer, TextLayout, UiFontAsset, UiFontFace, UiReadOnly,
-    UiSubmitOnEnter, UiTextBuffer, UiTextLayout, resolve_text_font, ui_default_text_font,
+    BevyTextLayoutConfig, TextLayout, UiFontAsset, UiFontFace, UiReadOnly, UiSubmitOnEnter,
+    UiTextLayout, resolve_text_font, ui_default_text_font,
 };
+use bbui_text_internal::TextBuffer;
 use bevy_app::{App, Update};
 use bevy_asset::Assets;
 use bevy_ecs::change_detection::Mut;
@@ -276,6 +277,8 @@ struct PanelReorderGesture {
 
 #[derive(Resource, Debug, Default)]
 pub struct WidgetInteractionState {
+    selections: HashMap<Entity, selection::SelectionModel>,
+    link_presses: HashMap<Entity, events::InlinePress>,
     modifiers: HashMap<Entity, UiModifiers>,
     pressed_buttons: HashMap<Entity, Entity>,
     checkbox_paints: HashMap<Entity, PaintTransaction>,
@@ -854,6 +857,7 @@ use install::*;
 
 /// Handle routed pointer/key/text/IME events and update Bevy widget components.
 mod events;
+mod selection;
 #[cfg(test)]
 use events::advance_tooltips_by;
 pub use events::{advance_tooltips, process_routed_widget_events};

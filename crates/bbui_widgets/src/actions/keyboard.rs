@@ -279,11 +279,8 @@ pub(super) fn handle_key(
         && world.get::<UiSubmitOnEnter>(target).is_some()
     {
         let composing = world
-            .get::<UiTextBuffer>(target)
-            .is_some_and(|buffer| buffer.0.composition().is_some())
-            || world
-                .get::<TextBuffer>(target)
-                .is_some_and(|buffer| buffer.composition().is_some());
+            .get::<TextBuffer>(target)
+            .is_some_and(|buffer| buffer.composition().is_some());
         if !composing {
             emitted.push(WidgetEvent::Activated { target });
         }
@@ -674,7 +671,7 @@ mod submit_tests {
     fn enter_submits_only_when_composition_is_idle() {
         let mut world = World::new();
         let target = world
-            .spawn((UiTextBuffer(TextBuffer::new("draft")), UiSubmitOnEnter))
+            .spawn((TextBuffer::new("draft"), UiSubmitOnEnter))
             .id();
         let mut emitted = Vec::new();
         handle_key(
@@ -691,9 +688,8 @@ mod submit_tests {
 
         emitted.clear();
         world
-            .get_mut::<UiTextBuffer>(target)
+            .get_mut::<TextBuffer>(target)
             .unwrap()
-            .0
             .set_composition("candidate", None);
         handle_key(
             &mut world,

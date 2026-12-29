@@ -306,6 +306,43 @@ fn tab_skips_hidden_and_disabled_controls_and_wraps_within_its_window() {
 }
 
 #[test]
+fn virtual_focus_is_retained_without_hidden_key_input() {
+    let (mut world, window, root, _) = setup();
+    let clipped = world
+        .spawn((
+            UiNode,
+            UiFocusable,
+            UiHitBox {
+                window: Some(window),
+                rect: UiRect::new(20.0, 20.0, 20.0, 20.0),
+                clip: Some(UiRect::ZERO),
+                z_index: 1,
+            },
+        ))
+        .id();
+    world.entity_mut(root).insert(crate::UiRetainFocus);
+    set_parent(&mut world, clipped, root).unwrap();
+    world.resource_mut::<UiFocus>().state_mut(window).focused = Some(clipped);
+    world
+        .resource_mut::<UiInputQueue>()
+        .push(UiInputEvent::Key {
+            window,
+            key: UiKeyCode::Enter,
+            pressed: true,
+            repeat: false,
+            modifiers: UiModifiers::default(),
+        });
+    process_ui_input(&mut world);
+    assert_eq!(focused(&world, window), Some(clipped));
+    assert!(
+        !world
+            .resource::<UiRoutedEvents>()
+            .events
+            .iter()
+            .any(|event| matches!(event, UiRoutedEvent::Key { .. }))
+    );
+}
+#[test]
 fn fully_clipped_focus_is_cleared_before_routing_keyboard_input() {
     let (mut world, window, root, _) = setup();
     let clipped = world
@@ -545,4 +582,71 @@ fn page_target_only_receives_unfocused_paging() {
                 .any(|e| matches!(e,UiRoutedEvent::Key{target,..} if *target==expected))
         );
     }
+}
+
+#[test]
+fn nearest_context_wins_and_chords_can_be_cancelled() {
+    use crate::{KeyContext, Stroke, UiActions, keymap::route};
+    let (mut world, w, root, button) = setup();
+    world.init_resource::<UiActions>();
+    world.resource_mut::<UiFocus>().state_mut(w).focused = Some(button);
+    let enter = Stroke::plain(UiKeyCode::Enter);
+    let prefix = Stroke::control(UiKeyCode::Character('k'));
+    let end = Stroke::control(UiKeyCode::Character('c'));
+    world.entity_mut(root).insert(
+        KeyContext::new("app")
+            .bind([enter], "outer")
+            .bind([prefix, end], "comment"),
+    );
+    world
+        .entity_mut(button)
+        .insert(KeyContext::new("field").bind([enter], "local"));
+    assert!(route(&mut world, w, enter, false));
+    assert!(route(&mut world, w, prefix, false));
+    assert!(route(
+        &mut world,
+        w,
+        Stroke::plain(UiKeyCode::Escape),
+        false
+    ));
+    assert!(!route(&mut world, w, end, false));
+    assert!(route(&mut world, w, prefix, false));
+    assert!(route(&mut world, w, Stroke::control(UiKeyCode::C), false));
+    let actions = &world.resource::<UiActions>().events;
+    assert_eq!(actions.len(), 2);
+    assert_eq!(actions[0].id, "local");
+    assert_eq!(actions[1].owner, root);
+    assert_eq!(actions[1].id, "comment");
+}
+
+#[test]
+fn chord_deadlines_respect_context_and_restart_on_a_late_stroke() {
+    use crate::{ChordTimeout, KeyContext, Stroke, UiActions, keymap::route};
+    use std::time::Duration;
+    let (mut world, w, root, button) = setup();
+    world.init_resource::<UiActions>();
+    world.insert_resource(ChordTimeout(Duration::ZERO));
+    world.resource_mut::<UiFocus>().state_mut(w).focused = Some(button);
+    let g = Stroke::plain(UiKeyCode::Character('g'));
+    let k = Stroke::plain(UiKeyCode::Character('k'));
+    let ctx = KeyContext::new("app")
+        .bind([g, k], "combo")
+        .bind([k], "single");
+    world.entity_mut(root).insert(ctx.clone());
+    for key in [g, k] {
+        assert!(route(&mut world, w, key, false));
+    }
+    assert_eq!(world.resource::<UiActions>().events[0].id, "single");
+    world
+        .entity_mut(root)
+        .insert(ctx.with_timeout(Duration::from_secs(10)));
+    for key in [g, k] {
+        assert!(route(&mut world, w, key, false));
+    }
+    assert_eq!(world.resource::<UiActions>().events[1].id, "combo");
+    assert!(route(&mut world, w, g, false));
+    let mut actions = world.resource_mut::<UiActions>();
+    assert!(actions.pending(w));
+    actions.expire(bevy_platform::time::Instant::now() + Duration::from_secs(11));
+    assert!(!actions.pending(w));
 }

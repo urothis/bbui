@@ -284,7 +284,7 @@ pub(in crate::actions) fn paint_text_editor(
     };
     if let Some(buffer) = world.get::<TextBuffer>(target) {
         let selection_color = theme.color(ThemeColorToken::TextSelectionOverlay);
-        for selection in text_layout.selection_rects(buffer) {
+        for selection in text_layout.selection_rects(buffer.selection()) {
             let selection = Rect {
                 x: selection.x,
                 y: selection.y,
@@ -315,38 +315,43 @@ pub(in crate::actions) fn paint_text_editor(
     output.push(item(
         text_clip,
         z.saturating_add(1),
-        Primitive::TextWrapped {
-            origin,
-            text,
-            color: text_color,
-            max_width,
-            wrap: text_layout.multiline && text_layout.wrap,
-            style: Some(TextRenderStyle {
-                font: Some(resolve_text_font(
-                    world,
-                    target,
-                    text_layout
-                        .font
-                        .clone()
-                        .unwrap_or_else(|| ui_default_text_font(theme.font_size)),
-                )),
-                line_height: text_layout
-                    .line_height
-                    .or(Some(LineHeight::RelativeToFont(theme.line_height))),
-                letter_spacing: text_layout.letter_spacing,
-                justify: text_layout.justify,
-                line_break: text_layout.line_break.unwrap_or(
-                    if text_layout.multiline && text_layout.wrap {
-                        LineBreak::WordBoundary
-                    } else {
-                        LineBreak::NoWrap
-                    },
-                ),
-                effect: None,
-                horizontal_scale: 1.0,
-                transform: None,
-            }),
-        },
+        apply_runs(
+            world,
+            target,
+            theme,
+            Primitive::TextWrapped {
+                origin,
+                text,
+                color: text_color,
+                max_width,
+                wrap: text_layout.multiline && text_layout.wrap,
+                style: Some(TextRenderStyle {
+                    font: Some(resolve_text_font(
+                        world,
+                        target,
+                        text_layout
+                            .font
+                            .clone()
+                            .unwrap_or_else(|| ui_default_text_font(theme.font_size)),
+                    )),
+                    line_height: text_layout
+                        .line_height
+                        .or(Some(LineHeight::RelativeToFont(theme.line_height))),
+                    letter_spacing: text_layout.letter_spacing,
+                    justify: text_layout.justify,
+                    line_break: text_layout.line_break.unwrap_or(
+                        if text_layout.multiline && text_layout.wrap {
+                            LineBreak::WordBoundary
+                        } else {
+                            LineBreak::NoWrap
+                        },
+                    ),
+                    effect: None,
+                    horizontal_scale: 1.0,
+                    transform: None,
+                }),
+            },
+        ),
     ));
     for preedit in text_layout.preedit_rects() {
         let y = preedit.y + preedit.height.max(1.0) - 1.0;

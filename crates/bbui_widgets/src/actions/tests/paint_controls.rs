@@ -686,9 +686,10 @@ pub(super) fn text_field_placeholder_is_muted_and_replaced_by_input() {
     let expected_y = 10.0 + (30.0 - line_height) * 0.5;
     assert!((layout.text_origin().unwrap()[1] - expected_y).abs() < 0.01);
 
-    app.world_mut()
-        .entity_mut(field)
-        .insert(TextBuffer::new("typed"));
+    app.world()
+        .get::<bbui_text::TextDocument>(field)
+        .unwrap()
+        .set_text("typed");
     app.update();
     bbui_text::update_text_layouts(app.world_mut());
     collect_widget_paint(app.world_mut());

@@ -185,12 +185,8 @@ fn capture_combobox_dark_and_light() {
         .get_mut::<Dropdown>(multi)
         .expect("multi dropdown")
         .close();
-    let mut buffer = app
-        .world_mut()
-        .get_mut::<TextBuffer>(color)
-        .expect("color query");
-    buffer.select_all();
-    buffer.insert_text("zzz");
+    let doc = app.world().get::<TextDocument>(color).expect("color query");
+    doc.set_text("zzz");
     app.world_mut()
         .get_mut::<Dropdown>(color)
         .expect("color dropdown")
