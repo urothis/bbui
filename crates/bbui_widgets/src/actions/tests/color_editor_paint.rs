@@ -620,3 +620,24 @@ pub(super) fn typed_editor_spacing_drives_hsv_curve_and_color_ramp_paint() {
     let summary_left = summary.1;
     assert!(summary_left - title_right >= 8.0);
 }
+
+#[test]
+fn stacked_hsv_fields_fit_below_the_wheel() {
+    for width in [260., 330.] {
+        let rect = UiRect::new(10., 20., width, 376.);
+        let spacing = hsv_spacing(rect, Theme::default().spacing.hsv);
+        let bottom = rect.y + spacing.wheel_center_y + spacing.wheel_outer_radius;
+        for field in HsvColorField::ALL {
+            let bounds = hsv_field_rect(rect, field, spacing);
+            assert!(
+                bounds.y >= bottom && bounds.y + bounds.height <= rect.y + rect.height,
+                "{field:?} {bounds:?}"
+            );
+            assert!(
+                bounds.x >= rect.x && bounds.x + bounds.width <= rect.x + width,
+                "{field:?} {bounds:?}"
+            );
+        }
+        assert!(hsv_value_rect(rect, spacing).y >= bottom);
+    }
+}

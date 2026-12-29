@@ -45,7 +45,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$SITE_URL" >/dev/null
           export NODE_PATH="$PWD/target/browser/node_modules"
-          for mode in keyboard continuous interactions links anchors; do
+          for mode in keyboard continuous interactions links anchors playground; do
             xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
           done
       - uses: actions/upload-artifact@v7

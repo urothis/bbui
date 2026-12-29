@@ -601,11 +601,18 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
     if grid.height >= 160.0
         && (field.eyebrow.is_some() || field.title.is_some() || field.subtitle.is_some())
     {
-        let lines = usize::from(field.eyebrow.is_some())
-            + usize::from(field.title.is_some())
-            + usize::from(field.subtitle.is_some());
-        let height = 20.0
-            + lines as f32 * 18.0
+        // Reserve the same line advances used to place the text below.
+        let advances = [26., 20., 14.];
+        let height = 22.0
+            + [
+                field.eyebrow.is_some(),
+                field.title.is_some(),
+                field.subtitle.is_some(),
+            ]
+            .into_iter()
+            .zip(advances)
+            .filter_map(|(visible, dy)| visible.then_some(dy))
+            .sum::<f32>()
             + if field.title.is_some() && field.subtitle.is_some() {
                 5.0
             } else {
@@ -683,11 +690,7 @@ pub(crate) fn paint_eva_hex_field(paint: &mut PaintEntityContext<'_>) {
                 &field.theme,
                 (size, EvaFontRole::Action, inner.width - 24.0),
             );
-            y += match index {
-                0 => 26.0,
-                1 => 20.0,
-                _ => 14.0,
-            };
+            y += advances[index];
             if index == 1 && field.subtitle.is_some() {
                 output.push(item(
                     clip,

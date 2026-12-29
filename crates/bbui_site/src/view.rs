@@ -25,7 +25,7 @@ fn rgb(n: u32) -> Rgba {
     )
 }
 impl Skin {
-    fn theme(&self) -> Theme {
+    pub fn theme(&self) -> Theme {
         Theme {
             background: self.bg,
             surface: self.panel,
@@ -247,7 +247,14 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     let mobile = w < 570.;
     let outline = !s.current().is_empty() && s.query.is_empty();
     let pad = if mobile { 16. } else { 36. };
-    let content = (shell.content_width(outline) - 2. * pad).max(150.);
+    let available = (shell.content_width(outline) - 2. * pad).max(150.);
+    let limit = match s.current() {
+        "ornament" => available,
+        "" => 1240.,
+        _ => 960.,
+    };
+    let content = available.min(limit);
+    let gutter = pad + (available - content) * 0.5;
     let mut top = vec![];
     if small {
         top.push(c.button("Menu", "menu", s.drawer));
@@ -323,7 +330,7 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         .with_style(style(c.fg, c.bg, 16., 0.))
         .with_width(Fill(1.))
         .with_height(Fill(1.))
-        .with_padding(UiEdges::all(pad))
+        .with_padding(UiEdges::horizontal_vertical(gutter, pad))
         .with_gap(18.);
     if outline {
         shell = shell.inspector(

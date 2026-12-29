@@ -10,7 +10,9 @@ const documents = process.argv.includes('--documents');
 const capture = process.argv.includes('--capture');
 
 async function test(browser) {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 880 } });
+  const page = await browser.newPage(process.argv.includes('--playground')
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1400, height: 880 } });
   const errors = [];
   let downloads = 0;
   page.on('request', r => { if (/\.wasm(\.gz)?$/.test(r.url())) downloads++; });
@@ -68,6 +70,27 @@ async function test(browser) {
   await check('');
   assert.equal(await page.locator('canvas').count(), 1);
   assert.equal(await page.locator('body > :not(canvas, script)').count(), 0);
+  if (process.argv.includes('--playground')) {
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await go('buttons');
+    async function tap(x, y) {
+      await painted();
+      await page.touchscreen.tap(x, y);
+      await painted();
+    }
+    async function snippet() {
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await tap(317, 428);
+      return copiedText();
+    }
+    await tap(78, 322); // Open the inline editor.
+    await tap(280, 374);
+    assert.match(await snippet(), /^count \+= 1[2-5];$/);
+    await tap(140, 322); // Restore the default increment.
+    assert.equal(await snippet(), 'count += 1;');
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes('--anchors')) {
     const dir = 'target/anchors';
     const durations = [];
@@ -292,7 +315,7 @@ async function test(browser) {
       await snap(450);
       assert.equal(await page.locator('canvas').evaluate(el=>getComputedStyle(el).cursor),cursor);
     }
-    await drag(300,217,530,670,15);
+    await drag(300,217,530,724,15);
     const selection = await copy(/Live example\nThis control.*\nuse bbui::prelude::\*;\n\nlet sample/);
     assert.match(selection,/Inline formatting/);
     await shot('selection-blocks');

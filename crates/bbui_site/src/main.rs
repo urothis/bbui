@@ -3,6 +3,7 @@ mod browser;
 mod catalog;
 mod document;
 mod examples;
+mod playground;
 mod view;
 
 use bbui::{
@@ -28,7 +29,8 @@ struct Site {
     selected: usize,
     active: Option<String>,
     last_scroll: Option<f32>,
-    count: usize,
+    counts: HashMap<String, usize>,
+    demos: playground::Playgrounds,
     list: VirtualList<usize>,
     anchors: examples::AnchorDemo,
     scale_up: bool,
@@ -44,6 +46,9 @@ struct Site {
     reduced: bool,
 }
 impl Site {
+    fn count(&self) -> usize {
+        self.counts.get(self.current()).copied().unwrap_or_default()
+    }
     fn current(&self) -> &str {
         self.path.split('/').next().unwrap_or_default()
     }
@@ -59,7 +64,7 @@ impl Site {
             } else {
                 Palette::Original
             },
-            density: 6.,
+            density: self.demos.value(self.current(), "ornament") as f32,
             stroke: 1.,
             seconds: self.elapsed,
             growth: if self.reduced {
@@ -114,7 +119,8 @@ fn setup(world: &mut World) -> Result {
         selected: 0,
         active: None,
         last_scroll: None,
-        count: 0,
+        counts: default(),
+        demos: default(),
         scale_up: false,
         waiting: false,
         timed_out: false,
@@ -137,7 +143,7 @@ fn setup(world: &mut World) -> Result {
         1.,
     ));
     site.pending = Some(site.path.clone());
-    examples::mount_terminal(world);
+    examples::mount_sessions(world, &site);
     world.insert_resource(site);
     Ok(())
 }
@@ -256,6 +262,10 @@ fn update_site(world: &mut World, s: &mut Site) {
         redraw |= before != s.toasts.generation();
     }
     for event in events {
+        if s.demos.handle(world, &event) {
+            redraw = true;
+            continue;
+        }
         if s.current() == "toasts" && s.toasts.handle_widget_event(world, &event).is_some() {
             redraw = true;
             continue;
@@ -328,11 +338,19 @@ fn update_site(world: &mut World, s: &mut Site) {
                 redraw = true;
             }
             "increment" => {
-                s.count += 1;
+                let page = s.current().to_owned();
+                let step = match page.as_str() {
+                    "lcars" => s.demos.value(&page, "lcars"),
+                    "accessibility" | "theme" | "architecture" | "world-space"
+                    | "widget-packages" => 1,
+                    _ => s.demos.value(&page, "buttons"),
+                };
+                *s.counts.entry(page).or_default() += step as usize;
                 redraw = true;
             }
             "reset" => {
-                s.count = 0;
+                let page = s.current().to_owned();
+                s.counts.remove(&page);
                 redraw = true;
             }
             "replay" => s.elapsed = 0.,
@@ -342,7 +360,9 @@ fn update_site(world: &mut World, s: &mut Site) {
                     ToastSeverity::Success,
                     Some("Export".into()),
                     "Preview saved",
-                    ToastLifetime::For(std::time::Duration::from_secs(4)),
+                    ToastLifetime::For(std::time::Duration::from_secs(
+                        s.demos.value("toasts", "toasts") as u64,
+                    )),
                 );
                 redraw = true;
             }
@@ -350,10 +370,14 @@ fn update_site(world: &mut World, s: &mut Site) {
                 if let Err(e) = ModalDialog::new(
                     "Save changes?",
                     "Try Tab to move focus or Escape to dismiss.",
-                    vec![
+                    [
                         ModalAction::new("save", "Save"),
                         ModalAction::new("cancel", "Cancel"),
-                    ],
+                        ModalAction::new("discard", "Discard"),
+                    ]
+                    .into_iter()
+                    .take(s.demos.value("modal-dialog", "modal-dialog") as usize)
+                    .collect(),
                 )
                 .show(world, s.window)
                 {
@@ -440,7 +464,7 @@ fn update_site(world: &mut World, s: &mut Site) {
         if let Err(e) = tree.reconcile(world, s.root) {
             error!("site reconciliation {e:?}");
         }
-        examples::mount_terminal(world);
+        examples::mount_sessions(world, s);
         if focus && let Some(input) = keyed(world, "query") {
             world.resource_mut::<UiFocus>().state_mut(s.window).focused = Some(input);
         }

@@ -30,9 +30,11 @@ Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and D
 
 The outline appears above 1140 logical pixels on documentation pages. Below 800 pixels the Menu button opens navigation. Growth and EVA motion respect the browser's reduced-motion setting at launch. The terminal replays local output and the assistant responds locally.
 
+Select **Edit example** under a preview to adjust its property. The preview and the copyable Rust fragment change together. **Defaults** restores the setting and **Done** collapses the controls. Each page keeps its own settings until reload. Ordinary code listings stay read-only. The world-space example shows the interactive surface in 2D. Run the native example to see mesh projection.
+
 ## Add a page or example
 
-Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the doc macro to embed a file from docs. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and include a fence like this one.
+Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the doc macro to embed a file from docs. The reader parses the active page, builds a BBUI tree and derives the outline from headings. To place a live example in Markdown, register its name in [examples.rs](../crates/bbui_site/src/examples.rs) and define its range, default and Rust fragment in [playground.rs](../crates/bbui_site/src/playground.rs). Include a fence like this one.
 
 ```bbui-example
 buttons
@@ -47,6 +49,7 @@ Keep the local server running and use a Chrome installation with WebGPU. Overrid
 ```sh
 npm install --prefix target/browser playwright-core@1.66.1
 NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs
+NODE_PATH="$PWD/target/browser/node_modules" node scripts/test_site.cjs --playground
 ```
 
 The test checks the canvas, module request count, every catalog route, navigation history, clipboard, keyboard search, theme and narrow menu. Supplying `--capture` also writes screenshots to docs/visuals/site and tour frames to target/site-frames. These are Chromium captures. A narrow desktop viewport does not establish performance or touch behavior on a phone.

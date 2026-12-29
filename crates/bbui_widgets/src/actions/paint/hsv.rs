@@ -23,7 +23,7 @@ pub(in crate::actions) fn paint_hsv_color_editor(
         z,
         theme,
     } = paint;
-    let spacing = theme.spacing.hsv;
+    let spacing = hsv_spacing(rect, theme.spacing.hsv);
     output.push(item(
         clip,
         z,
@@ -291,7 +291,12 @@ pub(in crate::actions) fn paint_hsv_color_editor(
         styled_text_primitive(
             clip,
             [rect.x + spacing.controls_x, rect.y + spacing.help_y],
-            "Enter edit · arrows adjust · Home/End set limits".to_owned(),
+            if rect.width - spacing.controls_x < 340. {
+                "Enter to edit · arrows adjust"
+            } else {
+                "Enter edit · arrows adjust · Home/End set limits"
+            }
+            .to_owned(),
             theme.text_muted,
             theme,
             false,

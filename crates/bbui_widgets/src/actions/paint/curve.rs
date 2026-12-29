@@ -57,10 +57,14 @@ pub(in crate::actions) fn paint_curve_editor(
                     rect.x + rect.width - curve_spacing.selected_status_width - spacing.padding_x,
                     rect.y + spacing.padding_y,
                 ],
-                format!(
-                    "x {:.3}   y {:.3}   {:?}",
-                    point.position[0], point.position[1], editor.interpolation
-                ),
+                if rect.width < 360. {
+                    format!("x {:.3}   y {:.3}", point.position[0], point.position[1])
+                } else {
+                    format!(
+                        "x {:.3}   y {:.3}   {:?}",
+                        point.position[0], point.position[1], editor.interpolation
+                    )
+                },
                 theme.text_muted,
                 theme,
                 false,

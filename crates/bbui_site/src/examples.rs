@@ -11,11 +11,22 @@ use bbui_lcars::{Corner, LcarsTheme};
 use view::{N, Skin, art, box_of, row, text};
 
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
+    let w = match id {
+        "colors" | "sliders" | "inputs" | "collections" | "curves" | "node-graph" | "lcars"
+        | "terminal" => w.min(660.),
+        "eva" => w.min(820.),
+        "ornament" | "foundations" | "selection-identity" | "live-layout" | "assistant"
+        | "selection-surface" | "workspace" => w,
+        _ => w.min(620.),
+    };
+    let inner = (w - 28.).max(1.);
+    let value = s.demos.value(s.current(), id);
+    let setting = value as f32;
     let mut items = Vec::new();
     match id {
-        "selection-identity"=>items.extend(s.anchors.view(c,w)),
+        "selection-identity" => items.extend(s.anchors.view(c, w, setting)),
         "live-layout" => {
-            let size = if s.scale_up { 24. } else { 15. };
+            let size = if s.scale_up { setting * 1.6 } else { setting };
             items.push(text("Relative widths", 18., c.fg).bold());
             for (caption, length, tint) in [
                 ("36 vw", UiUnits::vw(36.), c.accent),
@@ -47,7 +58,8 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 .bind([g, g], "scale");
             items.push(
                 Markdown::new(sample)
-                    .view(w).with_height(Px(92.))
+                    .view(inner)
+                    .with_height(Px(if w < 500. { 162. } else { 92. }))
                     .with_key("live-selection")
                     .with_component(context),
             );
@@ -63,11 +75,11 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             } else if s.scale_up {
                 "G  G    ·    Local font enlarged to 24 px"
             } else {
-                "Ready    ·    Local font 15 px"
+                "Ready    ·    Press G twice"
             };
             items.push(box_of([text(state, 15., c.accent)], c.bg, 12.).with_width(Fill(1.)));
         }
-        "foundations" => {
+        "foundations" | "performance" => {
             items.push(
                 N::element(Signal(12))
                     .with_key("signal")
@@ -82,13 +94,16 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     N::column(row).p(2).gap(1)
                 })
                     .with_key("demo-list")
-                    .with_height(Px(285.)),
+                    .with_height(Px(setting)),
             );
         }
-        "selection-surface" => items.push(
-            Markdown::new("**BBUI** keeps the original text available for [selection](live-layout.md) and copying.")
-                .view(w).with_height(Px(86.)),
-        ),
+        "selection-surface" => {
+            let mut markdown = Markdown::new(
+                "**BBUI** keeps the original text available for [selection](live-layout.md) and copying.",
+            );
+            markdown.size = setting;
+            items.push(markdown.view(inner));
+        }
         "assistant" => {
             items.push(view::prose(
                 "Offline conversation. Send a message for a local sample reply.",
@@ -98,13 +113,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 s.chat
                     .widget_tree(&chat::GeneratedCatalog::default())
                     .root
-                    .with_height(Px(510.)),
+                    .with_height(Px(setting)),
             );
         }
         "terminal" => items.push(
             N::column([])
-                .with_key("session")
-                .with_height(Px(150.))
+                .with_key(format!("session-{value}"))
+                .with_height(Px((setting + 5.) * 7. + 16.))
                 .with_width(Fill(1.)),
         ),
         "toasts" => {
@@ -115,8 +130,9 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             use bbui::widgets::MenuEntry;
             items.push(N::menu(
                 "Navigate to",
-                ["ornament", "lcars", "eva"]
+                ["ornament", "lcars", "eva", "buttons", "colors", "curves"]
                     .into_iter()
+                    .take(value as usize)
                     .map(|id| MenuEntry::command(id, id.to_uppercase())),
             ));
         }
@@ -126,12 +142,10 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             if !s.reduced {
                 effect = effect.with_cycle(3.);
             }
-            items.push(
-                text("Chromatic", if w < 480. { 34. } else { 56. }, c.fg).with_text_effects(effect),
-            );
+            items.push(text("Chromatic", setting.min(inner / 5.6), c.fg).with_text_effects(effect));
         }
         "ornament" => {
-            items.push(art(s, (w * 0.72).min(580.)));
+            items.push(art(s, (inner * 0.72).min(580.)));
             let choices = [
                 "Gilded",
                 "Porcelain",
@@ -156,13 +170,13 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             field.mode = HexFieldMode::Spread;
             field.title = Some("PROPAGATION".into());
             field.eyebrow = Some("EVA  /  FIELD MONITOR".into());
-            field.cell_radius = 15.;
+            field.cell_radius = setting;
             field.progress = 0.42;
             items.push(
                 field
                     .view()
                     .with_key("field")
-                    .with_height(Px(300.))
+                    .with_height(Px((inner * 0.56).clamp(270., 440.)))
                     .with_width(Fill(1.)),
             );
         }
@@ -195,7 +209,7 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                         keys,
                         t.label_in(
                             bbui_lcars::TextRole::Status,
-                            format!("SCANS    {:03}", s.count),
+                            format!("SCANS    {:03}", s.count()),
                             b,
                         ),
                     ],
@@ -205,43 +219,177 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 .with_theme_scope(t.scope()),
             );
         }
+        "theme" => {
+            let mut theme = c.theme();
+            theme.corner_radius = setting;
+            items.push(
+                N::column([
+                    c.button("Add one", "increment", true)
+                        .with_height(Px(54.))
+                        .with_style(view::style(c.bg, c.accent, 16., setting)),
+                    view::prose(format!("Count   {}", s.count()), c.fg),
+                ])
+                .with_gap(10.)
+                .with_theme_scope(bbui_style::UiThemeScope::new(theme)),
+            );
+        }
+        "chrome" => {
+            let mut registry = bbui::widgets::CommandRegistry::default();
+            for id in ["buttons", "inputs", "sliders"] {
+                let _ = registry.register(bbui::widgets::Command::new(id, id.to_uppercase()));
+            }
+            let appearance = DesktopChromeAppearance {
+                height: setting,
+                menu_label: "Go to".into(),
+                show_window_controls: false,
+                ..default()
+            };
+            items.push(DesktopChrome::new("BBUI editor").view_with(&registry, &appearance));
+        }
+        "architecture" | "widget-packages" => items.push(
+            N::column([
+                view::prose("Widget tree", c.muted),
+                c.button("Dispatch event", "increment", true),
+                view::prose(format!("Events received   {}", s.count()), c.accent),
+            ])
+            .with_gap(setting),
+        ),
+        "invalidation" => {
+            items.push(view::prose(
+                "Edit progress to update the fill without moving the surrounding labels.",
+                c.muted,
+            ));
+            items.push(
+                N::progress(setting / 100.)
+                    .with_width(Fill(1.))
+                    .with_height(Px(26.)),
+            );
+        }
+        "world-space" => {
+            items.push(view::prose(
+                "2:1 surface preview. The native example maps this panel to a mesh.",
+                c.muted,
+            ));
+            items.push(
+                box_of(
+                    [
+                        c.button("Activate", "increment", true),
+                        text(format!("Hits   {}", s.count()), 15., c.fg),
+                    ],
+                    c.bg,
+                    8.,
+                )
+                .with_width(Px(setting.min(inner)))
+                .with_height(Px(setting.min(inner) / 2.)),
+            );
+        }
+        "workspace" => items.push(
+            N::column([])
+                .with_key("workspace-demo")
+                .with_width(Fill(1.))
+                .with_height(Px(setting)),
+        ),
+        "accessibility" => {
+            items.push(
+                c.button("Activate", "increment", true)
+                    .with_height(Px(setting))
+                    .with_accessible_name("Increment activation count"),
+            );
+            items.push(view::prose(
+                format!(
+                    "Activations   {}   ·   Focus with Tab, then press Space.",
+                    s.count()
+                ),
+                c.muted,
+            ));
+        }
         "buttons" => items.push(
             row([
-                c.button("Add one", "increment", true),
+                c.button(&format!("Add {value}"), "increment", true),
                 c.button("Reset", "reset", false)
                     .with_style(view::style(c.fg, c.line, 14., 6.)),
-                text(s.count.to_string(), 20., c.accent),
+                text(s.count().to_string(), 20., c.accent),
             ])
             .with_height(Px(42.)),
         ),
         "inputs" => {
-            items.push(N::text_field_with_placeholder("Type something", ""));
             items.push(
-                N::text_area("Notes", "A native multiline text field.").with_height(Px(100.)),
+                N::text_field_with_placeholder("Type something", "")
+                    .with_width(Fill(1.))
+                    .with_height(Px(40.)),
+            );
+            items.push(
+                N::text_area("Notes", "A native multiline text field.")
+                    .with_height(Px(setting))
+                    .with_width(Fill(1.)),
             );
         }
         "selection" => {
             let entries = [
-                N::switch("Notifications", true).with_width(Px(158.)),
+                row([
+                    N::switch("", true)
+                        .with_accessible_name("Notifications")
+                        .with_width(Px(48.)),
+                    text("Notifications", 15., c.fg),
+                ])
+                .with_width(Px(168.))
+                .with_height(Px(36.)),
                 N::checkbox("Auto save", false).with_width(Px(124.)),
-                N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0)).with_width(Px(156.)),
+                N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0))
+                    .with_width(Px(setting.min(inner))),
             ];
-            items.push(if w > 536. {
+            items.push(if inner > 320. + setting {
                 row(entries).with_height(Px(44.))
             } else {
                 N::column(entries).with_gap(10.)
             });
         }
         "modal-dialog" => items.push(c.button("Open dialog", "dialog", true)),
-        "sliders" => {
-            items.push(N::slider_range("Opacity", 0.65, 0., 1., 0.01));
-            items.push(N::stepper("Columns", 3., 1., 8., 1.));
+        "sliders" | "shortcuts" => {
+            if id == "shortcuts" {
+                items.push(view::prose(
+                    "Focus the slider, then use the arrow keys, Home or End.",
+                    c.muted,
+                ));
+            }
+            items.push(
+                N::slider_range("Opacity", 0.65, 0., 1., f64::from(value) / 100.)
+                    .with_width(Fill(1.))
+                    .with_height(Px(44.)),
+            );
+            items.push(
+                row([
+                    text("Columns", 15., c.fg).with_width(Px(86.)),
+                    N::stepper("Columns", 3., 1., 8., 1.).with_width(Fill(1.)),
+                ])
+                .with_height(Px(36.)),
+            );
         }
-        "exact-numbers" => items.push(N::exact_i64("Signed integer", 9007199254740993)),
-        "motion" => items.push(N::indeterminate_progress().with_height(Px(20.))),
+        "exact-numbers" => items.push(
+            N::exact_i64("Integer", (1_i64 << 53) + i64::from(value))
+                .with_width(Fill(1.))
+                .with_height(Px(36.)),
+        ),
+        "motion" => items.push(
+            N::indeterminate_progress()
+                .with_width(Fill(1.))
+                .with_height(Px(setting)),
+        ),
         "colors" => {
-            items.push(N::color_ramp_default("Gradient").with_height(Px(90.)));
-            items.push(N::hsv_color_default("Color").with_height(Px(210.)));
+            let mut ramp = ColorRamp::default();
+            ramp.add_stop(setting / 100., bbui_style::Rgba(0.16, 0.75, 0.69, 1.));
+            items.push(
+                N::color_ramp("Gradient", ramp)
+                    .with_width(Fill(1.))
+                    .with_height(Px(200.))
+                    .text_size(13.),
+            );
+            items.push(
+                N::hsv_color_default("Color")
+                    .with_width(Fill(1.))
+                    .with_height(Px(if inner < 432. { 376. } else { 244. }))
+                    .text_size(13.),
+            );
         }
         "collections" => {
             let rows = ["Sky", "Ocean", "Forest", "Stone"]
@@ -261,11 +409,12 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                             TableColumn::new("Index", 110.),
                         ],
                         rows,
-                        row_height: 27,
+                        row_height: value as u32,
                         ..default()
                     },
                 )
-                .with_height(Px(158.)),
+                .with_height(Px(5. * setting + 22.))
+                .with_width(Fill(1.)),
             );
             let nodes = ["Scene", "Camera", "Light"]
                 .iter()
@@ -279,10 +428,15 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                     enabled: true,
                 })
                 .collect();
-            items.push(N::tree("Scene", TreeModel { nodes, ..default() }).with_height(Px(120.)));
+            items.push(
+                N::tree("Scene", TreeModel { nodes, ..default() })
+                    .with_height(Px(120.))
+                    .with_width(Fill(1.)),
+            );
         }
         "node-graph" => {
             let mut g = NodeGraph::default();
+            g.zoom = setting / 100.;
             let a = g.add_node_with_category(
                 "Noise",
                 [20., 40.],
@@ -296,12 +450,25 @@ pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
                 NodeCategory::Color,
             );
             let _ = g.create_link(a, 0, b, 0);
-            items.push(N::node_graph("Shader graph", g).with_height(Px(310.)));
+            items.push(
+                N::node_graph("Shader graph", g)
+                    .with_height(Px(350.))
+                    .with_width(Fill(1.)),
+            );
         }
-        "curves" => items.push(N::curve_editor_default("Envelope").with_height(Px(254.))),
+        "curves" => {
+            let mut curve = CurveEditor::default();
+            curve.add_point(0.5, setting / 100.);
+            items.push(
+                N::curve_editor("Envelope", curve)
+                    .with_height(Px((inner * 0.58).clamp(245., 360.)))
+                    .with_width(Fill(1.)),
+            );
+        }
         _ => return text(format!("Unknown example {id}"), 14., c.muted),
     }
-    box_of(items, c.panel, 14.).with_width(Fill(1.))
+    items.push(s.demos.controls(s.current(), id, c));
+    box_of(items, c.panel, 14.).with_width(Px(w))
 }
 
 use bbui::widgets::assistant as chat;
@@ -336,9 +503,11 @@ pub fn message(view: &mut chat::ConversationView, role: chat::MessageRole, text:
     }
 }
 
-pub fn mount_terminal(world: &mut World) {
+pub fn mount_sessions(world: &mut World, s: &Site) {
+    mount_workspace(world);
+    let font = s.demos.value("terminal", "terminal") as f32;
     use bbui::terminal::{CellMetrics, Terminal, TerminalView};
-    if let Some(e) = keyed(world, "session")
+    if let Some(e) = keyed(world, &format!("session-{font}"))
         && world.get::<TerminalView>(e).is_none()
         && let Ok(mut term) = Terminal::new(60, 7)
     {
@@ -348,10 +517,10 @@ pub fn mount_terminal(world: &mut World) {
             TerminalView::new(
                 term,
                 CellMetrics {
-                    width: 8.,
-                    height: 19.,
+                    width: font * 0.57,
+                    height: font + 5.,
                 },
-                14.,
+                font,
             ),
         ));
     }
@@ -485,7 +654,7 @@ impl AnchorDemo {
             false
         }
     }
-    fn view(&self, c: &Skin, w: f32) -> Vec<N> {
+    fn view(&self, c: &Skin, w: f32, padding: f32) -> Vec<N> {
         let line = self.line.clone();
         let colors = (c.muted, c.accent, c.fg, c.selected, c.bg);
         let list = self.list.view(move |&key| {
@@ -520,7 +689,7 @@ impl AnchorDemo {
                 } else {
                     colors.4
                 },
-                14.,
+                padding,
             )
             .with_width(Fill(1.))
         });
@@ -566,5 +735,30 @@ impl AnchorDemo {
                 N::column(keys)
             },
         ]
+    }
+}
+
+fn mount_workspace(world: &mut World) {
+    let Some(parent) = keyed(world, "workspace-demo") else {
+        world.remove_resource::<Workspace>();
+        return;
+    };
+    if world.contains_resource::<Workspace>() {
+        return;
+    }
+    let layout = WorkspaceLayout::new(DockNode::Tabs(TabGroup::new(
+        "editor",
+        vec!["scene".into(), "layers".into()],
+    )));
+    if let Ok(mut workspace) = Workspace::new(layout) {
+        workspace.set_mount_parent(parent);
+        workspace.register_pane("scene", "Scene", |world, parent| {
+            let _ = WidgetTree::new(N::text_field_with_placeholder("Scene name", "Garden"))
+                .spawn(world, Some(parent));
+        });
+        workspace.register_pane("layers", "Layers", |world, parent| {
+            let _ = WidgetTree::new(N::checkbox("Visible", true)).spawn(world, Some(parent));
+        });
+        world.insert_resource(workspace);
     }
 }

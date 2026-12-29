@@ -42,26 +42,25 @@ pub fn link(path: &str, url: &str) -> String {
     )
 }
 
+pub(super) fn page_demo(path: &str) -> Option<&str> {
+    match path {
+        "ornament" | "eva" | "lcars" | "node-graph" | "modal-dialog" | "exact-numbers"
+        | "motion" | "toasts" | "assistant" | "terminal" | "commands" | "theme" | "chrome"
+        | "shortcuts" | "accessibility" | "workspace" | "world-space" | "architecture"
+        | "performance" | "invalidation" | "widget-packages" => Some(path),
+        "feature-inventory" => Some("commands"),
+        "widgets" => Some("buttons"),
+        _ => None,
+    }
+}
+
 pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<Heading>) -> Vec<N> {
     let mut out = vec![
         text(p.section, 12., c.accent),
         text(p.title, if w < 490. { 27. } else { 38. }, c.fg),
     ];
-    if matches!(
-        p.path,
-        "ornament"
-            | "eva"
-            | "lcars"
-            | "node-graph"
-            | "modal-dialog"
-            | "exact-numbers"
-            | "motion"
-            | "toasts"
-            | "assistant"
-            | "terminal"
-            | "commands"
-    ) {
-        out.push(examples::preview(p.path, s, c, w));
+    if let Some(id) = page_demo(p.path) {
+        out.push(examples::preview(id, s, c, w));
     }
     let mut md = Markdown::new(p.source).with_heading_anchors(true);
     md.hide_title = true;
