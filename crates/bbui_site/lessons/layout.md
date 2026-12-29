@@ -4,11 +4,27 @@ Put Add, Reset and the count in a row. Switch to a column and notice which direc
 layout
 ```
 
+## Share the remaining width
+
+Set both shares to 1. Increase the gap and watch both panels give up the same amount of space.
+
+```bbui-example
+split
+```
+
+## Switch direction at a breakpoint
+
+Move the breakpoint past the measured width to stack the tracks.
+
+```bbui-example
+stack
+```
+
 ## Group related controls
 
 Use a row for actions that belong together and a column for successive steps. Add padding inside the group and a gap between children.
 
-```rust
+```bbui-source
 WidgetNode::row([add, reset, count])
     .with_gap(12.)
     .with_padding(UiEdges::all(16.))

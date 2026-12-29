@@ -4,14 +4,26 @@ Run a scan and reset the readout. Adjust the rail and turn sizes to see how the 
 lcars
 ```
 
-## Scope the console
+## Plot a spectrum
 
-Build rails, elbows and actions from the same theme. Use normal widget keys to handle the commands.
+Move the peak across the frequency bins and change its spread.
 
-```rust
-theme.pill_button("SCAN", theme.palette.upper).with_key("scan")
+```bbui-example
+spectrum
 ```
 
-```bbui-detail
-Typography|Register LcarsPlugin alongside BbuiPlugin for the bundled console typefaces.
+## Set a warning threshold
+
+Lower one channel below the threshold and compare the three readouts.
+
+```bbui-example
+levels
+```
+
+## Set an uplink band
+
+Edit the ship name and drag either end of the range.
+
+```bbui-example
+station
 ```

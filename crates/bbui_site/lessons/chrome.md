@@ -4,11 +4,27 @@ Open the title bar menu. Change its spacing and title to see how a window can ca
 chrome
 ```
 
+## Build a document strip
+
+Switch between views and compare pill, outline and underline selection styles.
+
+```bbui-example
+tabs
+```
+
+## Add a compact menu
+
+Change the visible menu labels and try opening another lesson.
+
+```bbui-example
+popover
+```
+
 ## Build the bar
 
 Give the bar a command registry. Leave room for a title, drag area and platform controls.
 
-```rust
+```bbui-source
 DesktopChrome::new("Editor").view(&registry)
 ```
 

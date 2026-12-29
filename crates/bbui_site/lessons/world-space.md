@@ -4,11 +4,27 @@ Turn the panel and activate its control. In a scene the same UI can be a surface
 world-space
 ```
 
+## Choose a texture size
+
+Change the width and height to match the surface aspect. Scale the preview independently of pixel resolution.
+
+```bbui-example
+resolution
+```
+
+## Make a readable target
+
+Enlarge the control and edit its accessible label before placing it on a distant surface.
+
+```bbui-example
+hint
+```
+
 ## Map a hit back to pixels
 
 Render a UI camera to an image. Use that image as the material on a plane and associate the plane with the camera and texture resolution.
 
-```rust
+```bbui-source
 UiWorldSurface {
     target_camera: ui_camera,
     texture_asset_id: 1,

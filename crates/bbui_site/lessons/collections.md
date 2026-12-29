@@ -4,11 +4,27 @@ Select a row and expand the scene tree. Use a table to compare records and a tre
 collections
 ```
 
+## Scroll and select rows
+
+Select a record and reverse the list. Adjust the viewport separately from the row height.
+
+```bbui-example
+records
+```
+
+## Narrow a small collection
+
+Type a target name and choose several items from the filtered list.
+
+```bbui-example
+combo
+```
+
 ## Give rows stable IDs
 
 Keep the same ID when a row moves. A column describes how a cell is displayed. The record supplies its value.
 
-```rust
+```bbui-source
 let row = TableRow {
     id: 42,
     cells: vec!["Ocean".into(), "02".into()],

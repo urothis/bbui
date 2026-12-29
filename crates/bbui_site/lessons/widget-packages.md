@@ -4,11 +4,27 @@ Click the custom meter or focus it and press Enter. Its drawing and input behavi
 widget-packages
 ```
 
+## Compose a segmented gauge
+
+Compare the custom meter with the standard progress widget. Adjust segments, height and fill.
+
+```bbui-example
+meter
+```
+
+## Make the control operable
+
+Focus the button and compare its keyboard and pointer actions.
+
+```bbui-example
+keycap
+```
+
 ## Build an element
 
 Implement measure for its preferred size, event for input and paint for the drawing primitives. Then place it in a normal widget tree.
 
-```rust
+```bbui-source
 WidgetNode::element(Signal(12)).with_key("meter")
 ```
 

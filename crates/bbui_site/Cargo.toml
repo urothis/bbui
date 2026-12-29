@@ -9,7 +9,7 @@ publish = false
 bbui = { path = "../bbui", default-features = false, features = ["terminal"] }
 bbui_ornament = { path = "../bbui_ornament" }
 bbui_lcars = { path = "../bbui_lcars", default-features = false }
-bbui_eva = { path = "../bbui_eva", default-features = false }
+bbui_eva = { path = "../bbui_eva", features = ["instrument-fonts"], default-features = false }
 bbui_core = { path = "../bbui_core" }
 bbui_layout = { path = "../bbui_layout" }
 bbui_style = { path = "../bbui_style" }

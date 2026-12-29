@@ -4,14 +4,18 @@ Pick a design and replay its growth. Keep the seed fixed while you compare palet
 ornament
 ```
 
-## Keep the design reproducible
+## Trace the branches
 
-The seed controls the arrangement. Change hue or stroke to restyle it without changing the layout.
+Switch from seeds to cells and branches. Keep the seed fixed to follow the same arrangement.
 
-```rust
-let art = Ornament { seed: 42, density: 6., ..default() };
+```bbui-example
+stages
 ```
 
-```bbui-detail
-Inspect generation|Use Stage in the editor to step through seeds, cells, branches and placement.
+## Draw circuit traces
+
+Scrub Growth, then change the palette and line weight without moving the paths.
+
+```bbui-example
+circuit
 ```

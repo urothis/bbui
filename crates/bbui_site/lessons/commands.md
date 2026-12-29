@@ -4,11 +4,27 @@ Use the menu to navigate to another lesson. A command gives one action a name th
 commands
 ```
 
+## Put commands beside a control
+
+Rename either destination. The command ID still routes to the same lesson.
+
+```bbui-example
+popover
+```
+
+## Bind an action to a key
+
+Focus the button and press its assigned letter. Both inputs use the same action.
+
+```bbui-example
+keycap
+```
+
 ## Route by ID
 
 Display a readable label and use the command ID to choose a destination.
 
-```rust
+```bbui-source
 WidgetNode::menu("Navigate to", [
     MenuEntry::command("inputs", "Text inputs"),
     MenuEntry::command("selection", "Selection"),

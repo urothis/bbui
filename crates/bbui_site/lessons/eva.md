@@ -4,17 +4,26 @@ Change the field mode and cell radius. Pause animation to compare two progress v
 eva
 ```
 
-## Build a signal field
+## Compare two signals
 
-Create the field from a scoped theme. Progress controls how far the signal has spread.
+Shift the phase past the tolerance. Hide the reference trace to isolate the signal.
 
-```rust
-let mut field = EvaHexField::new(theme);
-field.mode = HexFieldMode::Spread;
-field.progress = 0.42;
-field.view()
+```bbui-example
+wave
 ```
 
-```bbui-detail
-Keep labels legible|Short titles leave more space for the field. Try hiding the frame or bands on small panels.
+## Shape a solenoid
+
+Adjust the strand count, then move the fold and mirror the winding.
+
+```bbui-example
+coil
+```
+
+## Track a breach
+
+Select a subcomputer and scrub the breach through its five partitions.
+
+```bbui-example
+partition
 ```
