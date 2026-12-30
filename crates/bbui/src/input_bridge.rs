@@ -23,7 +23,7 @@ fn other_key_code(key: KeyCode) -> UiKeyCode {
 
 #[derive(Resource, Default)]
 pub struct ImeBridgeState {
-    active: HashSet<Entity>,
+    composing: HashSet<Entity>,
 }
 
 use crate::touch::TouchBridgeState;
@@ -174,13 +174,11 @@ pub fn bridge_bevy_input(
     let mut composed_this_frame = HashSet::new();
     for event in messages.ime.read() {
         match event {
-            Ime::Enabled { window } => {
-                ime_state.active.insert(*window);
-                composed_this_frame.insert(*window);
-            }
+            // X11 can keep the input method enabled while delivering ordinary
+            // text exclusively through KeyboardInput. Only preedit owns text.
+            Ime::Enabled { .. } => {}
             Ime::Disabled { window } => {
-                ime_state.active.remove(window);
-                composed_this_frame.insert(*window);
+                ime_state.composing.remove(window);
                 queue.push(UiInputEvent::ImeDisabled {
                     window: messages
                         .world_pointers
@@ -193,7 +191,11 @@ pub fn bridge_bevy_input(
                 value,
                 cursor,
             } => {
-                composed_this_frame.insert(*window);
+                if value.is_empty() {
+                    ime_state.composing.remove(window);
+                } else {
+                    ime_state.composing.insert(*window);
+                }
                 queue.push(UiInputEvent::ImePreedit {
                     window: messages
                         .world_pointers
@@ -204,6 +206,7 @@ pub fn bridge_bevy_input(
                 });
             }
             Ime::Commit { window, value } => {
+                ime_state.composing.remove(window);
                 composed_this_frame.insert(*window);
                 queue.push(UiInputEvent::ImeCommit {
                     window: messages
@@ -308,7 +311,7 @@ pub fn bridge_bevy_input(
             && !modifiers.control
             && !modifiers.alt
             && !modifiers.super_key
-            && !ime_state.active.contains(&event.window)
+            && !ime_state.composing.contains(&event.window)
             && !composed_this_frame.contains(&event.window)
             && let Some(text) = &event.text
             // Some platforms provide control characters as text for editing
@@ -329,7 +332,7 @@ pub fn bridge_bevy_input(
                 continue;
             }
             messages.modifiers.remove(&event.window);
-            ime_state.active.remove(&event.window);
+            ime_state.composing.remove(&event.window);
             messages.touch_state.active.remove(&event.window);
             messages.touch_state.cancel(event.window);
             queue.push(UiInputEvent::WindowBlur {
