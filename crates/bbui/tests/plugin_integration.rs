@@ -513,6 +513,59 @@ fn bevy_keyboard_and_ime_messages_preserve_composition_text() {
 }
 
 #[test]
+fn enabled_ime_accepts_direct_text_between_compositions() {
+    let mut app = test_app();
+    let scene = spawn_scene(&mut app);
+    app.update();
+    let window = scene.window;
+    let field = scene.text_field;
+    app.world_mut()
+        .resource_mut::<UiFocus>()
+        .state_mut(window)
+        .focused = Some(field);
+    assert!(TextDocument::select(app.world_mut(), field, 0, usize::MAX));
+    let type_v = |app: &mut App| {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::KeyV,
+            logical_key: bevy::input::keyboard::Key::Character("v".into()),
+            state: ButtonState::Pressed,
+            text: Some("v".into()),
+            repeat: false,
+            window,
+        });
+        app.update();
+    };
+    let text = |app: &App| {
+        app.world()
+            .get::<TextDocument>(field)
+            .unwrap()
+            .text()
+            .to_string()
+    };
+    app.world_mut().write_message(Ime::Enabled { window });
+    app.update();
+    type_v(&mut app);
+    assert_eq!(text(&app), "v");
+
+    app.world_mut().write_message(Ime::Preedit {
+        window,
+        value: "に".into(),
+        cursor: None,
+    });
+    app.update();
+    type_v(&mut app);
+    assert_eq!(text(&app), "v");
+    app.world_mut().write_message(Ime::Commit {
+        window,
+        value: "に".into(),
+    });
+    type_v(&mut app);
+    assert_eq!(text(&app), "vに");
+    type_v(&mut app);
+    assert_eq!(text(&app), "vにv");
+}
+
+#[test]
 fn bevy_backspace_does_not_insert_its_control_character() {
     let mut app = test_app();
     let scene = spawn_scene(&mut app);

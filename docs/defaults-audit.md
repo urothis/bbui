@@ -24,7 +24,7 @@ These captures compare the site at `c128d20` with the shared widget changes in P
 
 - Keyboard modifiers follow event order. A complete Ctrl+C sequence within one update is covered by the plugin integration test.
 - The browser bridge waits for the clipboard promise. The native bridge checks the platform result. Copy changes temporarily to Copied or Retry. Hosts providing their own clipboard bridge should handle `ClipboardRequest::CopyCode`.
-- A vertical drag in a scroll pane cancels the tap and routes pixel deltas through the existing wheel hierarchy. Controls that own wheel input keep their gestures. AppShell supplies the page-key target when nothing has focus. Focused controls retain priority.
+- Touch drags lock to one axis, hand excess movement to parent panes and coast on release. See [Touch scrolling](touch.md) for defaults and measurements. AppShell supplies the page-key target when nothing has focus. Focused controls retain priority.
 
 ## Theme inheritance
 

@@ -332,6 +332,7 @@ pub(in crate::actions) fn collect_widget_paint_full(
             || paint_text_controls(&mut paint)
             || paint_misc_controls(&mut paint);
         paint_gradient_border(&mut paint);
+        paint_touch_marks(&mut paint);
         if painted {
             continue;
         }
@@ -399,4 +400,48 @@ pub(in crate::actions) fn collect_widget_paint_full(
     cache.repainted_entities = repainted_entities;
     cache.recolored_fragments = recolored_fragments;
     cache.published_fragments = published_fragments;
+}
+
+fn paint_touch_marks(p: &mut PaintEntityContext) {
+    let marks = selection::touch_marks(p.world, p.layout.window, p.entity);
+    for (i, r) in marks.into_iter().enumerate() {
+        let Some(r) = r else { continue };
+        let z = p.z.saturating_add(100);
+        let clip = p.layout.clip.unwrap_or(r).into();
+        p.output.push(item(
+            clip,
+            z,
+            Primitive::RoundedRect {
+                rect: r.into(),
+                radius: 8.,
+                color: if i == 2 {
+                    p.theme.surface_hover
+                } else {
+                    p.theme.accent
+                },
+            },
+        ));
+        if i == 2 {
+            paint_fitted_text(
+                p.world,
+                clip,
+                z.saturating_add(1),
+                FittedText {
+                    text: "Copy",
+                    origin: [r.x, r.y + 10.],
+                    width: r.width,
+                    size: 14.,
+                    color: p.theme.text,
+                    face: &UiFontFace::new("sans-serif", 600),
+                    centered: true,
+                    scale_x: 1.,
+                    spacing: 0.,
+                    outline: 0.,
+                    wrap: false,
+                },
+                p.theme,
+                p.output,
+            );
+        }
+    }
 }

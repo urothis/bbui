@@ -158,7 +158,8 @@ pub(super) fn focused(world: &World, window: Entity) -> Option<Entity> {
         .and_then(|state| state.focused)
 }
 
-pub(super) fn hit_test(world: &mut World, window: Entity, position: [f32; 2]) -> Option<Entity> {
+/// Resolve the topmost interactive entity using normal pointer routing rules.
+pub fn hit_test(world: &mut World, window: Entity, position: [f32; 2]) -> Option<Entity> {
     #[cfg(test)]
     if let Some(mut validation) = world.get_resource_mut::<UiHoverValidation>() {
         validation.hit_tests += 1;

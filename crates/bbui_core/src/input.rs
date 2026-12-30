@@ -391,6 +391,7 @@ mod pointer;
 use pointer::*;
 
 mod focus;
+pub use focus::hit_test;
 use focus::*;
 
 mod validate;

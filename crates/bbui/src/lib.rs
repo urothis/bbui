@@ -7,10 +7,12 @@ pub mod inspector;
 pub use bbui_core::{AccessibleProxyAction, register_accessibility_node_provider};
 pub use inspector::{UiInspector, UiInspectorPlugin};
 pub mod chrome;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod clipboard_bridge;
 mod cursor_bridge;
 mod input_bridge;
+mod keyboard;
+mod touch;
+pub use touch::{UiScrollMetrics, UiScrollPhysics};
 pub mod modal;
 pub mod toasts;
 mod window_layout;
@@ -99,7 +101,6 @@ impl Plugin for BbuiPlugin {
                 .in_set(bbui_core::UiSystems::Style)
                 .before(bbui_text::measure_text_intrinsics),
         );
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         app.add_systems(
             Update,
             clipboard_bridge::process_clipboard_requests
@@ -107,13 +108,29 @@ impl Plugin for BbuiPlugin {
                 .after(bbui_widgets::actions::process_routed_widget_events),
         );
         app.init_resource::<input_bridge::ImeBridgeState>();
-        app.init_resource::<input_bridge::TouchBridgeState>();
+        app.add_systems(
+            Update,
+            keyboard::reveal
+                .in_set(bbui_core::UiSystems::Widgets)
+                .after(bbui_widgets::actions::process_routed_widget_events),
+        );
+        #[cfg(target_arch = "wasm32")]
+        app.add_systems(
+            Update,
+            keyboard::web::drain
+                .in_set(bbui_core::UiSystems::Input)
+                .before(bbui_core::process_ui_input),
+        );
+        app.init_resource::<touch::TouchBridgeState>()
+            .init_resource::<UiScrollPhysics>()
+            .init_resource::<UiScrollMetrics>();
         app.init_resource::<cursor_bridge::CursorCaptureState>();
         app.init_resource::<world_input::WorldPointerState>();
         app.init_resource::<Assets<Mesh>>();
         app.add_systems(
             Update,
-            input_bridge::bridge_bevy_input
+            (touch::bridge_touch, input_bridge::bridge_bevy_input)
+                .chain()
                 .in_set(bbui_core::UiSystems::Input)
                 .before(bbui_core::process_ui_input),
         );
@@ -134,7 +151,6 @@ impl Plugin for BbuiPlugin {
 }
 
 pub mod prelude {
-    pub use crate::BbuiPlugin;
     pub use crate::bbui;
     pub use crate::chrome::{
         ChromeAction, DesktopChrome, DesktopChromeAppearance, DesktopChromeSlots, MobileChrome,
@@ -150,6 +166,7 @@ pub mod prelude {
         ToastOverlayAppearance, ToastSeverity, ToastSlots, ToastsPlugin,
     };
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
+    pub use crate::{BbuiPlugin, UiScrollMetrics, UiScrollPhysics};
     pub use bbui_core::{
         ChordTimeout, DispatchedAction, KeyContext, Stroke, UiActions, UiDirty, UiDirtyBatch,
         UiDirtyDomain, UiEnabled, UiFocus, UiFocusable, UiHistoryDelegate, UiKey, UiKeyCode,
@@ -157,7 +174,8 @@ pub mod prelude {
     };
     pub use bbui_layout::{
         Rect, UiAlign, UiEdges, UiFlexDirection, UiFlexItem, UiInsets, UiIntrinsicSize, UiJustify,
-        UiLayoutMode, UiLayoutNode, UiLayoutRoot, UiLength, UiScroll, UiSize, UiUnits,
+        UiLayoutMode, UiLayoutNode, UiLayoutRoot, UiLength, UiNoScrollAnchor, UiScroll, UiSize,
+        UiUnits,
     };
     pub use bbui_motion::{
         Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionError, MotionEvent,

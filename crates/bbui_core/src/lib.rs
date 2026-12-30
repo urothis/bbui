@@ -24,7 +24,8 @@ pub use geometry::UiRect;
 pub use history::{TextSelection, UiEditContext, UiHistory, UiHistoryRestore, UiValue};
 pub use input::{
     UiInputEvent, UiInputQueue, UiKeyCode, UiModifiers, UiPointerButton, UiRoutedEvent,
-    UiRoutedEvents, UiWheelUnit, clear_invalid_ui_focus, process_ui_input, refresh_ui_hover,
+    UiRoutedEvents, UiWheelUnit, clear_invalid_ui_focus, hit_test, process_ui_input,
+    refresh_ui_hover,
 };
 pub use invalidation::{
     UiComponentSummaryCache, UiDirty, UiDirtyBatch, UiDirtyDomain, ui_components_changed_since,

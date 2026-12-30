@@ -430,6 +430,10 @@ pub struct UiScroll {
     pub offset: [f32; 2],
 }
 
+/// Opt out when an application supplies its own logical scroll anchor.
+#[derive(Component, Default, Clone, Copy, Debug)]
+pub struct UiNoScrollAnchor;
+
 /// Marks a wheel target whose widget behavior owns wheel input, such as a
 /// curve editor that zooms instead of scrolling its parent container.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -701,7 +705,7 @@ impl Plugin for LayoutPlugin {
 }
 
 mod scroll;
-pub use scroll::apply_routed_scroll_input;
+pub use scroll::{apply_routed_scroll_input, consume_scroll_delta};
 
 mod compute;
 pub use compute::compute_layout;

@@ -18,7 +18,7 @@ pub fn sync_window_layout_roots(
             x: 0.0,
             y: 0.0,
             width: window.resolution.width(),
-            height: window.resolution.height(),
+            height: crate::keyboard::visible_height(window.resolution.height()),
         };
         let dpi_scale = window.scale_factor();
         if root.viewport != viewport || root.dpi_scale != dpi_scale {

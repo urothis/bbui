@@ -62,7 +62,7 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$SITE_URL" >/dev/null
           export NODE_PATH="$PWD/target/browser/node_modules"
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/bench_site.cjs
-          for mode in keyboard continuous interactions links anchors playground phone desktop; do
+          for mode in keyboard continuous interactions links anchors playground touch phone desktop; do
             xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/test_site.cjs "--$mode"
           done
       - uses: actions/upload-artifact@v7

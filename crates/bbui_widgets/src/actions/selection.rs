@@ -581,3 +581,7 @@ fn unicode_click_ranges_respect_paragraph_boundaries() {
     assert_eq!(&text[click_range(text, 6, 3).unwrap()], "café β");
     assert_eq!(&text[click_range(text, text.len(), 2).unwrap()], "three");
 }
+
+mod touch;
+pub(super) use touch::touch_marks;
+pub use touch::{touch_drag, touch_handle, touch_release, touch_select};

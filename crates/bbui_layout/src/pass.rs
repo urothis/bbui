@@ -1,6 +1,7 @@
 use super::*;
 
-pub(super) struct LayoutPass {
+pub(super) struct LayoutPass<'a> {
+    pub(super) moved: &'a HashSet<Entity>,
     pub(super) window: Entity,
     pub(super) dpi_scale: f32,
     pub(super) visiting: Vec<Entity>,
@@ -14,7 +15,7 @@ pub(super) enum AssignedRect {
     Resolved(Rect),
 }
 
-impl LayoutPass {
+impl LayoutPass<'_> {
     pub(super) fn layout_subtree(
         &mut self,
         world: &mut World,
@@ -73,7 +74,8 @@ impl LayoutPass {
             [rect.width, rect.height],
             measurements,
         );
-        let scroll_offset = if let Some(mut scroll) = world.get_mut::<UiScroll>(entity) {
+        let previous = world.get::<UiLayoutResult>(entity).copied();
+        let mut scroll_offset = if let Some(mut scroll) = world.get_mut::<UiScroll>(entity) {
             if scroll.clamp_to(content_size, [rect.width, rect.height]) {
                 self.clamped_scrolls.insert(entity);
             }
@@ -125,6 +127,39 @@ impl LayoutPass {
                 inner,
                 measurements,
             );
+            // Keep the first visible surviving flow child at the same viewport
+            // coordinate when preceding siblings are inserted, removed or resized.
+            // Virtual windows already maintain their own logical row anchor.
+            if scrollable
+                && scroll_offset[1] > 0.
+                && !self.moved.contains(&entity)
+                && world.get::<UiScrollWindow>(entity).is_none()
+                && world.get::<UiNoScrollAnchor>(entity).is_none()
+                && let Some(old) = previous
+                && old.content_size[1] != content_size[1]
+                && let Some((child, next, prior)) = children
+                    .iter()
+                    .copied()
+                    .zip(&child_rects)
+                    .filter_map(|(e, next)| Some((e, next, world.get::<UiLayoutResult>(e)?.rect)))
+                    .filter(|(_, _, r)| {
+                        r.y + r.height > old.rect.y && r.y < old.rect.y + old.rect.height
+                    })
+                    .min_by(|a, b| a.2.y.total_cmp(&b.2.y))
+            {
+                let node = resolved_node(world, child).unwrap_or_default().sanitized();
+                let y =
+                    apply_margins_and_constraints(*next, node.margin, node).y + node.translation[1];
+                let anchored = (y - rect.y - (prior.y - old.rect.y))
+                    .clamp(0., (content_size[1] - rect.height).max(0.));
+                if (anchored - scroll_offset[1]).abs() > 0.01
+                    && let Some(mut pane) = world.get_mut::<UiScroll>(entity)
+                {
+                    scroll_offset[1] = anchored;
+                    pane.offset = scroll_offset;
+                    self.clamped_scrolls.insert(entity);
+                }
+            }
             for (child, a) in anchored {
                 let [w, h] = measured_node_with_available(
                     world,
