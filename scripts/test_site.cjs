@@ -690,7 +690,7 @@ async function test(browser) {
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('WidgetNode::button("Save")'));
     await captureFrame(null,950);
     await wait(1750);
-    await page.mouse.click(1260, 35, {delay:120});
+    await page.mouse.click(1306, 35, {delay:120});
     await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
     await page.mouse.move(30,50);
     await wait(450);
@@ -781,6 +781,19 @@ async function test(browser) {
     }
     await go('');
   }
+  // Intercept the external navigation while testing the right-aligned mark.
+  await page.evaluate(() => {
+    const open = window.open;
+    window.open = (...args) => {
+      window.open = open;
+      window.repositoryLink = args;
+      return null;
+    };
+  });
+  await page.mouse.click(1300, 32, {delay:120});
+  await page.waitForFunction(() => window.repositoryLink);
+  assert.deepEqual(await page.evaluate(() => window.repositoryLink),
+    ['https://github.com/urothis/bbui', '_blank', 'noopener,noreferrer']);
   await page.mouse.click(217, 32, {delay:120}); // Docs in the homepage header
   await check('getting-started');
   if (capture) await shot('guide');
@@ -799,7 +812,7 @@ async function test(browser) {
   await check('buttons');
   for (const path of routes.keys()) await go(path);
   await go('buttons');
-  await page.mouse.click(1260, 35, {delay:120});
+  await page.mouse.click(1306, 35, {delay:120});
   await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
   await go('');
   await page.setViewportSize({ width: 390, height: 844 });

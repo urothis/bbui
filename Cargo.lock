@@ -686,6 +686,7 @@ dependencies = [
  "bbui_render",
  "bbui_style",
  "bevy",
+ "resvg",
  "web-sys",
 ]
 

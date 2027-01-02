@@ -331,6 +331,22 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     };
     let content = available.min(limit);
     let gutter = pad + (available - content) * 0.5;
+    let github = N::icon_button("", "BBUI on GitHub")
+        .with_key("url:https://github.com/urothis/bbui")
+        .with_accessible_name("BBUI on GitHub")
+        .with_width(Px(40.))
+        .with_height(Px(40.))
+        .with_style(style(c.fg, Rgba(0., 0., 0., 0.), 14., 6.))
+        .with_paint(bbui_render::Primitive::Icon {
+            rect: bbui_render::ClipRect {
+                x: 0.,
+                y: 0.,
+                width: 1.,
+                height: 1.,
+            },
+            asset_id: s.github_icon,
+            tint: c.fg,
+        });
     let header = if !landing || small {
         let mut top = vec![];
         if small {
@@ -366,9 +382,7 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             .with_height(Px(34.)),
         );
         top.push(c.button(if s.light { "Dark" } else { "Light" }, "theme", false));
-        if !mobile {
-            top.push(c.button("GitHub", "url:https://github.com/urothis/bbui", false));
-        }
+        top.push(github);
         row(top)
             .with_paint(surface(c.panel, 0.))
             .with_padding(UiEdges::all(14.))
@@ -399,8 +413,10 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             brand,
             nav("Docs", "go:getting-started", 84.),
             nav("Examples", "go:feature-inventory", 102.),
-            nav("GitHub", "url:https://github.com/urothis/bbui", 88.),
+            N::column([]).with_width(Fill(1.)),
+            github,
         ])
+        .with_width(Fill(1.))
         .with_height(Px(63.))
         .with_gap(16.);
         N::column([

@@ -22,6 +22,7 @@ use std::collections::HashMap;
 
 #[derive(Resource)]
 struct Site {
+    github_icon: u64,
     expanded: std::collections::HashSet<String>,
     learn: learn::LessonState,
     window: Entity,
@@ -155,6 +156,27 @@ fn background(light: bool) -> ClearColor {
         Color::srgb(0.031, 0.055, 0.105)
     })
 }
+fn register_github_icon(world: &mut World) -> Result<u64> {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let mask = include_bytes!(concat!(env!("OUT_DIR"), "/github.alpha"));
+    let pixels = mask.iter().flat_map(|&a| [255, 255, 255, a]).collect();
+    let image = Image::new(
+        Extent3d {
+            width: 120,
+            height: 120,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        default(),
+    );
+    let handle = world.resource_mut::<Assets<Image>>().add(image);
+    let mut registry = world.resource_mut::<bbui_render::ImageRegistry>();
+    let id = registry.allocate_id().ok_or("no image IDs available")?;
+    registry.insert(id, handle);
+    Ok(id)
+}
 fn setup(world: &mut World) -> Result {
     world.spawn(Camera2d);
     let (window, state) = world
@@ -178,6 +200,7 @@ fn setup(world: &mut World) -> Result {
         .collect();
     let light = demos.settings("", "signal").yes("Theme");
     let mut site = Site {
+        github_icon: register_github_icon(world)?,
         player: player::Player::new(world, &demos, light),
         expanded: default(),
         learn: default(),
