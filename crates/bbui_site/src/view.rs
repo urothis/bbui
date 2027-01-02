@@ -154,32 +154,41 @@ fn sidebar(s: &Site, c: &Skin) -> N {
         .with_key("navigation")
 }
 fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
-    let intro=N::column([
-        text("BBUI   /   RUST + BEVY",13.,c.accent).bold(),
-        text("Build your first UI",if w<500.{32.}else{46.},c.fg).bold(),
-        prose("Start with a button. Connect it to a counter, arrange the controls and turn them into a working screen.",c.muted),
-        row([c.button("Get started","go:getting-started",true).with_height(Px(40.)),c.link("Browse examples","feature-inventory").with_height(Px(40.))]),
-    ]).with_width(Fill(1.)).with_gap(14.);
-    let demo = N::column([
-        text("TRY IT    /    COUNTER", 12., c.accent),
-        examples::preview(
-            catalog::HOME[0].0,
-            s,
-            c,
-            if w > 920. { w * 0.46 } else { w },
-        ),
-        prose(
-            "Click Add, then edit the increment. The new value applies on your next click.",
+    let wide = w >= 1010.;
+    let size = if w < 500. { 44. } else { 66. };
+    let intro = N::column([
+        text("BBUI   /   RUST + BEVY", 13., c.accent).bold(),
+        N::column([
+            text("Build UI", size, c.fg).bold(),
+            N::row([
+                text("in", size, c.fg).bold(),
+                text("Rust.", size, c.accent).bold(),
+            ])
+            .with_gap(size * 0.23),
+        ]),
+        text(
+            "Native and web. One widget tree.",
+            if w < 500. { 16. } else { 20. },
             c.muted,
         ),
+        row([
+            c.button("Get started", "go:getting-started", true)
+                .with_height(Px(44.)),
+            c.link("Browse examples", "feature-inventory")
+                .with_height(Px(44.)),
+        ]),
     ])
-    .with_gap(12.)
-    .with_width(if w > 920. { Px(w * 0.46) } else { Fill(1.) });
+    .with_width(Fill(1.))
+    .with_gap(20.);
+    let demo = examples::preview("signal", s, c, if wide { w * 0.61 } else { w });
     let mut nodes = vec![
-        if w > 920. {
-            N::row([intro, demo]).with_width(Fill(1.)).with_gap(38.)
+        if wide {
+            N::row([intro, demo])
+                .with_width(Fill(1.))
+                .with_gap(32.)
+                .with_align_items(bbui_layout::UiAlign::Center)
         } else {
-            N::column([intro, demo]).with_gap(26.)
+            N::column([intro, demo]).with_gap(26.).with_width(Fill(1.))
         },
         box_of([], c.line, 0.).with_height(Px(1.)),
         text("Learning path", 26., c.fg),
@@ -256,7 +265,10 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
 pub fn tree(s: &mut Site) -> WidgetTree {
     let c = Skin::new(s.light);
     let w = s.size.x;
-    let mut shell = AppShell::new(w, s.size.y).navigation(sidebar(s, &c));
+    let mut shell = AppShell::new(w, s.size.y);
+    if !s.current().is_empty() || !s.query.is_empty() || shell.drawer.collapsed(w) {
+        shell = shell.navigation(sidebar(s, &c));
+    }
     let small = shell.drawer.collapsed(w);
     shell.drawer.open = s.drawer && s.query.is_empty();
     let mobile = w < 570.;
@@ -279,7 +291,10 @@ pub fn tree(s: &mut Site) -> WidgetTree {
             c.button("BBUI", "go:", true)
                 .with_style(style(c.accent, c.panel, 25., 0.)),
         );
-        top.push(text("Documentation", 15., c.muted));
+        top.push(c.link("Docs", "getting-started"));
+        if w >= 900. {
+            top.push(c.link("Examples", "feature-inventory"));
+        }
     }
     top.push(
         N::text_field_with_placeholder(

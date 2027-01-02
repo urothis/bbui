@@ -148,148 +148,98 @@ pub fn tick(world: &mut World, s: &mut Site, dt: f32) -> bool {
 
 pub fn gallery(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     let mut out = vec![
-        N::text_field_with_placeholder("Find an editor in any lesson", s.learn.filter.clone())
+        N::text_field_with_placeholder("Find an example or property", s.learn.filter.clone())
             .with_key("filter-lessons")
             .with_width(Fill(1.))
             .with_height(Px(42.)),
     ];
-    let filter = s.learn.filter.to_lowercase();
-    if !filter.is_empty() {
-        for page in PAGES {
-            for (id, title) in page.named_examples() {
-                let label = if page.title == title {
-                    title.to_owned()
-                } else {
-                    format!("{}  ·  {title}", page.title)
-                };
-                if label.to_lowercase().contains(&filter) || id.contains(&filter) {
-                    out.push(
-                        c.button(
-                            &label,
-                            &format!("edit-lesson|go:{}?example={id}", page.path),
-                            true,
-                        )
-                        .with_width(Fill(1.))
-                        .with_height(Px(40.)),
-                    );
-                }
-            }
-        }
-        if out.len() == 1 {
-            out.push(text("No matching examples", 15., c.muted));
-        }
-        return out;
-    }
-    let pages: Vec<_> = PAGES
-        .iter()
-        .filter(|p| {
-            !matches!(
-                p.path,
-                "" | "feature-inventory"
-                    | "getting-started"
-                    | "widgets"
-                    | "architecture"
-                    | "foundations"
-                    | "live-layout"
-                    | "invalidation"
-                    | "performance"
-                    | "shortcuts"
-                    | "accessibility"
-                    | "world-space"
-                    | "lcars"
-                    | "eva"
-                    | "ornament"
-                    | "terminal"
-                    | "assistant"
-                    | "node-graph"
-                    | "curves"
-            )
-        })
-        .collect();
-    let cols = if w > 850. {
+    let filter = s.learn.filter.trim().to_lowercase();
+    let columns = if w > 720. {
         3
-    } else if w > 560. {
+    } else if w > 480. {
         2
     } else {
         1
     };
-    out.push(text(format!("{} components", pages.len()), 14., c.muted));
-    for group in pages.chunks(cols) {
-        let mut cells = Vec::new();
-        for page in group {
-            let thumb = match page.path {
-                "inputs" => N::text_field_with_placeholder("Project name", "Garden"),
-                "buttons" => row([
-                    c.button("Add 1", "increment", true),
-                    text(s.count().to_string(), 18., c.accent),
-                ]),
-                "modal-dialog" => c.button("Open dialog", "dialog", true),
-                "selection" => N::checkbox("Auto save", true),
-                "colors" => {
-                    N::progress(0.85).with_progress_style(bbui::widgets::ProgressStyle::gradient([
-                        c.accent, c.fg, c.muted,
-                    ]))
-                }
-                "sliders" => N::slider_range("Opacity", 0.65, 0., 1., 0.01),
-                "motion" => N::indeterminate_progress(),
-                "effects" => text("Chromatic", 21., c.fg).with_text_effects(
-                    bbui::widgets::UiTextEffects::gradient([c.accent, c.muted, c.fg, c.accent]),
-                ),
-                "theme" => c.button(
-                    if s.light { "Dark mode" } else { "Light mode" },
-                    "theme",
-                    true,
-                ),
-                "collections" => N::choice_tabs(ChoiceTabs::new(["List", "Grid"], 0)),
-                "layout" => row([
-                    box_of([], c.accent, 0.)
-                        .with_width(Px(36.))
-                        .with_height(Px(18.)),
-                    box_of([], c.line, 0.)
-                        .with_width(Fill(1.))
-                        .with_height(Px(18.)),
-                ]),
-                "workspace" => N::choice_tabs(ChoiceTabs::new(["Scene", "Layers"], 0)),
-                "chrome" => row([
-                    text("Editor", 14., c.fg),
-                    text("–     □     ×", 14., c.muted),
-                ]),
-                "exact-numbers" => N::exact_i64("ID", 9007199254740993),
-                "markdown" => Markdown::new("**Hello** from `BBUI`").view(w / cols as f32 - 45.),
-                "commands" => N::menu(
-                    "Navigate",
-                    [
-                        bbui::widgets::MenuEntry::command("inputs", "Text inputs"),
-                        bbui::widgets::MenuEntry::command("selection", "Selection"),
-                    ],
-                ),
-                "toasts" => text("Changes saved", 14., c.accent)
-                    .with_padding(bbui_layout::UiEdges::all(10.))
-                    .with_style(view::style(c.accent, c.selected, 14., 6.)),
-                _ => N::element(examples::Signal(12)),
-            }
-            .with_width(Fill(1.))
-            .with_height(Px(46.));
-            cells.push(
-                box_of(
-                    [
-                        text(page.section, 11., c.muted),
-                        thumb,
-                        c.button(page.title, &format!("lesson|go:{}", page.path), false)
-                            .with_style(view::style(c.accent, c.selected, 14., 6.))
-                            .with_height(Px(38.)),
-                    ],
-                    c.panel,
-                    14.,
+    for group in PAGES.chunk_by(|a, b| a.section == b.section) {
+        let section = group[0].section;
+        let key = format!("detail:gallery:{section}");
+        let open = s.expanded.contains(&key);
+        if filter.is_empty() {
+            out.push(
+                c.button(
+                    &format!("{}    {section}", if open { "−" } else { "+" }),
+                    &key,
+                    open,
                 )
                 .with_width(Fill(1.))
-                .with_key(format!("card:{}", page.path)),
+                .with_height(Px(40.)),
+            );
+            if !open {
+                continue;
+            }
+        }
+        let mut cards = vec![];
+        for page in group {
+            for (id, title) in page.named_examples() {
+                let props = playground::Playgrounds::properties(id);
+                let haystack =
+                    format!("{} {} {title} {id} {props}", page.section, page.title).to_lowercase();
+                if !filter
+                    .split_whitespace()
+                    .all(|word| haystack.contains(word))
+                {
+                    continue;
+                }
+                let button = c
+                    .button(
+                        "Open editor",
+                        &format!(
+                            "edit-lesson:{}/{id}|go:{}?example={id}",
+                            page.path, page.path
+                        ),
+                        false,
+                    )
+                    .with_height(Px(34.))
+                    .with_width(Fill(1.));
+                cards.push(
+                    box_of(
+                        [
+                            text(
+                                if title == page.title { id } else { page.title },
+                                13.,
+                                c.accent,
+                            ),
+                            view::prose(title, c.fg).bold(),
+                            button,
+                        ],
+                        c.panel,
+                        12.,
+                    )
+                    .with_width(Fill(1.)),
+                );
+            }
+        }
+        if cards.is_empty() {
+            continue;
+        }
+        if !filter.is_empty() {
+            out.push(text(section, 15., c.muted).bold());
+        }
+        while !cards.len().is_multiple_of(columns) {
+            cards.push(N::column([]).with_width(Fill(1.)));
+        }
+        let mut cells = cards.into_iter();
+        while cells.len() > 0 {
+            out.push(
+                N::row(cells.by_ref().take(columns))
+                    .with_width(Fill(1.))
+                    .with_gap(12.),
             );
         }
-        while cells.len() < cols {
-            cells.push(N::column([]).with_width(Fill(1.)));
-        }
-        out.push(N::row(cells).with_gap(12.).with_width(Fill(1.)));
+    }
+    if out.len() == 1 {
+        out.push(text("No matching examples", 15., c.muted));
     }
     out
 }

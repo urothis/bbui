@@ -210,23 +210,31 @@ async function test(browser) {
     }
     async function snippet() {
       await page.evaluate(() => navigator.clipboard.writeText(''));
-      await tap(317, 745);
+      await tap(317, 592);
       return copiedText();
     }
     await tap(78, 322); // Open the inline editor.
-    await tap(280, 374);
-    await tap(234, 409); // Edit the label alongside the increment.
+    await tap(280, 223);
+    await tap(234, 261); // Edit the label alongside the increment.
     await page.keyboard.press('Control+a', {delay: 100});
     await painted();
     await page.keyboard.type('Grow', {delay: 110});
-    await tap(247, 638); // Disable only the example button.
+    await tap(247, 490); // Disable only the example button.
     const edited = await snippet();
     assert.match(edited, /"Grow", 1[2-5]/);
     assert.match(edited, /with_enabled\(false\)/);
-    await tap(140, 322);
+    await tap(140, 169);
     const restored = await snippet();
     assert.match(restored, /"Add", 1\)/);
     assert.match(restored, /with_enabled\(true\)/);
+    // Find the homepage editor by a property absent from its title.
+    await go('feature-inventory');
+    await tap(90,206);
+    await page.keyboard.type('frequency', {delay:110});
+    await tap(186,370);
+    await check('');
+    assert.match(new URL(page.url()).hash, /\?example=signal$/);
+    assert.equal(downloads, 1);
     assert.deepEqual(errors, []);
     return;
   }
@@ -455,7 +463,7 @@ async function test(browser) {
       assert.equal(await page.locator('canvas').evaluate(el=>getComputedStyle(el).cursor),cursor);
     }
     await drag(300,217,530,724,15);
-    const selection = await copy(/Live example\nThis control.*\nuse bbui::prelude::\*;\n\nlet sample/);
+    const selection = await copy(/Live example\nEdit the status.*\nSaved scene\.ron Open docs\nuse bbui::prelude::\*;\n\nlet sample/);
     assert.match(selection,/Inline formatting/);
     await shot('selection-blocks');
     await page.mouse.click(578,217,{clickCount:2,delay:60});
@@ -472,7 +480,7 @@ async function test(browser) {
     await painted();
     await page.keyboard.up('Shift');
     await snap(850);
-    await copy(/Live example\nThis control/);
+    await copy(/Live example\nEdit the status/);
     await beginDrag(300,217);
     await page.mouse.move(460,867,{steps:15});
     for (let i=0;i<7;i++) await snap(140);
@@ -773,7 +781,7 @@ async function test(browser) {
     }
     await go('');
   }
-  await page.mouse.click(70, 165, {delay:120});
+  await page.mouse.click(145, 32, {delay:120}); // Docs in the homepage header
   await check('getting-started');
   if (capture) await shot('guide');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

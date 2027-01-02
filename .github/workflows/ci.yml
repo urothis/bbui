@@ -120,6 +120,10 @@ jobs:
         env:
           CARGO_BUILD_JOBS: 2
 
+      - name: Compile interactive documentation snippets
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_site_snippets.py
+
   linux-gpu-readback:
     runs-on: ubuntu-latest
     env:

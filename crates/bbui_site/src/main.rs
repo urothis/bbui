@@ -160,6 +160,7 @@ fn setup(world: &mut World) -> Result {
         .single(world)?;
     let size = state.resolution.size();
     let mut demos = playground::Playgrounds::default();
+    demos.open_home();
     let path = demos.route(browser::route());
     let artwork = ["ornament", "stages", "circuit"]
         .into_iter()
@@ -352,6 +353,52 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     for event in events {
         if s.demos.handle(world, &event) {
+            if let Some(id) = s.demos.reset.take() {
+                let page = s.current().to_owned();
+                match id.as_str() {
+                    "action" => {
+                        s.learn.pinned.remove(&page);
+                    }
+                    "hint" => {
+                        s.learn.favorites.remove(&page);
+                    }
+                    "keycap" => {
+                        s.learn.key_runs.remove(&page);
+                    }
+                    "shortcuts" => {
+                        s.learn.coarse = false;
+                        s.learn.pending = false;
+                        s.scale_up = false;
+                        s.waiting = false;
+                        s.timed_out = false;
+                    }
+                    "selection-identity" => s.anchors = examples::AnchorDemo::new(),
+                    "assistant" => s.chat = examples::conversation(),
+                    "toasts" => s.toasts = ToastCenter::default(),
+                    "workspace" => {
+                        world.remove_resource::<Workspace>();
+                    }
+                    "foundations" | "performance" => {
+                        s.list = VirtualList::items(0..10000, 46.).with_key(|i| *i)
+                    }
+                    "ornament" | "eva" => s.elapsed = 0.,
+                    "motion" => {
+                        s.learn.elapsed = 0.;
+                        s.learn.playing = false;
+                    }
+                    "invalidation" => {
+                        s.learn.steps = 0;
+                        s.learn.runs = 0;
+                        s.learn.changes = [0; 3];
+                    }
+                    "buttons" | "layout" | "accessibility" | "theme" | "lcars" | "world-space"
+                    | "architecture" | "widget-packages" => {
+                        s.counts.remove(&page);
+                        s.learn.phase = 0.;
+                    }
+                    _ => {}
+                }
+            }
             if s.current() == "assistant" {
                 use bbui_style::{UiStyleProperty as P, UiStyleValue as V};
                 let opts = s.demos.settings("assistant", "assistant");

@@ -101,10 +101,6 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
         out.extend(learn::gallery(s, c, w));
     }
     out.extend(document.blocks);
-    if let Some(variants) = examples::variants(p.path, c, w) {
-        out.push(text("Compare variants", 20., c.fg).bold());
-        out.push(variants);
-    }
     if let Some(index) = PAGES.iter().position(|v| v.path == p.path) {
         let mut nav = vec![];
         if let Some(previous) = index.checked_sub(1).and_then(|i| PAGES.get(i)) {

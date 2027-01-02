@@ -5,7 +5,8 @@ pub struct Page {
     pub title: &'static str,
     pub source: &'static str,
 }
-pub const HOME: [(&str, &str); 3] = [
+pub const HOME: [(&str, &str); 4] = [
+    ("signal", "Shape a waveform"),
     ("buttons", "Build a counter"),
     ("split", "Divide the available space"),
     ("meter", "Report progress"),

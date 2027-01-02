@@ -4,10 +4,10 @@ Use **Markdown** to display formatted text, links and interactive examples. The 
 
 ## Live example
 
-This control is part of the document. Try changing the value, then copy the Rust snippet.
+Edit the status, file name and link in a single line of rich text. Try narrowing the line to see it wrap.
 
 ```bbui-example
-buttons
+rich-status
 ```
 
 ```rust

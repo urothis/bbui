@@ -25,14 +25,28 @@ impl Field {
         }
     }
 }
-pub(crate) mod practice;
-mod schema;
+mod recipes;
 mod share;
-use schema::schema;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Recipe {
+    fields: &'static [Field],
+    rust: &'static str,
+    pub(crate) preview: fn(Settings, &Site, &Skin, f32, &str) -> Vec<N>,
+}
+fn recipe(id: &str) -> Recipe {
+    recipes::recipe(id).unwrap_or(Recipe {
+        fields: &[],
+        rust: "",
+        preview: |_, _, _, _, id| vec![N::label(format!("Unknown example {id}"))],
+    })
+}
 
 #[derive(Default)]
 pub struct Playgrounds {
     panels: HashMap<String, Panel>,
+    pub reset: Option<String>,
+    revisions: HashMap<String, u64>,
     pub jump: Option<String>,
     last_route: String,
     pages: HashMap<String, HashMap<String, Values>>,
@@ -43,16 +57,17 @@ struct Panel {
     reference: bool,
     share: bool,
 }
-#[derive(Default)]
-struct Values {
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Values {
     numbers: HashMap<String, i32>,
     strings: HashMap<String, String>,
 }
 #[derive(Clone, Copy)]
 pub struct Settings<'a> {
+    preset: &'static [(&'static str, &'static str)],
     fields: &'static [Field],
-    template: &'static str,
-    values: Option<&'a Values>,
+    pub(crate) recipe: Recipe,
+    pub(crate) values: Option<&'a Values>,
 }
 impl<'a> Settings<'a> {
     fn field(self, key: &str) -> Option<Field> {
@@ -70,12 +85,18 @@ impl<'a> Settings<'a> {
     pub fn yes(self, key: &str) -> bool {
         self.n(key) != 0
     }
+    fn initial(self, key: &str, default: &'static str) -> &'static str {
+        self.preset
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map_or(default, |(_, v)| v)
+    }
     pub fn text(self, key: &str) -> &'a str {
         match self.field(key) {
             Some(Input(_, initial)) => self
                 .values
                 .and_then(|v| v.strings.get(key))
-                .map_or(initial, String::as_str),
+                .map_or(self.initial(key, initial), String::as_str),
             Some(Choice(_, options)) => options[self.n(key) as usize],
             _ => "",
         }
@@ -91,7 +112,7 @@ impl<'a> Settings<'a> {
     pub fn snippet(self) -> String {
         // Substitute into the original template only. User text may itself contain braces.
         let mut out = String::new();
-        for (i, part) in self.template.split('{').enumerate() {
+        for (i, part) in self.recipe.rust.split('{').enumerate() {
             if i > 0 {
                 if let Some((name, tail)) = part.split_once('}')
                     && let Some(field) = self.field(name)
@@ -118,15 +139,33 @@ impl Playgrounds {
         raw != self.last_route
     }
 
+    pub fn revision(&self, page: &str, id: &str) -> u64 {
+        self.revisions
+            .get(&format!("{page}/{id}"))
+            .copied()
+            .unwrap_or_default()
+    }
+    pub fn properties(id: &str) -> String {
+        recipe(id)
+            .fields
+            .iter()
+            .map(|f| f.label())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+    pub fn open_home(&mut self) {
+        self.panels.entry("/signal".into()).or_default();
+    }
     pub fn open(&self, page: &str, id: &str) -> bool {
         self.panels.contains_key(&format!("{page}/{id}"))
     }
 
     pub fn settings(&self, page: &str, id: &str) -> Settings<'_> {
-        let (fields, template) = schema(id);
+        let recipe = recipe(id);
         Settings {
-            fields,
-            template,
+            preset: recipes::preset(page, id),
+            fields: recipe.fields,
+            recipe,
             values: self.pages.get(page).and_then(|p| p.get(id)),
         }
     }
@@ -171,6 +210,7 @@ impl Playgrounds {
         if action == "toggle" {
             if self.panels.remove(key).is_none() {
                 self.panels.insert(key.to_owned(), Panel::default());
+                self.jump = Some(format!("preview:{key}"));
             }
             return true;
         }
@@ -185,6 +225,8 @@ impl Playgrounds {
                 "share" => panel.share = !panel.share,
                 "reset" => {
                     *panel = Panel::default();
+                    self.reset = Some(rest.to_owned());
+                    *self.revisions.entry(key.to_owned()).or_default() += 1;
                     self.pages.entry(page.into()).or_default().remove(rest);
                 }
                 _ => return false,
@@ -195,7 +237,7 @@ impl Playgrounds {
         let Some((id, label)) = rest.split_once('/') else {
             return false;
         };
-        let Some(field) = schema(id).0.iter().find(|f| f.label() == label) else {
+        let Some(field) = recipe(id).fields.iter().find(|f| f.label() == label) else {
             return false;
         };
         let values = demos.entry(id.into()).or_default();
@@ -253,9 +295,10 @@ impl Playgrounds {
         let key = format!("{page}/{id}");
         let state = self.panels.get(&key);
         let open = state.is_some();
+        let edit = format!("Edit  ·  {} properties", recipe(id).fields.len());
         let mut buttons = vec![
             c.button(
-                if open { "Done" } else { "Edit example" },
+                if open { "Done" } else { &edit },
                 &format!("demo:toggle:{key}"),
                 true,
             )
@@ -380,6 +423,15 @@ impl Playgrounds {
                         .text_size(13.),
                 );
             }
+            if !pinned && width < 500. && (panel.len() > 9 || id == "theme") {
+                let controls = panel.split_off(1);
+                panel.push(
+                    N::scroll([N::column(controls).with_width(Fill(1.)).with_gap(10.)])
+                        .with_key(format!("fields:{key}"))
+                        .with_width(Fill(1.))
+                        .with_height(Px(266.)),
+                );
+            }
             if !pinned {
                 panel.push(CodeBlock::new("rust", settings.snippet()).responsive());
             }
@@ -398,7 +450,7 @@ impl Playgrounds {
                         let description = match field {
                             Range(_, min, v, max) => format!("{min} to {max}   ·   default {v}"),
                             Flag(_, v) => format!("On or off   ·   default {v}"),
-                            Input(_, v) => format!("Text   ·   {v}"),
+                            Input(name, v) => format!("Text   ·   {}", settings.initial(name, v)),
                             Choice(_, v) => v.join("   /   "),
                         };
                         entries.push(view::prose(
@@ -437,6 +489,27 @@ pub(crate) fn named_examples<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reset_restores_lesson_defaults_without_remounting_neighbors() {
+        let mut demos = Playgrounds::default();
+        demos.route("widgets?edit=action&4c6162656c=47726f77".into());
+        assert_eq!(demos.settings("widgets", "action").text("Label"), "Grow");
+        let mut world = World::new();
+        let target = world.spawn(UiKey("demo:reset:widgets/action".into())).id();
+        assert!(demos.handle(&world, &WidgetEvent::Activated { target }));
+        assert_eq!(
+            demos.settings("widgets", "action").text("Label"),
+            "Enable alerts"
+        );
+        assert_eq!(
+            demos.shared_path("widgets", "action"),
+            "widgets?edit=action"
+        );
+        assert_eq!(demos.revision("widgets", "action"), 1);
+        assert_eq!(demos.revision("widgets", "buttons"), 0);
+        assert_eq!(demos.reset.as_deref(), Some("action"));
+    }
 
     #[test]
     fn fields_are_scoped_and_user_text_is_not_a_template() {
@@ -485,6 +558,9 @@ mod tests {
             for id in ids {
                 let demos = Playgrounds::default();
                 let settings = demos.settings(page.path, id);
+                for &(key, _) in settings.preset {
+                    assert!(matches!(settings.field(key), Some(Input(..))), "{id}/{key}");
+                }
                 assert!(settings.fields.len() >= 3, "{id}");
                 let mut seen = std::collections::HashSet::new();
                 for &field in settings.fields {
@@ -518,11 +594,85 @@ mod tests {
                     assert_ne!(settings.snippet(), altered.snippet(), "{id} {name}");
                     let token = format!("{{{name}}}");
                     assert!(
-                        settings.template.contains(&token) && !settings.snippet().contains(&token),
+                        settings.recipe.rust.contains(&token)
+                            && !settings.snippet().contains(&token),
                         "{id} {name}"
                     );
                 }
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "run scripts/check_site_snippets.py to type-check the generated Rust"]
+fn export_snippets() -> std::io::Result<()> {
+    use std::io::Write;
+    let mut out = std::fs::File::create(std::env::var_os("BBUI_SNIPPETS").unwrap())?;
+    writeln!(
+        out,
+        "#![allow(unused,unused_must_use,unused_comparisons)]\nfn main() {{}}"
+    )?;
+    let demos = Playgrounds::default();
+    for page in catalog::PAGES {
+        for id in page.examples() {
+            let base = demos.settings(page.path, id);
+            let variants = base
+                .fields
+                .iter()
+                .map(|f| {
+                    if let Choice(_, items) = f {
+                        items.len()
+                    } else {
+                        2
+                    }
+                })
+                .max()
+                .unwrap_or(2);
+            for case in 0..=variants {
+                let mut changes = Values::default();
+                if case > 0 {
+                    for &field in base.fields {
+                        let value = match field {
+                            Range(_, min, _, max) => {
+                                if case == 1 {
+                                    max
+                                } else {
+                                    min
+                                }
+                            }
+                            Flag(_, v) => i32::from(!v),
+                            Choice(_, options) => (case % options.len()) as i32,
+                            Input(name, _) => {
+                                changes.strings.insert(name.into(), "A \"{Text}\n".into());
+                                continue;
+                            }
+                        };
+                        changes.numbers.insert(field.label().into(), value);
+                    }
+                }
+                let opts = Settings {
+                    values: Some(&changes),
+                    ..base
+                };
+                writeln!(
+                    out,
+                    "// {id}\nfn check_{}_{case}() -> Result<(), Box<dyn std::error::Error>> {{\nuse bbui::prelude::*;\nlet _ = {{\n{}\n}};\nOk(())\n}}",
+                    format!(
+                        "{}_{}",
+                        if page.path.is_empty() {
+                            "home"
+                        } else {
+                            page.path
+                        },
+                        id
+                    )
+                    .replace('-', "_"),
+                    opts.snippet()
+                )?;
+            }
+        }
+    }
+    Ok(())
 }

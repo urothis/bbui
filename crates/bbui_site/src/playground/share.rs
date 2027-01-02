@@ -29,7 +29,9 @@ impl Playgrounds {
         for &field in settings.fields {
             let key = field.label();
             let value = match field {
-                Input(_, initial) if settings.text(key) != initial => encode(settings.text(key)),
+                Input(_, initial) if settings.text(key) != settings.initial(key, initial) => {
+                    encode(settings.text(key))
+                }
                 Input(..) => continue,
                 _ if settings.n(key) != field.default_number() => settings.n(key).to_string(),
                 _ => continue,
@@ -64,7 +66,7 @@ impl Playgrounds {
                     continue;
                 };
                 let Some(name) = decode(key) else { continue };
-                let Some(field) = schema(id).0.iter().find(|f| f.label() == name) else {
+                let Some(field) = recipe(id).fields.iter().find(|f| f.label() == name) else {
                     continue;
                 };
                 if matches!(field, Input(..)) {
