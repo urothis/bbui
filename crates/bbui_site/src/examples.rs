@@ -14,7 +14,12 @@ use UiLength::{Fill, Px};
 use view::{N, Skin, box_of, row, text};
 
 pub fn preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
-    build_preview(id, s, c, w).with_key(format!("preview:{}/{id}", s.current()))
+    let preview = build_preview(id, s, c, w).with_key(format!("preview:{}/{id}", s.current()));
+    if id == "signal" {
+        preview
+    } else {
+        preview.playground(8.)
+    }
 }
 fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let available = w;
@@ -41,7 +46,7 @@ fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let opts = s.demos.settings(s.current(), id);
     let items = (opts.recipe.preview)(opts, s, c, inner, id);
     if id == "signal" {
-        return player::frame(&s.player, items, opts, c, available);
+        return player::frame(items, opts, c, available);
     }
     let revision = s.demos.revision(s.current(), id);
     let mut items = vec![

@@ -66,50 +66,143 @@ impl CodeBlockPalette {
     }
 }
 
-/// A short transition between corresponding lines of a live code example.
-/// Retargets during a drag share the same fade instead of restarting it.
-#[derive(Default)]
-pub struct CodeFade {
-    old: String,
-    latest: String,
-    elapsed: f32,
+// Retain paint data only. Selection, accessibility and Copy always see the
+// current document, even while the outgoing text is still visible.
+#[derive(Component, Clone)]
+pub(crate) struct LineSnapshot {
+    text: String,
+    runs: bbui_text::UiTextRuns,
 }
 
-impl CodeFade {
-    pub fn set(&mut self, source: String, reduced: bool) {
-        if reduced || self.latest.is_empty() {
-            self.old.clear();
-        } else if self.latest != source && self.old.is_empty() {
-            self.old = std::mem::take(&mut self.latest);
-            self.elapsed = 0.;
+#[derive(Component)]
+pub(crate) struct LineFade {
+    old: LineSnapshot,
+    elapsed: f32,
+    out: bbui_style::UiAnimationSpec,
+    incoming: bbui_style::UiAnimationSpec,
+}
+
+use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
+
+#[expect(
+    clippy::type_complexity,
+    reason = "only changed syntax rows and running fades require work"
+)]
+pub(crate) fn animate_code(
+    mut commands: Commands,
+    time: Option<Res<bevy_time::Time>>,
+    theme: Res<bbui_style::Theme>,
+    reduced: Option<Res<bbui_style::UiReducedMotion>>,
+    mut dirty: ResMut<bbui_core::UiDirty>,
+    mut rows: Query<
+        (
+            Entity,
+            &crate::Label,
+            &bbui_text::UiTextRuns,
+            Option<&mut LineSnapshot>,
+            Option<&mut LineFade>,
+        ),
+        (
+            With<crate::document::CodeLine>,
+            Or<(
+                Changed<crate::Label>,
+                Changed<bbui_text::UiTextRuns>,
+                With<LineFade>,
+            )>,
+        ),
+    >,
+) {
+    let animate = time.is_some() && !reduced.is_some_and(|s| s.0) && theme.motion_scale > 0.;
+    let delta = time.map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
+    for (entity, label, runs, previous, fade) in &mut rows {
+        let snapshot = || LineSnapshot {
+            text: label.text.clone(),
+            runs: runs.clone(),
+        };
+        let Some(mut previous) = previous else {
+            commands.entity(entity).insert(snapshot());
+            continue;
+        };
+        if previous.text != label.text {
+            let old = std::mem::replace(&mut *previous, snapshot());
+            if animate
+                && fade.is_none()
+                && (!theme.motion.code_out.duration.is_zero()
+                    || !theme.motion.code_in.duration.is_zero())
+            {
+                commands.entity(entity).insert(LineFade {
+                    old,
+                    elapsed: 0.,
+                    out: theme.motion.code_out,
+                    incoming: theme.motion.code_in,
+                });
+                dirty.mark(bbui_core::UiDirtyDomain::Paint, entity);
+            }
+        } else if previous.runs != *runs {
+            previous.runs = runs.clone();
         }
-        self.latest = source;
+        if let Some(mut active) = fade {
+            active.elapsed += delta;
+            if !animate
+                || active.elapsed
+                    >= active.out.duration.as_secs_f32() + active.incoming.duration.as_secs_f32()
+            {
+                commands.entity(entity).remove::<LineFade>();
+            }
+            dirty.mark(bbui_core::UiDirtyDomain::Paint, entity);
+        }
     }
-    /// Returns true through the last frame, so callers repaint at full opacity.
-    pub fn advance(&mut self, seconds: f32) -> bool {
-        if self.old.is_empty() {
-            return false;
-        }
-        self.elapsed += seconds.max(0.);
-        if self.elapsed >= 0.2 {
-            self.old.clear();
-        }
-        true
-    }
-    fn frame(&self) -> (&str, &str, f32) {
-        let t = self.elapsed / 0.2;
-        if t < 0.4 {
-            (
-                &self.old,
-                &self.latest,
-                1. - bbui_motion::MotionCurve::EaseIn.sample(t / 0.4),
-            )
+}
+
+impl LineFade {
+    pub(crate) fn paint(
+        &self,
+        text: &mut String,
+        runs: &mut bbui_text::UiTextRuns,
+        theme: &bbui_style::Theme,
+    ) {
+        let out = self.out.duration.as_secs_f32();
+        let (range, alpha) = if self.elapsed < out {
+            let change = changed_segment(&self.old.text, text);
+            text.clone_from(&self.old.text);
+            runs.clone_from(&self.old.runs);
+            (change, 1. - self.out.curve.sample(self.elapsed / out))
         } else {
             (
-                &self.latest,
-                &self.old,
-                bbui_motion::MotionCurve::EaseOut.sample((t - 0.4) / 0.6),
+                changed_segment(text, &self.old.text),
+                self.incoming.curve.sample(
+                    (self.elapsed - out) / self.incoming.duration.as_secs_f32().max(f32::EPSILON),
+                ),
             )
+        };
+        let byte = |n| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+        let range = byte(range.start)..byte(range.end);
+        if range.is_empty() {
+            return;
+        }
+        let mut start = 0;
+        for run in std::mem::take(&mut runs.0) {
+            let mut at = start;
+            for end in [range.start, range.end, run.end] {
+                if end <= at || end > run.end {
+                    continue;
+                }
+                let mut segment = run.clone();
+                segment.end = end;
+                if range.contains(&at) {
+                    let mut color = segment
+                        .token
+                        .take()
+                        .map(|t| theme.color(t))
+                        .or(segment.color)
+                        .unwrap_or(theme.text);
+                    color.3 *= alpha;
+                    segment.color = Some(color);
+                }
+                runs.0.push(segment);
+                at = end;
+            }
+            start = run.end;
         }
     }
 }
@@ -190,10 +283,6 @@ impl CodeBlock {
     /// Compact, numbered source for a parent panel with an inline file heading.
     /// Reserve a stable line height as edited lines change. Width includes the gutter.
     pub fn file(&self, name: &str, width: f32, size: f32) -> N {
-        self.file_transition(name, width, size, None)
-    }
-    /// Show only changed segments fading out and in. Copy always gets the latest source.
-    pub fn file_transition(&self, name: &str, width: f32, size: f32, fade: Option<&CodeFade>) -> N {
         code(
             self,
             width.max(1.),
@@ -201,7 +290,6 @@ impl CodeBlock {
             Presentation::File {
                 name,
                 size: size.clamp(10., 22.),
-                fade,
             },
         )
     }
@@ -348,11 +436,7 @@ fn mono(value: String, size: f32, palette: Option<CodeBlockPalette>, ink: Ink, w
 enum Presentation<'a> {
     Panel,
     Embedded,
-    File {
-        name: &'a str,
-        size: f32,
-        fade: Option<&'a CodeFade>,
-    },
+    File { name: &'a str, size: f32 },
 }
 
 fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<'_>) -> N {
@@ -456,31 +540,8 @@ fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<
         22.
     };
     let mut body = vec![];
-    let transition = match presentation {
-        Presentation::File { fade: Some(f), .. }
-            if !f.old.is_empty() && f.latest == *source && block.palette.is_some() =>
-        {
-            Some(f.frame())
-        }
-        _ => None,
-    };
-    let (display, other, opacity) = transition.unwrap_or((source, "", 1.));
-    let mut others = other.lines();
-    for (n, line) in display.lines().enumerate() {
-        let line = line.replace('\t', "    ");
-        let change = if transition.is_some() {
-            changed_segment(
-                &line,
-                &others.next().unwrap_or_default().replace('\t', "    "),
-            )
-        } else {
-            0..0
-        };
-        let chars: Vec<_> = highlight(&line, lang)
-            .into_iter()
-            .enumerate()
-            .map(|(i, (ch, ink))| (ch, ink, change.contains(&i)))
-            .collect();
+    for (n, line) in source.lines().enumerate() {
+        let chars = highlight(&line.replace('\t', "    "), lang);
         let indent = chars.iter().take_while(|v| v.0 == ' ').count();
         let continuation = (indent + 2).min(columns / 4);
         let mut rest = chars.as_slice();
@@ -531,12 +592,9 @@ fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<
                 let mut spans = bbui_text::UiTextRuns::default();
                 let mut font = bbui_text::ui_default_text_font(size);
                 font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
-                for run in rest[..end].chunk_by(|a, b| a.1 == b.1 && a.2 == b.2) {
+                for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
                     text.extend(run.iter().map(|v| v.0));
-                    let (mut fg, token) = ink_color(c, run[0].1);
-                    if run[0].2 {
-                        fg.3 *= opacity;
-                    }
+                    let (fg, token) = ink_color(c, run[0].1);
                     spans.0.push(bbui_text::UiTextRun {
                         end: text.len(),
                         font: font.clone(),
@@ -639,38 +697,33 @@ mod tests {
     }
     #[test]
     fn live_file_changes_only_the_edited_literal() {
-        let mut fade = CodeFade::default();
-        fade.set("let β = 72;".into(), false);
-        fade.set("let β = 73;".into(), false);
-        assert!(fade.advance(0.05));
-        let block = CodeBlock::new("rust", "let β = 73;").with_palette(CodeBlockPalette::dark());
-        let node = block.file_transition("main.rs", 300., 11., Some(&fade));
-        assert_eq!(
-            node.children[0].children[2]
-                .component::<CopySource>()
-                .unwrap()
-                .0,
-            block.source
-        );
-        let runs = node.children[2].children[0].children[1]
+        let block = CodeBlock::new("rust", "let β = 72;");
+        let node = block.file("main.rs", 300., 11.);
+        let mut runs = node.children[2].children[0].children[1]
             .component::<bbui_text::UiTextRuns>()
-            .unwrap();
+            .unwrap()
+            .clone();
+        let theme = bbui_style::Theme::default();
+        let fade = LineFade {
+            old: LineSnapshot {
+                text: block.source.clone(),
+                runs: runs.clone(),
+            },
+            elapsed: 0.05,
+            out: theme.motion.code_out,
+            incoming: theme.motion.code_in,
+        };
+        let mut text = "let β = 73;".to_owned();
+        fade.paint(&mut text, &mut runs, &theme);
         let mut start = 0;
         let mut faded = String::new();
         for span in &runs.0 {
-            if span.color.unwrap().3 < 1. {
-                faded.push_str(&fade.old[start..span.end]);
+            if span.color.is_some_and(|c| c.3 < 1.) {
+                faded.push_str(&text[start..span.end]);
             }
             start = span.end;
         }
         assert_eq!(faded, "72");
-        fade.set("let β = 84;".into(), false);
-        assert!(fade.advance(0.06));
-        assert_eq!(fade.frame().0, "let β = 84;");
-        assert!(fade.advance(0.12));
-        assert!(!fade.advance(0.1));
-        fade.set("let β = 1;".into(), true);
-        assert!(!fade.advance(0.01));
     }
 
     #[test]
@@ -696,8 +749,32 @@ mod widget_tests {
         WidgetPlugin, WidgetTree,
     };
     use bevy_app::App;
-    use bevy_ecs::prelude::*;
     use bevy_text::FontCx;
+
+    #[test]
+    fn responsive_fade_keeps_live_text_and_ignores_unchanged_lines() {
+        let mut app = App::new();
+        app.add_plugins(WidgetPlugin)
+            .init_resource::<bevy_time::Time>();
+        let tree = |v| {
+            WidgetTree::new(CodeBlock::new("rust", format!("let n = {v};\nrun(n);")).responsive())
+        };
+        let root = tree(1).spawn(app.world_mut(), None).unwrap();
+        app.update();
+        tree(2).reconcile(app.world_mut(), root).unwrap();
+        app.update();
+        let world = app.world_mut();
+        let (label, fade) = world
+            .query::<(&crate::Label, &LineFade)>()
+            .single(world)
+            .unwrap();
+        assert_eq!(fade.old.text, "let n = 1;");
+        assert_eq!(label.text, "let n = 2;");
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&LineFade>().iter(world).count(), 0);
+    }
 
     #[test]
     fn mounting_registers_font_and_reconciled_copy_uses_new_source() {

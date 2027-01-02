@@ -158,7 +158,11 @@ impl ChoiceTabs {
 }
 
 #[derive(Component)]
-pub(crate) struct ChoiceTabAnimating;
+pub(crate) struct ChoiceTabAnimating {
+    from: f32,
+    target: usize,
+    elapsed: f32,
+}
 
 #[expect(
     clippy::type_complexity,
@@ -171,18 +175,36 @@ pub(crate) fn advance_choice_tabs(
     reduced_motion: Option<Res<UiReducedMotion>>,
     mut dirty: Option<ResMut<UiDirty>>,
     mut tabs: Query<
-        (Entity, &mut ChoiceTabs, Option<&ChoiceTabAnimating>),
+        (Entity, &mut ChoiceTabs, Option<&mut ChoiceTabAnimating>),
         Or<(Changed<ChoiceTabs>, With<ChoiceTabAnimating>)>,
     >,
 ) {
     let still = reduced_motion.is_some_and(|setting| setting.0) || theme.motion_scale <= 0.0;
     let delta = time.map_or(0.0, |time| time.delta_secs()).clamp(0.0, 0.05);
     for (entity, mut tab, animating) in &mut tabs {
-        let difference = tab.selected as f32 - tab.visual_index;
-        let next = if still || !tab.animate_selection || difference.abs() < 0.002 {
+        let spec = theme.motion.selector;
+        let duration = spec.duration.as_secs_f32() * theme.motion_scale;
+        let mut motion = ChoiceTabAnimating {
+            from: tab.visual_index,
+            target: tab.selected,
+            elapsed: 0.,
+        };
+        if let Some(previous) = animating.as_ref()
+            && previous.target == tab.selected
+        {
+            motion.from = previous.from;
+            motion.elapsed = previous.elapsed;
+        }
+        motion.elapsed += delta;
+        let next = if still
+            || !tab.animate_selection
+            || motion.elapsed >= duration
+            || motion.from == tab.selected as f32
+        {
             tab.selected as f32
         } else {
-            tab.visual_index + difference * (1.0 - (-delta * 24.0 / theme.motion_scale).exp())
+            motion.from
+                + (tab.selected as f32 - motion.from) * spec.curve.sample(motion.elapsed / duration)
         };
         if next != tab.visual_index {
             // Selection changes use ChoiceTabs change detection. Motion only
@@ -192,9 +214,13 @@ pub(crate) fn advance_choice_tabs(
                 dirty.mark(UiDirtyDomain::Paint, entity);
             }
         }
-        if next != tab.selected as f32 && animating.is_none() {
-            commands.entity(entity).insert(ChoiceTabAnimating);
-        } else if next == tab.selected as f32 && animating.is_some() {
+        if next != tab.selected as f32 {
+            if let Some(mut active) = animating {
+                *active = motion;
+            } else {
+                commands.entity(entity).insert(motion);
+            }
+        } else if animating.is_some() {
             commands.entity(entity).remove::<ChoiceTabAnimating>();
         }
     }

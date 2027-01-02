@@ -10,6 +10,12 @@ The homepage player generates six seconds of surf in the browser after you press
 
 The theme selector switches the entire website between Midnight and Daylight. The browser remembers this choice across visits. On wide screens the player and code share a fixed, centered divider. Narrow screens stack the code below the player.
 
+## Motion defaults
+
+BBUI reads slider, switch, selector and code transition timings from `Theme::motion`. Scalar and range sliders update their values immediately and ease the painted position. Attach `bbui::widgets::sliders::SliderTween(Duration::ZERO)` to a slider to snap its thumb. Scrollbars always follow the pointer directly.
+
+`CodeBlock` fades changes to retained syntax rows on its own. Copy and selection use the latest source throughout the transition. The website marks interactive previews with `.playground(8.)` to reveal a themed border on hover or descendant focus. The homepage uses `.featured_playground(13.)` to keep it visible. The browser's reduced-motion preference snaps transitions and keeps the border static.
+
 ## Run locally
 
 Use Rust 1.99 or newer and a WebGPU browser. From the repository root, run

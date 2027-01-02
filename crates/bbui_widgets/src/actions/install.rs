@@ -81,6 +81,8 @@ pub fn install_widget_systems(app: &mut App) {
                 (
                     refresh_text_layouts_after_sync,
                     crate::indicators::sync_indicator_names,
+                    crate::code_block::animate_code,
+                    crate::visual_effects::advance_borders,
                 ),
                 collect_widget_paint_changes,
                 collect_widget_paint,

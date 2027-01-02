@@ -244,9 +244,8 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         theme,
     } = paint;
     let position = world
-        .get::<crate::sliders::SliderTween>(entity)
-        .and_then(|_| world.get::<crate::sliders::ThumbPosition>(entity))
-        .map_or_else(|| slider.normalized_value() as f32, |v| v.0);
+        .get::<crate::sliders::ThumbPosition>(entity)
+        .map_or_else(|| slider.normalized_value() as f32, |s| s.shown[0]);
     if let Some(thumb) = world.get::<crate::navigation::ScrollThumb>(entity) {
         let (left, right) = thumb.track(rect.x, rect.width);
         let width = (left - rect.x) * 2.;
@@ -468,7 +467,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
     }
     // The focus color belongs to the thumb ring. Applying it to the
     // unfilled track makes a focused slider look like it is at maximum.
-    let track_color = if enabled && track_only {
+    let track_color = if enabled && (track_only || active && theme.border == theme.focus) {
         bbui_style::theme_override_for_entity(world, entity)
             .or_else(|| world.get_resource::<Theme>())
             .unwrap_or(theme)
@@ -583,9 +582,11 @@ pub(in crate::actions) fn paint_range_slider(
         rect.y + rect.height * 0.5
     };
     let text_y = if compact { rect.y } else { center_y - 6.0 };
-    let [low, high] = range.normalized_values();
-    let low_x = left + (right - left) * low as f32;
-    let high_x = left + (right - left) * high as f32;
+    let [low, high] = world
+        .get::<crate::sliders::ThumbPosition>(entity)
+        .map_or_else(|| range.normalized_values().map(|v| v as f32), |s| s.shown);
+    let low_x = left + (right - left) * low;
+    let high_x = left + (right - left) * high;
     let source_fui = world
         .get::<ControlFrameTreatment>(entity)
         .is_some_and(|treatment| *treatment == ControlFrameTreatment::Underlined);

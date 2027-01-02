@@ -105,6 +105,12 @@ fn apply_runs(
         && runs.valid_for(text)
     {
         let mut runs = runs.clone();
+        let mut text = text.clone();
+        if world.get::<crate::document::CodeLine>(entity).is_some()
+            && let Some(fade) = world.get::<crate::code_block::LineFade>(entity)
+        {
+            fade.paint(&mut text, &mut runs, base_theme);
+        }
         for run in &mut runs.0 {
             if let Some(token) = run.token {
                 run.color = Some(base_theme.color(token));
@@ -112,7 +118,7 @@ fn apply_runs(
         }
         return Primitive::TextShared {
             origin: *origin,
-            text: text.clone(),
+            text,
             color: *color,
             max_width: *max_width,
             wrap: *wrap,

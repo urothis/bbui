@@ -414,27 +414,11 @@ impl Playgrounds {
                             N::integer_slider_range("", value as f64, min as f64, max as f64, 1.)
                         }
                         Input(..) => N::text_field_with_placeholder(label, settings.text(label)),
-                        Flag(..) | Choice(..) => {
-                            let title = match field {
-                                Flag(..) if value == 0 => "Off".into(),
-                                Flag(..) => "On".into(),
-                                _ => format!("{}  ›", settings.text(label)),
-                            };
+                        Flag(..) => N::switch(label, value != 0),
+                        Choice(..) => {
+                            let title = format!("{}  ›", settings.text(label));
                             c.button(&title, "", true)
-                                .with_style(view::style(
-                                    if value == 0 && matches!(field, Flag(..)) {
-                                        c.muted
-                                    } else {
-                                        c.accent
-                                    },
-                                    if value == 0 && matches!(field, Flag(..)) {
-                                        c.line
-                                    } else {
-                                        c.selected
-                                    },
-                                    14.,
-                                    6.,
-                                ))
+                                .with_style(view::style(c.accent, c.selected, 14., 6.))
                                 .with_accessible_name(format!("{label} {title}"))
                         }
                     };

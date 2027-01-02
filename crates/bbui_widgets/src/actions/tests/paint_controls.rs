@@ -274,7 +274,7 @@ pub(super) fn switch_shapes_keep_distinct_track_and_thumb_geometry() {
     let square = &fragments.widget_fragments()[&controls[1]].items;
     assert!(matches!(
         rounded[0].primitive,
-        Primitive::RoundedRect { radius: 11.0, .. }
+        Primitive::RoundedLinearGradient { radius: 11.0, .. }
     ));
     assert!(matches!(rounded[1].primitive, Primitive::Ellipse { .. }));
     assert!(matches!(
