@@ -9,7 +9,7 @@ use bbui_layout::{Rect, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Theme;
 use bbui_style::{ThemeColorToken, UiInlineStyle, UiStyleProperty, UiStyleValue};
-use bbui_widgets::{DockNode, SplitAxis, WidgetNode, WidgetTree};
+use bbui_widgets::{DockNode, WidgetNode, WidgetTree};
 use bevy::window::PrimaryWindow;
 use std::collections::{HashMap, HashSet};
 

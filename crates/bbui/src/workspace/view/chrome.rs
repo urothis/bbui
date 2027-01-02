@@ -104,41 +104,25 @@ pub(super) fn chrome(node: &DockNode, workspace: &Workspace) -> WidgetNode {
             axis,
             children,
             shares,
-        } => {
-            let mut parts = Vec::new();
-            for (index, child) in children.iter().enumerate() {
-                let mut child = chrome(child, workspace);
-                child = match axis {
-                    SplitAxis::Horizontal => child.with_width(UiLength::Fill(shares[index])),
-                    SplitAxis::Vertical => child.with_height(UiLength::Fill(shares[index])),
-                };
-                parts.push(child);
-                if index + 1 < children.len() {
-                    let splitter = WidgetNode::button("")
-                        .with_key(format!("ws:splitter:{id}:{index}"))
-                        .with_role("workspace-splitter")
-                        .with_accessible_name("Resize workspace split")
-                        .with_style(style(appearance.border, None));
-                    parts.push(match axis {
-                        SplitAxis::Horizontal => splitter
-                            .with_width(UiLength::Px(appearance.splitter_thickness.max(4.0)))
-                            .with_height(UiLength::Fill(1.0)),
-                        SplitAxis::Vertical => splitter
-                            .with_height(UiLength::Px(appearance.splitter_thickness.max(4.0)))
-                            .with_width(UiLength::Fill(1.0)),
-                    });
-                }
-            }
-            let container = match axis {
-                SplitAxis::Horizontal => WidgetNode::row(parts),
-                SplitAxis::Vertical => WidgetNode::column(parts),
-            };
-            container
-                .with_key(format!("ws:split:{id}"))
-                .with_gap(0.0)
-                .with_width(UiLength::Fill(1.0))
-                .with_height(UiLength::Fill(1.0))
-        }
+        } => bbui_widgets::split::track(
+            *axis,
+            children
+                .iter()
+                .zip(shares)
+                .map(|(child, share)| (chrome(child, workspace), *share)),
+            appearance.splitter_thickness.max(4.),
+            |index| {
+                WidgetNode::button("")
+                    .with_key(format!("ws:splitter:{id}:{index}"))
+                    .with_role("workspace-splitter")
+                    .with_accessible_name("Resize workspace split")
+                    .with_style(style(appearance.border, None))
+            },
+        )
+        .with_key(format!("ws:split:{id}"))
+        .with_gap(0.0)
+        .with_width(UiLength::Fill(1.0))
+        .with_height(UiLength::Fill(1.0)),
         DockNode::Grid {
             id,
             columns,

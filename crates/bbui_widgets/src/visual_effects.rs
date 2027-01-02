@@ -637,3 +637,146 @@ mod switch_gradient_tests {
         assert_eq!(off, vec![off_color, off_color]);
     }
 }
+
+/// Interactive surfaces reveal a themed border while hovered or focused.
+/// A featured surface keeps it visible. Neither mode changes the hit box.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+#[require(BorderMotion)]
+pub struct PlaygroundBorder {
+    pub radius: f32,
+    pub featured: bool,
+}
+
+impl crate::WidgetNode {
+    pub fn playground(self, radius: f32) -> Self {
+        self.playground_frame(radius, false)
+    }
+    pub fn featured_playground(self, radius: f32) -> Self {
+        self.playground_frame(radius, true)
+    }
+    fn playground_frame(mut self, radius: f32, featured: bool) -> Self {
+        self.visual_effects.get_or_insert_default();
+        self.with_component(PlaygroundBorder { radius, featured })
+    }
+}
+
+#[derive(Component, Default)]
+pub(crate) struct BorderMotion {
+    pub phase: f32,
+    pub opacity: f32,
+}
+
+pub(crate) fn advance_borders(
+    time: Option<bevy_ecs::prelude::Res<bevy_time::Time>>,
+    theme: bevy_ecs::prelude::Res<Theme>,
+    reduced: Option<bevy_ecs::prelude::Res<bbui_style::UiReducedMotion>>,
+    focus: Option<bevy_ecs::prelude::Res<bbui_core::UiFocus>>,
+    parents: bevy_ecs::prelude::Query<&bbui_core::UiParent>,
+    mut dirty: bevy_ecs::prelude::ResMut<bbui_core::UiDirty>,
+    mut frames: bevy_ecs::prelude::Query<(
+        bevy_ecs::entity::Entity,
+        &PlaygroundBorder,
+        &bbui_layout::UiLayoutResult,
+        &mut BorderMotion,
+    )>,
+) {
+    let still = reduced.is_some_and(|r| r.0) || theme.motion_scale <= 0. || time.is_none();
+    let dt = time.map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
+    let cycle = theme.motion.border_cycle.as_secs_f32();
+    for (entity, frame, layout, mut state) in &mut frames {
+        let visible = layout
+            .clip
+            .map_or(Some(layout.rect), |clip| clip.intersection(layout.rect));
+        let Some(rect) = visible else { continue };
+        let inside = |mut target: Option<bevy_ecs::entity::Entity>| {
+            while let Some(e) = target {
+                if e == entity {
+                    return true;
+                }
+                target = parents.get(e).ok().map(|p| p.0);
+            }
+            false
+        };
+        let active = frame.featured
+            || focus
+                .as_ref()
+                .and_then(|f| f.state(layout.window))
+                .is_some_and(|s| {
+                    inside(s.focused)
+                        || inside(s.captured)
+                        || s.pointer_position.is_some_and(|[x, y]| {
+                            x >= rect.x
+                                && y >= rect.y
+                                && x < rect.x + rect.width
+                                && y < rect.y + rect.height
+                        })
+                });
+        let before = (state.phase, state.opacity);
+        let fade = theme.motion.fast.as_secs_f32();
+        let opacity = if still || frame.featured || fade <= 0. {
+            f32::from(active)
+        } else {
+            (state.opacity + if active { dt / fade } else { -dt / fade }).clamp(0., 1.)
+        };
+        let phase = if still || cycle <= 0. {
+            0.
+        } else if opacity > 0. {
+            (state.phase + dt / cycle).fract()
+        } else {
+            state.phase
+        };
+        if before != (phase, opacity) {
+            state.phase = phase;
+            state.opacity = opacity;
+            dirty.mark(UiDirtyDomain::Paint, entity);
+        }
+    }
+}
+
+#[cfg(test)]
+mod border_tests {
+    use super::*;
+    use bbui_core::{UiDirty, UiFocus, UiParent};
+    use bbui_layout::{Rect, UiLayoutResult};
+    use bevy_ecs::system::RunSystemOnce;
+    #[test]
+    fn descendant_focus_activates_border_and_reduced_motion_stops_rotation() {
+        let mut world = World::new();
+        world.init_resource::<Theme>();
+        world.init_resource::<UiDirty>();
+        world.init_resource::<UiFocus>();
+        let mut clock = bevy_time::Time::<()>::default();
+        clock.advance_by(Duration::from_millis(100));
+        world.insert_resource(clock);
+        let window = world.spawn_empty().id();
+        let frame = world
+            .spawn((
+                PlaygroundBorder {
+                    radius: 8.,
+                    featured: false,
+                },
+                UiLayoutResult {
+                    window,
+                    rect: Rect::new(0., 0., 300., 100.),
+                    clip: None,
+                    z: 1,
+                    content_size: [300., 100.],
+                    dpi_scale: 1.,
+                },
+            ))
+            .id();
+        let child = world.spawn(UiParent(frame)).id();
+        world.run_system_once(advance_borders).unwrap();
+        assert_eq!(world.get::<BorderMotion>(frame).unwrap().opacity, 0.);
+        world.resource_mut::<UiFocus>().state_mut(window).focused = Some(child);
+        world.run_system_once(advance_borders).unwrap();
+        assert!(world.get::<BorderMotion>(frame).unwrap().phase > 0.);
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        world.run_system_once(advance_borders).unwrap();
+        let still = world.get::<BorderMotion>(frame).unwrap();
+        assert_eq!((still.opacity, still.phase), (1., 0.));
+        world.resource_mut::<UiFocus>().state_mut(window).focused = None;
+        world.run_system_once(advance_borders).unwrap();
+        assert_eq!(world.get::<BorderMotion>(frame).unwrap().opacity, 0.);
+    }
+}

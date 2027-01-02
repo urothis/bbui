@@ -243,10 +243,13 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         value_text,
         theme,
     } = paint;
+    let position = world
+        .get::<crate::sliders::ThumbPosition>(entity)
+        .map_or_else(|| slider.normalized_value() as f32, |s| s.shown[0]);
     if let Some(thumb) = world.get::<crate::navigation::ScrollThumb>(entity) {
         let (left, right) = thumb.track(rect.x, rect.width);
         let width = (left - rect.x) * 2.;
-        let x = rect.x + (right - left) * slider.normalized_value() as f32;
+        let x = rect.x + (right - left) * position;
         let track = ClipRect::from(rect);
         let radius = rect.height * 0.5;
         output.push(item(
@@ -309,7 +312,6 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             rect.y + rect.height * 0.5
         };
         let text_y = if compact { rect.y } else { center_y - 6.0 };
-        let position = slider.normalized_value() as f32;
         let handle_x = left + (right - left) * position;
         let geometry = SourceSliderGeometry {
             clip,
@@ -363,7 +365,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 color: theme.surface.mix(theme.text, 0.12),
             },
         ));
-        let fill_width = rect.width * slider.normalized_value() as f32;
+        let fill_width = rect.width * position;
         if fill_width > 0.0 {
             output.push(item(
                 clip,
@@ -397,6 +399,9 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         output.push(item(clip, z.saturating_add(2), value_text));
         return;
     }
+    let track_only = world
+        .get::<UiRole>(entity)
+        .is_some_and(|r| r.0 == "slider-track");
     let active = focused || dragging;
     let radius = theme.spacing.editor.handle_radius;
     let radius = if radius.is_finite() {
@@ -405,8 +410,11 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         6.0
     };
     let (left, right) = slider_track_x(rect, theme, SliderTrackLayout::Native);
-    let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius;
-    let position = slider.normalized_value() as f32;
+    let center_y = if track_only {
+        rect.y + rect.height * 0.5
+    } else {
+        rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius
+    };
     let handle_x = left + (right - left) * position;
     let track_height = theme.spacing.control.slider_track_height.max(2.0);
     let track_rect = ClipRect {
@@ -415,47 +423,56 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         width: (right - left).max(0.0),
         height: track_height,
     };
-    let background = if !enabled {
-        theme.color(ThemeColorToken::ControlDisabledSurface)
-    } else if active {
-        theme.color(ThemeColorToken::EditorActiveFieldSurface)
-    } else {
-        theme.surface
-    };
-    output.push(item(
-        clip,
-        z,
-        Primitive::RoundedRect {
-            rect: ClipRect::from(rect),
-            radius: theme.corner_radius,
-            color: background,
-        },
-    ));
-    let text = if label.is_empty() {
-        slider.display()
-    } else {
-        format!("{label}: {}", slider.display())
-    };
-    output.push(item(
-        clip,
-        z.saturating_add(1),
-        styled_text_primitive(
+    if !track_only {
+        let background = if !enabled {
+            theme.color(ThemeColorToken::ControlDisabledSurface)
+        } else if active {
+            theme.color(ThemeColorToken::EditorActiveFieldSurface)
+        } else {
+            theme.surface
+        };
+        output.push(item(
             clip,
-            [
-                rect.x + theme.spacing.control.padding_x,
-                rect.y + theme.spacing.control.padding_y,
-            ],
-            text,
-            if enabled {
-                theme.text
-            } else {
-                theme.color(ThemeColorToken::ControlDisabledText)
+            z,
+            Primitive::RoundedRect {
+                rect: ClipRect::from(rect),
+                radius: theme.corner_radius,
+                color: background,
             },
-            theme,
-            false,
-        ),
-    ));
-    let track_color = if enabled {
+        ));
+        let text = if label.is_empty() {
+            slider.display()
+        } else {
+            format!("{label}: {}", slider.display())
+        };
+        output.push(item(
+            clip,
+            z.saturating_add(1),
+            styled_text_primitive(
+                clip,
+                [
+                    rect.x + theme.spacing.control.padding_x,
+                    rect.y + theme.spacing.control.padding_y,
+                ],
+                text,
+                if enabled {
+                    theme.text
+                } else {
+                    theme.color(ThemeColorToken::ControlDisabledText)
+                },
+                theme,
+                false,
+            ),
+        ));
+    }
+    // The focus color belongs to the thumb ring. Applying it to the
+    // unfilled track makes a focused slider look like it is at maximum.
+    let track_color = if enabled && (track_only || active && theme.border == theme.focus) {
+        bbui_style::theme_override_for_entity(world, entity)
+            .or_else(|| world.get_resource::<Theme>())
+            .unwrap_or(theme)
+            .border
+    } else if enabled {
         theme.border
     } else {
         theme.color(ThemeColorToken::ControlDisabledMark)
@@ -513,7 +530,9 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 width: radius * 2.0,
                 height: radius * 2.0,
             },
-            color: if enabled {
+            color: if track_only && enabled {
+                theme.text
+            } else if enabled {
                 theme.accent
             } else {
                 theme.color(ThemeColorToken::ControlDisabledMark)
@@ -563,9 +582,11 @@ pub(in crate::actions) fn paint_range_slider(
         rect.y + rect.height * 0.5
     };
     let text_y = if compact { rect.y } else { center_y - 6.0 };
-    let [low, high] = range.normalized_values();
-    let low_x = left + (right - left) * low as f32;
-    let high_x = left + (right - left) * high as f32;
+    let [low, high] = world
+        .get::<crate::sliders::ThumbPosition>(entity)
+        .map_or_else(|| range.normalized_values().map(|v| v as f32), |s| s.shown);
+    let low_x = left + (right - left) * low;
+    let high_x = left + (right - left) * high;
     let source_fui = world
         .get::<ControlFrameTreatment>(entity)
         .is_some_and(|treatment| *treatment == ControlFrameTreatment::Underlined);

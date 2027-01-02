@@ -43,7 +43,7 @@ async function sample() {
     await page.waitForFunction(() => window.firstFrame && window.framesSubmitted >= 3 &&
       document.title.startsWith('Overview'), null, {timeout:90000});
     // Measure a real touch being processed, including the route change.
-    await page.touchscreen.tap(66,268);
+    await page.touchscreen.tap(66,234);
     await page.waitForFunction(() => document.title.startsWith('Getting started'));
     const metrics = await page.evaluate(() => ({
       frame: Math.round(window.firstFrame), navigation: Math.round(performance.now())

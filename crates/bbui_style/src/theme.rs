@@ -409,8 +409,14 @@ pub use spacing::*;
 
 /// Named durations for common interface transitions. [`Theme::motion_scale`]
 /// scales these durations together and [`UiReducedMotion`] can snap them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThemeMotion {
+    pub slider: UiAnimationSpec,
+    pub switch: UiAnimationSpec,
+    pub selector: UiAnimationSpec,
+    pub code_out: UiAnimationSpec,
+    pub code_in: UiAnimationSpec,
+    pub border_cycle: Duration,
     pub fast: Duration,
     pub standard: Duration,
     pub slow: Duration,
@@ -421,6 +427,12 @@ pub struct ThemeMotion {
 impl Default for ThemeMotion {
     fn default() -> Self {
         Self {
+            slider: UiAnimationSpec::new(Duration::from_millis(115)).curve(MotionCurve::EaseOut),
+            switch: UiAnimationSpec::new(Duration::from_millis(170)).curve(MotionCurve::EaseInOut),
+            selector: UiAnimationSpec::new(Duration::from_millis(160)).curve(MotionCurve::EaseOut),
+            code_out: UiAnimationSpec::new(Duration::from_millis(80)).curve(MotionCurve::EaseIn),
+            code_in: UiAnimationSpec::new(Duration::from_millis(120)).curve(MotionCurve::EaseOut),
+            border_cycle: Duration::from_secs(9),
             fast: Duration::from_millis(80),
             standard: Duration::from_millis(160),
             slow: Duration::from_millis(280),

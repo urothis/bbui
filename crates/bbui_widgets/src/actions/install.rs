@@ -4,6 +4,7 @@ use super::*;
 pub fn install_widget_systems(app: &mut App) {
     init_segmented_measure_gate(app);
     app.init_resource::<WidgetActionQueue>()
+        .init_resource::<bbui_motion::MotionPlayer>()
         .init_resource::<WidgetEventQueue>()
         .init_resource::<ClipboardRequestQueue>()
         .init_resource::<CursorCaptureRequestQueue>()
@@ -53,7 +54,12 @@ pub fn install_widget_systems(app: &mut App) {
             (
                 process_routed_widget_events,
                 advance_tooltips,
-                (apply_widget_actions, sync_switch_animations).chain(),
+                (
+                    apply_widget_actions,
+                    sync_switch_animations,
+                    crate::sliders::animate_thumbs,
+                )
+                    .chain(),
                 sync_node_graph_socket_values,
                 sync_panel_animations,
                 crate::progress::advance_indeterminate_progress,
@@ -75,6 +81,8 @@ pub fn install_widget_systems(app: &mut App) {
                 (
                     refresh_text_layouts_after_sync,
                     crate::indicators::sync_indicator_names,
+                    crate::code_block::animate_code,
+                    crate::visual_effects::advance_borders,
                 ),
                 collect_widget_paint_changes,
                 collect_widget_paint,

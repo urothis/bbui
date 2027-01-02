@@ -6,6 +6,16 @@
 
 The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. All lesson visuals are live BBUI examples.
 
+The homepage player generates six seconds of surf in the browser after you press Play. The Web Audio source and the BBUI waveform shader share an amplitude envelope. Volume, smoothing and effects update playback. The adjacent Rust snippet shows how to construct the controls. Use **BBUI playground** to share the settings or restore defaults.
+
+The theme selector switches the entire website between Midnight and Daylight. The browser remembers this choice across visits. On wide screens the player and code share a fixed, centered divider. Narrow screens stack the code below the player.
+
+## Motion defaults
+
+BBUI reads slider, switch, selector and code transition timings from `Theme::motion`. Scalar and range sliders update their values immediately and ease the painted position. Attach `bbui::widgets::sliders::SliderTween(Duration::ZERO)` to a slider to snap its thumb. Scrollbars always follow the pointer directly.
+
+`CodeBlock` fades changes to retained syntax rows on its own. Copy and selection use the latest source throughout the transition. The website marks interactive previews with `.playground(8.)` to reveal a themed border on hover or descendant focus. The homepage uses `.featured_playground(13.)` to keep it visible. The browser's reduced-motion preference snaps transitions and keeps the border static.
+
 ## Run locally
 
 Use Rust 1.99 or newer and a WebGPU browser. From the repository root, run
@@ -30,13 +40,13 @@ Use Ctrl or Cmd with K or F to search page titles and Markdown content. Up and D
 
 The outline appears above 1140 logical pixels on documentation pages. Below 800 pixels the Menu button opens navigation. Growth and EVA motion respect the browser's reduced-motion setting at launch. The terminal replays local output and the assistant responds locally.
 
-Select **Edit example** under a preview to change its settings. Use sliders for numbers, type into text fields and tap a choice to cycle through variants. The preview and the copyable Rust fragment change together. **Defaults** restores all settings in that example and **Done** collapses the controls. Open multiple editors to compare their results. Each editor keeps its own settings until reload. Search the component gallery by lesson or example heading to jump directly to an editor. Ordinary code listings stay read-only. The world-space example shows the interactive surface in 2D. Run the native example to see mesh projection.
+Select **Edit · N properties** under a preview to change its settings. Use sliders for numbers, type into text fields and tap a choice to cycle through variants. The preview and the copyable Rust fragment change together. **Defaults** restores all settings in that example and **Done** collapses the controls. Open multiple editors to compare their results. Each editor keeps its own settings until reload. Search the component gallery by category, lesson, example heading or property to jump directly to an editor. Ordinary code listings stay read-only. The world-space example shows the interactive surface in 2D. Run the native example to see mesh projection.
 
 ## Add a page or example
 
 Register a path, title and Markdown source in [catalog.rs](../crates/bbui_site/src/catalog.rs). Use the `lesson!` macro to embed a file from `crates/bbui_site/lessons`. Start with a task, show the result and leave implementation details in a `bbui-detail` fence. Use `bbui-program` for the complete counter. Run it with `cargo run -p bbui_site --example counter`. Use a working widget for each illustration. The build rejects embedded screenshots. The reader parses the active page, builds a BBUI tree and derives the outline from headings. Give each lesson at least three distinct examples. Introduce each follow-up with a level-two heading and a short task. The gallery uses those headings as search terms. Put a longer Rust listing in a `bbui-source` fence to make it expandable.
 
-Reuse an existing example ID or add a recipe in [practice.rs](../crates/bbui_site/src/playground/practice.rs). Keep its controls, Rust fragment and preview together. For examples that need application state or special rendering, see [examples.rs](../crates/bbui_site/src/examples.rs) and [the editor schema](../crates/bbui_site/src/playground/schema.rs). Include a fence like this one.
+Reuse an existing example ID or add a recipe in [recipes.rs](../crates/bbui_site/src/playground/recipes.rs). Keep its controls, Rust fragment and preview together. For examples that need application state or special rendering, see [examples.rs](../crates/bbui_site/src/examples.rs). Run `python3 scripts/check_site_snippets.py` to compile the generated snippets with default, boundary and choice values. Include a fence like this one.
 
 ```bbui-example
 buttons

@@ -1226,3 +1226,38 @@ fn filled_slider_centers_value_at_compact_and_tall_heights() {
         );
     }
 }
+
+#[test]
+fn track_only_slider_has_a_centered_thumb_and_no_caption() {
+    let mut app = App::new();
+    app.add_plugins(WidgetPlugin);
+    let world = app.world_mut();
+    let window = world.spawn_empty().id();
+    let rect = UiRect::new(20., 30., 180., 32.);
+    let slider = crate::WidgetTree::new(
+        crate::WidgetNode::slider_range("Gain", 50., 0., 100., 1.).track_only(),
+    )
+    .spawn(world, None)
+    .unwrap();
+    world.entity_mut(slider).insert(UiLayoutResult {
+        window,
+        rect,
+        clip: None,
+        z: 1,
+        content_size: [rect.width, rect.height],
+        dpi_scale: 1.,
+    });
+    app.update();
+    let items = app.world().resource::<DisplayList>().widget_items();
+    assert!(
+        !items
+            .iter()
+            .any(|i| matches!(i.primitive, Primitive::TextWrapped { .. }))
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| matches!(i.primitive,Primitive::Ellipse{rect:r,..}
+        if (r.y+r.height*0.5-46.).abs()<0.01 && (r.x+r.width*0.5-110.).abs()<0.01))
+    );
+}

@@ -170,6 +170,36 @@ pub(super) fn push_effect_glow(
 }
 
 pub(super) fn paint_gradient_border(paint: &mut PaintEntityContext<'_>) {
+    use crate::visual_effects::{BorderMotion, PlaygroundBorder};
+    if let Some(frame) = paint.world.get::<PlaygroundBorder>(paint.entity)
+        && let Some(motion) = paint.world.get::<BorderMotion>(paint.entity)
+        && motion.opacity > 0.
+    {
+        let t = paint.base_theme;
+        let border = crate::UiBorderEffect::gradient(
+            [
+                t.accent,
+                t.accent.mix(t.border, 0.55),
+                t.border,
+                t.accent.mix(t.background, 0.60),
+                t.border,
+                t.accent.mix(t.border, 0.55),
+            ],
+            1.5,
+            frame.radius,
+        )
+        .with_phase(motion.phase)
+        .with_strength(motion.opacity * fixed_color_opacity(paint));
+        push_effect_border(
+            paint.output,
+            paint.clip,
+            paint.z.saturating_add(20),
+            ClipRect::from(paint.rect),
+            &border,
+            t,
+        );
+        return;
+    }
     let Some(border) = paint
         .world
         .get::<UiVisualEffects>(paint.entity)

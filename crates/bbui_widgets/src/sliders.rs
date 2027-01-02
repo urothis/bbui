@@ -514,3 +514,143 @@ mod tests {
         assert!(slider.set_range(-1.0e308, 1.0e308).is_err());
     }
 }
+
+/// Override the theme duration for scalar and range slider paint.
+/// Use Duration::ZERO to snap. Input and accessible values are always immediate.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct SliderTween(pub std::time::Duration);
+
+#[derive(Component)]
+pub(crate) struct ThumbPosition {
+    pub shown: [f32; 2],
+    from: [f32; 2],
+    target: [f32; 2],
+}
+
+type ThumbQuery<'w, 's> = bevy_ecs::prelude::Query<
+    'w,
+    's,
+    (
+        Entity,
+        Option<&'static Slider>,
+        Option<&'static RangeSlider>,
+        Option<&'static SliderTween>,
+        Option<&'static mut ThumbPosition>,
+    ),
+    (
+        bevy_ecs::prelude::Or<(
+            bevy_ecs::prelude::With<Slider>,
+            bevy_ecs::prelude::With<RangeSlider>,
+        )>,
+        bevy_ecs::prelude::Without<crate::navigation::ScrollThumb>,
+    ),
+>;
+
+pub(crate) fn animate_thumbs(
+    mut commands: bevy_ecs::prelude::Commands,
+    mut player: bevy_ecs::prelude::ResMut<bbui_motion::MotionPlayer>,
+    reduced: Option<bevy_ecs::prelude::Res<bbui_style::UiReducedMotion>>,
+    theme: Option<bevy_ecs::prelude::Res<bbui_style::Theme>>,
+    mut sliders: ThumbQuery,
+) {
+    use bbui_motion::{Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionPriority};
+    let snap = reduced.is_some_and(|r| r.0) || theme.as_ref().is_some_and(|t| t.motion_scale <= 0.);
+    let spec = theme
+        .map_or_else(bbui_style::ThemeMotion::default, |t| t.motion)
+        .slider;
+    for (entity, slider, range, tween, state) in &mut sliders {
+        let target = if let Some(range) = range {
+            range.normalized_values().map(|v| v as f32)
+        } else if let Some(slider) = slider {
+            [slider.normalized_value() as f32; 2]
+        } else {
+            continue;
+        };
+        let Some(mut state) = state else {
+            commands.entity(entity).insert(ThumbPosition {
+                shown: target,
+                from: target,
+                target,
+            });
+            continue;
+        };
+        let duration = tween.map_or(spec.duration, |t| t.0);
+        let instant = snap || duration.is_zero();
+        if state.target == target && (!instant || state.shown == target) {
+            continue;
+        }
+        let binding = MotionBinding::with_id(
+            0x4242_5549_5354,
+            |w, e| w.get::<ThumbPosition>(e).map(|_| 0.0f32),
+            |w, e, x| {
+                if let Some(mut pos) = w.get_mut::<ThumbPosition>(e) {
+                    pos.shown = if x >= 1. {
+                        pos.target
+                    } else {
+                        std::array::from_fn(|i| pos.from[i] + (pos.target[i] - pos.from[i]) * x)
+                    };
+                }
+            },
+        )
+        .dirty_domains([bbui_core::UiDirtyDomain::Paint]);
+        state.from = state.shown;
+        state.target = target;
+        if instant {
+            player.cancel_binding(entity, binding.id());
+            state.shown = target;
+        } else if let Ok(track) = KeyframeTrack::new([
+            Keyframe::at(std::time::Duration::ZERO, 0.).curve(spec.curve),
+            Keyframe::at(duration, 1.),
+        ]) {
+            player.play(
+                entity,
+                MotionClip::new().track(binding, track),
+                MotionPriority::Automatic,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tween_tests {
+    use super::*;
+    use bevy_ecs::system::RunSystemOnce;
+    use std::time::Duration;
+    #[test]
+    fn range_thumbs_tween_together_unless_overridden() {
+        let mut world = World::new();
+        world.init_resource::<bbui_motion::MotionPlayer>();
+        let range = |v| RangeSlider::new(v, 0., 100., 1.).unwrap();
+        let e = world.spawn(range([0., 50.])).id();
+        world.run_system_once(animate_thumbs).unwrap();
+        world.entity_mut(e).insert(range([50., 100.]));
+        world.run_system_once(animate_thumbs).unwrap();
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(55));
+        let [lo, hi] = world.get::<ThumbPosition>(e).unwrap().shown;
+        assert!(lo > 0. && lo < 0.5 && hi > 0.5 && hi < 1.);
+        world.entity_mut(e).insert(SliderTween(Duration::ZERO));
+        world.run_system_once(animate_thumbs).unwrap();
+        assert_eq!(world.get::<ThumbPosition>(e).unwrap().shown, [0.5, 1.]);
+    }
+
+    #[test]
+    fn tween_retargets_from_display_and_respects_reduced_motion() {
+        let mut world = World::new();
+        world.init_resource::<bbui_motion::MotionPlayer>();
+        let slider = |v| Slider::new(v, 0., 100., 1.).unwrap();
+        let e = world.spawn(slider(0.)).id();
+        world.run_system_once(animate_thumbs).unwrap();
+        world.entity_mut(e).insert(slider(100.));
+        world.run_system_once(animate_thumbs).unwrap();
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(55));
+        let mid = world.get::<ThumbPosition>(e).unwrap().shown[0];
+        assert!(mid > 0. && mid < 1.);
+        assert_eq!(world.get::<Slider>(e).unwrap().normalized_value(), 1.);
+        world.entity_mut(e).insert(slider(0.));
+        world.run_system_once(animate_thumbs).unwrap();
+        assert_eq!(world.get::<ThumbPosition>(e).unwrap().shown[0], mid);
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        world.run_system_once(animate_thumbs).unwrap();
+        assert_eq!(world.get::<ThumbPosition>(e).unwrap().shown[0], 0.);
+    }
+}

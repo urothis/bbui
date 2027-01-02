@@ -97,9 +97,12 @@ pub struct TextEffectRender {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "boxing text style would allocate for every wrapped text draw item"
+#[cfg_attr(
+    target_pointer_width = "64",
+    expect(
+        clippy::large_enum_variant,
+        reason = "boxing text style would allocate for every wrapped text draw item"
+    )
 )]
 pub enum Primitive {
     /// Package-owned typed material data awaiting the package's paint conversion.
@@ -293,9 +296,11 @@ pub struct UiPaint(pub Primitive);
 impl UiPaint {
     pub fn draw_item(&self, layout: &UiLayoutResult) -> DrawItem {
         let rect = ClipRect::from(layout.rect);
+        // A fully scrolled-out paint still needs its ancestor clip. Falling back
+        // to the paint bounds here would let it draw over fixed headers.
         let clip = layout
             .clip
-            .and_then(|clip| clip.intersection(layout.rect))
+            .map(|clip| clip.intersection(layout.rect).unwrap_or(clip))
             .map(ClipRect::from)
             .unwrap_or(rect);
         let primitive = match &self.0 {

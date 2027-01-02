@@ -55,7 +55,7 @@ pub(super) fn sync_switch_animations(world: &mut World) {
         return;
     }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
-    let spec = theme.motion.animation(ThemeMotionToken::Standard);
+    let spec = theme.motion.switch;
     let reduced_motion = world
         .get_resource::<bbui_style::UiReducedMotion>()
         .is_some_and(|reduced| reduced.0);

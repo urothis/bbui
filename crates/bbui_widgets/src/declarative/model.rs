@@ -1265,6 +1265,10 @@ impl WidgetNode {
         self.table_header_face = Some(face);
         self
     }
+    /// Center the rail and thumb, leaving the value and label to the parent.
+    pub fn track_only(self) -> Self {
+        self.with_role("slider-track")
+    }
     /// Use an independent font face for a slider's numeric readout.
     pub fn with_slider_value_face(mut self, face: UiFontFace) -> Self {
         match &mut self.spec {

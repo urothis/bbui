@@ -43,17 +43,35 @@ impl Skin {
             ..Theme::new(self.kind)
         }
     }
+    pub fn code(&self, lang: &str, source: impl Into<String>) -> CodeBlock {
+        let [keyword, literal, ty] = match self.kind {
+            ThemeKind::Light => [0x8037a5, 0x006e50, 0x165f9b],
+            _ => [0xf49cc0, 0xf3c692, 0x93d2fd],
+        }
+        .map(rgb);
+        CodeBlock::new(lang, source).with_palette(CodeBlockPalette {
+            fg: self.fg,
+            panel: self.panel,
+            accent: self.accent,
+            selected: self.selected,
+            muted: self.muted,
+            line: self.line,
+            keyword,
+            literal,
+            ty,
+        })
+    }
     pub fn palette(&self) -> ShellPalette {
         ShellPalette::from(&self.theme())
     }
     fn new(light: bool) -> Self {
         let [fg, bg, panel, muted, accent, selected, line] = if light {
             [
-                0x172434, 0xfafcfc, 0xeff4f5, 0x425d6b, 0x006c60, 0xd5eee9, 0xc7d7da,
+                0x101f30, 0xf8fbfc, 0xedf4f6, 0x3a5366, 0x006c50, 0xc4f6dd, 0xc3d4d9,
             ]
         } else {
             [
-                0xe9f1f5, 0x0e131a, 0x151d27, 0x9aafbf, 0x79e5cf, 0x173735, 0x293744,
+                0xf8f9fb, 0x080e1b, 0x111a24, 0xc3ccdc, 0x72f6b9, 0x153936, 0x33404d,
             ]
         }
         .map(rgb);
@@ -154,33 +172,66 @@ fn sidebar(s: &Site, c: &Skin) -> N {
         .with_key("navigation")
 }
 fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
-    let intro=N::column([
-        text("BBUI   /   RUST + BEVY",13.,c.accent).bold(),
-        text("Build your first UI",if w<500.{32.}else{46.},c.fg).bold(),
-        prose("Start with a button. Connect it to a counter, arrange the controls and turn them into a working screen.",c.muted),
-        row([c.button("Get started","go:getting-started",true).with_height(Px(40.)),c.link("Browse examples","feature-inventory").with_height(Px(40.))]),
-    ]).with_width(Fill(1.)).with_gap(14.);
-    let demo = N::column([
-        text("TRY IT    /    COUNTER", 12., c.accent),
-        examples::preview(
-            catalog::HOME[0].0,
-            s,
-            c,
-            if w > 920. { w * 0.46 } else { w },
-        ),
-        prose(
-            "Click Add, then edit the increment. The new value applies on your next click.",
-            c.muted,
-        ),
+    let wide = w >= 998.;
+    let demo_width = if wide { w * 0.598 } else { w };
+    let column = if wide { w - demo_width - 24. } else { w };
+    let size = (column / if wide { 6.85 } else { 7.2 }).clamp(29., 67.);
+    let title = N::row([
+        text("Build UI in", size, c.fg)
+            .bold()
+            .with_letter_spacing(-size * 0.045),
+        text("Rust.", size, c.accent)
+            .bold()
+            .with_letter_spacing(-size * 0.045),
     ])
-    .with_gap(12.)
-    .with_width(if w > 920. { Px(w * 0.46) } else { Fill(1.) });
+    .with_gap(size * 0.22);
+    let compact = column < 375.;
+    let start = c
+        .button("Get started  →", "go:getting-started", false)
+        .with_style(style(c.bg, c.accent, if compact { 16. } else { 20. }, 9.))
+        .bold()
+        .with_width(if compact { Fill(1.2) } else { Px(196.) });
+    let examples = c
+        .link("Examples", "feature-inventory")
+        .with_style(style(c.fg, c.bg, if compact { 16. } else { 20. }, 9.))
+        .bold()
+        .with_visual_effects(
+            UiVisualEffects::default().with_border(UiBorderEffect::solid(c.muted, 1.2, 9.)),
+        )
+        .with_width(if compact { Fill(1.) } else { Px(158.) });
+    let h = if compact { 46. } else { 52. };
+    let intro = N::column([
+        title,
+        text(
+            "Native and web. One widget tree.",
+            (column / 15.45).min(29.),
+            c.muted,
+        )
+        .with_letter_spacing(-0.45),
+        N::column([]).with_height(Px(if wide { 24. } else { 4. })),
+        row([start.with_height(Px(h)), examples.with_height(Px(h))])
+            .with_gap(if compact { 12. } else { 18. })
+            .with_height(Px(h))
+            .with_width(Fill(1.)),
+    ])
+    .with_width(Fill(1.))
+    .with_gap(10.)
+    .with_padding(UiEdges {
+        left: if wide { 5. } else { 0. },
+        bottom: if wide { 7. } else { 0. },
+        ..default()
+    });
+    let demo = examples::preview("signal", s, c, demo_width);
     let mut nodes = vec![
-        if w > 920. {
-            N::row([intro, demo]).with_width(Fill(1.)).with_gap(38.)
+        if wide {
+            N::row([intro, demo])
+                .with_width(Fill(1.))
+                .with_gap(24.)
+                .with_align_items(bbui_layout::UiAlign::Center)
         } else {
-            N::column([intro, demo]).with_gap(26.)
+            N::column([intro, demo]).with_gap(26.).with_width(Fill(1.))
         },
+        N::column([]).with_height(Px(if wide { 22. } else { 2. })),
         box_of([], c.line, 0.).with_height(Px(1.)),
         text("Learning path", 26., c.fg),
     ];
@@ -256,12 +307,22 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
 pub fn tree(s: &mut Site) -> WidgetTree {
     let c = Skin::new(s.light);
     let w = s.size.x;
-    let mut shell = AppShell::new(w, s.size.y).navigation(sidebar(s, &c));
+    let mut shell = AppShell::new(w, s.size.y);
+    if !s.current().is_empty() || !s.query.is_empty() || shell.drawer.collapsed(w) {
+        shell = shell.navigation(sidebar(s, &c));
+    }
     let small = shell.drawer.collapsed(w);
     shell.drawer.open = s.drawer && s.query.is_empty();
     let mobile = w < 570.;
     let outline = !s.current().is_empty() && s.query.is_empty();
-    let pad = if mobile { 16. } else { 36. };
+    let landing = s.current().is_empty() && s.query.is_empty() && !s.drawer;
+    let pad = if mobile {
+        16.
+    } else if landing {
+        28.
+    } else {
+        36.
+    };
     let available = (shell.content_width(outline) - 2. * pad).max(150.);
     let limit = match s.current() {
         "ornament" => available,
@@ -270,45 +331,107 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     };
     let content = available.min(limit);
     let gutter = pad + (available - content) * 0.5;
-    let mut top = vec![];
-    if small {
-        top.push(c.button("Menu", "menu", s.drawer));
-    }
-    if !mobile {
-        top.push(
-            c.button("BBUI", "go:", true)
-                .with_style(style(c.accent, c.panel, 25., 0.)),
-        );
-        top.push(text("Documentation", 15., c.muted));
-    }
-    top.push(
-        N::text_field_with_placeholder(
-            if mobile {
-                "Search"
-            } else {
-                "Search docs     Ctrl K"
+    let github = N::icon_button("", "BBUI on GitHub")
+        .with_key("url:https://github.com/urothis/bbui")
+        .with_accessible_name("BBUI on GitHub")
+        .with_width(Px(40.))
+        .with_height(Px(40.))
+        .with_style(style(c.fg, Rgba(0., 0., 0., 0.), 14., 6.))
+        .with_paint(bbui_render::Primitive::Icon {
+            rect: bbui_render::ClipRect {
+                x: 0.,
+                y: 0.,
+                width: 1.,
+                height: 1.,
             },
-            s.query.clone(),
-        )
-        .with_key("query")
-        .with_component(
-            KeyContext::new("site.search")
-                .bind([Stroke::plain(UiKeyCode::ArrowDown)], "next")
-                .bind([Stroke::plain(UiKeyCode::ArrowUp)], "previous")
-                .bind([Stroke::plain(UiKeyCode::Enter)], "open"),
-        )
+            asset_id: s.github_icon,
+            tint: c.fg,
+        });
+    let header = if !landing || small {
+        let mut top = vec![];
+        if small {
+            top.push(c.button("Menu", "menu", s.drawer));
+        }
+        if !mobile {
+            top.push(
+                c.button("BBUI", "go:", true)
+                    .with_style(style(c.accent, c.panel, 25., 0.)),
+            );
+            top.push(c.link("Docs", "getting-started"));
+            if w >= 900. {
+                top.push(c.link("Examples", "feature-inventory"));
+            }
+        }
+        top.push(
+            N::text_field_with_placeholder(
+                if mobile {
+                    "Search"
+                } else {
+                    "Search docs     Ctrl K"
+                },
+                s.query.clone(),
+            )
+            .with_key("query")
+            .with_component(
+                KeyContext::new("site.search")
+                    .bind([Stroke::plain(UiKeyCode::ArrowDown)], "next")
+                    .bind([Stroke::plain(UiKeyCode::ArrowUp)], "previous")
+                    .bind([Stroke::plain(UiKeyCode::Enter)], "open"),
+            )
+            .with_width(Fill(1.))
+            .with_height(Px(34.)),
+        );
+        top.push(c.button(if s.light { "Dark" } else { "Light" }, "theme", false));
+        top.push(github);
+        row(top)
+            .with_paint(surface(c.panel, 0.))
+            .with_padding(UiEdges::all(14.))
+            .with_height(Px(64.))
+            .with_style(style(c.fg, c.panel, 15., 0.))
+    } else {
+        let nav = |name: &str, key: &str, width: f32| {
+            c.button(name, key, false)
+                .with_style(style(c.fg, c.bg, 17., 0.))
+                .with_width(Px(width))
+                .with_height(Px(54.))
+        };
+        let brand = N::column([
+            c.button("BBUI", "go:", false)
+                .with_style(style(c.fg, c.bg, 28., 0.))
+                .bold()
+                .with_width(Px(88.))
+                .with_height(Px(60.)),
+            N::column([])
+                .with_width(Px(70.))
+                .with_height(Px(3.))
+                .with_rect_fill(c.accent, 0.),
+        ])
+        .with_gap(0.)
+        .with_width(Px(88.))
+        .with_align_items(bbui_layout::UiAlign::Center);
+        let bar = row([
+            brand,
+            nav("Docs", "go:getting-started", 84.),
+            nav("Examples", "go:feature-inventory", 102.),
+            N::column([]).with_width(Fill(1.)),
+            github,
+        ])
         .with_width(Fill(1.))
-        .with_height(Px(34.)),
-    );
-    top.push(c.button(if s.light { "Dark" } else { "Light" }, "theme", false));
-    if !mobile {
-        top.push(c.button("GitHub", "url:https://github.com/urothis/bbui", false));
-    }
-    let header = row(top)
-        .with_paint(surface(c.panel, 0.))
-        .with_padding(UiEdges::all(14.))
+        .with_height(Px(63.))
+        .with_gap(16.);
+        N::column([
+            bar,
+            N::column([])
+                .with_width(Fill(1.))
+                .with_height(Px(1.))
+                .with_rect_fill(c.line, 0.),
+        ])
+        .with_gap(0.)
         .with_height(Px(64.))
-        .with_style(style(c.fg, c.panel, 15., 0.));
+        .with_padding(UiEdges::horizontal_vertical(gutter, 0.))
+        .with_width(Fill(1.))
+        .with_rect_fill(c.bg, 0.)
+    };
     shell = shell.header(header);
     let mut headings = vec![];
     let current = page(s.current());
@@ -345,7 +468,10 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         .with_style(style(c.fg, c.bg, 16., 0.))
         .with_width(Fill(1.))
         .with_height(Fill(1.))
-        .with_padding(UiEdges::horizontal_vertical(gutter, pad))
+        .with_padding(UiEdges::horizontal_vertical(
+            gutter,
+            if landing && !mobile { 31. } else { pad },
+        ))
         .with_gap(18.);
     if outline {
         shell = shell.inspector(

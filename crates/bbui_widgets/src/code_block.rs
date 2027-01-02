@@ -66,6 +66,176 @@ impl CodeBlockPalette {
     }
 }
 
+// Retain paint data only. Selection, accessibility and Copy always see the
+// current document, even while the outgoing text is still visible.
+#[derive(Component, Clone)]
+pub(crate) struct LineSnapshot {
+    text: String,
+    runs: bbui_text::UiTextRuns,
+}
+
+#[derive(Component)]
+pub(crate) struct LineFade {
+    old: LineSnapshot,
+    elapsed: f32,
+    out: bbui_style::UiAnimationSpec,
+    incoming: bbui_style::UiAnimationSpec,
+}
+
+use bevy_ecs::prelude::{Changed, Commands, Entity, Or, Query, Res, ResMut, With};
+
+#[expect(
+    clippy::type_complexity,
+    reason = "only changed syntax rows and running fades require work"
+)]
+pub(crate) fn animate_code(
+    mut commands: Commands,
+    time: Option<Res<bevy_time::Time>>,
+    theme: Res<bbui_style::Theme>,
+    reduced: Option<Res<bbui_style::UiReducedMotion>>,
+    mut dirty: ResMut<bbui_core::UiDirty>,
+    mut rows: Query<
+        (
+            Entity,
+            &crate::Label,
+            &bbui_text::UiTextRuns,
+            Option<&mut LineSnapshot>,
+            Option<&mut LineFade>,
+        ),
+        (
+            With<crate::document::CodeLine>,
+            Or<(
+                Changed<crate::Label>,
+                Changed<bbui_text::UiTextRuns>,
+                With<LineFade>,
+            )>,
+        ),
+    >,
+) {
+    let animate = time.is_some() && !reduced.is_some_and(|s| s.0) && theme.motion_scale > 0.;
+    let delta = time.map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
+    for (entity, label, runs, previous, fade) in &mut rows {
+        let snapshot = || LineSnapshot {
+            text: label.text.clone(),
+            runs: runs.clone(),
+        };
+        let Some(mut previous) = previous else {
+            commands.entity(entity).insert(snapshot());
+            continue;
+        };
+        if previous.text != label.text {
+            let old = std::mem::replace(&mut *previous, snapshot());
+            if animate
+                && fade.is_none()
+                && (!theme.motion.code_out.duration.is_zero()
+                    || !theme.motion.code_in.duration.is_zero())
+            {
+                commands.entity(entity).insert(LineFade {
+                    old,
+                    elapsed: 0.,
+                    out: theme.motion.code_out,
+                    incoming: theme.motion.code_in,
+                });
+                dirty.mark(bbui_core::UiDirtyDomain::Paint, entity);
+            }
+        } else if previous.runs != *runs {
+            previous.runs = runs.clone();
+        }
+        if let Some(mut active) = fade {
+            active.elapsed += delta;
+            if !animate
+                || active.elapsed
+                    >= active.out.duration.as_secs_f32() + active.incoming.duration.as_secs_f32()
+            {
+                commands.entity(entity).remove::<LineFade>();
+            }
+            dirty.mark(bbui_core::UiDirtyDomain::Paint, entity);
+        }
+    }
+}
+
+impl LineFade {
+    pub(crate) fn paint(
+        &self,
+        text: &mut String,
+        runs: &mut bbui_text::UiTextRuns,
+        theme: &bbui_style::Theme,
+    ) {
+        let out = self.out.duration.as_secs_f32();
+        let (range, alpha) = if self.elapsed < out {
+            let change = changed_segment(&self.old.text, text);
+            text.clone_from(&self.old.text);
+            runs.clone_from(&self.old.runs);
+            (change, 1. - self.out.curve.sample(self.elapsed / out))
+        } else {
+            (
+                changed_segment(text, &self.old.text),
+                self.incoming.curve.sample(
+                    (self.elapsed - out) / self.incoming.duration.as_secs_f32().max(f32::EPSILON),
+                ),
+            )
+        };
+        let byte = |n| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+        let range = byte(range.start)..byte(range.end);
+        if range.is_empty() {
+            return;
+        }
+        let mut start = 0;
+        for run in std::mem::take(&mut runs.0) {
+            let mut at = start;
+            for end in [range.start, range.end, run.end] {
+                if end <= at || end > run.end {
+                    continue;
+                }
+                let mut segment = run.clone();
+                segment.end = end;
+                if range.contains(&at) {
+                    let mut color = segment
+                        .token
+                        .take()
+                        .map(|t| theme.color(t))
+                        .or(segment.color)
+                        .unwrap_or(theme.text);
+                    color.3 *= alpha;
+                    segment.color = Some(color);
+                }
+                runs.0.push(segment);
+                at = end;
+            }
+            start = run.end;
+        }
+    }
+}
+
+// Preserve matching prefix and suffix, including punctuation and indentation.
+// Expand partial edits to their full identifier or numeric value.
+fn changed_segment(line: &str, other: &str) -> std::ops::Range<usize> {
+    if line == other {
+        return 0..0;
+    }
+    let mut start = line
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let suffix = line
+        .chars()
+        .rev()
+        .zip(other.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let chars: Vec<_> = line.chars().collect();
+    let mut end = (chars.len() - suffix).max(start);
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    while start > 0 && word(chars[start - 1]) {
+        start -= 1;
+    }
+    while end < chars.len() && word(chars[end]) {
+        end += 1;
+    }
+    start..end
+}
+
 /// A read-only snippet. Use responsive() to follow the parent content box.
 #[derive(Debug, Clone)]
 pub struct CodeBlock {
@@ -100,14 +270,31 @@ impl CodeBlock {
     }
     /// Build the subtree. Copy sends the original source through BBUI's clipboard bridge.
     pub fn view(&self, width: f32) -> N {
-        code(self, width.max(1.), false)
+        code(self, width.max(1.), false, Presentation::Panel)
     }
     /// Use native inline layout to wrap syntax runs in the parent content box.
     pub fn responsive(&self) -> N {
         self.responsive_with_hint(None)
     }
+    /// Render inside a parent surface without an extra frame or language heading.
+    pub fn embedded(&self) -> N {
+        code(self, 0., true, Presentation::Embedded)
+    }
+    /// Compact, numbered source for a parent panel with an inline file heading.
+    /// Reserve a stable line height as edited lines change. Width includes the gutter.
+    pub fn file(&self, name: &str, width: f32, size: f32) -> N {
+        code(
+            self,
+            width.max(1.),
+            false,
+            Presentation::File {
+                name,
+                size: size.clamp(10., 22.),
+            },
+        )
+    }
     pub(crate) fn responsive_with_hint(&self, width: Option<f32>) -> N {
-        code(self, width.unwrap_or(0.), true)
+        code(self, width.unwrap_or(0.), true, Presentation::Panel)
     }
 }
 impl N {
@@ -246,25 +433,42 @@ fn mono(value: String, size: f32, palette: Option<CodeBlockPalette>, ink: Ink, w
         .with_height(Px(22.))
 }
 
-fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
+enum Presentation<'a> {
+    Panel,
+    Embedded,
+    File { name: &'a str, size: f32 },
+}
+
+fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<'_>) -> N {
+    let embedded = !matches!(presentation, Presentation::Panel);
+    let file = match presentation {
+        Presentation::File { name, .. } => Some(name),
+        _ => None,
+    };
     let lang = block.language.as_str();
     let source = &block.source;
     let c = block.palette.unwrap_or_else(CodeBlockPalette::dark);
-    let size = if w < 500. { 13. } else { 14. };
+    let size = if let Presentation::File { size, .. } = presentation {
+        size
+    } else if w < 500. {
+        13.
+    } else {
+        14.
+    };
     // DejaVu Sans Mono has a 1233-unit advance on a 2048-unit em.
     let cell = size * 1233. / 2048.;
     let gutter = if block
         .line_numbers
-        .unwrap_or_else(|| source.lines().count() >= 5 && w > 550.)
+        .unwrap_or_else(|| file.is_some() || source.lines().count() >= 5 && w > 550.)
     {
-        42.
+        if file.is_some() { 25. } else { 42. }
     } else {
         0.
     };
     let columns = if responsive {
         usize::MAX
     } else {
-        (((w - 44. - gutter) / cell) as usize).max(8)
+        (((w - if file.is_some() { 20. } else { 44. } - gutter) / cell) as usize).max(8)
     };
     let title = match lang {
         "rust" => "Rust",
@@ -274,12 +478,20 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
         other => other,
     };
     let mut header = vec![
-        N::label(title)
-            .with_style(ink_style(block.palette, Ink::Comment, 14.))
+        N::label(file.unwrap_or(if embedded { "" } else { title }))
+            .with_style(ink_style(
+                block.palette,
+                Ink::Comment,
+                if file.is_some() { 12. } else { 14. },
+            ))
             .with_width(Fill(1.)),
     ];
     if block.copy_button {
-        let mut copy_style = style(c.accent, c.selected, 14., 6.);
+        let mut copy_style = if file.is_some() {
+            style(c.muted, Rgba::TRANSPARENT, 11., 4.)
+        } else {
+            style(c.accent, c.selected, 14., 6.)
+        };
         if block.palette.is_none() {
             copy_style.set_color_token(P::Foreground, Token::Text);
             copy_style.set_color_token(P::Background, Token::SelectedSurface);
@@ -291,13 +503,42 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                 .with_style(copy_style),
         );
     }
-    let header = row(header).with_height(Px(34.));
-    let mut lines = vec![
-        header,
-        panel([], block.palette, true)
-            .with_height(Px(1.))
-            .with_width(Fill(1.)),
-    ];
+    if file.is_some() {
+        header.insert(
+            0,
+            N::column([])
+                .with_rect_fill(c.accent, 5.)
+                .with_width(Px(9.))
+                .with_height(Px(9.)),
+        );
+    }
+    let header = row(header).with_height(Px(if file.is_some() { 26. } else { 34. }));
+    let mut lines = if embedded {
+        if file.is_some() {
+            vec![
+                header,
+                panel([], block.palette, true)
+                    .with_height(Px(1.))
+                    .with_width(Fill(1.)),
+            ]
+        } else if block.copy_button {
+            vec![header]
+        } else {
+            vec![]
+        }
+    } else {
+        vec![
+            header,
+            panel([], block.palette, true)
+                .with_height(Px(1.))
+                .with_width(Fill(1.)),
+        ]
+    };
+    let line_height = if file.is_some() {
+        (size * 1.5).ceil()
+    } else {
+        22.
+    };
     let mut body = vec![];
     for (n, line) in source.lines().enumerate() {
         let chars = highlight(&line.replace('\t', "    "), lang);
@@ -313,7 +554,10 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                 } else {
                     String::new()
                 };
-                runs.push(mono(number, 12., block.palette, Ink::Comment, gutter));
+                runs.push(
+                    mono(number, size.min(12.), block.palette, Ink::Comment, gutter)
+                        .with_height(Px(line_height)),
+                );
             }
             let available = if first {
                 columns
@@ -366,8 +610,12 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
                     N::wrapped_label(text).with_width(Fill(1.))
                 } else {
                     N::label(text)
-                        .with_width(Px(cell * end as f32))
-                        .with_height(Px(22.))
+                        .with_width(if file.is_some() {
+                            Fill(1.)
+                        } else {
+                            Px(cell * end as f32)
+                        })
+                        .with_height(Px(line_height))
                 };
                 runs.push(
                     crate::document::selectable_label(label)
@@ -382,7 +630,7 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             body.push(if responsive && end > 0 {
                 row.with_width(Fill(1.))
             } else {
-                row.with_height(Px(22.))
+                row.with_height(Px(line_height)).with_width(Fill(1.))
             });
             rest = &rest[end..];
             if rest.is_empty() {
@@ -393,13 +641,17 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
     }
     lines.push(
         N::column(body)
-            .with_component(crate::document::CodeBody)
-            .with_gap(0.),
+            .with_gap(0.)
+            .with_component(crate::document::CodeBody),
     );
-    panel(lines, block.palette, false)
-        .with_component(crate::document::CodePanel)
-        .with_gap(10.)
-        .with_width(if responsive { Fill(1.) } else { Px(w) })
+    if embedded {
+        N::column(lines)
+    } else {
+        panel(lines, block.palette, false)
+    }
+    .with_component(crate::document::CodePanel)
+    .with_gap(if file.is_some() { 6. } else { 10. })
+    .with_width(if responsive { Fill(1.) } else { Px(w) })
 }
 
 #[cfg(test)]
@@ -429,6 +681,52 @@ mod tests {
     }
 
     #[test]
+    fn compact_file_retains_numbered_rows_and_original_source() {
+        let source = "let v = 3;\n\nlet result = v;";
+        let node = CodeBlock::new("rust", source).file("main.rs", 300., 11.);
+        let header = &node.children[0];
+        assert_eq!(
+            header.children[2].component::<CopySource>().unwrap().0,
+            source
+        );
+        let body = &node.children[2];
+        assert_eq!(body.children.len(), 3);
+        for line in &body.children {
+            assert_eq!(line.layout.unwrap().size.height, Px(17.));
+        }
+    }
+    #[test]
+    fn live_file_changes_only_the_edited_literal() {
+        let block = CodeBlock::new("rust", "let β = 72;");
+        let node = block.file("main.rs", 300., 11.);
+        let mut runs = node.children[2].children[0].children[1]
+            .component::<bbui_text::UiTextRuns>()
+            .unwrap()
+            .clone();
+        let theme = bbui_style::Theme::default();
+        let fade = LineFade {
+            old: LineSnapshot {
+                text: block.source.clone(),
+                runs: runs.clone(),
+            },
+            elapsed: 0.05,
+            out: theme.motion.code_out,
+            incoming: theme.motion.code_in,
+        };
+        let mut text = "let β = 73;".to_owned();
+        fade.paint(&mut text, &mut runs, &theme);
+        let mut start = 0;
+        let mut faded = String::new();
+        for span in &runs.0 {
+            if span.color.is_some_and(|c| c.3 < 1.) {
+                faded.push_str(&text[start..span.end]);
+            }
+            start = span.end;
+        }
+        assert_eq!(faded, "72");
+    }
+
+    #[test]
     fn tokens_keep_spacing_and_quoted_comment_markers() {
         let line = r#"    let url = "https://β"; // note"#;
         let tokens = highlight(line, "rust");
@@ -451,8 +749,32 @@ mod widget_tests {
         WidgetPlugin, WidgetTree,
     };
     use bevy_app::App;
-    use bevy_ecs::prelude::*;
     use bevy_text::FontCx;
+
+    #[test]
+    fn responsive_fade_keeps_live_text_and_ignores_unchanged_lines() {
+        let mut app = App::new();
+        app.add_plugins(WidgetPlugin)
+            .init_resource::<bevy_time::Time>();
+        let tree = |v| {
+            WidgetTree::new(CodeBlock::new("rust", format!("let n = {v};\nrun(n);")).responsive())
+        };
+        let root = tree(1).spawn(app.world_mut(), None).unwrap();
+        app.update();
+        tree(2).reconcile(app.world_mut(), root).unwrap();
+        app.update();
+        let world = app.world_mut();
+        let (label, fade) = world
+            .query::<(&crate::Label, &LineFade)>()
+            .single(world)
+            .unwrap();
+        assert_eq!(fade.old.text, "let n = 1;");
+        assert_eq!(label.text, "let n = 2;");
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&LineFade>().iter(world).count(), 0);
+    }
 
     #[test]
     fn mounting_registers_font_and_reconciled_copy_uses_new_source() {

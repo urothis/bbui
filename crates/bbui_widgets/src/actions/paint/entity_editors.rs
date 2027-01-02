@@ -163,24 +163,35 @@ pub(super) fn paint_editor_widgets(paint: &mut PaintEntityContext<'_>) -> bool {
                 width: knob_size,
                 height: knob_size,
             };
-            let effects = world
-                .get::<SwitchVisuals>(entity)
-                .map(|visuals| SwitchPaintEffects {
-                    visuals,
-                    track,
-                    thumb: knob,
-                    track_radius,
-                    thumb_radius: if square {
-                        2.0 * row_scale
-                    } else {
-                        knob_size * 0.5
-                    },
-                    progress,
-                    opacity,
-                    parent_clip: layout.clip,
-                    z,
-                    theme,
-                });
+            let default_visuals;
+            let visuals = if let Some(custom) = world.get::<SwitchVisuals>(entity) {
+                Some(custom)
+            } else if !square && switch_color(UiStyleProperty::SwitchOffTrackColor).is_none() {
+                default_visuals =
+                    SwitchVisuals::default().with_track_gradient(crate::SwitchGradient::both(
+                        [theme.border, theme.border.mix(theme.text_muted, 0.32)],
+                        [theme.accent.mix(theme.border, 0.25), theme.accent],
+                    ));
+                Some(&default_visuals)
+            } else {
+                None
+            };
+            let effects = visuals.map(|visuals| SwitchPaintEffects {
+                visuals,
+                track,
+                thumb: knob,
+                track_radius,
+                thumb_radius: if square {
+                    2.0 * row_scale
+                } else {
+                    knob_size * 0.5
+                },
+                progress,
+                opacity,
+                parent_clip: layout.clip,
+                z,
+                theme,
+            });
             if checkbox.enabled
                 && let Some(effects) = &effects
             {
