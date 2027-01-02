@@ -485,7 +485,7 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
             let width = measured_text_width(world, entity, label, theme);
             let color = if !tabs.enabled {
                 theme.disabled
-            } else if index == tabs.selected {
+            } else {
                 let fallback = if tabs.variant == ChoiceTabsVariant::Pill
                     || !tabs.selected_colors.is_empty()
                 {
@@ -493,13 +493,21 @@ pub(super) fn paint_misc_controls(paint: &mut PaintEntityContext<'_>) -> bool {
                 } else {
                     theme.text
                 };
-                tabs.selected_foregrounds
+                let selected = tabs
+                    .selected_foregrounds
                     .get(index)
                     .copied()
                     .flatten()
-                    .unwrap_or(fallback)
-            } else {
-                theme.text
+                    .unwrap_or(fallback);
+                // Keep the ink in sync with the moving highlight.
+                let distance = (index as f32 - tabs.visual_index).abs();
+                if distance == 0. {
+                    selected
+                } else if distance >= 1. {
+                    theme.text
+                } else {
+                    theme.text.mix(selected, 1. - distance)
+                }
             };
             camera_items.push(item(
                 clip,

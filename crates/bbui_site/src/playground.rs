@@ -197,6 +197,22 @@ impl Playgrounds {
         }
     }
     pub fn handle(&mut self, world: &World, event: &WidgetEvent) -> bool {
+        // Pointer gestures commit a batch, keyboard toggles arrive individually.
+        if let WidgetEvent::CheckboxPaintCommitted { changes } = event {
+            use bbui::widgets::{CheckboxValue, WidgetValue};
+            let mut changed = false;
+            for change in changes {
+                changed |= self.handle(
+                    world,
+                    &WidgetEvent::ValueChanged {
+                        target: change.entity,
+                        before: WidgetValue::Bool(change.before == CheckboxValue::On),
+                        after: WidgetValue::Bool(change.after == CheckboxValue::On),
+                    },
+                );
+            }
+            return changed;
+        }
         let target = match event {
             WidgetEvent::HsvColorCommitted { target, .. }
             | WidgetEvent::Activated { target }
@@ -519,6 +535,26 @@ pub(crate) fn named_examples<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_switch_commits_to_the_player_and_snippet() {
+        use bbui::widgets::{CheckboxValue, actions::CheckboxPaintChange};
+        let mut demos = Playgrounds::default();
+        demos.open_home();
+        let mut world = World::new();
+        let entity = world.spawn(UiKey("demo:field:/signal/Effects".into())).id();
+        let event = WidgetEvent::CheckboxPaintCommitted {
+            changes: vec![CheckboxPaintChange {
+                entity,
+                before: CheckboxValue::On,
+                after: CheckboxValue::Off,
+            }],
+        };
+        assert!(demos.handle(&world, &event));
+        let settings = demos.settings("", "signal");
+        assert!(!settings.yes("Effects"));
+        assert!(settings.snippet().contains(r#"switch("Effects", false)"#));
+    }
 
     #[test]
     fn reset_restores_lesson_defaults_without_remounting_neighbors() {

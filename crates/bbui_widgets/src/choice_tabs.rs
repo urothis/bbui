@@ -75,9 +75,19 @@ impl crate::WidgetDefinition for ChoiceTabs {
     }
 
     fn insert(&self, world: &mut World, entity: Entity) {
+        // A declarative rebuild supplies a new target. Keep the paint position
+        // for the same cells, including when retargeting partway through a slide.
+        let mut next = self.clone();
+        if next.animate_selection
+            && let Some(previous) = world.get::<Self>(entity)
+            && previous.options == next.options
+            && previous.visual_index.is_finite()
+        {
+            next.visual_index = previous.visual_index;
+        }
         world
             .entity_mut(entity)
-            .insert((self.clone(), UiFocusable, UiTabIndex(0)));
+            .insert((next, UiFocusable, UiTabIndex(0)));
     }
 }
 
@@ -172,7 +182,7 @@ pub(crate) fn advance_choice_tabs(
         let next = if still || !tab.animate_selection || difference.abs() < 0.002 {
             tab.selected as f32
         } else {
-            tab.visual_index + difference * (delta * 20.0 / theme.motion_scale).clamp(0.0, 1.0)
+            tab.visual_index + difference * (1.0 - (-delta * 24.0 / theme.motion_scale).exp())
         };
         if next != tab.visual_index {
             // Selection changes use ChoiceTabs change detection. Motion only
@@ -187,5 +197,25 @@ pub(crate) fn advance_choice_tabs(
         } else if next == tab.selected as f32 && animating.is_some() {
             commands.entity(entity).remove::<ChoiceTabAnimating>();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::WidgetDefinition;
+
+    #[test]
+    fn rebuilding_same_options_preserves_in_flight_selection() {
+        let mut world = World::new();
+        let mut tabs = ChoiceTabs::new(["Off", "Low", "High"], 1);
+        tabs.visual_index = 0.4;
+        let entity = world.spawn(tabs).id();
+        ChoiceTabs::new(["Off", "Low", "High"], 2).insert(&mut world, entity);
+        let updated = world.get::<ChoiceTabs>(entity).unwrap();
+        assert_eq!(updated.selected, 2);
+        assert_eq!(updated.visual_index, 0.4);
+        ChoiceTabs::new(["Dry", "Wet"], 1).insert(&mut world, entity);
+        assert_eq!(world.get::<ChoiceTabs>(entity).unwrap().visual_index, 1.);
     }
 }

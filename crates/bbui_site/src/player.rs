@@ -30,26 +30,76 @@ pub fn install(app: &mut App) {
     bevy::asset::embedded_asset!(app, "wave.wesl");
     bbui_render::register_ui_paint_material::<Wave>(app);
 }
+// Only the presentation eases. Audio and the playhead use the current values.
+fn envelope(o: Settings, playing: bool) -> Vec4 {
+    let amount = if o.yes("Effects") { o.f("Amount") } else { 0. };
+    Vec4::new(
+        o.f("Volume") / 72.,
+        o.f("Smoothing") / 100.,
+        amount,
+        f32::from(playing),
+    )
+}
+
+struct EnvelopeTween {
+    from: Vec4,
+    shown: Vec4,
+    target: Vec4,
+    age: f32,
+}
+
+impl EnvelopeTween {
+    fn new(value: Vec4) -> Self {
+        Self {
+            from: value,
+            shown: value,
+            target: value,
+            age: 0.,
+        }
+    }
+
+    fn advance(&mut self, target: Vec4, dt: f32, snap: bool) -> Vec4 {
+        if snap {
+            *self = Self::new(target);
+        }
+        if self.target != target {
+            self.from = self.shown;
+            self.target = target;
+            self.age = 0.;
+        }
+        if self.shown != target {
+            self.age += dt;
+            let t = self.age / 0.15;
+            self.shown = if t >= 1. {
+                target
+            } else {
+                self.from.lerp(target, MotionCurve::EaseOut.sample(t))
+            };
+        }
+        self.shown
+    }
+}
+
 impl Wave {
-    fn new(opts: Settings, time: f32, animated: bool, light: bool) -> Self {
-        let blend = opts.f("Smoothing") / 100.;
+    fn new(shape: Vec4, time: f32, light: bool) -> Self {
+        // Illustrate the low-pass filter by softening adjacent peaks and
+        // reducing the fine ripple. This is an envelope, not an FFT.
+        let blend = shape.y + (1. - shape.y) * 0.32 * shape.z;
         let heights: [f32; 40] = std::array::from_fn(|i| {
             let nearby = (PEAKS[i.saturating_sub(1)] + PEAKS[(i + 1).min(39)]) * 0.5;
-            PEAKS[i] * (1. - blend) + nearby * blend
+            let level = PEAKS[i] * (1. - blend) + nearby * blend;
+            let ripple = 0.24 * (i as f32 * 4.).sin() * (1. - shape.z * 0.25);
+            level * (1. + ripple) * (1. - 0.12 * shape.z)
         });
         Self {
-            data: Vec4::new(
-                time / 6.,
-                opts.f("Volume") / 72.,
-                if animated { 1. } else { 0. },
-                if light { 1. } else { 0. },
-            ),
+            data: Vec4::new(time / 6., shape.x, shape.w, f32::from(light)),
             peaks: std::array::from_fn(|i| Vec4::from_slice(&heights[i * 4..])),
         }
     }
 }
 pub struct Player {
     wave: Handle<Wave>,
+    envelope: EnvelopeTween,
     border: Option<Entity>,
     code: bbui::widgets::code_block::CodeFade,
     values: Option<[i32; 5]>,
@@ -59,13 +109,12 @@ pub struct Player {
 }
 impl Player {
     pub fn new(world: &mut World, demos: &playground::Playgrounds, light: bool) -> Self {
+        let shape = envelope(demos.settings("", "signal"), false);
         Self {
-            wave: world.resource_mut::<Assets<Wave>>().add(Wave::new(
-                demos.settings("", "signal"),
-                0.,
-                false,
-                light,
-            )),
+            envelope: EnvelopeTween::new(shape),
+            wave: world
+                .resource_mut::<Assets<Wave>>()
+                .add(Wave::new(shape, 0., light)),
             border: None,
             code: default(),
             values: None,
@@ -115,8 +164,9 @@ pub fn update(world: &mut World, s: &mut Site, dt: f32) -> bool {
     let o = s.demos.settings("", "signal");
     let p = &mut s.player;
     let values = ["Volume", "Smoothing", "Amount", "Effects", "Theme"].map(|k| o.n(k));
+    let snap = s.reduced || p.values.is_none();
     if p.values != Some(values) {
-        p.code.set(o.snippet(), s.reduced || p.values.is_none());
+        p.code.set(o.snippet(), snap);
         p.values = Some(values);
     }
     let fading = p.code.advance(dt.min(0.04));
@@ -135,7 +185,10 @@ pub fn update(world: &mut World, s: &mut Site, dt: f32) -> bool {
             p.stop();
         }
     }
-    let wave = Wave::new(o, p.elapsed, p.playing && !s.reduced, s.light);
+    let shape = p
+        .envelope
+        .advance(envelope(o, p.playing && !s.reduced), dt, snap);
+    let wave = Wave::new(shape, p.elapsed, s.light);
     let mut assets = world.resource_mut::<Assets<Wave>>();
     if assets.get(&p.wave) != Some(&wave)
         && let Some(mut asset) = assets.get_mut(&p.wave)
@@ -291,7 +344,18 @@ pub fn view(o: Settings, s: &Site, c: &Skin, width: f32, _: &str) -> Vec<N> {
         .with_selected_foregrounds([Some(c.bg); 3]);
     let effects = view::row([
         text("Effects", 12., c.fg).with_width(Px(54.)),
-        N::switch("Effects", o.yes("Effects")).with_key("demo:field:/signal/Effects"),
+        N::switch("Effects", o.yes("Effects"))
+            .with_component(bbui::widgets::SwitchMotion::new(
+                std::time::Duration::from_millis(170),
+                MotionCurve::EaseInOut,
+            ))
+            .with_switch_visuals(SwitchVisuals::default().with_track_gradient(
+                SwitchGradient::both(
+                    [c.line, c.line.mix(c.muted, 0.32)],
+                    [c.accent.mix(c.line, 0.25), c.accent],
+                ),
+            ))
+            .with_key("demo:field:/signal/Effects"),
         N::choice_tabs(tabs)
             .with_width(Fill(1.))
             .with_height(Px(32.))
@@ -448,5 +512,19 @@ pub fn bind_border(world: &mut World, s: &mut Site) {
     if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
         player.set_repeats(handle, None);
         s.player.border = Some(entity);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn retarget_wave_from_visible_shape_and_snap_when_reduced() {
+        let mut shape = EnvelopeTween::new(Vec4::ZERO);
+        let mid = shape.advance(Vec4::ONE, 0.06, false);
+        assert!(mid.x > 0. && mid.x < 1.);
+        assert_eq!(shape.advance(Vec4::ZERO, 0., false), mid);
+        assert_eq!(shape.advance(Vec4::ZERO, 0.15, false), Vec4::ZERO);
+        assert_eq!(shape.advance(Vec4::ONE, 0., true), Vec4::ONE);
     }
 }
