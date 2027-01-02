@@ -4,6 +4,7 @@ mod catalog;
 mod document;
 mod examples;
 mod learn;
+mod player;
 mod playground;
 use bbui::widgets::ProgressStyle;
 mod view;
@@ -34,6 +35,7 @@ struct Site {
     active: Option<String>,
     last_scroll: Option<f32>,
     counts: HashMap<String, usize>,
+    player: player::Player,
     demos: playground::Playgrounds,
     list: VirtualList<usize>,
     anchors: examples::AnchorDemo,
@@ -150,7 +152,7 @@ fn background(light: bool) -> ClearColor {
     ClearColor(if light {
         Color::srgb(0.98, 0.99, 0.99)
     } else {
-        Color::srgb(0.055, 0.075, 0.102)
+        Color::srgb(0.031, 0.055, 0.105)
     })
 }
 fn setup(world: &mut World) -> Result {
@@ -161,6 +163,7 @@ fn setup(world: &mut World) -> Result {
     let size = state.resolution.size();
     let mut demos = playground::Playgrounds::default();
     demos.open_home();
+    demos.set_light(browser::theme(None));
     let path = demos.route(browser::route());
     let artwork = ["ornament", "stages", "circuit"]
         .into_iter()
@@ -173,7 +176,9 @@ fn setup(world: &mut World) -> Result {
             )
         })
         .collect();
+    let light = demos.settings("", "signal").yes("Theme");
     let mut site = Site {
+        player: player::Player::new(world, &demos, light),
         expanded: default(),
         learn: default(),
         window,
@@ -181,7 +186,7 @@ fn setup(world: &mut World) -> Result {
         size,
         path,
         artwork,
-        light: browser::theme(None),
+        light,
         drawer: false,
         query: String::new(),
         selected: 0,
@@ -356,6 +361,7 @@ fn update_site(world: &mut World, s: &mut Site) {
             if let Some(id) = s.demos.reset.take() {
                 let page = s.current().to_owned();
                 match id.as_str() {
+                    "signal" => s.player.reset(),
                     "action" => {
                         s.learn.pinned.remove(&page);
                     }
@@ -500,10 +506,12 @@ fn update_site(world: &mut World, s: &mut Site) {
                 s.drawer = !s.drawer;
                 redraw = true;
             }
+            "audio" => {
+                s.player.toggle();
+                redraw = true;
+            }
             "theme" => {
-                s.light = !s.light;
-                browser::theme(Some(s.light));
-                world.insert_resource(background(s.light));
+                s.demos.set_light(!s.light);
                 redraw = true;
             }
             "key-action" => {
@@ -651,6 +659,14 @@ fn update_site(world: &mut World, s: &mut Site) {
     {
         redraw |= s.anchors.apply(world, &action);
     }
+    let light = s.demos.settings("", "signal").yes("Theme");
+    if s.light != light {
+        s.light = light;
+        browser::theme(Some(light));
+        world.insert_resource(background(light));
+        redraw = true;
+    }
+    redraw |= player::update(world, s, dt);
     if redraw {
         let tree = view::tree(s);
         if let Err(e) = tree.reconcile(world, s.root) {
@@ -749,6 +765,7 @@ fn main() {
             BbuiPlugin,
             bbui::UiInspectorPlugin,
             OrnamentPlugin,
+            player::install,
             bbui_eva::EvaPlugin,
             bbui_lcars::LcarsPlugin,
         ))

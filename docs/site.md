@@ -6,6 +6,10 @@
 
 The site is a Bevy app. BBUI draws the entire viewport, including navigation, search, the page outline, code blocks and examples. The HTML host sizes and focuses one canvas, forwards browser search shortcuts and starts the generated JavaScript bindings. One gzip-compressed WASM module contains the Rust app, documentation and examples. All lesson visuals are live BBUI examples.
 
+The homepage player generates six seconds of surf in the browser after you press Play. The Web Audio source and the BBUI waveform shader share an amplitude envelope. Volume, smoothing and effects update playback. The adjacent Rust snippet shows how to construct the controls. Use **BBUI playground** to share the settings or restore defaults.
+
+The theme selector switches the entire website between Midnight and Daylight. The browser remembers this choice across visits. On wide screens the player and code share a fixed, centered divider. Narrow screens stack the code below the player.
+
 ## Run locally
 
 Use Rust 1.99 or newer and a WebGPU browser. From the repository root, run

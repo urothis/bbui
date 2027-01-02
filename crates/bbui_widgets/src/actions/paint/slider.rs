@@ -397,6 +397,9 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         output.push(item(clip, z.saturating_add(2), value_text));
         return;
     }
+    let track_only = world
+        .get::<UiRole>(entity)
+        .is_some_and(|r| r.0 == "slider-track");
     let active = focused || dragging;
     let radius = theme.spacing.editor.handle_radius;
     let radius = if radius.is_finite() {
@@ -405,7 +408,11 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         6.0
     };
     let (left, right) = slider_track_x(rect, theme, SliderTrackLayout::Native);
-    let center_y = rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius;
+    let center_y = if track_only {
+        rect.y + rect.height * 0.5
+    } else {
+        rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius
+    };
     let position = slider.normalized_value() as f32;
     let handle_x = left + (right - left) * position;
     let track_height = theme.spacing.control.slider_track_height.max(2.0);
@@ -415,46 +422,48 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         width: (right - left).max(0.0),
         height: track_height,
     };
-    let background = if !enabled {
-        theme.color(ThemeColorToken::ControlDisabledSurface)
-    } else if active {
-        theme.color(ThemeColorToken::EditorActiveFieldSurface)
-    } else {
-        theme.surface
-    };
-    output.push(item(
-        clip,
-        z,
-        Primitive::RoundedRect {
-            rect: ClipRect::from(rect),
-            radius: theme.corner_radius,
-            color: background,
-        },
-    ));
-    let text = if label.is_empty() {
-        slider.display()
-    } else {
-        format!("{label}: {}", slider.display())
-    };
-    output.push(item(
-        clip,
-        z.saturating_add(1),
-        styled_text_primitive(
+    if !track_only {
+        let background = if !enabled {
+            theme.color(ThemeColorToken::ControlDisabledSurface)
+        } else if active {
+            theme.color(ThemeColorToken::EditorActiveFieldSurface)
+        } else {
+            theme.surface
+        };
+        output.push(item(
             clip,
-            [
-                rect.x + theme.spacing.control.padding_x,
-                rect.y + theme.spacing.control.padding_y,
-            ],
-            text,
-            if enabled {
-                theme.text
-            } else {
-                theme.color(ThemeColorToken::ControlDisabledText)
+            z,
+            Primitive::RoundedRect {
+                rect: ClipRect::from(rect),
+                radius: theme.corner_radius,
+                color: background,
             },
-            theme,
-            false,
-        ),
-    ));
+        ));
+        let text = if label.is_empty() {
+            slider.display()
+        } else {
+            format!("{label}: {}", slider.display())
+        };
+        output.push(item(
+            clip,
+            z.saturating_add(1),
+            styled_text_primitive(
+                clip,
+                [
+                    rect.x + theme.spacing.control.padding_x,
+                    rect.y + theme.spacing.control.padding_y,
+                ],
+                text,
+                if enabled {
+                    theme.text
+                } else {
+                    theme.color(ThemeColorToken::ControlDisabledText)
+                },
+                theme,
+                false,
+            ),
+        ));
+    }
     let track_color = if enabled {
         theme.border
     } else {
@@ -513,7 +522,9 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 width: radius * 2.0,
                 height: radius * 2.0,
             },
-            color: if enabled {
+            color: if track_only && enabled {
+                theme.text
+            } else if enabled {
                 theme.accent
             } else {
                 theme.color(ThemeColorToken::ControlDisabledMark)

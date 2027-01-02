@@ -230,7 +230,7 @@ async function test(browser) {
     // Find the homepage editor by a property absent from its title.
     await go('feature-inventory');
     await tap(90,206);
-    await page.keyboard.type('frequency', {delay:110});
+    await page.keyboard.type('smoothing', {delay:110});
     await tap(186,370);
     await check('');
     assert.match(new URL(page.url()).hash, /\?example=signal$/);
@@ -781,7 +781,7 @@ async function test(browser) {
     }
     await go('');
   }
-  await page.mouse.click(145, 32, {delay:120}); // Docs in the homepage header
+  await page.mouse.click(217, 32, {delay:120}); // Docs in the homepage header
   await check('getting-started');
   if (capture) await shot('guide');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -798,9 +798,10 @@ async function test(browser) {
   await page.keyboard.press('Enter');
   await check('buttons');
   for (const path of routes.keys()) await go(path);
-  await go('');
+  await go('buttons');
   await page.mouse.click(1260, 35, {delay:120});
   await page.waitForFunction(() => localStorage.getItem('bbui-light') === 'true');
+  await go('');
   await page.setViewportSize({ width: 390, height: 844 });
   await wait(2800);
   if (capture) await shot('mobile');

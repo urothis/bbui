@@ -153,6 +153,20 @@ impl Playgrounds {
             .collect::<Vec<_>>()
             .join(" · ")
     }
+    pub fn set_light(&mut self, light: bool) {
+        self.pages
+            .entry(String::new())
+            .or_default()
+            .entry("signal".into())
+            .or_default()
+            .numbers
+            .insert("Theme".into(), i32::from(light));
+    }
+    pub fn share_open(&self, page: &str, id: &str) -> bool {
+        self.panels
+            .get(&format!("{page}/{id}"))
+            .is_some_and(|p| p.share)
+    }
     pub fn open_home(&mut self) {
         self.panels.entry("/signal".into()).or_default();
     }
@@ -262,28 +276,44 @@ impl Playgrounds {
             .get(label)
             .copied()
             .unwrap_or_else(|| field.default_number());
-        let next = match field {
-            Input(..) => {
-                let Some(text) = world.get::<TextField>(target) else {
-                    return false;
-                };
-                if !matches!(event, WidgetEvent::TextChanged { .. }) {
-                    return false;
+        let next = match (field, event) {
+            (
+                Range(_, min, _, max),
+                WidgetEvent::ValueChanged {
+                    after: bbui::widgets::WidgetValue::Option(Some(index)),
+                    ..
+                },
+            ) => (*index as i32).clamp(*min, *max),
+            (
+                Flag(..),
+                WidgetEvent::ValueChanged {
+                    after: bbui::widgets::WidgetValue::Bool(checked),
+                    ..
+                },
+            ) => i32::from(*checked),
+            _ => match field {
+                Input(..) => {
+                    let Some(text) = world.get::<TextField>(target) else {
+                        return false;
+                    };
+                    if !matches!(event, WidgetEvent::TextChanged { .. }) {
+                        return false;
+                    }
+                    values.strings.insert(label.into(), text.text.clone());
+                    return true;
                 }
-                values.strings.insert(label.into(), text.text.clone());
-                return true;
-            }
-            Range(_, min, _, max) => {
-                let Some(slider) = world.get::<Slider>(target) else {
-                    return false;
-                };
-                (slider.value_projection().round() as i32).clamp(*min, *max)
-            }
-            Flag(..) if matches!(event, WidgetEvent::Activated { .. }) => 1 - current,
-            Choice(_, options) if matches!(event, WidgetEvent::Activated { .. }) => {
-                (current + 1) % options.len() as i32
-            }
-            _ => return false,
+                Range(_, min, _, max) => {
+                    let Some(slider) = world.get::<Slider>(target) else {
+                        return false;
+                    };
+                    (slider.value_projection().round() as i32).clamp(*min, *max)
+                }
+                Flag(..) if matches!(event, WidgetEvent::Activated { .. }) => 1 - current,
+                Choice(_, options) if matches!(event, WidgetEvent::Activated { .. }) => {
+                    (current + 1) % options.len() as i32
+                }
+                _ => return false,
+            },
         };
         if next == current {
             return false;
@@ -326,7 +356,7 @@ impl Playgrounds {
                     "This link includes your edited text and settings.",
                     c.muted,
                 ));
-                panel.push(CodeBlock::new("url", url).responsive());
+                panel.push(c.code("url", url).responsive());
             }
             if settings.fields.len() > 8 {
                 panel.push(
@@ -433,7 +463,7 @@ impl Playgrounds {
                 );
             }
             if !pinned {
-                panel.push(CodeBlock::new("rust", settings.snippet()).responsive());
+                panel.push(c.code("rust", settings.snippet()).responsive());
             }
             panel.push(bbui::widgets::document::disclosure(
                 "property reference",

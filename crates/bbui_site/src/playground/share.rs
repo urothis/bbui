@@ -23,7 +23,7 @@ fn decode(value: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 impl Playgrounds {
-    pub(super) fn shared_path(&self, page: &str, id: &str) -> String {
+    pub(crate) fn shared_path(&self, page: &str, id: &str) -> String {
         let mut path = format!("{page}?edit={id}");
         let settings = self.settings(page, id);
         for &field in settings.fields {

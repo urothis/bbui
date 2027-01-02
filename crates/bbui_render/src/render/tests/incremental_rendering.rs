@@ -363,6 +363,12 @@ fn direct_custom_material_keeps_bloom_outset_when_layout_places_it() {
         matches!(item.primitive, Primitive::CustomMaterial { rect, .. }
         if rect == (ClipRect { x: 4.0, y: 18.0, width: 132.0, height: 104.0 }))
     );
+    let viewport = Rect::new(0., 200., 400., 600.);
+    let hidden = paint.draw_item(&UiLayoutResult {
+        clip: Some(viewport),
+        ..layout
+    });
+    assert_eq!(hidden.clip, ClipRect::from(viewport));
 }
 
 #[test]

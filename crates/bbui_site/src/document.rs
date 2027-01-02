@@ -79,7 +79,7 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
                 "Rust reference",
                 &key,
                 s.expanded.contains(&key),
-                || CodeBlock::new("rust", source).responsive(),
+                || c.code("rust", source).responsive(),
             ))
         }
         Embed::Fence {
@@ -91,7 +91,10 @@ pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<H
                 "complete counter program",
                 &key,
                 s.expanded.contains(&key),
-                || CodeBlock::new("rust", include_str!("../examples/counter.rs")).responsive(),
+                || {
+                    c.code("rust", include_str!("../examples/counter.rs"))
+                        .responsive()
+                },
             ))
         }
         _ => None,

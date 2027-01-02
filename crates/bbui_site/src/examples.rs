@@ -40,6 +40,9 @@ fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let inner = (w - 28.).max(1.);
     let opts = s.demos.settings(s.current(), id);
     let items = (opts.recipe.preview)(opts, s, c, inner, id);
+    if id == "signal" {
+        return player::frame(items, opts, c, available);
+    }
     let revision = s.demos.revision(s.current(), id);
     let mut items = vec![
         N::column(items)
@@ -47,53 +50,6 @@ fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             .with_gap(12.)
             .with_key(format!("content:{}/{id}/{revision}", s.current())),
     ];
-    if id == "signal" {
-        let side_by_side = available >= 640.;
-        let width = if side_by_side {
-            (available - 1.) * 0.5
-        } else {
-            available
-        };
-        items.push(s.demos.controls("", id, c, width - 32., true));
-        let preview = N::column(items)
-            .with_padding(UiEdges::all(16.))
-            .with_gap(16.)
-            .with_width(Fill(1.));
-        let code = CodeBlock::new("rust", opts.snippet())
-            .embedded()
-            .with_padding(UiEdges::all(16.))
-            .with_width(Fill(1.));
-        let content = if side_by_side {
-            SplitPane::new(SplitAxis::Horizontal, c.line).view(preview, code)
-        } else {
-            N::column([
-                preview,
-                N::column([])
-                    .with_width(Fill(1.))
-                    .with_height(Px(1.))
-                    .with_rect_fill(c.line, 0.),
-                code,
-            ])
-            .with_gap(0.)
-        };
-        let frame =
-            content
-                .with_width(Fill(1.))
-                .with_paint(bbui_render::Primitive::RoundedBorder {
-                    rect: bbui_render::ClipRect {
-                        x: 0.,
-                        y: 0.,
-                        width: 1.,
-                        height: 1.,
-                    },
-                    width: 1.,
-                    radius: 10.,
-                    color: c.line,
-                });
-        return N::column([frame])
-            .with_width(Px(available))
-            .with_rect_fill(c.panel, 10.);
-    }
     if pinned {
         let width = available - w - 16.;
         let editor = N::scroll([s.demos.controls(s.current(), id, c, width - 28., true)])
@@ -104,7 +60,7 @@ fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
             .with_style(view::style(c.fg, c.panel, 15., 8.));
         let demo = N::column([
             box_of(items, c.panel, 14.).with_width(Fill(1.)),
-            CodeBlock::new("rust", opts.snippet()).responsive(),
+            c.code("rust", opts.snippet()).responsive(),
         ])
         .with_gap(14.)
         .with_width(Px(w));

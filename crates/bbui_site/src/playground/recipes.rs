@@ -115,50 +115,29 @@ pub(super) fn recipe(id: &str) -> Option<Recipe> {
         },
         "signal" => Recipe {
             fields: &[
-                Range("Amplitude", 5, 48, 62),
-                Range("Frequency", 1, 4, 10),
-                Range("Phase", 0, 36, 360),
+                Range("Volume", 0, 72, 100),
+                Range("Smoothing", 0, 34, 100),
+                Flag("Effects", true),
+                Range("Amount", 0, 1, 2),
+                Range("Theme", 0, 0, 1),
             ],
-            rust: r#"use bbui_layout::UiAlign;
-use std::f32::consts::PI;
-let amplitude = {Amplitude}.0;
-let frequency = {Frequency}.0;
-let phase = {Phase}_f32.to_radians();
-let mint = Theme::default().accent;
-let bars = (0..56).map(|i| {
-    let x = i as f32 / 56.;
-    let angle = x * frequency * PI;
-    let y = (angle + phase).sin();
-    let h = 4. + amplitude * y.abs()
-        * (1. + (x * 9.).sin().abs());
-    WidgetNode::column([])
-        .with_width(UiLength::Fill(1.))
-        .with_height(UiLength::Px(h))
-        .with_rect_fill(mint, 3.)
-});
-WidgetNode::row(bars).with_gap(2.)
-    .with_align_items(UiAlign::Center)
-    .with_height(UiLength::Px(132.))"#,
-            preview: |o, _, c, _, _| {
-                let bars = (0..56).map(|i| {
-                    let x = i as f32 / 56.;
-                    let y = (x * o.f("Frequency") * std::f32::consts::PI
-                        + o.f("Phase").to_radians())
-                    .sin();
-                    let h = 4. + o.f("Amplitude") * y.abs() * (1. + (x * 9.).sin().abs());
-                    N::column([])
-                        .with_width(Fill(1.))
-                        .with_height(Px(h))
-                        .with_rect_fill(c.accent, 3.)
-                });
-                vec![
-                    N::row(bars)
-                        .with_gap(2.)
-                        .with_width(Fill(1.))
-                        .with_align_items(bbui_layout::UiAlign::Center)
-                        .with_height(Px(132.)),
-                ]
-            },
+            rust: r#"use bbui::prelude::*;
+use WidgetNode as W;
+fn controls() -> W {
+  let fx = ["Off","Low","High"];
+  let ui = ["Midnight","Daylight"];
+  W::column([
+    W::slider_range("Volume",
+      {Volume}., 0., 100., 1.),
+    W::slider_range("Smoothing",
+      {Smoothing}./100., 0., 1., 0.01),
+    W::switch("Effects", {Effects}),
+    W::choice_tabs(
+      ChoiceTabs::new(fx, {Amount})),
+    W::dropdown("Theme",ui,Some({Theme})),
+  ])
+}"#,
+            preview: player::view,
         },
         "layout" => Recipe {
             fields: &[
