@@ -6,7 +6,7 @@
 //! when focus leaves unless the platform sends an IME commit first.
 
 use bbui::prelude::*;
-use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree};
+use bbui::widgets::{WidgetEvent, WidgetNode, WidgetTree};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -66,8 +66,8 @@ fn setup(world: &mut World) {
     .map_err(|error| eprintln!("text history widget tree: {error:?}"));
 }
 
-fn report_text_commits(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn report_text_commits(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         if let WidgetEvent::TextCommitted {
             target,
             before,

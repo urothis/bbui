@@ -1,7 +1,7 @@
 //! Build the offscreen BBUI console and the 3D shooting range.
 
 use bbui::UiCrosshairPointer;
-use bbui_core::UiKey;
+
 use bbui_layout::Rect;
 use bbui_render::{RenderTargetCamera, UiWorldSurface};
 use bbui_widgets::WidgetNode;
@@ -21,15 +21,6 @@ use super::{
     ConsoleUi, Crosshair, GameState, PANEL_HEIGHT, PANEL_WIDTH, Player, RangeLamp, RangeTarget,
     TARGET_COUNT, property_editor,
 };
-
-fn keyed(world: &World, key: &str) -> Option<Entity> {
-    world.iter_entities().find_map(|entry| {
-        entry
-            .get::<UiKey>()
-            .is_some_and(|value| value.0 == key)
-            .then_some(entry.id())
-    })
-}
 
 fn box_mesh(world: &mut World, size: Vec3) -> Handle<Mesh> {
     world
@@ -118,12 +109,15 @@ pub(super) fn setup(world: &mut World) {
             node: range_panel,
         }),
     );
+    let Some(mount) = property_editor::mounted(world) else {
+        return;
+    };
     let (Some(power), Some(brightness), Some(reset), Some(score), Some(progress)) = (
-        keyed(world, "range-power"),
-        keyed(world, "range-brightness"),
-        keyed(world, "range-reset"),
-        keyed(world, "range-score"),
-        keyed(world, "range-progress"),
+        mount.keyed(world, "range-power"),
+        mount.keyed(world, "range-brightness"),
+        mount.keyed(world, "range-reset"),
+        mount.keyed(world, "range-score"),
+        mount.keyed(world, "range-progress"),
     ) else {
         eprintln!("FPS example is missing a console control");
         return;

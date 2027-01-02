@@ -4,7 +4,7 @@
 use bbui::prelude::*;
 use bbui::widgets::{
     Command, CommandPalette, CommandPaletteAppearance, CommandPaletteFooterHint,
-    CommandPaletteSession, CommandRegistry, WidgetEventQueue,
+    CommandPaletteSession, CommandRegistry,
 };
 use bbui_core::{UiRoutedEvent, UiRoutedEvents};
 use bbui_style::Rgba;
@@ -200,7 +200,10 @@ fn mount_palette(world: &mut World) {
 }
 
 fn process(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let Some(state) = world.get_resource::<ExampleState>() else {
+        return;
+    };
+    let events = ViewMount(state.root).events(world);
     let keys: Vec<_> = world
         .resource::<UiRoutedEvents>()
         .events

@@ -178,10 +178,17 @@ pub(crate) fn advance_choice_tabs(
         (Entity, &mut ChoiceTabs, Option<&mut ChoiceTabAnimating>),
         Or<(Changed<ChoiceTabs>, With<ChoiceTabAnimating>)>,
     >,
+    scopes: crate::MotionThemes,
 ) {
-    let still = reduced_motion.is_some_and(|setting| setting.0) || theme.motion_scale <= 0.0;
-    let delta = time.map_or(0.0, |time| time.delta_secs()).clamp(0.0, 0.05);
     for (entity, mut tab, animating) in &mut tabs {
+        let theme = scopes.get(entity).unwrap_or(&theme);
+        let still =
+            reduced_motion.as_ref().is_some_and(|setting| setting.0) || theme.motion_scale <= 0.0;
+        let delta = time
+            .as_ref()
+            .map_or(0.0, |time| time.delta_secs())
+            .clamp(0.0, 0.05);
+
         let spec = theme.motion.selector;
         let duration = spec.duration.as_secs_f32() * theme.motion_scale;
         let mut motion = ChoiceTabAnimating {

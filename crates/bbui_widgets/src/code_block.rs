@@ -111,10 +111,15 @@ pub(crate) fn animate_code(
             )>,
         ),
     >,
+    scopes: crate::MotionThemes,
 ) {
-    let animate = time.is_some() && !reduced.is_some_and(|s| s.0) && theme.motion_scale > 0.;
-    let delta = time.map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
     for (entity, label, runs, previous, fade) in &mut rows {
+        let theme = scopes.get(entity).unwrap_or(&theme);
+        let animate =
+            time.is_some() && !reduced.as_ref().is_some_and(|s| s.0) && theme.motion_scale > 0.;
+        let delta =
+            time.as_ref().map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
+
         let snapshot = || LineSnapshot {
             text: label.text.clone(),
             runs: runs.clone(),

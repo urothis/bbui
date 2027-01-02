@@ -552,13 +552,17 @@ pub(crate) fn animate_thumbs(
     reduced: Option<bevy_ecs::prelude::Res<bbui_style::UiReducedMotion>>,
     theme: Option<bevy_ecs::prelude::Res<bbui_style::Theme>>,
     mut sliders: ThumbQuery,
+    scopes: crate::MotionThemes,
 ) {
     use bbui_motion::{Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionPriority};
-    let snap = reduced.is_some_and(|r| r.0) || theme.as_ref().is_some_and(|t| t.motion_scale <= 0.);
-    let spec = theme
-        .map_or_else(bbui_style::ThemeMotion::default, |t| t.motion)
-        .slider;
     for (entity, slider, range, tween, state) in &mut sliders {
+        let theme = scopes.get(entity).or(theme.as_deref());
+        let snap = reduced.as_ref().is_some_and(|r| r.0)
+            || theme.as_ref().is_some_and(|t| t.motion_scale <= 0.);
+        let spec = theme
+            .map_or_else(bbui_style::ThemeMotion::default, |t| t.motion)
+            .slider;
+
         let target = if let Some(range) = range {
             range.normalized_values().map(|v| v as f32)
         } else if let Some(slider) = slider {

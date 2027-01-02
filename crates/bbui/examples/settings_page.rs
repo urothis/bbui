@@ -24,6 +24,8 @@ const SWITCH_GRADIENT: [Rgba; 4] = [
 #[path = "settings_page/capture.rs"]
 mod capture;
 
+#[derive(Component, Clone, Debug, PartialEq)]
+struct SwitchTheme;
 fn install_ui(world: &mut World) {
     let Ok(window) = world
         .query_filtered::<Entity, With<PrimaryWindow>>()
@@ -97,6 +99,7 @@ fn install_ui(world: &mut World) {
                 .with_height(UiLength::Px(35.0)),
             WidgetNode::button("Switch theme  F6")
                 .with_key("theme-switch")
+                .with_component(SwitchTheme)
                 .with_width(UiLength::Px(145.0))
                 .with_height(UiLength::Px(28.0)),
         ])
@@ -156,16 +159,14 @@ fn install_ui(world: &mut World) {
             .with_width(UiLength::Fill(1.0))
             .with_height(UiLength::Fill(1.0)),
     );
-    if let Err(error) = tree.spawn(world, Some(root)) {
-        eprintln!("settings page setup failed: {error:?}");
-        return;
-    }
-    let gradient_switch = world.iter_entities().find_map(|entry| {
-        entry
-            .get::<UiKey>()
-            .is_some_and(|key| key.0 == "project-panel-button")
-            .then_some(entry.id())
-    });
+    let mounted = match ViewMount::mount(world, tree, Some(root)) {
+        Ok(mount) => mount,
+        Err(error) => {
+            error!("settings page setup failed: {error:?}");
+            return;
+        }
+    };
+    let gradient_switch = mounted.keyed(world, "project-panel-button");
     if let Some(entity) = gradient_switch {
         let _ = start_gradient_motion(world, entity);
     }
@@ -193,21 +194,8 @@ fn setup(world: &mut World) {
 }
 
 fn handle_events(world: &mut World) {
-    let events = world
-        .resource_mut::<bbui::widgets::WidgetEventQueue>()
-        .take();
-    let mut theme_switch = false;
-    for event in events {
-        let WidgetEvent::Activated { target } = event else {
-            continue;
-        };
-        if world
-            .get::<UiKey>(target)
-            .is_some_and(|key| key.0 == "theme-switch")
-        {
-            theme_switch = true;
-        }
-    }
+    let theme_switch=world.resource::<bbui::widgets::WidgetEventQueue>().0.iter().any(|event|
+        matches!(event,WidgetEvent::Activated{target} if world.get::<SwitchTheme>(*target).is_some()));
     if theme_switch
         || world
             .resource::<ButtonInput<KeyCode>>()

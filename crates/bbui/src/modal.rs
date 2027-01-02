@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiKey, UiKeyCode, UiModalScopes,
-    UiRoutedEvent, UiRoutedEvents, UiSystems, cleanup_removed_node,
+    UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiKeyCode, UiModalScopes, UiRoutedEvent,
+    UiRoutedEvents, UiSystems,
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_motion::MotionCurve;
@@ -36,7 +36,7 @@ impl ModalAction {
     }
 }
 
-fn raise_modal_content(node: &mut WidgetNode) {
+pub(crate) fn raise_modal_content(node: &mut WidgetNode) {
     let local_z = node
         .style
         .as_ref()
@@ -194,8 +194,33 @@ impl ModalDialog {
         self
     }
 
+    /// Use a model-backed view as the dialog body. The dialog owns the
+    /// presentation and focus trap. The model outlives dismissal.
+    pub fn show_view<M: crate::views::ViewModel>(
+        self,
+        world: &mut World,
+        window: Entity,
+        model: Entity,
+    ) -> Result<(), ModalError> {
+        let body =
+            crate::views::bound_view::<M>(world, model).ok_or(ModalError::MissingMountedControl)?;
+        self.present(
+            world,
+            window,
+            Some(body.with_component(crate::views::ModalBody(window))),
+        )
+    }
+
     /// Show one dialog in `window`. Returns after mounting its widgets and trapping focus.
     pub fn show(self, world: &mut World, window: Entity) -> Result<(), ModalError> {
+        self.present(world, window, None)
+    }
+    fn present(
+        self,
+        world: &mut World,
+        window: Entity,
+        body: Option<WidgetNode>,
+    ) -> Result<(), ModalError> {
         let Some(window_state) = world.get::<Window>(window) else {
             return Err(ModalError::MissingWindow);
         };
@@ -203,7 +228,7 @@ impl ModalDialog {
             window_state.resolution.width(),
             window_state.resolution.height(),
         ];
-        if (self.actions.is_empty() && self.content.is_none())
+        if (self.actions.is_empty() && self.content.is_none() && body.is_none())
             || self.actions.iter().any(|action| action.id.is_empty())
         {
             return Err(ModalError::InvalidActions);
@@ -234,7 +259,7 @@ impl ModalDialog {
             retired
         };
         for root in retired {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
         }
         let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
@@ -302,6 +327,10 @@ impl ModalDialog {
         .with_padding(appearance.padding)
         .with_gap(appearance.gap);
         let mut card = self.content.unwrap_or(default_card);
+        if let Some(body) = body {
+            let index = card.children.len().saturating_sub(1);
+            card.children.insert(index, body);
+        }
         // Custom trees may contain ordinary controls whose local z-index is
         // zero. The card surface sits at 10_002, so those controls otherwise
         // occupy layout space while their paint remains hidden behind it.
@@ -372,7 +401,7 @@ impl ModalDialog {
             1.0,
         ));
         let Some(dialog_entity) = find_key(world, root, "modal:dialog") else {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
             return Err(ModalError::MissingMountedControl);
         };
         let buttons: Option<Vec<_>> = self
@@ -385,7 +414,7 @@ impl ModalDialog {
             })
             .collect();
         let Some(buttons) = buttons else {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
             return Err(ModalError::MissingMountedControl);
         };
         let motion = requested_motion.filter(|motion| {
@@ -583,7 +612,7 @@ fn advance_modal_motion(world: &mut World) {
         }
     });
     for root in finished {
-        remove_dialog_tree(world, root);
+        WidgetTree::unmount(world, root);
     }
 }
 
@@ -594,31 +623,7 @@ impl ModalDialogs {
 }
 
 fn find_key(world: &World, root: Entity, key: &str) -> Option<Entity> {
-    let mut pending = vec![root];
-    while let Some(entity) = pending.pop() {
-        if world
-            .get::<UiKey>(entity)
-            .is_some_and(|value| value.0 == key)
-        {
-            return Some(entity);
-        }
-        if let Some(children) = world.get::<UiChildren>(entity) {
-            pending.extend(children.0.iter().copied());
-        }
-    }
-    None
-}
-
-fn remove_dialog_tree(world: &mut World, root: Entity) {
-    if let Some(children) = world.get::<UiChildren>(root).cloned() {
-        for child in children.0 {
-            remove_dialog_tree(world, child);
-        }
-    }
-    if world.get_entity(root).is_ok() {
-        cleanup_removed_node(world, root);
-        world.despawn(root);
-    }
+    crate::views::ViewMount(root).keyed(world, key)
 }
 
 /// Close the active dialog without selecting an action.
@@ -675,7 +680,7 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
                 until: now + motion.exit,
             });
     } else {
-        remove_dialog_tree(world, active.root);
+        WidgetTree::unmount(world, active.root);
     }
     let restored = active
         .previous_focus
@@ -812,6 +817,56 @@ mod tests {
         ));
         app.update();
         (app, window, base)
+    }
+
+    #[test]
+    fn model_survives_dialog_and_updates_its_second_host() {
+        use crate::views::{ViewAppExt, ViewFrame, ViewModel, ViewMount, bound_view};
+        #[derive(Component, Debug, PartialEq)]
+        struct State(u32);
+        #[derive(Component, Debug, PartialEq, Clone)]
+        struct Increment;
+        impl ViewModel for State {
+            fn view(&self) -> WidgetNode {
+                WidgetNode::column([
+                    WidgetNode::button("Increment").with_component(Increment),
+                    WidgetNode::label(self.0.to_string()).with_key("display"),
+                ])
+            }
+            fn update(frame: ViewFrame<Self>) -> bool {
+                frame.actions::<Increment>(|state, _, event| {
+                    if matches!(event, WidgetEvent::Activated { .. }) {
+                        state.0 += 1
+                    }
+                });
+                false
+            }
+        }
+        let (mut app, window, _) = app();
+        app.register_view::<State>();
+        let w = app.world_mut();
+        let id = w.spawn(State(0)).id();
+        let camera = w.spawn_empty().id();
+        let tree = WidgetTree::new(bound_view::<State>(w, id).unwrap());
+        let mirror = ViewMount::surface(w, tree, camera, Rect::new(0., 0., 240., 100.)).unwrap();
+        ModalDialog::new("Settings", "", vec![ModalAction::new("ok", "OK")])
+            .show_view::<State>(w, window, id)
+            .unwrap();
+        let target = w
+            .query_filtered::<Entity, With<Increment>>()
+            .iter(w)
+            .find(|e| ViewMount::owner(w, *e) != Some(mirror))
+            .unwrap();
+        w.resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target });
+        app.update();
+        let w = app.world_mut();
+        let text = mirror.keyed(w, "display").unwrap();
+        assert_eq!(w.get::<bbui_widgets::Label>(text).unwrap().text, "1");
+        assert!(dismiss_dialog(w, window));
+        assert_eq!(w.get::<State>(id).unwrap().0, 1);
+        assert!(w.get::<bbui_layout::UiFixedLayoutRoot>(mirror.0).is_some());
     }
 
     #[test]

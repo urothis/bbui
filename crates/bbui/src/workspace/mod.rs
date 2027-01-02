@@ -147,6 +147,20 @@ impl Workspace {
         self.dirty = true;
     }
 
+    /// Build a fresh view each time this pane opens. Moving the pane retains it.
+    pub fn register_view_pane(
+        &mut self,
+        id: impl Into<PaneId>,
+        title: impl Into<String>,
+        build: impl Fn(&World) -> bbui_widgets::WidgetNode + Send + Sync + 'static,
+    ) {
+        self.register_pane(id, title, move |world, parent| {
+            let tree = bbui_widgets::WidgetTree::new(build(world));
+            if let Err(error) = crate::views::ViewMount::mount(world, tree, Some(parent)) {
+                error!("Pane failed to mount: {error:?}");
+            }
+        });
+    }
     pub fn register_pane(
         &mut self,
         id: impl Into<PaneId>,

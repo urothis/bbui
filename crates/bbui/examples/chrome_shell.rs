@@ -2,7 +2,7 @@
 //! Run with `cargo run -p bbui --example chrome_shell`.
 
 use bbui::prelude::*;
-use bbui::widgets::{Command, CommandRegistry, WidgetEventQueue};
+use bbui::widgets::{Command, CommandRegistry};
 use bbui_core::UiRoutedEvents;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
@@ -13,6 +13,8 @@ mod capture;
 #[path = "editor_workspace/content.rs"]
 mod editor_content;
 
+#[derive(Resource)]
+struct ChromeMount(ViewMount);
 fn commands() -> CommandRegistry {
     let mut commands = CommandRegistry::default();
     for (id, label) in [("new", "New"), ("open", "Open"), ("save", "Save")] {
@@ -321,14 +323,12 @@ fn install_chrome_with_options(
         bbui_layout::Rect::new(0.0, 0.0, size[0], size[1]),
         1.0,
     ));
+    let view = ViewMount(root);
+    world.insert_resource(ChromeMount(view));
     if compact {
         return;
     }
-    let mut keys = world.query::<(Entity, &UiKey)>();
-    let Some(host) = keys
-        .iter(world)
-        .find_map(|(entity, key)| (key.0 == "chrome:workspace").then_some(entity))
-    else {
+    let Some(host) = view.keyed(world, "chrome:workspace") else {
         return;
     };
     let Ok(mut workspace) = Workspace::new(editor_layout()) else {
@@ -361,7 +361,10 @@ fn process_chrome(world: &mut World) {
     for event in &routed {
         handle_chrome_press(world, event);
     }
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let Some(view) = world.get_resource::<ChromeMount>() else {
+        return;
+    };
+    let events = view.0.events(world);
     let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
     let Ok(window) = windows.single(world) else {
         return;

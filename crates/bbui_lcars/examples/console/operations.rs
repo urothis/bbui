@@ -210,7 +210,7 @@ pub(super) fn update(world: &mut World) -> Result {
     } else {
         state.pages
     };
-    for event in world.resource_mut::<WidgetEventQueue>().take() {
+    for event in ViewMount(world.resource::<PanelRoot>().0).read_for(world, update) {
         match event {
             WidgetEvent::Activated { target } => {
                 if let Some(step) = world.get::<PageStep>(target) {
@@ -272,9 +272,10 @@ mod tests {
         world.init_resource::<WidgetActionQueue>();
         world.init_resource::<WidgetEventQueue>();
         world.init_resource::<Operations>();
-        gallery()?
+        let panel = gallery()?
             .spawn(&mut world, None)
             .map_err(|e| format!("{e:?}"))?;
+        world.insert_resource(PanelRoot(panel));
         let tree = world
             .query_filtered::<Entity, With<TreeModel<String>>>()
             .single(&world)?;

@@ -4,7 +4,7 @@
 //! the lifetime of the widget plugin under the group's stable key.
 
 use bbui::prelude::*;
-use bbui::widgets::{PanelGroup, WidgetEventQueue};
+use bbui::widgets::PanelGroup;
 use bbui_layout::Rect;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
@@ -67,8 +67,8 @@ fn setup(world: &mut World) {
     ));
 }
 
-fn log_panel_order(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_panel_order(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         if let bbui::widgets::WidgetEvent::PanelOrderCommitted {
             persistence_key,
             before,

@@ -1,7 +1,7 @@
 //! Run with `cargo run -p bbui --example color_ramp`.
 
 use bbui::prelude::*;
-use bbui::widgets::{WidgetEventQueue, WidgetNode};
+use bbui::widgets::WidgetNode;
 use bbui_layout::{Rect, UiEdges, UiLength};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Rgba;
@@ -73,8 +73,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         info!("widget event: {event:?}");
     }
 }

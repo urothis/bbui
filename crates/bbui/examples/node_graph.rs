@@ -10,7 +10,7 @@ mod material;
 use bbui::prelude::*;
 use bbui::widgets::{
     NodeCategory, NodeGraphTypeRegistry, NodeSocket, NodeTypeDefinition, SocketId, SocketType,
-    SocketTypeDefinition, WidgetEvent, WidgetEventQueue, WidgetNode, WidgetValue,
+    SocketTypeDefinition, WidgetEvent, WidgetNode, WidgetValue,
 };
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -196,8 +196,8 @@ fn setup(world: &mut World) {
     layout.clip_contents = true;
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         info!("NodeGraph: {event:?}");
     }
 }

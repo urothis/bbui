@@ -1,8 +1,37 @@
 use super::*;
 
+// Run once after the last owner disappears to release cached descendants.
+fn present_or_cleanup<T: Component>(
+    owners: Query<(), With<T>>,
+    mut previous: bevy_ecs::prelude::Local<bool>,
+) -> bool {
+    let present = !owners.is_empty();
+    let changed = std::mem::replace(&mut *previous, present);
+    present || changed
+}
+
 /// Installs the routed input bridge in the ordered widget phase.
 pub fn install_widget_systems(app: &mut App) {
     init_segmented_measure_gate(app);
+    // Keep the completed frame inspectable. Events appended between updates
+    // belong to the next frame, including synthetic input and automation.
+    #[derive(Resource, Default)]
+    struct Published(usize, u64);
+    app.init_resource::<Published>()
+        .add_systems(
+            bevy_app::Last,
+            |events: Res<WidgetEventQueue>, mut published: ResMut<Published>| {
+                *published = Published(events.0.len(), events.generation());
+            },
+        )
+        .add_systems(
+            bevy_app::First,
+            |mut events: ResMut<WidgetEventQueue>, published: Res<Published>| {
+                if published.0 > 0 && published.1 == events.generation() {
+                    events.retire(published.0);
+                }
+            },
+        );
     app.init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_motion::MotionPlayer>()
         .init_resource::<WidgetEventQueue>()
@@ -56,21 +85,22 @@ pub fn install_widget_systems(app: &mut App) {
                 advance_tooltips,
                 (
                     apply_widget_actions,
-                    sync_switch_animations,
+                    sync_switch_animations.run_if(|q: Query<(), With<Checkbox>>| !q.is_empty()),
                     crate::sliders::animate_thumbs,
                 )
                     .chain(),
                 sync_node_graph_socket_values,
                 sync_panel_animations,
                 crate::progress::advance_indeterminate_progress,
-                collect_panel_descendant_invalidations,
-                sync_panel_children,
+                (collect_panel_descendant_invalidations, sync_panel_children)
+                    .chain()
+                    .run_if(present_or_cleanup::<Panel>),
                 (
-                    sync_menu_popups,
+                    sync_menu_popups.run_if(present_or_cleanup::<MenuControl>),
                     crate::popover_panel::sync_anchored_popovers,
                 )
                     .chain(),
-                sync_menu_animations,
+                sync_menu_animations.run_if(present_or_cleanup::<MenuControl>),
                 (sync_control_option_views,).chain(),
                 sync_file_browser_items,
                 sync_collection_views,

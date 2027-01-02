@@ -40,11 +40,5 @@ fn main() {
     App::new()
         .add_plugins((DefaultPlugins, BbuiPlugin))
         .add_systems(Startup, setup)
-        .add_systems(
-            Last,
-            |mut events: ResMut<bbui::widgets::WidgetEventQueue>| {
-                events.take();
-            },
-        )
         .run();
 }

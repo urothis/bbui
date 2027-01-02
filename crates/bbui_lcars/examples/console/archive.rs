@@ -125,7 +125,7 @@ pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
 }
 
 pub(super) fn update(world: &mut World) -> Result {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = ViewMount(world.resource::<PanelRoot>().0).read_for(world, update);
     let mut refresh = false;
     let mut lookup = None;
     for event in events {
@@ -210,9 +210,10 @@ mod tests {
         world.init_resource::<WidgetEventQueue>();
         world.init_resource::<WidgetActionQueue>();
         world.init_resource::<Filters>();
-        gallery()?
+        let panel = gallery()?
             .spawn(&mut world, None)
             .map_err(|e| format!("{e:?}"))?;
+        world.insert_resource(PanelRoot(panel));
         let text = world
             .query_filtered::<Entity, With<TextField>>()
             .single(&world)?;

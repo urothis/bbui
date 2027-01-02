@@ -4,7 +4,7 @@
 //! read-only text, disabled controls, and delayed tooltips.
 
 use bbui::prelude::*;
-use bbui::widgets::{Button, RadioGroup, WidgetEventQueue};
+use bbui::widgets::{Button, RadioGroup};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -95,8 +95,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         info!("widget event: {event:?}");
     }
 }

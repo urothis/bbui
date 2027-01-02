@@ -1,7 +1,7 @@
 //! Run with `cargo run -p bbui --example hsv_color`.
 
 use bbui::prelude::*;
-use bbui::widgets::WidgetEventQueue;
+
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Rgba;
@@ -62,8 +62,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         info!("widget event: {event:?}");
     }
 }

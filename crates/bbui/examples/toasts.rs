@@ -2,7 +2,7 @@
 //! Run with `cargo run -p bbui --example toasts`.
 
 use bbui::prelude::*;
-use bbui::widgets::{Command, CommandRegistry, WidgetEventQueue};
+use bbui::widgets::{Command, CommandRegistry};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowResolution};
 use std::time::Duration;
@@ -15,6 +15,7 @@ mod editor_content;
 
 #[derive(Resource)]
 struct ExampleState {
+    view: ViewMount,
     window: Entity,
     generation: u64,
 }
@@ -152,15 +153,16 @@ fn install_toasts(world: &mut World) {
         bbui_layout::Rect::new(0.0, 0.0, size[0], size[1]),
         1.0,
     ));
-    let mut keys = world.query::<(Entity, &UiKey)>();
-    if let Some(host) = keys
-        .iter(world)
-        .find_map(|(entity, key)| (key.0 == "toast:workspace").then_some(entity))
-    {
+    let view = ViewMount(root);
+    if let Some(host) = view.keyed(world, "toast:workspace") {
         install_editor(world, host);
     }
     let generation = world.resource::<ToastCenter>().generation();
-    world.insert_resource(ExampleState { window, generation });
+    world.insert_resource(ExampleState {
+        window,
+        generation,
+        view,
+    });
 }
 
 fn setup(world: &mut World) {
@@ -169,7 +171,10 @@ fn setup(world: &mut World) {
 }
 
 fn process(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let Some(view) = world.get_resource::<ExampleState>().map(|state| state.view) else {
+        return;
+    };
+    let events = view.events(world);
     let Some(mut state) = world.remove_resource::<ExampleState>() else {
         return;
     };
@@ -182,20 +187,16 @@ fn process(world: &mut World) {
             info!("Dismissed toast {}", toast.id);
         }
     }
-    if state.generation != center.generation() {
-        let mut keys = world.query::<(Entity, &UiKey)>();
-        if let Some(stack) = keys
-            .iter(world)
-            .find_map(|(entity, key)| (key.0 == "toast:center").then_some(entity))
-            && let Err(error) = WidgetTree::new(center.floating_stack(
-                state.window,
-                &ToastAppearance::default(),
-                &ToastOverlayAppearance::default(),
-            ))
-            .reconcile(world, stack)
-        {
-            error!("Toast update failed: {error:?}");
-        }
+    if state.generation != center.generation()
+        && let Some(stack) = view.keyed(world, "toast:center")
+        && let Err(error) = WidgetTree::new(center.floating_stack(
+            state.window,
+            &ToastAppearance::default(),
+            &ToastOverlayAppearance::default(),
+        ))
+        .reconcile(world, stack)
+    {
+        error!("Toast update failed: {error:?}");
     }
     state.generation = center.generation();
     world.insert_resource(center);

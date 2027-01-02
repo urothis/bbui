@@ -4,7 +4,7 @@
 
 ## Read edits
 
-BBUI owns transient interaction state: focus, text caret, popup state, drag capture, and local undo. Read `WidgetEventQueue` after `UiSystems::Widgets` to update your application model. Events include activation, value changes, committed edits, selection, and operation failures. Use `WidgetActionQueue` when the application needs to drive an existing control through its normal validation and history path. Avoid rebuilding the whole tree for a single value edit.
+BBUI owns transient interaction state: focus, text caret, popup state, drag capture, and local undo. Use `WidgetEventReader` after `UiSystems::Widgets` to update your application model. Events include activation, value changes, committed edits, selection, and operation failures. Use `WidgetActionQueue` when the application needs to drive an existing control through its normal validation and history path. Avoid rebuilding the whole tree for a single value edit.
 
 For a search input or any field with hint text inside it, use the existing text
 field with a placeholder:

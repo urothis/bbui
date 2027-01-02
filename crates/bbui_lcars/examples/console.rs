@@ -280,7 +280,7 @@ fn install_sample(world: &mut World) -> Result {
 
 fn science(world: &mut World) -> Result {
     let mut dirty = false;
-    for event in world.resource_mut::<WidgetEventQueue>().take() {
+    for event in ViewMount(world.resource::<PanelRoot>().0).read_for(world, science) {
         let (target, checked) = match event {
             WidgetEvent::Activated { target } => (target, None),
             WidgetEvent::ValueChanged {

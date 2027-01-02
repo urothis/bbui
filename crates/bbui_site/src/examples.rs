@@ -119,16 +119,16 @@ pub fn mount_sessions(world: &mut World, s: &Site) {
         return;
     }
     for id in ["terminal", "ansi", "log"] {
-        mount_terminal(world, id, s.demos.settings("terminal", id));
+        mount_terminal(world, s.root, id, s.demos.settings("terminal", id));
     }
 }
 #[derive(Component, Clone, PartialEq)]
 struct TerminalSettings(playground::Values);
-fn mount_terminal(world: &mut World, id: &str, opts: Settings) {
+fn mount_terminal(world: &mut World, root: Entity, id: &str, opts: Settings) {
     let font = opts.f("Font size");
     use bbui::terminal::{CellMetrics, Terminal, TerminalView};
     let settings = TerminalSettings(opts.values.cloned().unwrap_or_default());
-    if let Some(e) = keyed(world, &session_key(id))
+    if let Some(e) = ViewMount(root).keyed(world, &session_key(id))
         && world.get::<TerminalSettings>(e) != Some(&settings)
         && let Ok(mut term) = Terminal::new(opts.n("Columns") as usize, opts.n("Rows") as usize)
     {
@@ -241,7 +241,7 @@ impl AnchorDemo {
             status: "Select a word to begin",
         }
     }
-    pub fn apply(&mut self, world: &mut World, action: &str) -> bool {
+    pub fn apply(&mut self, world: &mut World, root: Entity, action: &str) -> bool {
         const EXTRA: [&str; 12] = [
             "Shaders", "Fonts", "Icons", "Audio", "Textures", "Meshes", "Network", "Scripts",
             "Scenes", "Effects", "Styles", "Logs",
@@ -276,7 +276,7 @@ impl AnchorDemo {
             return true;
         }
         let line = self.line.text();
-        let offscreen = keyed(world, "renderer-line").is_none();
+        let offscreen = ViewMount(root).keyed(world, "renderer-line").is_none();
         let (end, insert, status) = match action {
             "insert" if line.starts_with("Ready") && line.len() < 60 => (
                 0,
@@ -399,7 +399,7 @@ impl AnchorDemo {
 #[derive(Component, PartialEq)]
 struct WorkspaceSettings(TabGroup, bool);
 fn mount_workspace(world: &mut World, s: &Site) {
-    let Some(parent) = keyed(world, "workspace-demo") else {
+    let Some(parent) = ViewMount(s.root).keyed(world, "workspace-demo") else {
         world.remove_resource::<Workspace>();
         return;
     };
@@ -440,21 +440,17 @@ fn mount_workspace(world: &mut World, s: &Site) {
     }
     if let Ok(mut workspace) = Workspace::new(layout) {
         workspace.set_mount_parent(parent);
-        workspace.register_pane("scene", "Scene", |world, parent| {
-            let _ = WidgetTree::new(N::text_field_with_placeholder("Scene name", "Garden"))
-                .spawn(world, Some(parent));
+        workspace.register_view_pane("scene", "Scene", |_| {
+            N::text_field_with_placeholder("Scene name", "Garden")
         });
-        workspace.register_pane("layers", "Layers", |world, parent| {
-            let _ = WidgetTree::new(N::checkbox("Visible", true)).spawn(world, Some(parent));
-        });
-        workspace.register_pane("details", "Inspector", |world, parent| {
-            let _ = WidgetTree::new(N::column([
+        workspace.register_view_pane("layers", "Layers", |_| N::checkbox("Visible", true));
+        workspace.register_view_pane("details", "Inspector", |_| {
+            N::column([
                 N::label("Opacity"),
                 N::slider_range("", 0.7, 0., 1., 0.05)
                     .with_height(Px(38.))
                     .with_width(Fill(1.)),
-            ]))
-            .spawn(world, Some(parent));
+            ])
         });
         world.insert_resource(workspace);
     }

@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use bbui::prelude::*;
-use bbui::widgets::WidgetEventQueue;
+
 use bbui_core::UiChildren;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -252,16 +252,11 @@ fn install(world: &mut World, window: Entity) {
         window,
         &appearance,
     );
-    if let Err(error) = tree.spawn(world, Some(root)) {
-        error!("Toast gradient example setup: {error:?}");
+    let Ok(view) = ViewMount::mount(world, tree, Some(root)) else {
+        error!("Toast gradient failed to mount");
         return;
-    }
-    let Some(toast_root) = world.iter_entities().find_map(|entry| {
-        entry
-            .get::<UiKey>()
-            .is_some_and(|key| key.0 == "toast:center")
-            .then_some(entry.id())
-    }) else {
+    };
+    let Some(toast_root) = view.keyed(world, "toast:center") else {
         error!("Toast gradient example setup: toast stack was not mounted");
         return;
     };
@@ -288,7 +283,13 @@ fn setup(world: &mut World) {
 }
 
 fn process(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let Some(view) = world
+        .get_resource::<ExampleState>()
+        .and_then(|s| ViewMount::owner(world, s.toast_root))
+    else {
+        return;
+    };
+    let events = view.events(world);
     let Some(mut state) = world.remove_resource::<ExampleState>() else {
         return;
     };

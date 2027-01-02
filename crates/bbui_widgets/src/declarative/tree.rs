@@ -6,6 +6,12 @@ pub struct WidgetTree {
 }
 
 impl WidgetTree {
+    pub fn unmount(world: &mut World, root: Entity) {
+        if world.get::<UiNode>(root).is_some() {
+            super::reconcile::remove_subtree(world, root);
+        }
+    }
+
     pub fn new(root: WidgetNode) -> Self {
         Self { root }
     }
@@ -37,7 +43,9 @@ impl WidgetTree {
             return Err(WidgetTreeError::Hierarchy(UiHierarchyError::MissingParent));
         }
         validate_node(&self.root)?;
-        spawn_node(world, &self.root, parent)
+        let entity = spawn_node(world, &self.root, parent)?;
+        world.entity_mut(entity).insert(crate::ViewRoot);
+        Ok(entity)
     }
 
     /// Reconcile a previously mounted tree in place. Matching keyed children retain their

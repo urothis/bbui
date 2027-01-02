@@ -2,7 +2,7 @@
 //! Press F6 or the button to transition between the dark and light themes.
 
 use bbui::prelude::*;
-use bbui::widgets::{EditorChrome, WidgetEvent, WidgetEventQueue, WidgetNode};
+use bbui::widgets::{EditorChrome, WidgetEvent, WidgetNode};
 use bbui_layout::{Rect, UiEdges};
 use bbui_motion::MotionCurve;
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -195,11 +195,11 @@ fn setup(world: &mut World) {
 
 fn request_theme_switch(
     keys: Res<ButtonInput<KeyCode>>,
-    mut events: ResMut<WidgetEventQueue>,
+    mut events: bbui_widgets::WidgetEventReader,
     theme: Res<Theme>,
     mut preview: ResMut<ThemePreview>,
 ) {
-    let clicked = events.take().into_iter().any(
+    let clicked = events.read().any(
         |event| matches!(event, WidgetEvent::Activated { target } if target == preview.button),
     );
     if !clicked && !keys.just_pressed(KeyCode::F6) {

@@ -3,7 +3,7 @@
 //! the wheel zooms, Ctrl+Left/Right changes point selection, and arrows edit.
 
 use bbui::prelude::*;
-use bbui::widgets::{CurveEditor, Interpolation, WidgetEventQueue};
+use bbui::widgets::{CurveEditor, Interpolation};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -64,8 +64,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
+    for event in events.read() {
         info!("curve editor: {event:?}");
     }
 }

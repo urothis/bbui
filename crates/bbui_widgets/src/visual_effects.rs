@@ -671,7 +671,6 @@ pub(crate) fn advance_borders(
     theme: bevy_ecs::prelude::Res<Theme>,
     reduced: Option<bevy_ecs::prelude::Res<bbui_style::UiReducedMotion>>,
     focus: Option<bevy_ecs::prelude::Res<bbui_core::UiFocus>>,
-    parents: bevy_ecs::prelude::Query<&bbui_core::UiParent>,
     mut dirty: bevy_ecs::prelude::ResMut<bbui_core::UiDirty>,
     mut frames: bevy_ecs::prelude::Query<(
         bevy_ecs::entity::Entity,
@@ -679,11 +678,16 @@ pub(crate) fn advance_borders(
         &bbui_layout::UiLayoutResult,
         &mut BorderMotion,
     )>,
+    scopes: crate::MotionThemes,
 ) {
-    let still = reduced.is_some_and(|r| r.0) || theme.motion_scale <= 0. || time.is_none();
-    let dt = time.map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
-    let cycle = theme.motion.border_cycle.as_secs_f32();
     for (entity, frame, layout, mut state) in &mut frames {
+        let theme = scopes.get(entity).unwrap_or(&theme);
+        let still =
+            reduced.as_ref().is_some_and(|r| r.0) || theme.motion_scale <= 0. || time.is_none();
+        let dt =
+            time.as_ref().map_or(0., |t| t.delta_secs()) / theme.motion_scale.max(f32::EPSILON);
+        let cycle = theme.motion.border_cycle.as_secs_f32();
+
         let visible = layout
             .clip
             .map_or(Some(layout.rect), |clip| clip.intersection(layout.rect));
@@ -693,7 +697,7 @@ pub(crate) fn advance_borders(
                 if e == entity {
                     return true;
                 }
-                target = parents.get(e).ok().map(|p| p.0);
+                target = scopes.parents.get(e).ok().map(|p| p.0);
             }
             false
         };

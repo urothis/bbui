@@ -2,9 +2,7 @@
 
 use bbui::WorldPointerState;
 use bbui_core::UiFocus;
-use bbui_widgets::{
-    Progress, TextArea, TextField, WidgetEvent, WidgetEventQueue, actions::WidgetValue,
-};
+use bbui_widgets::{Progress, TextArea, TextField, WidgetEvent, actions::WidgetValue};
 use bevy::{
     camera::Camera,
     input::mouse::{MouseButton, MouseMotion},
@@ -149,7 +147,10 @@ pub(super) fn sync_crosshair(
 }
 
 pub(super) fn apply_console(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let Some(view) = super::property_editor::mounted(world) else {
+        return;
+    };
+    let events = view.events(world);
     let Some(ui) = world.get_resource::<ConsoleUi>().copied() else {
         return;
     };

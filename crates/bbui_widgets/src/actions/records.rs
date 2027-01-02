@@ -403,8 +403,135 @@ pub enum WidgetEvent {
 #[derive(Resource, Debug, Default)]
 pub struct WidgetEventQueue(pub Vec<WidgetEvent>, u64);
 
+impl WidgetEvent {
+    pub fn for_each_target(&self, mut visit: impl FnMut(Entity)) {
+        match self {
+            Self::RangeChanged { target, .. }
+            | Self::RangeCommitted { target, .. }
+            | Self::RangeCancelled { target, .. }
+            | Self::NumericChanging { target, .. }
+            | Self::PopoverOpenRequested { target, .. }
+            | Self::ComboboxSelectionChanged { target, .. }
+            | Self::Activated { target, .. }
+            | Self::ValueChanged { target, .. }
+            | Self::TextChanged { target, .. }
+            | Self::TextCommitted { target, .. }
+            | Self::NumericCommitted { target, .. }
+            | Self::NumericExpressionError { target, .. }
+            | Self::ColorRampCommitted { target, .. }
+            | Self::HsvColorCommitted { target, .. }
+            | Self::CurveEditorCommitted { target, .. }
+            | Self::CanvasCommitted { target, .. }
+            | Self::CollectionCommitted { target, .. }
+            | Self::CollectionItemActivated { target, .. }
+            | Self::DataTableCommitted { target, .. }
+            | Self::NodeGraphCommitted { target, .. }
+            | Self::NodeGraphLinkFailed { target, .. }
+            | Self::DataTableCellActivated { target, .. }
+            | Self::NumericCancelled { target, .. }
+            | Self::ClipboardWrite { target, .. }
+            | Self::ClipboardRead { target, .. }
+            | Self::ImePreedit { target, .. }
+            | Self::MenuCommand { target, .. }
+            | Self::FileActivated { target, .. }
+            | Self::FileSelected { target, .. }
+            | Self::FileSelectionChanged { target, .. }
+            | Self::FileBookmarksChanged { target, .. }
+            | Self::FileDirectoryChanged { target, .. }
+            | Self::FileBrowserCommitted { target, .. }
+            | Self::FileOperationCommitted { target, .. }
+            | Self::FileBrowserRestoreFailed { target, .. }
+            | Self::FileOperationFailed { target, .. } => visit(*target),
+            Self::CheckboxPaintCommitted { changes } | Self::CheckboxPaintCancelled { changes } => {
+                changes.iter().for_each(|c| visit(c.entity))
+            }
+            Self::NumericGroupCommitted { changes } => changes.iter().for_each(|c| visit(c.0)),
+            Self::PanelGroupCommitted { changes } => changes.iter().for_each(|c| visit(c.0)),
+            Self::PanelOrderCommitted { group, .. }
+            | Self::PanelOrderRestoreFailed { group, .. } => visit(*group),
+        }
+    }
+    /// Preserve transaction boundaries while excluding changes owned by other views.
+    pub fn scoped(&self, includes: impl Fn(Entity) -> bool) -> Option<Self> {
+        match self {
+            Self::CheckboxPaintCommitted { changes } | Self::CheckboxPaintCancelled { changes } => {
+                let selected: Vec<_> = changes
+                    .iter()
+                    .filter(|c| includes(c.entity))
+                    .cloned()
+                    .collect();
+                if selected.is_empty() {
+                    return None;
+                }
+                Some(if matches!(self, Self::CheckboxPaintCommitted { .. }) {
+                    Self::CheckboxPaintCommitted { changes: selected }
+                } else {
+                    Self::CheckboxPaintCancelled { changes: selected }
+                })
+            }
+            Self::NumericGroupCommitted { changes } => {
+                let changes: Vec<_> = changes.iter().filter(|c| includes(c.0)).cloned().collect();
+                (!changes.is_empty()).then_some(Self::NumericGroupCommitted { changes })
+            }
+            Self::PanelGroupCommitted { changes } => {
+                let changes: Vec<_> = changes.iter().filter(|c| includes(c.0)).cloned().collect();
+                (!changes.is_empty()).then_some(Self::PanelGroupCommitted { changes })
+            }
+            _ => {
+                let mut found = false;
+                self.for_each_target(|e| found = includes(e));
+                found.then(|| self.clone())
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EventCursor {
+    generation: u64,
+    offset: usize,
+}
+impl EventCursor {
+    pub(crate) fn unread<'a>(&mut self, queue: &'a WidgetEventQueue) -> &'a [WidgetEvent] {
+        if self.generation != queue.generation() || self.offset > queue.0.len() {
+            self.generation = queue.generation();
+            self.offset = 0;
+        }
+        let start = self.offset;
+        self.offset = queue.0.len();
+        &queue.0[start..]
+    }
+}
+
+/// Independent per-system reader. This also supports schedules run more
+/// than once within a frame and standalone hosts without the widget plugin.
+#[derive(bevy_ecs::system::SystemParam)]
+pub struct WidgetEventReader<'w, 's> {
+    events: Res<'w, WidgetEventQueue>,
+    cursor: bevy_ecs::prelude::Local<'s, EventCursor>,
+}
+impl WidgetEventReader<'_, '_> {
+    pub fn read(&mut self) -> impl Iterator<Item = WidgetEvent> + '_ {
+        self.cursor.unread(&self.events).iter().cloned()
+    }
+}
+
 impl WidgetEventQueue {
-    pub fn take(&mut self) -> Vec<WidgetEvent> {
+    pub(super) fn retire(&mut self, count: usize) {
+        self.0.drain(..count.min(self.0.len()));
+        self.1 = self.1.wrapping_add(1);
+    }
+
+    /// Independent snapshot for readers that need mutable world access.
+    pub fn snapshot(&self) -> Vec<WidgetEvent> {
+        self.0.clone()
+    }
+    pub fn read(&self) -> impl Iterator<Item = WidgetEvent> + '_ {
+        self.0.iter().cloned()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take(&mut self) -> Vec<WidgetEvent> {
         self.1 = self.1.wrapping_add(1);
         std::mem::take(&mut self.0)
     }

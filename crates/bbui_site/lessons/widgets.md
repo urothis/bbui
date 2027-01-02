@@ -22,10 +22,10 @@ keycap
 
 ## Read edits
 
-After the widget systems run, drain the queue once. Match the target key and change your model.
+Read events after the widget systems run. Each view sees its own controls, and other readers can still observe the same interaction.
 
 ```bbui-source
-for event in events.take() {
+for event in mount.events(world) {
     if let WidgetEvent::Activated { target } = event
         && keys.get(target).is_ok_and(|k| k.0 == "increment")
     {

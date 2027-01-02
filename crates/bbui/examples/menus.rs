@@ -4,7 +4,7 @@
 //! pie selection, and delayed tooltips. Menu commands are printed to the log.
 
 use bbui::prelude::*;
-use bbui::widgets::{Label, MenuControl, MenuEntry, WidgetEvent, WidgetEventQueue};
+use bbui::widgets::{Label, MenuControl, MenuEntry, WidgetEvent};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -143,13 +143,13 @@ fn setup(world: &mut World) {
 }
 
 fn log_widget_events(
-    mut events: ResMut<WidgetEventQueue>,
+    mut events: bbui_widgets::WidgetEventReader,
     labels: Query<&bbui_text::TextDocument>,
     menus: Query<&MenuControl>,
     status: Option<Res<MenuExampleStatus>>,
 ) {
     let Some(status) = status else { return };
-    for event in events.take() {
+    for event in events.read() {
         info!("widget event: {event:?}");
         if let WidgetEvent::MenuCommand { target, command_id } = &event {
             let command_label = menus

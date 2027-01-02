@@ -8,6 +8,7 @@ use std::time::Duration;
 mod suite;
 
 fn workspace_benchmarks(c: &mut Criterion) {
+    suite::views::bench(c);
     suite::commands::bench(c);
     suite::chrome::bench(c);
     suite::toasts::bench(c);

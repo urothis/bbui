@@ -4,7 +4,7 @@
 //! marked as a polite, atomic live region and changes between two values.
 
 use bbui::prelude::*;
-use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetNode};
+use bbui::widgets::{WidgetEvent, WidgetNode};
 use bbui_core::{UiChildren, UiLiveRegion};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -73,12 +73,12 @@ fn setup(world: &mut World) {
 }
 
 fn change_live_value(
-    mut events: ResMut<WidgetEventQueue>,
+    mut events: bbui_widgets::WidgetEventReader,
     controls: Res<LiveDemoControls>,
     status: Query<&bbui_text::TextDocument>,
     mut saved: Local<bool>,
 ) {
-    for event in events.take() {
+    for event in events.read() {
         if matches!(event, WidgetEvent::Activated { target } if target == controls.button) {
             *saved = !*saved;
             if let Ok(label) = status.get(controls.status) {
