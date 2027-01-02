@@ -200,7 +200,7 @@ fn mount_palette(world: &mut World) {
 }
 
 fn process(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = world.resource::<WidgetEventQueue>().snapshot();
     let keys: Vec<_> = world
         .resource::<UiRoutedEvents>()
         .events

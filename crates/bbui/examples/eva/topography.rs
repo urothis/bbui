@@ -534,8 +534,8 @@ fn set_control_label(world: &mut World, key: &str, label: &str) {
 
 fn handle_demo_controls(world: &mut World) {
     let actions: Vec<_> = world
-        .resource_mut::<WidgetEventQueue>()
-        .take()
+        .resource::<WidgetEventQueue>()
+        .snapshot()
         .into_iter()
         .filter_map(|event| {
             let WidgetEvent::Activated { target } = event else {

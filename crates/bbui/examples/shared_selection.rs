@@ -82,7 +82,7 @@ fn sync_selection(world: &mut World) -> Result {
     if world.resource::<WidgetEventQueue>().is_empty() {
         return Ok(());
     }
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = ViewMount(world.resource::<Console>().0).events(world);
     let page = events.iter().rev().find_map(|event| {
         let WidgetEvent::ValueChanged {
             target,
@@ -146,7 +146,7 @@ mod tests {
                 modifiers: default(),
             }];
             app.update();
-            let events = app.world_mut().resource_mut::<WidgetEventQueue>().take();
+            let events = app.world_mut().resource::<WidgetEventQueue>().snapshot();
             let value = events.iter().find_map(|event| match event {
                 WidgetEvent::ValueChanged {
                     target: owner,

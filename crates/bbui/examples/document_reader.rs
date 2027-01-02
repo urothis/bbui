@@ -1,8 +1,5 @@
 //! Run with cargo run -p bbui --example document_reader.
-use bbui::{
-    prelude::*,
-    widgets::{WidgetEvent, WidgetEventQueue},
-};
+use bbui::{prelude::*, widgets::WidgetEvent};
 use bevy::{
     prelude::{
         App, Camera2d, DefaultPlugins, Entity, Last, Resource, Startup, Window, With, World,
@@ -131,7 +128,7 @@ fn update(world: &mut World) {
         let size = [w.width(), w.height()];
         let mut changed = reader.size != size;
         reader.size = size;
-        for event in world.resource_mut::<WidgetEventQueue>().take() {
+        for event in ViewMount(reader.root).events(world) {
             let WidgetEvent::Activated { target } = event else {
                 continue;
             };
@@ -148,15 +145,10 @@ fn update(world: &mut World) {
                     reader.page = key;
                 }
                 k if k.starts_with("toc") => {
-                    let find = |w: &mut World, key: &str| {
-                        w.query::<(Entity, &UiKey)>()
-                            .iter(w)
-                            .find(|(_, k)| k.0 == key)
-                            .map(|(e, _)| e)
-                    };
-                    if let Some(body) = find(world, "body") {
+                    if let Some(body) = ViewMount(reader.root).keyed(world, "body") {
                         if let Some(id) = k.strip_prefix("toc/")
-                            && let Some(item) = find(world, &format!("section:{id}"))
+                            && let Some(item) =
+                                ViewMount(reader.root).keyed(world, &format!("section:{id}"))
                         {
                             ScrollAnchor::jump(world, body, item, 12.);
                         } else if let Some(mut scroll) = world.get_mut::<UiScroll>(body) {

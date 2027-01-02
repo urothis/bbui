@@ -3,6 +3,25 @@ use super::*;
 /// Installs the routed input bridge in the ordered widget phase.
 pub fn install_widget_systems(app: &mut App) {
     init_segmented_measure_gate(app);
+    // Keep the completed frame inspectable. Events appended between updates
+    // belong to the next frame, including synthetic input and automation.
+    #[derive(Resource, Default)]
+    struct Published(usize, u64);
+    app.init_resource::<Published>()
+        .add_systems(
+            bevy_app::Last,
+            |events: Res<WidgetEventQueue>, mut published: ResMut<Published>| {
+                *published = Published(events.0.len(), events.generation());
+            },
+        )
+        .add_systems(
+            bevy_app::First,
+            |mut events: ResMut<WidgetEventQueue>, published: Res<Published>| {
+                if published.0 > 0 && published.1 == events.generation() {
+                    events.retire(published.0);
+                }
+            },
+        );
     app.init_resource::<WidgetActionQueue>()
         .init_resource::<bbui_motion::MotionPlayer>()
         .init_resource::<WidgetEventQueue>()

@@ -14,6 +14,8 @@ pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;
 pub mod code_block;
+mod view_mount;
+pub use view_mount::{ViewMount, ViewRoot};
 pub mod split;
 pub use split::SplitPane;
 pub mod collections;
@@ -332,5 +334,26 @@ mod tests {
         assert_eq!(field.scrub(2.0, 5.0, false, true), 7.0);
         field.reset();
         assert_eq!(field.value, 2.0);
+    }
+}
+
+#[derive(bevy_ecs::system::SystemParam)]
+struct MotionThemes<'w, 's> {
+    scopes: bevy_ecs::prelude::Query<'w, 's, &'static bbui_style::UiThemeScope>,
+    parents: bevy_ecs::prelude::Query<'w, 's, &'static bbui_core::UiParent>,
+}
+impl MotionThemes<'_, '_> {
+    fn get(&self, mut e: bevy_ecs::entity::Entity) -> Option<&bbui_style::Theme> {
+        if self.scopes.is_empty() {
+            return None;
+        }
+        loop {
+            if let Ok(scope) = self.scopes.get(e)
+                && let Some(theme) = scope.semantic()
+            {
+                return Some(theme);
+            }
+            e = self.parents.get(e).ok()?.0;
+        }
     }
 }

@@ -30,8 +30,8 @@ fn setup(world: &mut World) {
 
 fn handle_events(world: &mut World) {
     let events = world
-        .resource_mut::<bbui::widgets::WidgetEventQueue>()
-        .take();
+        .resource::<bbui::widgets::WidgetEventQueue>()
+        .snapshot();
     shared::process_events(world, events);
 }
 

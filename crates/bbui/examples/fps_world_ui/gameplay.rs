@@ -149,7 +149,7 @@ pub(super) fn sync_crosshair(
 }
 
 pub(super) fn apply_console(world: &mut World) {
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = world.resource::<WidgetEventQueue>().snapshot();
     let Some(ui) = world.get_resource::<ConsoleUi>().copied() else {
         return;
     };

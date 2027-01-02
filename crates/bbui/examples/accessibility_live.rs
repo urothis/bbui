@@ -73,12 +73,12 @@ fn setup(world: &mut World) {
 }
 
 fn change_live_value(
-    mut events: ResMut<WidgetEventQueue>,
+    events: Res<WidgetEventQueue>,
     controls: Res<LiveDemoControls>,
     status: Query<&bbui_text::TextDocument>,
     mut saved: Local<bool>,
 ) {
-    for event in events.take() {
+    for event in events.read() {
         if matches!(event, WidgetEvent::Activated { target } if target == controls.button) {
             *saved = !*saved;
             if let Ok(label) = status.get(controls.status) {

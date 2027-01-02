@@ -67,8 +67,8 @@ fn setup(world: &mut World) {
     ));
 }
 
-fn log_panel_order(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_panel_order(events: Res<WidgetEventQueue>) {
+    for event in events.read() {
         if let bbui::widgets::WidgetEvent::PanelOrderCommitted {
             persistence_key,
             before,

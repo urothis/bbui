@@ -160,6 +160,7 @@ pub(super) fn reorderable_panel_group_routes_keyboard_drag_cancel_and_persists_o
             },
         });
     app.update();
+    let keyboard_events = app.world().resource::<WidgetEventQueue>().snapshot();
     app.update();
     let after_keyboard = vec!["beta".to_owned(), "alpha".to_owned(), "gamma".to_owned()];
     assert_eq!(
@@ -170,10 +171,7 @@ pub(super) fn reorderable_panel_group_routes_keyboard_drag_cancel_and_persists_o
         app.world().get::<UiChildren>(group).unwrap().0,
         [panels["beta"], panels["alpha"], panels["gamma"]]
     );
-    assert!(app
-            .world_mut()
-            .resource_mut::<WidgetEventQueue>()
-            .take()
+    assert!(keyboard_events
             .iter()
             .any(|event| matches!(event, WidgetEvent::PanelOrderCommitted { group: target, persistence_key, before, after } if *target == group && persistence_key == "settings" && before == &["alpha", "beta", "gamma"] && after == &after_keyboard)));
     assert_eq!(

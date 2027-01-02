@@ -62,12 +62,12 @@ fn log_asset_state_changes(
         (&IconButtonAssetState, &bbui::widgets::IconButton),
         Changed<IconButtonAssetState>,
     >,
-    mut events: ResMut<WidgetEventQueue>,
+    events: Res<WidgetEventQueue>,
 ) {
     for (state, button) in &changed {
         info!("icon {}: {:?}", button.accessible_name, state.status);
     }
-    for event in events.take() {
+    for event in events.read() {
         info!("widget event: {event:?}");
     }
 }

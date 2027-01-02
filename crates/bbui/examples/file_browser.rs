@@ -184,7 +184,7 @@ fn setup(world: &mut World) {
 fn dispatch_controls(
     ui: Res<BrowserUi>,
     locations: Res<LocationChoices>,
-    mut events: ResMut<WidgetEventQueue>,
+    events: Res<WidgetEventQueue>,
     mut actions: ResMut<WidgetActionQueue>,
     controls: BrowserControlQueries,
     mut pending_delete: ResMut<PendingDelete>,
@@ -197,7 +197,7 @@ fn dispatch_controls(
             .unwrap_or_default()
     };
     let mut status = None;
-    for event in events.take() {
+    for event in events.read() {
         match event {
             WidgetEvent::Activated { target } => {
                 let key = ui

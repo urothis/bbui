@@ -55,7 +55,7 @@ pub(super) fn sync_switch_animations(world: &mut World) {
         return;
     }
     let theme = world.get_resource::<Theme>().cloned().unwrap_or_default();
-    let spec = theme.motion.switch;
+
     let reduced_motion = world
         .get_resource::<bbui_style::UiReducedMotion>()
         .is_some_and(|reduced| reduced.0);
@@ -64,6 +64,8 @@ pub(super) fn sync_switch_animations(world: &mut World) {
         .map(bevy_time::Time::delta_secs)
         .unwrap_or(1.0 / 60.0);
     for (entity, target, motion) in switches {
+        let theme = bbui_style::theme_override_for_entity(world, entity).unwrap_or(&theme);
+        let spec = theme.motion.switch;
         let duration = motion
             .map_or(spec.duration, |motion| motion.duration)
             .as_secs_f32()

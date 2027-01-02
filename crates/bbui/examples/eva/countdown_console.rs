@@ -134,7 +134,7 @@ fn tempo_rate(tempo: CountdownTempo) -> f32 {
 
 fn update_host(world: &mut World) {
     let elapsed_seconds = world.resource::<Time>().delta().as_secs_f64();
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = world.resource::<WidgetEventQueue>().snapshot();
     world.resource_scope(|world, mut host: Mut<ConsoleHost>| {
         let before = (host.options.reading, host.options.tempo);
         for event in events {

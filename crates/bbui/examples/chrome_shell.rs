@@ -361,7 +361,7 @@ fn process_chrome(world: &mut World) {
     for event in &routed {
         handle_chrome_press(world, event);
     }
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = world.resource::<WidgetEventQueue>().snapshot();
     let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
     let Ok(window) = windows.single(world) else {
         return;

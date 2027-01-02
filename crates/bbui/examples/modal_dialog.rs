@@ -72,8 +72,8 @@ fn reopen_dialog(world: &mut World) {
         return;
     };
     let activated = world
-        .resource_mut::<WidgetEventQueue>()
-        .take()
+        .resource::<WidgetEventQueue>()
+        .snapshot()
         .into_iter()
         .any(|event| matches!(event, WidgetEvent::Activated { target } if target == button));
     if !activated {

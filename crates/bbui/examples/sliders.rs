@@ -58,8 +58,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_widget_events(events: Res<WidgetEventQueue>) {
+    for event in events.read() {
         info!("widget event: {event:?}");
     }
 }

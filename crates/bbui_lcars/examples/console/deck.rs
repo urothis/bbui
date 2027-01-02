@@ -344,8 +344,7 @@ pub(super) fn update(world: &mut World) -> Result {
         return Ok(());
     }
     let mut next = active;
-    let events = world.resource_mut::<WidgetEventQueue>().take();
-    let mut keep = Vec::new();
+    let events = world.resource::<WidgetEventQueue>().snapshot();
     for event in events {
         if let WidgetEvent::Activated { target } = event {
             if let Some(page) = world.get::<Page>(target) {
@@ -363,16 +362,14 @@ pub(super) fn update(world: &mut World) -> Result {
                 };
             }
         }
-        keep.push(event);
     }
-    world.resource_mut::<WidgetEventQueue>().0 = keep;
     match active {
         Science => science(world)?,
         Operations => operations::update(world)?,
         Diagnostics => diagnostics::update(world)?,
         Archive => archive::update(world)?,
         Controls => controls::feedback(world)?,
-        _ => world.resource_mut::<WidgetEventQueue>().0.clear(),
+        _ => {}
     }
     if active != next {
         world.resource_mut::<Deck>().page = next;

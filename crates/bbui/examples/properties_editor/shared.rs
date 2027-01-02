@@ -178,13 +178,17 @@ pub fn mount(
         .id();
 
     let tree = tree::build_tree(extra_panel);
-    if let Err(error) = tree.spawn(world, Some(root)) {
-        eprintln!("widget tree setup: {error:?}");
-        return;
-    }
+    let mounted = match bbui::views::ViewMount::mount(world, tree, Some(root)) {
+        Ok(view) => view,
+        Err(error) => {
+            eprintln!("widget tree setup: {error:?}");
+            return;
+        }
+    };
     let mut query = world.query::<(Entity, &UiKey)>();
     let keyed = query
         .iter(world)
+        .filter(|(e, _)| bbui::views::ViewMount::owner(world, *e) == Some(mounted))
         .map(|(entity, key)| (key.0.clone(), entity))
         .collect::<std::collections::HashMap<_, _>>();
     let (

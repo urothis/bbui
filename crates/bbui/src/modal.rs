@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bbui_core::{
-    UiChildren, UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiKey, UiKeyCode, UiModalScopes,
-    UiRoutedEvent, UiRoutedEvents, UiSystems, cleanup_removed_node,
+    UiDirty, UiDirtyDomain, UiEnabled, UiFocus, UiKeyCode, UiModalScopes, UiRoutedEvent,
+    UiRoutedEvents, UiSystems,
 };
 use bbui_layout::{Rect, UiAlign, UiEdges, UiJustify, UiLayoutNode, UiLayoutRoot, UiLength};
 use bbui_motion::MotionCurve;
@@ -234,7 +234,7 @@ impl ModalDialog {
             retired
         };
         for root in retired {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
         }
         let appearance = self.appearance.clone().unwrap_or_default();
         let buttons = self.actions.iter().enumerate().map(|(index, action)| {
@@ -372,7 +372,7 @@ impl ModalDialog {
             1.0,
         ));
         let Some(dialog_entity) = find_key(world, root, "modal:dialog") else {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
             return Err(ModalError::MissingMountedControl);
         };
         let buttons: Option<Vec<_>> = self
@@ -385,7 +385,7 @@ impl ModalDialog {
             })
             .collect();
         let Some(buttons) = buttons else {
-            remove_dialog_tree(world, root);
+            WidgetTree::unmount(world, root);
             return Err(ModalError::MissingMountedControl);
         };
         let motion = requested_motion.filter(|motion| {
@@ -583,7 +583,7 @@ fn advance_modal_motion(world: &mut World) {
         }
     });
     for root in finished {
-        remove_dialog_tree(world, root);
+        WidgetTree::unmount(world, root);
     }
 }
 
@@ -594,31 +594,7 @@ impl ModalDialogs {
 }
 
 fn find_key(world: &World, root: Entity, key: &str) -> Option<Entity> {
-    let mut pending = vec![root];
-    while let Some(entity) = pending.pop() {
-        if world
-            .get::<UiKey>(entity)
-            .is_some_and(|value| value.0 == key)
-        {
-            return Some(entity);
-        }
-        if let Some(children) = world.get::<UiChildren>(entity) {
-            pending.extend(children.0.iter().copied());
-        }
-    }
-    None
-}
-
-fn remove_dialog_tree(world: &mut World, root: Entity) {
-    if let Some(children) = world.get::<UiChildren>(root).cloned() {
-        for child in children.0 {
-            remove_dialog_tree(world, child);
-        }
-    }
-    if world.get_entity(root).is_ok() {
-        cleanup_removed_node(world, root);
-        world.despawn(root);
-    }
+    crate::views::ViewMount(root).keyed(world, key)
 }
 
 /// Close the active dialog without selecting an action.
@@ -675,7 +651,7 @@ fn finish_dialog(world: &mut World, window: Entity, dismissal: ModalDismissal) -
                 until: now + motion.exit,
             });
     } else {
-        remove_dialog_tree(world, active.root);
+        WidgetTree::unmount(world, active.root);
     }
     let restored = active
         .previous_focus

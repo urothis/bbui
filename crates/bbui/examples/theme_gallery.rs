@@ -195,11 +195,11 @@ fn setup(world: &mut World) {
 
 fn request_theme_switch(
     keys: Res<ButtonInput<KeyCode>>,
-    mut events: ResMut<WidgetEventQueue>,
+    events: Res<WidgetEventQueue>,
     theme: Res<Theme>,
     mut preview: ResMut<ThemePreview>,
 ) {
-    let clicked = events.take().into_iter().any(
+    let clicked = events.read().any(
         |event| matches!(event, WidgetEvent::Activated { target } if target == preview.button),
     );
     if !clicked && !keys.just_pressed(KeyCode::F6) {

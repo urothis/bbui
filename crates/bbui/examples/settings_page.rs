@@ -194,8 +194,8 @@ fn setup(world: &mut World) {
 
 fn handle_events(world: &mut World) {
     let events = world
-        .resource_mut::<bbui::widgets::WidgetEventQueue>()
-        .take();
+        .resource::<bbui::widgets::WidgetEventQueue>()
+        .snapshot();
     let mut theme_switch = false;
     for event in events {
         let WidgetEvent::Activated { target } = event else {

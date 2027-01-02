@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 mod accessibility;
 pub mod inspector;
+pub mod views;
 pub use bbui_core::{AccessibleProxyAction, register_accessibility_node_provider};
 pub use inspector::{UiInspector, UiInspectorPlugin};
 pub mod chrome;
@@ -30,8 +31,53 @@ pub use bbui_widgets as widgets;
 
 pub struct BbuiPlugin;
 
+impl BbuiPlugin {
+    pub fn configure(self) -> BbuiConfig {
+        BbuiConfig::default()
+    }
+}
+pub struct BbuiConfig {
+    theme: Option<bbui_style::Theme>,
+    physics: Option<UiScrollPhysics>,
+    world_input: bool,
+}
+impl Default for BbuiConfig {
+    fn default() -> Self {
+        Self {
+            theme: None,
+            physics: None,
+            world_input: true,
+        }
+    }
+}
+impl BbuiConfig {
+    pub fn with_theme(mut self, theme: bbui_style::Theme) -> Self {
+        self.theme = Some(theme);
+        self
+    }
+    pub fn with_scroll_physics(mut self, physics: UiScrollPhysics) -> Self {
+        self.physics = Some(physics);
+        self
+    }
+    pub fn with_world_input(mut self, enabled: bool) -> Self {
+        self.world_input = enabled;
+        self
+    }
+}
 impl Plugin for BbuiPlugin {
     fn build(&self, app: &mut App) {
+        BbuiConfig::default().build(app)
+    }
+}
+impl Plugin for BbuiConfig {
+    fn build(&self, app: &mut App) {
+        if let Some(theme) = &self.theme {
+            app.insert_resource(theme.clone());
+        }
+        if let Some(physics) = self.physics {
+            app.insert_resource(physics);
+        }
+
         app.add_plugins(bbui_core::CorePlugin);
         app.add_plugins(bbui_style::StylePlugin);
         app.add_plugins(bbui_layout::LayoutPlugin);
@@ -134,13 +180,15 @@ impl Plugin for BbuiPlugin {
                 .in_set(bbui_core::UiSystems::Input)
                 .before(bbui_core::process_ui_input),
         );
-        app.add_systems(
-            Update,
-            world_input::bridge_world_pointer
-                .in_set(bbui_core::UiSystems::Input)
-                .before(input_bridge::bridge_bevy_input)
-                .before(bbui_core::process_ui_input),
-        );
+        if self.world_input {
+            app.add_systems(
+                Update,
+                world_input::bridge_world_pointer
+                    .in_set(bbui_core::UiSystems::Input)
+                    .before(input_bridge::bridge_bevy_input)
+                    .before(bbui_core::process_ui_input),
+            );
+        }
         app.add_systems(
             Update,
             cursor_bridge::process_cursor_capture_requests
@@ -165,6 +213,7 @@ pub mod prelude {
         ToastAppearance, ToastCenter, ToastCorner, ToastLifetime, ToastMotion,
         ToastOverlayAppearance, ToastSeverity, ToastSlots, ToastsPlugin,
     };
+    pub use crate::views::{ViewAppExt, ViewModel, ViewMount, ViewRoot, bound_view};
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
     pub use crate::{BbuiPlugin, UiScrollMetrics, UiScrollPhysics};
     pub use bbui_core::{

@@ -125,8 +125,8 @@ fn setup(world: &mut World) {
     install_ui(world, window);
 }
 
-fn log_events(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn log_events(events: Res<WidgetEventQueue>) {
+    for event in events.read() {
         info!("attachment action: {event:?}");
     }
 }

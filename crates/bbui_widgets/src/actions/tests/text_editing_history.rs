@@ -156,8 +156,8 @@ pub(super) fn committed_text_blur_uses_global_history_after_local_undo_priority(
                 .iter()
                 .filter(|event| matches!(event, WidgetEvent::TextCommitted { target, .. } if *target == text))
                 .count(),
-            1,
-            "redo rebases the focused draft instead of recommitting the same text"
+            0,
+            "the new frame has no second commit because redo rebases the focused draft instead of recommitting the same text"
         );
 }
 

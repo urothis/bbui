@@ -143,13 +143,13 @@ fn setup(world: &mut World) {
 }
 
 fn log_widget_events(
-    mut events: ResMut<WidgetEventQueue>,
+    events: Res<WidgetEventQueue>,
     labels: Query<&bbui_text::TextDocument>,
     menus: Query<&MenuControl>,
     status: Option<Res<MenuExampleStatus>>,
 ) {
     let Some(status) = status else { return };
-    for event in events.take() {
+    for event in events.read() {
         info!("widget event: {event:?}");
         if let WidgetEvent::MenuCommand { target, command_id } = &event {
             let command_label = menus

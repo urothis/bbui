@@ -66,8 +66,8 @@ fn setup(world: &mut World) {
     .map_err(|error| eprintln!("text history widget tree: {error:?}"));
 }
 
-fn report_text_commits(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn report_text_commits(events: Res<WidgetEventQueue>) {
+    for event in events.read() {
         if let WidgetEvent::TextCommitted {
             target,
             before,

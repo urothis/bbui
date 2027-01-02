@@ -1,0 +1,98 @@
+//! Shared ownership boundary for declarative trees on any host.
+use crate::{WidgetEvent, WidgetEventQueue, WidgetTree, WidgetTreeError};
+use bbui_core::{UiChildren, UiKey, UiParent};
+use bevy_ecs::prelude::*;
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewRoot;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewMount(pub Entity);
+
+impl ViewMount {
+    pub fn window(
+        world: &mut World,
+        tree: WidgetTree,
+        window: Entity,
+    ) -> Result<Self, WidgetTreeError> {
+        let mount = Self::mount(world, tree, None)?;
+        world
+            .entity_mut(mount.0)
+            .insert(bbui_layout::UiLayoutRoot::new(
+                window,
+                bbui_layout::Rect::default(),
+                1.,
+            ));
+        Ok(mount)
+    }
+
+    /// Mount on an existing host-owned camera and fixed render target.
+    pub fn surface(
+        world: &mut World,
+        tree: WidgetTree,
+        camera: Entity,
+        bounds: bbui_layout::Rect,
+    ) -> Result<Self, WidgetTreeError> {
+        let mount = Self::mount(world, tree, None)?;
+        world.entity_mut(mount.0).insert((
+            bbui_layout::UiLayoutRoot::new(camera, bounds, 1.),
+            bbui_layout::UiFixedLayoutRoot,
+        ));
+        Ok(mount)
+    }
+    pub fn mount(
+        world: &mut World,
+        tree: WidgetTree,
+        parent: Option<Entity>,
+    ) -> Result<Self, WidgetTreeError> {
+        let root = tree.spawn(world, parent)?;
+
+        Ok(Self(root))
+    }
+    pub fn owner(world: &World, mut target: Entity) -> Option<Self> {
+        loop {
+            if world.get::<ViewRoot>(target).is_some() {
+                return Some(Self(target));
+            }
+            target = world.get::<UiParent>(target)?.0;
+        }
+    }
+    pub fn keyed(self, world: &World, key: &str) -> Option<Entity> {
+        let mut stack = vec![self.0];
+        while let Some(e) = stack.pop() {
+            if e != self.0 && world.get::<ViewRoot>(e).is_some() {
+                continue;
+            }
+            if world.get::<UiKey>(e).is_some_and(|k| k.0 == key) {
+                return Some(e);
+            }
+            if let Some(children) = world.get::<UiChildren>(e) {
+                stack.extend(children.0.iter().rev().copied())
+            }
+        }
+        None
+    }
+    pub fn events(self, world: &World) -> Vec<WidgetEvent> {
+        world
+            .resource::<WidgetEventQueue>()
+            .0
+            .iter()
+            .filter_map(|event| event.scoped(|target| Self::owner(world, target) == Some(self)))
+            .collect()
+    }
+    pub fn move_to(
+        self,
+        world: &mut World,
+        parent: Entity,
+    ) -> Result<(), bbui_core::UiHierarchyError> {
+        bbui_core::set_parent(world, self.0, parent)?;
+        world
+            .entity_mut(self.0)
+            .remove::<(bbui_layout::UiLayoutRoot, bbui_layout::UiFixedLayoutRoot)>();
+        Ok(())
+    }
+    pub fn close(self, world: &mut World) {
+        if world.get::<ViewRoot>(self.0).is_some() {
+            WidgetTree::unmount(world, self.0)
+        }
+    }
+}

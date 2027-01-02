@@ -11,7 +11,7 @@ mod view;
 
 use bbui::{
     prelude::*,
-    widgets::{TextField, WidgetEvent, WidgetEventQueue},
+    widgets::{TextField, WidgetEvent},
 };
 use bbui_core::{UiFocus, UiKey};
 use bbui_layout::{Rect, UiLayoutResult, UiScroll};
@@ -231,7 +231,9 @@ fn setup(world: &mut World) -> Result {
     };
     world.insert_resource(background(site.light));
     let tree = view::tree(&mut site);
-    site.root = tree.spawn(world, None).map_err(|e| format!("{e:?}"))?;
+    site.root = ViewMount::mount(world, tree, None)
+        .map_err(|e| format!("{e:?}"))?
+        .0;
     world.entity_mut(site.root).insert(UiLayoutRoot::new(
         window,
         Rect::new(0., 0., size.x, size.y),
@@ -243,16 +245,10 @@ fn setup(world: &mut World) -> Result {
     world.insert_resource(site);
     Ok(())
 }
-fn keyed(world: &mut World, k: &str) -> Option<Entity> {
-    world
-        .query::<(Entity, &UiKey)>()
-        .iter(world)
-        .find_map(|(e, key)| (key.0 == k).then_some(e))
-}
 fn restore(world: &mut World, site: &mut Site) {
     if let Some(key) = &site.demos.jump {
-        if let Some(body) = keyed(world, "reading")
-            && let Some(target) = keyed(world, key)
+        if let Some(body) = ViewMount(site.root).keyed(world, "reading")
+            && let Some(target) = ViewMount(site.root).keyed(world, key)
             && ScrollAnchor::jump(world, body, target, 12.).is_some()
         {
             site.demos.jump = None;
@@ -263,11 +259,11 @@ fn restore(world: &mut World, site: &mut Site) {
     let Some(path) = site.pending.as_ref() else {
         return;
     };
-    let Some(body) = keyed(world, "reading") else {
+    let Some(body) = ViewMount(site.root).keyed(world, "reading") else {
         return;
     };
     if let Some((_, anchor)) = path.split_once('/')
-        && let Some(e) = keyed(world, &format!("section:{anchor}"))
+        && let Some(e) = ViewMount(site.root).keyed(world, &format!("section:{anchor}"))
     {
         if ScrollAnchor::jump(world, body, e, 16.).is_none() {
             return;
@@ -374,7 +370,7 @@ fn update_site(world: &mut World, s: &mut Site) {
         }
     }
     redraw |= learn::tick(world, s, dt);
-    let events = world.resource_mut::<WidgetEventQueue>().take();
+    let events = ViewMount(s.root).events(world);
     if s.current() == "toasts" {
         let before = s.toasts.generation();
         s.toasts.advance(std::time::Duration::from_secs_f32(dt));
@@ -641,7 +637,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     if next != s.path {
         if s.query.is_empty()
-            && let Some(e) = keyed(world, "reading")
+            && let Some(e) = ViewMount(s.root).keyed(world, "reading")
             && let Some(scroll) = world.get::<UiScroll>(e)
         {
             s.positions.insert(s.path.clone(), scroll.offset[1]);
@@ -656,7 +652,7 @@ fn update_site(world: &mut World, s: &mut Site) {
         redraw = true;
     }
     if !s.query.is_empty()
-        && let Some(body) = keyed(world, "reading")
+        && let Some(body) = ViewMount(s.root).keyed(world, "reading")
         && redraw
         && let Some(mut scroll) = world.get_mut::<UiScroll>(body)
     {
@@ -664,10 +660,10 @@ fn update_site(world: &mut World, s: &mut Site) {
     }
     if !restoring
         && s.pending.is_none()
-        && keyed(world, "outline").is_some()
+        && ViewMount(s.root).keyed(world, "outline").is_some()
         && !s.current().is_empty()
         && s.query.is_empty()
-        && let Some(body) = keyed(world, "reading")
+        && let Some(body) = ViewMount(s.root).keyed(world, "reading")
         && let Some(scroll) = world.get::<UiScroll>(body)
         && (redraw || s.last_scroll != Some(scroll.offset[1]))
     {
@@ -681,7 +677,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     if s.current() == "foundations"
         && let Some(action) = anchor_action
     {
-        redraw |= s.anchors.apply(world, &action);
+        redraw |= s.anchors.apply(world, s.root, &action);
     }
     let light = s.demos.settings("", "signal").yes("Theme");
     if s.light != light {
@@ -697,13 +693,13 @@ fn update_site(world: &mut World, s: &mut Site) {
             error!("site reconciliation {e:?}");
         }
         examples::mount_sessions(world, s);
-        if focus && let Some(input) = keyed(world, "query") {
+        if focus && let Some(input) = ViewMount(s.root).keyed(world, "query") {
             world.resource_mut::<UiFocus>().state_mut(s.window).focused = Some(input);
         }
     }
     if s.current() == "ornament" {
         for (&id, handle) in &s.artwork {
-            let Some(e) = keyed(world, &format!("art:{id}")) else {
+            let Some(e) = ViewMount(s.root).keyed(world, &format!("art:{id}")) else {
                 continue;
             };
             let Some(rect) = world.get::<UiLayoutResult>(e).map(|l| l.rect) else {
@@ -752,7 +748,7 @@ fn update_site(world: &mut World, s: &mut Site) {
     if s.current() == "eva"
         && !s.reduced
         && s.demos.settings("eva", "eva").yes("Animate")
-        && let Some(e) = keyed(world, "field")
+        && let Some(e) = ViewMount(s.root).keyed(world, "field")
         && world
             .get::<UiLayoutResult>(e)
             .is_some_and(|r| r.rect.y + r.rect.height > 64. && r.rect.y < size.y)

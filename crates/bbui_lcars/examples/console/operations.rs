@@ -210,7 +210,7 @@ pub(super) fn update(world: &mut World) -> Result {
     } else {
         state.pages
     };
-    for event in world.resource_mut::<WidgetEventQueue>().take() {
+    for event in world.resource::<WidgetEventQueue>().snapshot() {
         match event {
             WidgetEvent::Activated { target } => {
                 if let Some(step) = world.get::<PageStep>(target) {
