@@ -514,3 +514,95 @@ mod tests {
         assert!(slider.set_range(-1.0e308, 1.0e308).is_err());
     }
 }
+
+/// Opt into paint-only easing. The numeric value, input and accessibility
+/// always use the real target, including during a retargeted animation.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct SliderTween(pub std::time::Duration);
+
+#[derive(Component)]
+pub(crate) struct ThumbPosition(pub f32, f32);
+
+pub(crate) fn animate_thumbs(
+    mut commands: bevy_ecs::prelude::Commands,
+    mut player: bevy_ecs::prelude::ResMut<bbui_motion::MotionPlayer>,
+    reduced: Option<bevy_ecs::prelude::Res<bbui_style::UiReducedMotion>>,
+    theme: Option<bevy_ecs::prelude::Res<bbui_style::Theme>>,
+    mut sliders: bevy_ecs::prelude::Query<(
+        Entity,
+        &Slider,
+        &SliderTween,
+        Option<&mut ThumbPosition>,
+    )>,
+) {
+    use bbui_motion::{
+        Keyframe, KeyframeTrack, MotionBinding, MotionClip, MotionCurve, MotionPriority,
+    };
+    let snap = reduced.is_some_and(|v| v.0) || theme.is_some_and(|v| v.motion_scale <= 0.);
+    for (entity, slider, tween, state) in &mut sliders {
+        let target = slider.normalized_value() as f32;
+        let Some(mut state) = state else {
+            commands
+                .entity(entity)
+                .insert(ThumbPosition(target, target));
+            continue;
+        };
+        let instant = snap || tween.0.is_zero();
+        if state.1 == target && (!instant || state.0 == target) {
+            continue;
+        }
+        let binding = MotionBinding::with_id(
+            0x4242_5549_5354,
+            |w, e| Some(w.get::<ThumbPosition>(e)?.0),
+            |w, e, x| {
+                if let Some(mut pos) = w.get_mut::<ThumbPosition>(e) {
+                    pos.0 = x;
+                }
+            },
+        )
+        .dirty_domains([bbui_core::UiDirtyDomain::Paint]);
+        state.1 = target;
+        if instant {
+            player.cancel_binding(entity, binding.id());
+            state.0 = target;
+        } else if let Ok(track) = KeyframeTrack::new([
+            Keyframe::at(std::time::Duration::ZERO, state.0).curve(MotionCurve::EaseOut),
+            Keyframe::at(tween.0, target),
+        ]) {
+            player.play(
+                entity,
+                MotionClip::new().track(binding, track),
+                MotionPriority::Automatic,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tween_tests {
+    use super::*;
+    use bevy_ecs::system::RunSystemOnce;
+    use std::time::Duration;
+    #[test]
+    fn tween_retargets_from_display_and_respects_reduced_motion() {
+        let mut world = World::new();
+        world.init_resource::<bbui_motion::MotionPlayer>();
+        let slider = |v| Slider::new(v, 0., 100., 1.).unwrap();
+        let e = world
+            .spawn((slider(0.), SliderTween(Duration::from_millis(120))))
+            .id();
+        world.run_system_once(animate_thumbs).unwrap();
+        world.entity_mut(e).insert(slider(100.));
+        world.run_system_once(animate_thumbs).unwrap();
+        bbui_motion::advance_motion_by(&mut world, Duration::from_millis(55));
+        let mid = world.get::<ThumbPosition>(e).unwrap().0;
+        assert!(mid > 0. && mid < 1.);
+        assert_eq!(world.get::<Slider>(e).unwrap().normalized_value(), 1.);
+        world.entity_mut(e).insert(slider(0.));
+        world.run_system_once(animate_thumbs).unwrap();
+        assert_eq!(world.get::<ThumbPosition>(e).unwrap().0, mid);
+        world.insert_resource(bbui_style::UiReducedMotion(true));
+        world.run_system_once(animate_thumbs).unwrap();
+        assert_eq!(world.get::<ThumbPosition>(e).unwrap().0, 0.);
+    }
+}

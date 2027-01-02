@@ -41,7 +41,7 @@ fn build_preview(id: &str, s: &Site, c: &Skin, w: f32) -> N {
     let opts = s.demos.settings(s.current(), id);
     let items = (opts.recipe.preview)(opts, s, c, inner, id);
     if id == "signal" {
-        return player::frame(items, opts, c, available);
+        return player::frame(&s.player, items, opts, c, available);
     }
     let revision = s.demos.revision(s.current(), id);
     let mut items = vec![

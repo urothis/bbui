@@ -216,6 +216,8 @@ fn setup(world: &mut World) -> Result {
     ));
     site.pending = Some(site.path.clone());
     examples::mount_sessions(world, &site);
+    world.insert_resource(UiReducedMotion(site.reduced));
+    player::bind_border(world, &mut site);
     world.insert_resource(site);
     Ok(())
 }
@@ -673,6 +675,7 @@ fn update_site(world: &mut World, s: &mut Site) {
             error!("site reconciliation {e:?}");
         }
         examples::mount_sessions(world, s);
+        player::bind_border(world, s);
         if focus && let Some(input) = keyed(world, "query") {
             world.resource_mut::<UiFocus>().state_mut(s.window).focused = Some(input);
         }

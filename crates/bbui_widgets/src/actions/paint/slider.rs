@@ -243,10 +243,14 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
         value_text,
         theme,
     } = paint;
+    let position = world
+        .get::<crate::sliders::SliderTween>(entity)
+        .and_then(|_| world.get::<crate::sliders::ThumbPosition>(entity))
+        .map_or_else(|| slider.normalized_value() as f32, |v| v.0);
     if let Some(thumb) = world.get::<crate::navigation::ScrollThumb>(entity) {
         let (left, right) = thumb.track(rect.x, rect.width);
         let width = (left - rect.x) * 2.;
-        let x = rect.x + (right - left) * slider.normalized_value() as f32;
+        let x = rect.x + (right - left) * position;
         let track = ClipRect::from(rect);
         let radius = rect.height * 0.5;
         output.push(item(
@@ -309,7 +313,6 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             rect.y + rect.height * 0.5
         };
         let text_y = if compact { rect.y } else { center_y - 6.0 };
-        let position = slider.normalized_value() as f32;
         let handle_x = left + (right - left) * position;
         let geometry = SourceSliderGeometry {
             clip,
@@ -363,7 +366,7 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
                 color: theme.surface.mix(theme.text, 0.12),
             },
         ));
-        let fill_width = rect.width * slider.normalized_value() as f32;
+        let fill_width = rect.width * position;
         if fill_width > 0.0 {
             output.push(item(
                 clip,
@@ -413,7 +416,6 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
     } else {
         rect.y + rect.height - theme.spacing.control.padding_y.max(0.0) - radius
     };
-    let position = slider.normalized_value() as f32;
     let handle_x = left + (right - left) * position;
     let track_height = theme.spacing.control.slider_track_height.max(2.0);
     let track_rect = ClipRect {
@@ -464,7 +466,14 @@ pub(in crate::actions) fn paint_slider(paint: SliderPaint<'_>, output: &mut Vec<
             ),
         ));
     }
-    let track_color = if enabled {
+    // The focus color belongs to the thumb ring. Applying it to the
+    // unfilled track makes a focused slider look like it is at maximum.
+    let track_color = if enabled && track_only {
+        bbui_style::theme_override_for_entity(world, entity)
+            .or_else(|| world.get_resource::<Theme>())
+            .unwrap_or(theme)
+            .border
+    } else if enabled {
         theme.border
     } else {
         theme.color(ThemeColorToken::ControlDisabledMark)

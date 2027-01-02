@@ -50,6 +50,9 @@ impl Wave {
 }
 pub struct Player {
     wave: Handle<Wave>,
+    border: Option<Entity>,
+    code: bbui::widgets::code_block::CodeFade,
+    values: Option<[i32; 5]>,
     elapsed: f32,
     playing: bool,
     failed: bool,
@@ -63,6 +66,9 @@ impl Player {
                 false,
                 light,
             )),
+            border: None,
+            code: default(),
+            values: None,
             playing: false,
             elapsed: 0.,
             failed: false,
@@ -95,6 +101,12 @@ impl Player {
 }
 pub fn update(world: &mut World, s: &mut Site, dt: f32) -> bool {
     if !s.current().is_empty() || !s.query.is_empty() || s.drawer {
+        s.player.values = None;
+        if let Some(e) = s.player.border.take() {
+            world
+                .resource_mut::<MotionPlayer>()
+                .cancel_binding(e, border_phase_binding().id());
+        }
         if s.player.playing {
             s.player.stop();
         }
@@ -102,6 +114,12 @@ pub fn update(world: &mut World, s: &mut Site, dt: f32) -> bool {
     }
     let o = s.demos.settings("", "signal");
     let p = &mut s.player;
+    let values = ["Volume", "Smoothing", "Amount", "Effects", "Theme"].map(|k| o.n(k));
+    if p.values != Some(values) {
+        p.code.set(o.snippet(), s.reduced || p.values.is_none());
+        p.values = Some(values);
+    }
+    let fading = p.code.advance(dt.min(0.04));
     let before = p.elapsed.floor();
     if p.playing {
         #[cfg(target_arch = "wasm32")]
@@ -124,7 +142,7 @@ pub fn update(world: &mut World, s: &mut Site, dt: f32) -> bool {
     {
         *asset = wave;
     }
-    before != p.elapsed.floor()
+    fading || before != p.elapsed.floor()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -254,6 +272,9 @@ pub fn view(o: Settings, s: &Site, c: &Skin, width: f32, _: &str) -> Vec<N> {
             text(name, 12., c.fg).with_width(Px(72.)),
             N::integer_slider_range("", o.n(name) as f64, 0., 100., 1.)
                 .track_only()
+                .with_component(bbui::widgets::sliders::SliderTween(
+                    std::time::Duration::from_millis(115),
+                ))
                 .with_key(format!("demo:field:/signal/{name}"))
                 .with_accessible_name(name)
                 .with_width(Fill(1.))
@@ -343,7 +364,7 @@ pub fn view(o: Settings, s: &Site, c: &Skin, width: f32, _: &str) -> Vec<N> {
     items
 }
 
-pub fn frame(items: Vec<N>, o: Settings, c: &Skin, width: f32) -> N {
+pub fn frame(p: &Player, items: Vec<N>, o: Settings, c: &Skin, width: f32) -> N {
     let light = c.kind == bbui_style::ThemeKind::Light;
     let wide = width >= 626.;
     let mut theme = c.theme();
@@ -358,7 +379,7 @@ pub fn frame(items: Vec<N>, o: Settings, c: &Skin, width: f32) -> N {
     let code_width = if wide { (width - 1.) * 0.5 } else { width } - 24.;
     let source = c
         .code("rust", o.snippet())
-        .file("main.rs", code_width, 10.5)
+        .file_transition("main.rs", code_width, 10.5, Some(&p.code))
         .with_padding(bbui_layout::UiEdges::all(9.));
     let code = panel(
         source,
@@ -381,7 +402,51 @@ pub fn frame(items: Vec<N>, o: Settings, c: &Skin, width: f32) -> N {
         13.,
     )
     .with_width(Px(width))
-    .with_visual_effects(UiVisualEffects::default().with_edge_glow(
-        UiEdgeGlow::solid(c.accent, 18., 1.).with_strength(if light { 0.0 } else { 0.0015 }),
-    ))
+    .with_visual_effects(
+        UiVisualEffects::default()
+            .with_border(UiBorderEffect::gradient(
+                [
+                    c.accent,
+                    c.accent.mix(c.line, 0.55),
+                    c.line,
+                    c.accent.mix(c.bg, 0.60),
+                    c.line,
+                    c.accent.mix(c.line, 0.55),
+                ],
+                1.5,
+                13.,
+            ))
+            .with_edge_glow(
+                UiEdgeGlow::solid(c.accent, 18., 1.).with_strength(if light {
+                    0.0
+                } else {
+                    0.0015
+                }),
+            ),
+    )
+}
+
+pub fn bind_border(world: &mut World, s: &mut Site) {
+    use std::time::Duration;
+    if s.reduced || !s.current().is_empty() {
+        return;
+    }
+    let Some(entity) = keyed(world, "preview:/signal") else {
+        return;
+    };
+    if s.player.border == Some(entity) {
+        return;
+    }
+    let Ok(track) = KeyframeTrack::new([
+        Keyframe::at(Duration::ZERO, 0.),
+        Keyframe::at(Duration::from_secs(9), 1.),
+    ]) else {
+        return;
+    };
+    let clip = MotionClip::new().track(border_phase_binding(), track);
+    let mut player = world.resource_mut::<MotionPlayer>();
+    if let Some(handle) = player.play(entity, clip, MotionPriority::Explicit) {
+        player.set_repeats(handle, None);
+        s.player.border = Some(entity);
+    }
 }

@@ -66,6 +66,83 @@ impl CodeBlockPalette {
     }
 }
 
+/// A short transition between corresponding lines of a live code example.
+/// Retargets during a drag share the same fade instead of restarting it.
+#[derive(Default)]
+pub struct CodeFade {
+    old: String,
+    latest: String,
+    elapsed: f32,
+}
+
+impl CodeFade {
+    pub fn set(&mut self, source: String, reduced: bool) {
+        if reduced || self.latest.is_empty() {
+            self.old.clear();
+        } else if self.latest != source && self.old.is_empty() {
+            self.old = std::mem::take(&mut self.latest);
+            self.elapsed = 0.;
+        }
+        self.latest = source;
+    }
+    /// Returns true through the last frame, so callers repaint at full opacity.
+    pub fn advance(&mut self, seconds: f32) -> bool {
+        if self.old.is_empty() {
+            return false;
+        }
+        self.elapsed += seconds.max(0.);
+        if self.elapsed >= 0.2 {
+            self.old.clear();
+        }
+        true
+    }
+    fn frame(&self) -> (&str, &str, f32) {
+        let t = self.elapsed / 0.2;
+        if t < 0.4 {
+            (
+                &self.old,
+                &self.latest,
+                1. - bbui_motion::MotionCurve::EaseIn.sample(t / 0.4),
+            )
+        } else {
+            (
+                &self.latest,
+                &self.old,
+                bbui_motion::MotionCurve::EaseOut.sample((t - 0.4) / 0.6),
+            )
+        }
+    }
+}
+
+// Preserve matching prefix and suffix, including punctuation and indentation.
+// Expand partial edits to their full identifier or numeric value.
+fn changed_segment(line: &str, other: &str) -> std::ops::Range<usize> {
+    if line == other {
+        return 0..0;
+    }
+    let mut start = line
+        .chars()
+        .zip(other.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let suffix = line
+        .chars()
+        .rev()
+        .zip(other.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let chars: Vec<_> = line.chars().collect();
+    let mut end = (chars.len() - suffix).max(start);
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    while start > 0 && word(chars[start - 1]) {
+        start -= 1;
+    }
+    while end < chars.len() && word(chars[end]) {
+        end += 1;
+    }
+    start..end
+}
+
 /// A read-only snippet. Use responsive() to follow the parent content box.
 #[derive(Debug, Clone)]
 pub struct CodeBlock {
@@ -113,6 +190,10 @@ impl CodeBlock {
     /// Compact, numbered source for a parent panel with an inline file heading.
     /// Reserve a stable line height as edited lines change. Width includes the gutter.
     pub fn file(&self, name: &str, width: f32, size: f32) -> N {
+        self.file_transition(name, width, size, None)
+    }
+    /// Show only changed segments fading out and in. Copy always gets the latest source.
+    pub fn file_transition(&self, name: &str, width: f32, size: f32, fade: Option<&CodeFade>) -> N {
         code(
             self,
             width.max(1.),
@@ -120,6 +201,7 @@ impl CodeBlock {
             Presentation::File {
                 name,
                 size: size.clamp(10., 22.),
+                fade,
             },
         )
     }
@@ -266,7 +348,11 @@ fn mono(value: String, size: f32, palette: Option<CodeBlockPalette>, ink: Ink, w
 enum Presentation<'a> {
     Panel,
     Embedded,
-    File { name: &'a str, size: f32 },
+    File {
+        name: &'a str,
+        size: f32,
+        fade: Option<&'a CodeFade>,
+    },
 }
 
 fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<'_>) -> N {
@@ -370,8 +456,31 @@ fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<
         22.
     };
     let mut body = vec![];
-    for (n, line) in source.lines().enumerate() {
-        let chars = highlight(&line.replace('\t', "    "), lang);
+    let transition = match presentation {
+        Presentation::File { fade: Some(f), .. }
+            if !f.old.is_empty() && f.latest == *source && block.palette.is_some() =>
+        {
+            Some(f.frame())
+        }
+        _ => None,
+    };
+    let (display, other, opacity) = transition.unwrap_or((source, "", 1.));
+    let mut others = other.lines();
+    for (n, line) in display.lines().enumerate() {
+        let line = line.replace('\t', "    ");
+        let change = if transition.is_some() {
+            changed_segment(
+                &line,
+                &others.next().unwrap_or_default().replace('\t', "    "),
+            )
+        } else {
+            0..0
+        };
+        let chars: Vec<_> = highlight(&line, lang)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (ch, ink))| (ch, ink, change.contains(&i)))
+            .collect();
         let indent = chars.iter().take_while(|v| v.0 == ' ').count();
         let continuation = (indent + 2).min(columns / 4);
         let mut rest = chars.as_slice();
@@ -422,9 +531,12 @@ fn code(block: &CodeBlock, w: f32, responsive: bool, presentation: Presentation<
                 let mut spans = bbui_text::UiTextRuns::default();
                 let mut font = bbui_text::ui_default_text_font(size);
                 font.font = bevy_text::FontSource::Family("DejaVu Sans Mono".into());
-                for run in rest[..end].chunk_by(|a, b| a.1 == b.1) {
+                for run in rest[..end].chunk_by(|a, b| a.1 == b.1 && a.2 == b.2) {
                     text.extend(run.iter().map(|v| v.0));
-                    let (fg, token) = ink_color(c, run[0].1);
+                    let (mut fg, token) = ink_color(c, run[0].1);
+                    if run[0].2 {
+                        fg.3 *= opacity;
+                    }
                     spans.0.push(bbui_text::UiTextRun {
                         end: text.len(),
                         font: font.clone(),
@@ -525,6 +637,42 @@ mod tests {
             assert_eq!(line.layout.unwrap().size.height, Px(17.));
         }
     }
+    #[test]
+    fn live_file_changes_only_the_edited_literal() {
+        let mut fade = CodeFade::default();
+        fade.set("let β = 72;".into(), false);
+        fade.set("let β = 73;".into(), false);
+        assert!(fade.advance(0.05));
+        let block = CodeBlock::new("rust", "let β = 73;").with_palette(CodeBlockPalette::dark());
+        let node = block.file_transition("main.rs", 300., 11., Some(&fade));
+        assert_eq!(
+            node.children[0].children[2]
+                .component::<CopySource>()
+                .unwrap()
+                .0,
+            block.source
+        );
+        let runs = node.children[2].children[0].children[1]
+            .component::<bbui_text::UiTextRuns>()
+            .unwrap();
+        let mut start = 0;
+        let mut faded = String::new();
+        for span in &runs.0 {
+            if span.color.unwrap().3 < 1. {
+                faded.push_str(&fade.old[start..span.end]);
+            }
+            start = span.end;
+        }
+        assert_eq!(faded, "72");
+        fade.set("let β = 84;".into(), false);
+        assert!(fade.advance(0.06));
+        assert_eq!(fade.frame().0, "let β = 84;");
+        assert!(fade.advance(0.12));
+        assert!(!fade.advance(0.1));
+        fade.set("let β = 1;".into(), true);
+        assert!(!fade.advance(0.01));
+    }
+
     #[test]
     fn tokens_keep_spacing_and_quoted_comment_markers() {
         let line = r#"    let url = "https://β"; // note"#;
