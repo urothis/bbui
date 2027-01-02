@@ -213,7 +213,9 @@ pub mod prelude {
         ToastAppearance, ToastCenter, ToastCorner, ToastLifetime, ToastMotion,
         ToastOverlayAppearance, ToastSeverity, ToastSlots, ToastsPlugin,
     };
-    pub use crate::views::{ViewAppExt, ViewModel, ViewMount, ViewRoot, bound_view};
+    pub use crate::views::{
+        ViewAppExt, ViewController, ViewModel, ViewMount, ViewRoot, bound_view, drive_view,
+    };
     pub use crate::workspace::{Workspace, WorkspaceAppearance, WorkspacePlugin};
     pub use crate::{BbuiPlugin, UiScrollMetrics, UiScrollPhysics};
     pub use bbui_core::{

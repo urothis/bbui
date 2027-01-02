@@ -8,7 +8,6 @@ pub struct WidgetTree {
 impl WidgetTree {
     pub fn unmount(world: &mut World, root: Entity) {
         if world.get::<UiNode>(root).is_some() {
-            bbui_core::detach_from_parent(world, root);
             super::reconcile::remove_subtree(world, root);
         }
     }

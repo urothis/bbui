@@ -36,7 +36,7 @@ impl ModalAction {
     }
 }
 
-fn raise_modal_content(node: &mut WidgetNode) {
+pub(crate) fn raise_modal_content(node: &mut WidgetNode) {
     let local_z = node
         .style
         .as_ref()
@@ -192,6 +192,23 @@ impl ModalDialog {
     pub fn full_screen(mut self) -> Self {
         self.full_screen = true;
         self
+    }
+
+    /// Use a model-backed view as the dialog body. The dialog owns the
+    /// presentation and focus trap. The model outlives dismissal.
+    pub fn show_view<M: crate::views::ViewModel>(
+        mut self,
+        world: &mut World,
+        window: Entity,
+        model: Entity,
+    ) -> Result<(), ModalError> {
+        let body =
+            crate::views::bound_view::<M>(world, model).ok_or(ModalError::MissingMountedControl)?;
+        self.actions.clear();
+        self.with_content(WidgetNode::column([
+            body.with_component(crate::views::ModalBody)
+        ]))
+        .show(world, window)
     }
 
     /// Show one dialog in `window`. Returns after mounting its widgets and trapping focus.
@@ -788,6 +805,54 @@ mod tests {
         ));
         app.update();
         (app, window, base)
+    }
+
+    #[test]
+    fn model_survives_dialog_and_updates_its_second_host() {
+        use crate::views::{ViewAppExt, ViewModel, ViewMount, bound_view};
+        #[derive(Component, Debug, PartialEq)]
+        struct State(u32);
+        #[derive(Component, Debug, PartialEq, Clone)]
+        struct Increment;
+        impl ViewModel for State {
+            type Action = Increment;
+            fn view(&self) -> WidgetNode {
+                WidgetNode::column([
+                    WidgetNode::button("Increment").with_component(Increment),
+                    WidgetNode::label(self.0.to_string()).with_key("display"),
+                ])
+            }
+            fn update(&mut self, _: &Increment, event: &WidgetEvent) {
+                if matches!(event, WidgetEvent::Activated { .. }) {
+                    self.0 += 1
+                }
+            }
+        }
+        let (mut app, window, _) = app();
+        app.register_view::<State>();
+        let w = app.world_mut();
+        let id = w.spawn(State(0)).id();
+        let camera = w.spawn_empty().id();
+        let tree = WidgetTree::new(bound_view::<State>(w, id).unwrap());
+        let mirror = ViewMount::surface(w, tree, camera, Rect::new(0., 0., 240., 100.)).unwrap();
+        ModalDialog::new("Settings", "", vec![])
+            .show_view::<State>(w, window, id)
+            .unwrap();
+        let target = w
+            .query_filtered::<Entity, With<Increment>>()
+            .iter(w)
+            .find(|e| ViewMount::owner(w, *e) != Some(mirror))
+            .unwrap();
+        w.resource_mut::<WidgetEventQueue>()
+            .0
+            .push(WidgetEvent::Activated { target });
+        app.update();
+        let w = app.world_mut();
+        let text = mirror.keyed(w, "display").unwrap();
+        assert_eq!(w.get::<bbui_widgets::Label>(text).unwrap().text, "1");
+        assert!(dismiss_dialog(w, window));
+        assert_eq!(w.get::<State>(id).unwrap().0, 1);
+        assert!(w.get::<bbui_layout::UiFixedLayoutRoot>(mirror.0).is_some());
     }
 
     #[test]

@@ -211,7 +211,9 @@ fn new_app() -> (App, Handle<Image>) {
     .add_plugins(BbuiPlugin)
     .add_systems(
         Update,
-        update.after(UiSystems::Widgets).before(UiSystems::Render),
+        drive_view::<Showcase>
+            .after(UiSystems::Widgets)
+            .before(UiSystems::Render),
     )
     .init_resource::<Frames>();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(

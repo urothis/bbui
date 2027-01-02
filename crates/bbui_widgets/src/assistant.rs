@@ -170,9 +170,6 @@ impl ConversationMount {
         self.revision != view.revision || self.media_theme != media_theme(world)
     }
 
-    pub fn events(&self, world: &World) -> Vec<WidgetEvent> {
-        crate::ViewMount(self.root).events(world)
-    }
     pub fn scroll_to_latest(&self, world: &mut World) {
         if let Some(transcript) = self.transcript
             && let Some(mut scroll) = world.get_mut::<UiScroll>(transcript)

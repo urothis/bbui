@@ -133,7 +133,7 @@ pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
 }
 
 pub(super) fn feedback(world: &mut World) -> Result {
-    let events = world.resource::<WidgetEventQueue>().snapshot();
+    let events = ViewMount(world.resource::<PanelRoot>().0).events(world);
     let message = events.iter().rev().find_map(|event| match event {
         WidgetEvent::Activated { target } => Some(format!(
             "COMMAND   /   {}",
@@ -186,9 +186,10 @@ mod tests {
         world.init_resource::<Theme>();
         world.init_resource::<WidgetEventQueue>();
         world.init_resource::<WidgetActionQueue>();
-        gallery()?
+        let panel = gallery()?
             .spawn(&mut world, None)
             .map_err(|e| format!("{e:?}"))?;
+        world.insert_resource(PanelRoot(panel));
         let button = world
             .query::<(Entity, &Button)>()
             .iter(&world)

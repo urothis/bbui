@@ -36,6 +36,7 @@ pub struct EditorExtraPanel {
 
 #[derive(Resource, Clone, Copy)]
 struct PropertyControls {
+    mount: ViewMount,
     transform: Entity,
     visibility: Entity,
     display: Entity,
@@ -281,6 +282,7 @@ pub fn mount(
     }
     world.entity_mut(mirror_modifier).insert(UiVisible(false));
     world.insert_resource(PropertyControls {
+        mount: mounted,
         transform,
         visibility,
         display,
@@ -292,4 +294,8 @@ pub fn mount(
         pages,
         tabs,
     });
+}
+
+pub fn mounted(world: &World) -> Option<ViewMount> {
+    world.get_resource::<PropertyControls>().map(|c| c.mount)
 }

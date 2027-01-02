@@ -23,7 +23,7 @@ fn option_entities(world: &World, owner: Entity) -> Vec<Entity> {
 fn send(app: &mut App, event: UiRoutedEvent, events: &mut Vec<WidgetEvent>) {
     app.world_mut().resource_mut::<UiRoutedEvents>().events = vec![event];
     app.update();
-    events.extend(app.world_mut().resource_mut::<WidgetEventQueue>().take());
+    events.extend(app.world().resource::<WidgetEventQueue>().snapshot());
     app.world_mut()
         .resource_mut::<UiRoutedEvents>()
         .events

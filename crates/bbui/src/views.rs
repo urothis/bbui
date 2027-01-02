@@ -3,6 +3,49 @@ use bbui_core::UiSystems;
 pub use bbui_widgets::{ViewMount, ViewRoot};
 use bbui_widgets::{WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree};
 use bevy::prelude::*;
+
+/// A host that also runs a frame loop (e.g. streaming media or window resize).
+/// Use as a Bevy system with `drive_view::<MyController>`. Its resource is
+/// application-owned and may survive closing or replacing the mounted tree.
+pub trait ViewController: Resource<Mutability = bevy::ecs::component::Mutable> {
+    fn mount(&self) -> ViewMount;
+    /// Return true to request one refresh after processing this frame's input.
+    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool;
+    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError>;
+    fn after_frame(&mut self, _world: &mut World) {}
+}
+
+/// Dispatch only events owned by this controller. External resource writes
+/// invalidate the view even when the frame itself has no interaction.
+pub fn drive_view<C: ViewController>(world: &mut World) {
+    let Some(controller) = world.get_resource::<C>() else {
+        return;
+    };
+    let mount = controller.mount();
+    if world.get::<ViewRoot>(mount.0).is_none() {
+        return;
+    }
+    let events = mount.events(world);
+    world.resource_scope(|world, mut state: Mut<C>| {
+        let external = state.is_changed();
+        let controller = state.bypass_change_detection();
+        let refresh = controller.update(world, events);
+        if world.get::<ViewRoot>(mount.0).is_none() {
+            return;
+        }
+        if (external || refresh)
+            && let Err(err) = controller.refresh(world)
+        {
+            error!("Mounted view {:?} failed to refresh: {err:?}", mount.0);
+            return;
+        }
+        controller.after_frame(world);
+    });
+}
+
+#[derive(Component, Clone, Debug, PartialEq)]
+pub(crate) struct ModalBody;
+
 /// Bind a typed application action to a node. The original event preserves edit phases.
 pub trait ViewModel:
     std::fmt::Debug + PartialEq + Component<Mutability = bevy::ecs::component::Mutable>
@@ -76,16 +119,23 @@ fn sync<M: ViewModel>(
         if !state.is_changed() && !binding.is_changed() {
             continue;
         }
-        let tree = WidgetTree::new(
-            state
-                .view()
-                .with_component(ViewRoot)
-                .with_component((*binding).clone()),
-        );
+        let mut body = state
+            .view()
+            .with_component(ViewRoot)
+            .with_component((*binding).clone());
+        let model = binding.0;
         commands.queue(move |world: &mut World| {
-            if world.get::<ModelBinding<M>>(root).is_some()
-                && let Err(e) = tree.reconcile(world, root)
+            if world
+                .get::<ModelBinding<M>>(root)
+                .is_none_or(|current| current.0 != model)
             {
+                return;
+            }
+            if world.get::<ModalBody>(root).is_some() {
+                body = body.with_component(ModalBody);
+                crate::modal::raise_modal_content(&mut body);
+            }
+            if let Err(e) = WidgetTree::new(body).reconcile(world, root) {
                 error!("View reconciliation failed for {root:?}: {e:?}");
             }
         });
@@ -120,6 +170,60 @@ mod tests {
         let tree = WidgetTree::new(bound_view::<Count>(world, model).unwrap());
         ViewMount::mount(world, tree, None).unwrap()
     }
+    #[test]
+    fn view_controller_refreshes_for_external_changes_once_and_ignores_other_owners() {
+        #[derive(Resource)]
+        struct State {
+            root: ViewMount,
+            refreshes: usize,
+            value: u32,
+        }
+        impl ViewController for State {
+            fn mount(&self) -> ViewMount {
+                self.root
+            }
+            fn update(&mut self, _: &mut World, events: Vec<WidgetEvent>) -> bool {
+                self.value += events.len() as u32;
+                !events.is_empty()
+            }
+            fn refresh(&mut self, _: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
+                self.refreshes += 1;
+                Ok(())
+            }
+        }
+        let mut app = App::new();
+        app.add_plugins(bbui_widgets::WidgetPlugin)
+            .add_systems(Last, drive_view::<State>);
+        let w = app.world_mut();
+        let tree = WidgetTree::new(WidgetNode::column([
+            WidgetNode::button("Press").with_key("button")
+        ]));
+        let root = ViewMount::mount(w, tree.clone(), None).unwrap();
+        let child = ViewMount::mount(w, tree, Some(root.0)).unwrap();
+        let target = root.keyed(w, "button").unwrap();
+        let other = child.keyed(w, "button").unwrap();
+        w.insert_resource(State {
+            root,
+            refreshes: 0,
+            value: 0,
+        });
+        app.update();
+        let before = app.world().resource::<State>().refreshes;
+        app.update();
+        assert_eq!(app.world().resource::<State>().refreshes, before);
+        app.world_mut().resource_mut::<State>().value = 42;
+        app.update();
+        assert_eq!(app.world().resource::<State>().refreshes, before + 1);
+        app.world_mut()
+            .resource_mut::<WidgetEventQueue>()
+            .0
+            .extend([target, other, target].map(|target| WidgetEvent::Activated { target }));
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<State>().value, 44);
+        assert_eq!(app.world().resource::<State>().refreshes, before + 2);
+    }
+
     #[test]
     fn isolated_instances_shared_models_and_external_updates() {
         let mut app = App::new();
@@ -171,7 +275,28 @@ mod tests {
             .resource_mut::<WidgetEventQueue>()
             .0
             .push(WidgetEvent::Activated { target });
+        let window = world.spawn_empty().id();
+        let focus = world
+            .resource_mut::<bbui_core::UiFocus>()
+            .into_inner()
+            .state_mut(window);
+        focus.focused = Some(target);
+        focus.captured = Some(target);
+        let host = world.spawn(bbui_core::UiNode).id();
+        first.move_to(world, host).unwrap();
+        assert_eq!(first.keyed(world, "add"), Some(target));
         first.close(world);
+        let focus = world
+            .resource::<bbui_core::UiFocus>()
+            .state(window)
+            .unwrap();
+        assert_eq!(focus.captured, None);
+        assert_eq!(focus.focused, None);
+        assert!(
+            world
+                .get::<bbui_core::UiChildren>(host)
+                .is_none_or(|c| c.0.is_empty())
+        );
         app.update();
         assert_eq!(
             app.world().get::<bbui_widgets::Label>(label).unwrap().text,

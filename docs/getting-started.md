@@ -40,8 +40,8 @@ fn setup(world: &mut World) {
     }
 }
 
-fn handle_ui(mut events: ResMut<WidgetEventQueue>) {
-    for event in events.take() {
+fn handle_ui(events: Res<WidgetEventQueue>) {
+    for event in events.read() {
         info!("UI event: {event:?}");
     }
 }

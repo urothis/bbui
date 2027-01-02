@@ -120,15 +120,19 @@ fn setup(world: &mut World) -> bevy::prelude::Result {
     world.insert_resource(reader);
     Ok(())
 }
-fn update(world: &mut World) {
-    world.resource_scope(|world, mut reader: bevy::prelude::Mut<Reader>| {
+impl ViewController for Reader {
+    fn mount(&self) -> ViewMount {
+        ViewMount(self.root)
+    }
+    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool {
+        let reader = self;
         let Some(w) = world.get::<Window>(reader.window) else {
-            return;
+            return false;
         };
         let size = [w.width(), w.height()];
         let mut changed = reader.size != size;
         reader.size = size;
-        for event in ViewMount(reader.root).events(world) {
+        for event in events {
             let WidgetEvent::Activated { target } = event else {
                 continue;
             };
@@ -161,15 +165,17 @@ fn update(world: &mut World) {
             }
             changed = true;
         }
-        if changed && let Err(error) = view(&reader).reconcile(world, reader.root) {
-            bevy::log::error!("Could not update reader {error:?}");
-        }
-    });
+        changed
+    }
+    fn refresh(&mut self, world: &mut World) -> Result<(), bbui::widgets::WidgetTreeError> {
+        view(self).reconcile(world, self.root)?;
+        Ok(())
+    }
 }
 fn main() {
     App::new()
         .add_plugins((DefaultPlugins, BbuiPlugin))
         .add_systems(Startup, setup)
-        .add_systems(Last, update)
+        .add_systems(Last, drive_view::<Reader>)
         .run();
 }

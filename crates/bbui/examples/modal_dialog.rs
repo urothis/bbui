@@ -55,11 +55,7 @@ fn install_dialog(world: &mut World) {
         bbui_layout::Rect::new(0.0, 0.0, dimensions[0], dimensions[1]),
         1.0,
     ));
-    let mut buttons = world.query::<(Entity, &UiKey)>();
-    if let Some(button) = buttons
-        .iter(world)
-        .find_map(|(entity, key)| (key.0 == "edit-project").then_some(entity))
-    {
+    if let Some(button) = ViewMount(page).keyed(world, "edit-project") {
         world.insert_resource(EditButton(button));
     }
     if let Err(error) = confirmation().show(world, window) {
@@ -73,8 +69,7 @@ fn reopen_dialog(world: &mut World) {
     };
     let activated = world
         .resource::<WidgetEventQueue>()
-        .snapshot()
-        .into_iter()
+        .read()
         .any(|event| matches!(event, WidgetEvent::Activated { target } if target == button));
     if !activated {
         return;

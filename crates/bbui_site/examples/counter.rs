@@ -39,7 +39,7 @@ fn setup(world: &mut World) -> Result {
     let model = world.spawn(Counter::default()).id();
     ViewMount::window(
         world,
-        WidgetTree::new(bound_view::<Counter>(world, model).unwrap()),
+        WidgetTree::new(bound_view::<Counter>(world, model).ok_or("missing counter")?),
         window,
     )
     .map_err(|e| format!("{e:?}"))?;

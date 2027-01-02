@@ -500,7 +500,8 @@ impl WidgetEventQueue {
         self.0.iter().cloned()
     }
 
-    pub fn take(&mut self) -> Vec<WidgetEvent> {
+    #[cfg(test)]
+    pub(crate) fn take(&mut self) -> Vec<WidgetEvent> {
         self.1 = self.1.wrapping_add(1);
         std::mem::take(&mut self.0)
     }

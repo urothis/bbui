@@ -29,9 +29,10 @@ fn setup(world: &mut World) {
 }
 
 fn handle_events(world: &mut World) {
-    let events = world
-        .resource::<bbui::widgets::WidgetEventQueue>()
-        .snapshot();
+    let Some(view) = shared::mounted(world) else {
+        return;
+    };
+    let events = view.events(world);
     shared::process_events(world, events);
 }
 

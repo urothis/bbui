@@ -626,8 +626,8 @@ fn eva_show_cards_paint_source_archetypes_and_keep_vote_host_owned() {
     app.update();
     assert!(
         app.world_mut()
-            .resource_mut::<WidgetEventQueue>()
-            .take()
+            .resource::<WidgetEventQueue>()
+            .snapshot()
             .iter()
             .any(|event| {
                 matches!(event, WidgetEvent::Activated { target } if *target == owners[2])

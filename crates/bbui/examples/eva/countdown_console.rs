@@ -1,7 +1,9 @@
 //! Interactive host-owned countdown console using the published control layout.
 
 use bbui::prelude::*;
-use bbui::widgets::{WidgetEvent, WidgetEventQueue, WidgetValue};
+#[cfg(test)]
+use bbui::widgets::WidgetEventQueue;
+use bbui::widgets::{WidgetEvent, WidgetValue};
 use bbui_core::UiAccessibleName;
 use bbui_eva::{
     EvaPreset, EvaTheme, EvaVisuals,
@@ -104,12 +106,7 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         eprintln!("failed to mount countdown console gallery");
         return;
     };
-    let Some(digits) = world.iter_entities().find_map(|entity| {
-        entity
-            .get::<UiKey>()
-            .is_some_and(|key| key.0 == "countdown-console-digits")
-            .then_some(entity.id())
-    }) else {
+    let Some(digits) = ViewMount(root).keyed(world, "countdown-console-digits") else {
         eprintln!("countdown console digits were not mounted");
         return;
     };
@@ -132,10 +129,13 @@ fn tempo_rate(tempo: CountdownTempo) -> f32 {
     }
 }
 
-fn update_host(world: &mut World) {
-    let elapsed_seconds = world.resource::<Time>().delta().as_secs_f64();
-    let events = world.resource::<WidgetEventQueue>().snapshot();
-    world.resource_scope(|world, mut host: Mut<ConsoleHost>| {
+impl ViewController for ConsoleHost {
+    fn mount(&self) -> ViewMount {
+        ViewMount(self.root)
+    }
+    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool {
+        let host = self;
+        let elapsed_seconds = world.resource::<Time>().delta_secs_f64();
         let before = (host.options.reading, host.options.tempo);
         for event in events {
             let target = match &event {
@@ -184,15 +184,10 @@ fn update_host(world: &mut World) {
                 .saturating_sub(whole);
         }
         if before == (host.options.reading, host.options.tempo) {
-            return;
+            return false;
         }
         if before.0.power != host.options.reading.power || before.1 != host.options.tempo {
-            if let Err(error) =
-                WidgetTree::new(gallery(host.kind, &host.options)).reconcile(world, host.root)
-            {
-                eprintln!("failed to reconcile countdown host state: {error:?}");
-            }
-            return;
+            return true;
         }
         let masks = telemetry::seven_segment_masks(host.options.reading);
         if let Some(mut display) = world.get_mut::<telemetry::SevenSegmentReadout>(host.digits)
@@ -206,7 +201,12 @@ fn update_host(world: &mut World) {
                 name.0 = value;
             }
         }
-    });
+        false
+    }
+    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
+        WidgetTree::new(gallery(self.kind, &self.options)).reconcile(world, self.root)?;
+        Ok(())
+    }
 }
 
 fn setup(world: &mut World) {
@@ -231,7 +231,7 @@ fn main() {
         }))
         .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin))
         .add_systems(Startup, setup)
-        .add_systems(Update, update_host)
+        .add_systems(Update, drive_view::<ConsoleHost>.after(UiSystems::Widgets))
         .run();
 }
 
@@ -380,7 +380,7 @@ fn tempo_radio_options_keep_nonzero_hit_widths() {
 #[test]
 fn host_clock_preserves_centiseconds_and_stops_without_rebuilding() {
     let (mut app, _) = capture::new_app(ThemeKind::Dark);
-    app.add_systems(Update, update_host);
+    app.add_systems(Update, drive_view::<ConsoleHost>.after(UiSystems::Widgets));
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         std::time::Duration::from_micros(16_667),
     ));

@@ -9,6 +9,7 @@ pub struct ViewRoot;
 pub struct ViewMount(pub Entity);
 
 impl ViewMount {
+    /// Attach a tree to a window. Window layout synchronization tracks subsequent resizes.
     pub fn window(
         world: &mut World,
         tree: WidgetTree,
@@ -44,9 +45,7 @@ impl ViewMount {
         tree: WidgetTree,
         parent: Option<Entity>,
     ) -> Result<Self, WidgetTreeError> {
-        let root = tree.spawn(world, parent)?;
-
-        Ok(Self(root))
+        tree.spawn(world, parent).map(Self)
     }
     pub fn owner(world: &World, mut target: Entity) -> Option<Self> {
         loop {
@@ -56,6 +55,8 @@ impl ViewMount {
             target = world.get::<UiParent>(target)?.0;
         }
     }
+    /// Resolve a key within this mount, skipping nested mounts. Keys repeated
+    /// across sibling groups resolve to the first declaration in tree order.
     pub fn keyed(self, world: &World, key: &str) -> Option<Entity> {
         let mut stack = vec![self.0];
         while let Some(e) = stack.pop() {

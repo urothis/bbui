@@ -108,13 +108,10 @@ impl From<&TopoInteraction> for CameraPose {
     }
 }
 
+#[derive(Resource)]
+struct MapMount(ViewMount);
 fn keyed(world: &World, key: &str) -> Option<Entity> {
-    world.iter_entities().find_map(|entry| {
-        entry
-            .get::<UiKey>()
-            .is_some_and(|value| value.0 == key)
-            .then_some(entry.id())
-    })
+    world.get_resource::<MapMount>()?.0.keyed(world, key)
 }
 
 fn text_style(color: Rgba, size: f32) -> UiInlineStyle {
@@ -348,9 +345,10 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         WidgetNode::row(columns).with_gap(16.0),
     ])
     .with_gap(12.0);
-    WidgetTree::new(gallery)
+    let map = WidgetTree::new(gallery)
         .spawn(world, Some(root))
         .expect("mount map gallery");
+    world.insert_resource(MapMount(ViewMount(map)));
     let header = keyed(world, "topo-gallery-header").expect("gallery header");
     let mounted: Vec<_> = world
         .query::<(Entity, &EvaTopoMap)>()
@@ -534,8 +532,9 @@ fn set_control_label(world: &mut World, key: &str, label: &str) {
 
 fn handle_demo_controls(world: &mut World) {
     let actions: Vec<_> = world
-        .resource::<WidgetEventQueue>()
-        .snapshot()
+        .resource::<MapMount>()
+        .0
+        .events(world)
         .into_iter()
         .filter_map(|event| {
             let WidgetEvent::Activated { target } = event else {

@@ -5,6 +5,7 @@
 use bbui::prelude::*;
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
+#[cfg(test)]
 use bbui_widgets::WidgetEventQueue;
 use bbui_widgets::assistant::Message as AssistantMessage;
 use bbui_widgets::assistant::*;
@@ -660,24 +661,24 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
     None
 }
 
-fn update(world: &mut World) {
-    if world.resource::<WidgetEventQueue>().is_empty()
-        && world.resource::<Showcase>().active_run.is_none()
-        && !world.resource::<Showcase>().media.has_pending()
-        && !world.resource::<Showcase>().media.has_ready()
-        && !world
-            .resource::<Showcase>()
-            .mount
-            .needs_sync(&world.resource::<Showcase>().view, world)
-    {
-        return;
+impl ViewController for Showcase {
+    fn mount(&self) -> ViewMount {
+        ViewMount(self.mount.root)
     }
-    world.resource_scope(|world, mut state: Mut<Showcase>| {
-        let showcase = &mut *state;
+    fn update(&mut self, world: &mut World, events: Vec<bbui_widgets::WidgetEvent>) -> bool {
+        let showcase = self;
+        if events.is_empty()
+            && showcase.active_run.is_none()
+            && !showcase.media.has_pending()
+            && !showcase.media.has_ready()
+            && !showcase.mount.needs_sync(&showcase.view, world)
+        {
+            return false;
+        }
         let elapsed = world.resource::<Time>().elapsed_secs_f64();
         let mut clipboard_writes = Vec::new();
-        if !world.resource::<WidgetEventQueue>().is_empty() {
-            for event in showcase.mount.events(world) {
+        if !events.is_empty() {
+            for event in events {
                 if let Some(action) = showcase.view.route_event(world, &event, &showcase.catalog) {
                     if matches!(action, ConversationAction::JumpToLatest { .. }) {
                         showcase.mount.scroll_to_latest(world);
@@ -762,17 +763,15 @@ fn update(world: &mut World) {
                 );
             }
         }
-        if let Err(error) = showcase.mount.sync(
-            &mut showcase.view,
-            &showcase.catalog,
-            &mut showcase.media,
-            world,
-        ) {
-            error!("Assistant reconciliation failed: {error:?}");
-        }
-    });
-}
 
+        true
+    }
+    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
+        self.mount
+            .sync(&mut self.view, &self.catalog, &mut self.media, world)?;
+        Ok(())
+    }
+}
 fn resize_viewport(
     mut showcase: ResMut<Showcase>,
     windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
@@ -801,7 +800,7 @@ fn main() {
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (resize_viewport, update)
+            (resize_viewport, drive_view::<Showcase>)
                 .chain()
                 .after(UiSystems::Widgets)
                 .before(UiSystems::Render),
