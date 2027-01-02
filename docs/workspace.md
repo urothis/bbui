@@ -16,6 +16,21 @@ For a real 3D viewport inside a dock pane, run `cargo run -p bbui --example dock
 
 Set the scene camera's `order` below the UI camera and the viewport node's `UiZIndex` above its pane background, as the example does. The host's ordinary `Camera2d` remains the UI camera. Bevy owns target resizing; the host owns the camera and image handle lifecycle.
 
+## Split two views
+
+Use `SplitPane` for two ordinary widget trees that share a divider. The default gives both sides the same space and draws a one-pixel rule. The rule has no tab, focus target or pointer interaction. The website uses this layout to put a live preview next to its source.
+
+```rust
+use bbui::prelude::*;
+
+let split = SplitPane::new(SplitAxis::Horizontal, Theme::default().border)
+    .view(WidgetNode::label("Preview"), WidgetNode::label("Source"))
+    .with_width(UiLength::Fill(1.))
+    .with_height(UiLength::Px(320.));
+```
+
+Use `SplitAxis::Vertical` to stack two panes in a bounded height. For an interactive divider, call `.resizable()` before `.view(...)`. Drag the divider or focus it and use the arrow keys. Home restores equal shares. Give a split a stable key when reordering it among siblings so its position stays with it. Use `Workspace` for tab groups, docking and saved layouts.
+
 ## Create panes
 
 Build a `WorkspaceLayout`, register each pane's title and UI builder, then insert `Workspace` as a resource. The builder receives a parent BBUI entity and mounts the pane UI under it. The [workspace example](../crates/bbui/examples/workspace.rs) shows a complete setup with tabs, a split, and a grid.

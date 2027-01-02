@@ -152,7 +152,6 @@ WidgetNode::row(bars).with_gap(2.)
                         .with_rect_fill(c.accent, 3.)
                 });
                 vec![
-                    text("WAVEFORM    /    LIVE", 12., c.accent).bold(),
                     N::row(bars)
                         .with_gap(2.)
                         .with_width(Fill(1.))

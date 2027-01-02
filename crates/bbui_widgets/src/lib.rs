@@ -14,6 +14,8 @@ pub mod attachment;
 pub mod canvas;
 pub mod choice_tabs;
 pub mod code_block;
+pub mod split;
+pub use split::SplitPane;
 pub mod collections;
 pub mod combobox;
 pub mod commands;
@@ -157,16 +159,16 @@ pub mod prelude {
         NumericExpressionVariables, NumericField, PaneId, Panel, PanelGroup, PanelOrderStore,
         PreviewGrid, Progress, ProgressCorners, ProgressFill, ProgressStyle, RadioGroup,
         RadioOptionControl, RadioRowMetrics, Slider, SocketDirection, SocketEditorDefinition,
-        SocketId, SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SwitchGlow,
-        SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry, SwitchStateColors,
-        SwitchVisuals, TabGroup, TabGroupOptions, TextArea, TextField, TreeModel, UiBorderEffect,
-        UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects, WidgetActionQueue,
-        WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent, WorkspaceLayout,
-        WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding, border_strength_binding,
-        edge_glow_phase_binding, edge_glow_strength_binding, progress_border_phase_binding,
-        progress_border_strength_binding, progress_glow_phase_binding,
-        progress_glow_strength_binding, progress_palette_phase_binding, progress_value_binding,
-        switch_gradient_phase_binding,
+        SocketId, SocketPlacement, SocketType, SocketTypeDefinition, SplitAxis, SplitPane,
+        SwitchGlow, SwitchGradient, SwitchMotion, SwitchOutline, SwitchRoleRegistry,
+        SwitchStateColors, SwitchVisuals, TabGroup, TabGroupOptions, TextArea, TextField,
+        TreeModel, UiBorderEffect, UiEdgeGlow, UiEffectColor, UiTextEffects, UiVisualEffects,
+        WidgetActionQueue, WidgetEventQueue, WidgetPlugin, WidgetTree, WorkspaceEvent,
+        WorkspaceLayout, WorkspaceOperation, WorkspaceRestoreSource, border_phase_binding,
+        border_strength_binding, edge_glow_phase_binding, edge_glow_strength_binding,
+        progress_border_phase_binding, progress_border_strength_binding,
+        progress_glow_phase_binding, progress_glow_strength_binding,
+        progress_palette_phase_binding, progress_value_binding, switch_gradient_phase_binding,
     };
 }
 
@@ -185,6 +187,8 @@ impl Plugin for WidgetPlugin {
         );
         bbui_text_internal::install_editor_sync(app);
         actions::install_widget_systems(app);
+        app.add_systems(Update, split::sync.before(bbui_core::UiSystems::Style));
+        app.add_systems(Update, split::input.in_set(bbui_core::UiSystems::Widgets));
         app.add_systems(
             Update,
             (virtual_list::sync_lists, document::sync_documents)

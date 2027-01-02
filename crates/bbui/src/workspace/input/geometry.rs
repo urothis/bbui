@@ -1,7 +1,6 @@
 use super::*;
 use bbui_core::{UiChildren, UiDirty, UiDirtyDomain};
-use bbui_layout::UiLength;
-use bbui_style::{UiInlineStyle, UiStyleProperty, UiStyleValue};
+use bbui_style::UiInlineStyle;
 
 /// A splitter preview changes only two child shares. Keep the existing chrome and pane
 /// parents mounted, then let the normal style and layout passes resolve their new sizes.
@@ -38,19 +37,9 @@ fn update_splitter_preview(
         return false;
     }
 
-    let property = match gesture.axis {
-        SplitAxis::Horizontal => UiStyleProperty::Width,
-        SplitAxis::Vertical => UiStyleProperty::Height,
-    };
     for (entity, index) in affected.into_iter().zip([gesture.index, gesture.index + 1]) {
-        let value = UiStyleValue::Length(UiLength::Fill(shares[index]));
-        if world
-            .get::<UiInlineStyle>(entity)
-            .and_then(|style| style.0.get(&property))
-            != Some(&value)
-            && let Some(mut style) = world.get_mut::<UiInlineStyle>(entity)
-        {
-            style.set(property, value);
+        if let Some(mut style) = world.get_mut::<UiInlineStyle>(entity) {
+            bbui_widgets::split::set_share(&mut style, gesture.axis, shares[index]);
         }
     }
 
@@ -210,19 +199,15 @@ pub(super) fn resize_split(
     } else {
         rect.rect.height
     };
-    let delta = if gesture.axis == SplitAxis::Horizontal {
-        position[0] - gesture.start[0]
-    } else {
-        position[1] - gesture.start[1]
-    };
-    if length <= 0.0 || gesture.index + 1 >= gesture.shares.len() {
-        return;
-    }
     let mut next = gesture.shares.clone();
-    let unit = gesture.shares.iter().sum::<f32>() / length;
-    let change = (delta * unit).clamp(0.1 - next[gesture.index], next[gesture.index + 1] - 0.1);
-    next[gesture.index] += change;
-    next[gesture.index + 1] -= change;
+    bbui_widgets::split::resize(
+        gesture.axis,
+        &mut next,
+        gesture.index,
+        length,
+        gesture.start,
+        position,
+    );
     let was_dirty = workspace.dirty;
     if workspace
         .preview(WorkspaceOperation::Resize {

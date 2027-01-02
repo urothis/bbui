@@ -150,6 +150,9 @@ pub(super) fn paint_buttons_and_menus(paint: &mut PaintEntityContext<'_>) -> boo
             ));
             return true;
         }
+        if role.as_deref() == Some("split-handle") {
+            return true;
+        }
         let palette_action = role.as_deref() == Some("command-palette-action");
         if matches!(
             role.as_deref(),

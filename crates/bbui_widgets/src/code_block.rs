@@ -100,14 +100,18 @@ impl CodeBlock {
     }
     /// Build the subtree. Copy sends the original source through BBUI's clipboard bridge.
     pub fn view(&self, width: f32) -> N {
-        code(self, width.max(1.), false)
+        code(self, width.max(1.), false, false)
     }
     /// Use native inline layout to wrap syntax runs in the parent content box.
     pub fn responsive(&self) -> N {
         self.responsive_with_hint(None)
     }
+    /// Render inside a parent surface without an extra frame or language heading.
+    pub fn embedded(&self) -> N {
+        code(self, 0., true, true)
+    }
     pub(crate) fn responsive_with_hint(&self, width: Option<f32>) -> N {
-        code(self, width.unwrap_or(0.), true)
+        code(self, width.unwrap_or(0.), true, false)
     }
 }
 impl N {
@@ -246,7 +250,7 @@ fn mono(value: String, size: f32, palette: Option<CodeBlockPalette>, ink: Ink, w
         .with_height(Px(22.))
 }
 
-fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
+fn code(block: &CodeBlock, w: f32, responsive: bool, embedded: bool) -> N {
     let lang = block.language.as_str();
     let source = &block.source;
     let c = block.palette.unwrap_or_else(CodeBlockPalette::dark);
@@ -274,7 +278,7 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
         other => other,
     };
     let mut header = vec![
-        N::label(title)
+        N::label(if embedded { "" } else { title })
             .with_style(ink_style(block.palette, Ink::Comment, 14.))
             .with_width(Fill(1.)),
     ];
@@ -292,12 +296,20 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
         );
     }
     let header = row(header).with_height(Px(34.));
-    let mut lines = vec![
-        header,
-        panel([], block.palette, true)
-            .with_height(Px(1.))
-            .with_width(Fill(1.)),
-    ];
+    let mut lines = if embedded {
+        if block.copy_button {
+            vec![header]
+        } else {
+            vec![]
+        }
+    } else {
+        vec![
+            header,
+            panel([], block.palette, true)
+                .with_height(Px(1.))
+                .with_width(Fill(1.)),
+        ]
+    };
     let mut body = vec![];
     for (n, line) in source.lines().enumerate() {
         let chars = highlight(&line.replace('\t', "    "), lang);
@@ -396,10 +408,14 @@ fn code(block: &CodeBlock, w: f32, responsive: bool) -> N {
             .with_component(crate::document::CodeBody)
             .with_gap(0.),
     );
-    panel(lines, block.palette, false)
-        .with_component(crate::document::CodePanel)
-        .with_gap(10.)
-        .with_width(if responsive { Fill(1.) } else { Px(w) })
+    if embedded {
+        N::column(lines)
+    } else {
+        panel(lines, block.palette, false)
+    }
+    .with_component(crate::document::CodePanel)
+    .with_gap(10.)
+    .with_width(if responsive { Fill(1.) } else { Px(w) })
 }
 
 #[cfg(test)]

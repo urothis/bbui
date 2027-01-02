@@ -11,6 +11,7 @@ fn workspace_chrome(world: &World, entity: Entity) -> bool {
                 | "workspace-tab-close"
                 | "workspace-pane-handle"
                 | "workspace-splitter"
+                | "split-handle"
         )
     })
 }
