@@ -35,6 +35,9 @@ pub(super) fn preflight_reconcile(
                 })?;
         }
     }
+    if node.children.is_empty() {
+        return Ok(());
+    }
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {
@@ -80,6 +83,16 @@ pub(super) fn reconcile_node(
     entity: Entity,
     node: &WidgetNode,
 ) -> Result<Entity, WidgetTreeError> {
+    // An unchanged control retains its live state. Compare before cloning
+    // the previous spec and its erased attachments, but still visit children.
+    let props = WidgetProps::from(node);
+    if world
+        .get::<WidgetElement>(entity)
+        .is_some_and(|old| old.key == node.key && old.spec == node.spec)
+        && world.get::<WidgetProps>(entity) == Some(&props)
+    {
+        return reconcile_children(world, entity, node);
+    }
     let Some(previous) = world.get::<WidgetElement>(entity).cloned() else {
         return Err(WidgetTreeError::MissingRoot);
     };
@@ -92,7 +105,6 @@ pub(super) fn reconcile_node(
         return Ok(replacement);
     }
 
-    let props = WidgetProps::from(node);
     let old_props = world.get::<WidgetProps>(entity).cloned();
     let spec_changed = previous.spec != node.spec;
     let inferred_layout_changed = spec_changed
@@ -502,6 +514,31 @@ fn reconcile_child_slice(
     declarations: &[WidgetNode],
     preserve: usize,
 ) -> Result<Entity, WidgetTreeError> {
+    // Common case: the declaration only changes values. No key map,
+    // ordering buffers or removal set are needed if the slots still match.
+    if preserve == 0 && world.get::<Panel>(entity).is_none() {
+        let children = world
+            .get::<UiChildren>(entity)
+            .map_or(&[][..], |children| children.0.as_slice());
+        if children.len() == declarations.len()
+            && children.iter().zip(declarations).all(|(&id, node)| {
+                world
+                    .get::<WidgetElement>(id)
+                    .is_some_and(|old| old.spec.same_kind(&node.spec))
+                    && world.get::<UiKey>(id).map(|key| &key.0) == node.key.as_ref()
+            })
+        {
+            for (index, node) in declarations.iter().enumerate() {
+                let child = world
+                    .get::<UiChildren>(entity)
+                    .and_then(|c| c.0.get(index))
+                    .copied()
+                    .ok_or(WidgetTreeError::MissingRoot)?;
+                reconcile_node(world, child, node)?;
+            }
+            return Ok(entity);
+        }
+    }
     let old_children = world
         .get::<UiChildren>(entity)
         .map_or_else(Vec::new, |children| {

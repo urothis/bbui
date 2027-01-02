@@ -1,9 +1,7 @@
 //! Run with cargo run -p bbui --example document_reader.
 use bbui::{prelude::*, widgets::WidgetEvent};
 use bevy::{
-    prelude::{
-        App, Camera2d, DefaultPlugins, Entity, Last, Resource, Startup, Window, With, World,
-    },
+    prelude::{App, Camera2d, DefaultPlugins, Entity, Resource, Startup, Window, With, World},
     window::PrimaryWindow,
 };
 
@@ -117,65 +115,64 @@ fn setup(world: &mut World) -> bevy::prelude::Result {
         Rect::new(0., 0., reader.size[0], reader.size[1]),
         1.,
     ));
-    world.insert_resource(reader);
+    let mount = ViewMount(reader.root);
+    reader.bind(world, mount);
     Ok(())
 }
-impl ViewController for Reader {
-    fn mount(&self) -> ViewMount {
-        ViewMount(self.root)
+impl ViewModel for Reader {
+    const CONTINUOUS: bool = true;
+    fn view(&self) -> WidgetNode {
+        view(self).root
     }
-    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool {
-        let reader = self;
-        let Some(w) = world.get::<Window>(reader.window) else {
-            return false;
-        };
-        let size = [w.width(), w.height()];
-        let mut changed = reader.size != size;
-        reader.size = size;
-        for event in events {
-            let WidgetEvent::Activated { target } = event else {
-                continue;
+    fn update(frame: ViewFrame<Self>) -> bool {
+        frame.scope(|reader, world, events| {
+            let Some(w) = world.get::<Window>(reader.window) else {
+                return false;
             };
-            let key = world
-                .get::<Hyperlink>(target)
-                .map(|link| link.destination.clone())
-                .or_else(|| world.get::<UiKey>(target).map(|key| key.0.clone()))
-                .unwrap_or_default();
-            match key.as_str() {
-                "menu" => reader.menu = !reader.menu,
-                "count" => reader.clicks += 1,
-                "intro" | "example" | "find" => {
-                    reader.menu = false;
-                    reader.page = key;
-                }
-                k if k.starts_with("toc") => {
-                    if let Some(body) = ViewMount(reader.root).keyed(world, "body") {
-                        if let Some(id) = k.strip_prefix("toc/")
-                            && let Some(item) =
-                                ViewMount(reader.root).keyed(world, &format!("section:{id}"))
-                        {
-                            ScrollAnchor::jump(world, body, item, 12.);
-                        } else if let Some(mut scroll) = world.get_mut::<UiScroll>(body) {
-                            scroll.offset[1] = 0.;
-                        }
-                    }
+            let size = [w.width(), w.height()];
+            let mut changed = reader.size != size;
+            reader.size = size;
+            for event in events {
+                let WidgetEvent::Activated { target } = event else {
                     continue;
+                };
+                let key = world
+                    .get::<Hyperlink>(target)
+                    .map(|link| link.destination.clone())
+                    .or_else(|| world.get::<UiKey>(target).map(|key| key.0.clone()))
+                    .unwrap_or_default();
+                match key.as_str() {
+                    "menu" => reader.menu = !reader.menu,
+                    "count" => reader.clicks += 1,
+                    "intro" | "example" | "find" => {
+                        reader.menu = false;
+                        reader.page = key;
+                    }
+                    k if k.starts_with("toc") => {
+                        if let Some(body) = ViewMount(reader.root).keyed(world, "body") {
+                            if let Some(id) = k.strip_prefix("toc/")
+                                && let Some(item) =
+                                    ViewMount(reader.root).keyed(world, &format!("section:{id}"))
+                            {
+                                ScrollAnchor::jump(world, body, item, 12.);
+                            } else if let Some(mut scroll) = world.get_mut::<UiScroll>(body) {
+                                scroll.offset[1] = 0.;
+                            }
+                        }
+                        continue;
+                    }
+                    _ => continue,
                 }
-                _ => continue,
+                changed = true;
             }
-            changed = true;
-        }
-        changed
-    }
-    fn refresh(&mut self, world: &mut World) -> Result<(), bbui::widgets::WidgetTreeError> {
-        view(self).reconcile(world, self.root)?;
-        Ok(())
+            changed
+        })
     }
 }
 fn main() {
     App::new()
         .add_plugins((DefaultPlugins, BbuiPlugin))
         .add_systems(Startup, setup)
-        .add_systems(Last, drive_view::<Reader>)
+        .register_view::<Reader>()
         .run();
 }

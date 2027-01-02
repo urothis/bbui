@@ -27,20 +27,26 @@ their own actions. Move a mounted view with `move_to` and release it with `close
 A window tracks its viewport automatically. Use `ViewMount::surface` for a fixed
 viewport on a camera that the host owns.
 
-The [counter](../crates/bbui_site/examples/counter.rs) binds a typed action to each
-button and registers a Bevy component as its model. Embed `bound_view::<M>(world, model)`
-inside another tree, use `Workspace::register_view_pane`, or pass the model and
-an explicit window to `ModalDialog::show_view`. A shortcut or background system
-can choose the destination without a focused control. Each mount has local widget
-state. Reusing the model entity shares application state. BBUI reconciles changed
-models in PostUpdate and releases their mounts when the model disappears.
+The [counter](../crates/bbui_site/examples/counter.rs), website, and Assistant
+implement `ViewModel`. Register the type with `app.register_view::<M>()`, then
+use `model.bind(world, mount)` to connect it to the mounted tree. The returned
+entity identifies the model. Resources use their unique Bevy entity, while
+ordinary components support independent instances.
 
-For resource-backed hosts that process time or external streams, schedule
-`drive_view::<C>` after widgets. A `ViewController` receives scoped input, can
-request a refresh, and can update effects after the frame. See the website and
-Assistant. Lower-level systems can independently observe interactions through
-`WidgetEventReader`. Exclusive systems running multiple times in one frame can
-use `mount.read_for(world, handler)` with a named function as the reader identity.
+Each `ViewFrame` contains only its mount's input. Use `frame.actions` for typed
+action components. Resource models can use `frame.scope` to borrow their state
+alongside the world. In `Last`, BBUI processes input before refreshing changed
+views, so actions targeting a shared model are coalesced. Set `CONTINUOUS` for
+animation or streams. Return true from `update` to request an explicit refresh.
+The default refresh reconciles the declaration. The Assistant overrides it to
+patch changed messages. Removing the model releases its mounts.
+
+To share a model, embed `bound_view::<M>(world, model)` in another tree, use
+`Workspace::register_view_pane`, or pass the model and destination window to
+`ModalDialog::show_view`. Each mount keeps its own widget state.
+Independent systems can observe interactions through `WidgetEventReader`.
+Exclusive systems running repeatedly within a frame can use
+`mount.read_for(world, handler)` with a named function as the reader identity.
 
 ## Frame flow
 

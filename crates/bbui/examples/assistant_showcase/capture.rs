@@ -209,12 +209,7 @@ fn new_app() -> (App, Handle<Image>) {
             .disable::<bevy::pbr::PbrPlugin>(),
     )
     .add_plugins(BbuiPlugin)
-    .add_systems(
-        Update,
-        drive_view::<Showcase>
-            .after(UiSystems::Widgets)
-            .before(UiSystems::Render),
-    )
+    .register_view::<Showcase>()
     .init_resource::<Frames>();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::ZERO,

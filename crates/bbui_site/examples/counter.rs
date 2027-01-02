@@ -11,7 +11,6 @@ enum Action {
 }
 
 impl ViewModel for Counter {
-    type Action = Action;
     fn view(&self) -> WidgetNode {
         WidgetNode::row([
             WidgetNode::button("Add 1").with_component(Action::Add),
@@ -21,13 +20,16 @@ impl ViewModel for Counter {
         .with_gap(12.)
         .with_padding(UiEdges::all(16.))
     }
-    fn update(&mut self, action: &Action, event: &WidgetEvent) {
-        if matches!(event, WidgetEvent::Activated { .. }) {
-            self.0 = match action {
-                Action::Add => self.0 + 1,
-                Action::Reset => 0,
-            };
-        }
+    fn update(frame: ViewFrame<Self>) -> bool {
+        frame.actions::<Action>(|state, action, event| {
+            if matches!(event, WidgetEvent::Activated { .. }) {
+                state.0 = match action {
+                    Action::Add => state.0 + 1,
+                    Action::Reset => 0,
+                };
+            }
+        });
+        false
     }
 }
 
@@ -36,13 +38,10 @@ fn setup(world: &mut World) -> Result {
     let window = world
         .query_filtered::<Entity, With<PrimaryWindow>>()
         .single(world)?;
-    let model = world.spawn(Counter::default()).id();
-    ViewMount::window(
-        world,
-        WidgetTree::new(bound_view::<Counter>(world, model).ok_or("missing counter")?),
-        window,
-    )
-    .map_err(|e| format!("{e:?}"))?;
+    let counter = Counter::default();
+    let root = ViewMount::window(world, WidgetTree::new(counter.view()), window)
+        .map_err(|e| format!("{e:?}"))?;
+    counter.bind(world, root);
     Ok(())
 }
 fn main() {

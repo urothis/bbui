@@ -282,7 +282,7 @@ fn install_ui(world: &mut World, window: Entity) {
         return;
     };
     let mount = ConversationMount::new(root, &mut view, world);
-    world.insert_resource(Showcase {
+    Showcase {
         view,
         catalog,
         media,
@@ -292,7 +292,8 @@ fn install_ui(world: &mut World, window: Entity) {
         next_part: 10,
         next_run: 2,
         response_text: STREAM.into(),
-    });
+    }
+    .bind(world, ViewMount(root));
 }
 
 fn setup(world: &mut World) {
@@ -661,115 +662,120 @@ fn handle_action(showcase: &mut Showcase, action: ConversationAction, now: f64) 
     None
 }
 
-impl ViewController for Showcase {
-    fn mount(&self) -> ViewMount {
-        ViewMount(self.mount.root)
+impl ViewModel for Showcase {
+    const CONTINUOUS: bool = true;
+    fn view(&self) -> WidgetNode {
+        self.view.widget_tree(&self.catalog).root
     }
-    fn update(&mut self, world: &mut World, events: Vec<bbui_widgets::WidgetEvent>) -> bool {
-        let showcase = self;
-        if events.is_empty()
-            && showcase.active_run.is_none()
-            && !showcase.media.has_pending()
-            && !showcase.media.has_ready()
-            && !showcase.mount.needs_sync(&showcase.view, world)
-        {
-            return false;
-        }
-        let elapsed = world.resource::<Time>().elapsed_secs_f64();
-        let mut clipboard_writes = Vec::new();
-        if !events.is_empty() {
-            for event in events {
-                if let Some(action) = showcase.view.route_event(world, &event, &showcase.catalog) {
-                    if matches!(action, ConversationAction::JumpToLatest { .. }) {
-                        showcase.mount.scroll_to_latest(world);
-                    } else if let Some(text) = handle_action(showcase, action, elapsed) {
-                        clipboard_writes.push(text);
+    fn update(frame: ViewFrame<Self>) -> bool {
+        frame.scope(|showcase, world, events| {
+            if events.is_empty()
+                && showcase.active_run.is_none()
+                && !showcase.media.has_pending()
+                && !showcase.media.has_ready()
+                && !showcase.mount.needs_sync(&showcase.view, world)
+            {
+                return false;
+            }
+            let elapsed = world.resource::<Time>().elapsed_secs_f64();
+            let mut clipboard_writes = Vec::new();
+            if !events.is_empty() {
+                for event in events {
+                    if let Some(action) =
+                        showcase.view.route_event(world, &event, &showcase.catalog)
+                    {
+                        if matches!(action, ConversationAction::JumpToLatest { .. }) {
+                            showcase.mount.scroll_to_latest(world);
+                        } else if let Some(text) = handle_action(showcase, action, elapsed) {
+                            clipboard_writes.push(text);
+                        }
                     }
                 }
             }
-        }
-        for text in clipboard_writes {
-            world
-                .resource_mut::<ClipboardRequestQueue>()
-                .push(ClipboardRequest::Write(text));
-        }
-        if let Some(run) = showcase.active_run.as_mut() {
-            let run_elapsed = (elapsed - run.started_at).max(0.0);
-            if let Some(part_id) = run.reasoning_part_id
-                && !run.reasoning_finished
-            {
-                let summary_elapsed = (run_elapsed - THINKING_WAIT_SECS).max(0.0);
-                let target = stream_boundary(
-                    REASONING_SUMMARY,
-                    ((summary_elapsed / REASONING_STREAM_SECS) * REASONING_SUMMARY.len() as f64)
-                        as usize,
-                );
-                if target > run.reasoning_emitted {
-                    apply(
-                        &mut showcase.view,
-                        ConversationChange::AppendReasoningSummary {
-                            message_id: run.message_id,
-                            part_id,
-                            run_id: run.run_id,
-                            text: REASONING_SUMMARY[run.reasoning_emitted..target].to_owned(),
-                        },
-                    );
-                    run.reasoning_emitted = target;
-                }
-                if target == REASONING_SUMMARY.len() {
-                    apply(
-                        &mut showcase.view,
-                        ConversationChange::SetReasoningStatus {
-                            message_id: run.message_id,
-                            part_id,
-                            run_id: run.run_id,
-                            status: ReasoningStatus::Complete,
-                        },
-                    );
-                    run.reasoning_finished = true;
-                }
+            for text in clipboard_writes {
+                world
+                    .resource_mut::<ClipboardRequestQueue>()
+                    .push(ClipboardRequest::Write(text));
             }
-            let answer_elapsed = if run.reasoning_part_id.is_some() {
-                (run_elapsed - THINKING_WAIT_SECS - REASONING_STREAM_SECS).max(0.0)
-            } else {
-                (run_elapsed - THINKING_WAIT_SECS).max(0.0)
-            };
-            let target = stream_boundary(
-                &run.text,
-                ((answer_elapsed * run.text.len() as f64 / ANSWER_STREAM_SECS) as usize)
-                    .min(run.text.len()),
-            );
-            if target > run.emitted {
-                let change = ConversationChange::AppendText {
-                    message_id: run.message_id,
-                    part_id: run.part_id,
-                    run_id: run.run_id,
-                    text: run.text[run.emitted..target].to_owned(),
+            if let Some(run) = showcase.active_run.as_mut() {
+                let run_elapsed = (elapsed - run.started_at).max(0.0);
+                if let Some(part_id) = run.reasoning_part_id
+                    && !run.reasoning_finished
+                {
+                    let summary_elapsed = (run_elapsed - THINKING_WAIT_SECS).max(0.0);
+                    let target = stream_boundary(
+                        REASONING_SUMMARY,
+                        ((summary_elapsed / REASONING_STREAM_SECS) * REASONING_SUMMARY.len() as f64)
+                            as usize,
+                    );
+                    if target > run.reasoning_emitted {
+                        apply(
+                            &mut showcase.view,
+                            ConversationChange::AppendReasoningSummary {
+                                message_id: run.message_id,
+                                part_id,
+                                run_id: run.run_id,
+                                text: REASONING_SUMMARY[run.reasoning_emitted..target].to_owned(),
+                            },
+                        );
+                        run.reasoning_emitted = target;
+                    }
+                    if target == REASONING_SUMMARY.len() {
+                        apply(
+                            &mut showcase.view,
+                            ConversationChange::SetReasoningStatus {
+                                message_id: run.message_id,
+                                part_id,
+                                run_id: run.run_id,
+                                status: ReasoningStatus::Complete,
+                            },
+                        );
+                        run.reasoning_finished = true;
+                    }
+                }
+                let answer_elapsed = if run.reasoning_part_id.is_some() {
+                    (run_elapsed - THINKING_WAIT_SECS - REASONING_STREAM_SECS).max(0.0)
+                } else {
+                    (run_elapsed - THINKING_WAIT_SECS).max(0.0)
                 };
-                run.emitted = target;
-                apply(&mut showcase.view, change);
-            }
-            if target == run.text.len() {
-                let message_id = run.message_id;
-                let run_id = run.run_id;
-                showcase.active_run = None;
-                apply(
-                    &mut showcase.view,
-                    ConversationChange::SetStatus {
-                        message_id,
-                        run_id: Some(run_id),
-                        status: MessageStatus::Complete,
-                    },
+                let target = stream_boundary(
+                    &run.text,
+                    ((answer_elapsed * run.text.len() as f64 / ANSWER_STREAM_SECS) as usize)
+                        .min(run.text.len()),
                 );
+                if target > run.emitted {
+                    let change = ConversationChange::AppendText {
+                        message_id: run.message_id,
+                        part_id: run.part_id,
+                        run_id: run.run_id,
+                        text: run.text[run.emitted..target].to_owned(),
+                    };
+                    run.emitted = target;
+                    apply(&mut showcase.view, change);
+                }
+                if target == run.text.len() {
+                    let message_id = run.message_id;
+                    let run_id = run.run_id;
+                    showcase.active_run = None;
+                    apply(
+                        &mut showcase.view,
+                        ConversationChange::SetStatus {
+                            message_id,
+                            run_id: Some(run_id),
+                            status: MessageStatus::Complete,
+                        },
+                    );
+                }
             }
-        }
 
-        true
+            true
+        })
     }
-    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
-        self.mount
-            .sync(&mut self.view, &self.catalog, &mut self.media, world)?;
-        Ok(())
+    fn refresh(frame: ViewFrame<Self>) -> Result<(), bbui_widgets::WidgetTreeError> {
+        frame.scope(|s, world, _| {
+            s.mount.sync(&mut s.view, &s.catalog, &mut s.media, world)?;
+            Ok(())
+        })
     }
 }
 fn resize_viewport(
@@ -800,11 +806,11 @@ fn main() {
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (resize_viewport, drive_view::<Showcase>)
-                .chain()
+            resize_viewport
                 .after(UiSystems::Widgets)
                 .before(UiSystems::Render),
         )
+        .register_view::<Showcase>()
         .run();
 }
 

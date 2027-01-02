@@ -27,6 +27,7 @@ const CAPTURE_FRAMES_ENV: &str = "BBUI_EVA_CAPTURE_DIR";
 
 #[derive(Resource)]
 struct ConsoleHost {
+    #[cfg(test)]
     root: Entity,
     digits: Entity,
     kind: ThemeKind,
@@ -110,13 +111,15 @@ fn install_ui(world: &mut World, window: Entity, kind: ThemeKind) {
         eprintln!("countdown console digits were not mounted");
         return;
     };
-    world.insert_resource(ConsoleHost {
+    ConsoleHost {
+        #[cfg(test)]
         root,
         digits,
         kind,
         options,
         fractional_centiseconds: 0.0,
-    });
+    }
+    .bind(world, ViewMount(root));
 }
 
 fn tempo_rate(tempo: CountdownTempo) -> f32 {
@@ -129,83 +132,80 @@ fn tempo_rate(tempo: CountdownTempo) -> f32 {
     }
 }
 
-impl ViewController for ConsoleHost {
-    fn mount(&self) -> ViewMount {
-        ViewMount(self.root)
+impl ViewModel for ConsoleHost {
+    const CONTINUOUS: bool = true;
+    fn view(&self) -> WidgetNode {
+        gallery(self.kind, &self.options)
     }
-    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool {
-        let host = self;
-        let elapsed_seconds = world.resource::<Time>().delta_secs_f64();
-        let before = (host.options.reading, host.options.tempo);
-        for event in events {
-            let target = match &event {
-                WidgetEvent::Activated { target } | WidgetEvent::ValueChanged { target, .. } => {
-                    *target
-                }
-                _ => continue,
-            };
-            let Some(key) = world.get::<UiKey>(target).map(|key| key.0.as_str()) else {
-                continue;
-            };
-            match (key, event) {
-                (
-                    "countdown-tempo",
-                    WidgetEvent::ValueChanged {
-                        after: WidgetValue::Option(Some(index)),
-                        ..
-                    },
-                ) => {
-                    if let Some(tempo) = CountdownTempo::from_index(index) {
-                        host.options.tempo = tempo;
+    fn update(frame: ViewFrame<Self>) -> bool {
+        frame.scope(|host, world, events| {
+            let elapsed_seconds = world.resource::<Time>().delta_secs_f64();
+            let before = (host.options.reading, host.options.tempo);
+            for event in events {
+                let target = match &event {
+                    WidgetEvent::Activated { target }
+                    | WidgetEvent::ValueChanged { target, .. } => *target,
+                    _ => continue,
+                };
+                let Some(key) = world.get::<UiKey>(target).map(|key| key.0.as_str()) else {
+                    continue;
+                };
+                match (key, event) {
+                    (
+                        "countdown-tempo",
+                        WidgetEvent::ValueChanged {
+                            after: WidgetValue::Option(Some(index)),
+                            ..
+                        },
+                    ) => {
+                        if let Some(tempo) = CountdownTempo::from_index(index) {
+                            host.options.tempo = tempo;
+                        }
                     }
+                    ("countdown-power-internal", WidgetEvent::Activated { .. }) => {
+                        host.options.reading.power = CountdownPower::Internal
+                    }
+                    ("countdown-power-external", WidgetEvent::Activated { .. }) => {
+                        host.options.reading.power = CountdownPower::External
+                    }
+                    _ => {}
                 }
-                ("countdown-power-internal", WidgetEvent::Activated { .. }) => {
-                    host.options.reading.power = CountdownPower::Internal
-                }
-                ("countdown-power-external", WidgetEvent::Activated { .. }) => {
-                    host.options.reading.power = CountdownPower::External
-                }
-                _ => {}
             }
-        }
-        if host.options.reading.power != CountdownPower::Off
-            && host.options.tempo != CountdownTempo::Stop
-            && host.options.reading.remaining_centiseconds > 0
-            && elapsed_seconds > 0.0
-        {
-            let consumed = elapsed_seconds * f64::from(tempo_rate(host.options.tempo)) * 100.0
-                + host.fractional_centiseconds;
-            let whole = consumed.floor() as u64;
-            host.fractional_centiseconds = consumed.fract();
-            host.options.reading.remaining_centiseconds = host
-                .options
-                .reading
-                .remaining_centiseconds
-                .saturating_sub(whole);
-        }
-        if before == (host.options.reading, host.options.tempo) {
-            return false;
-        }
-        if before.0.power != host.options.reading.power || before.1 != host.options.tempo {
-            return true;
-        }
-        let masks = telemetry::seven_segment_masks(host.options.reading);
-        if let Some(mut display) = world.get_mut::<telemetry::SevenSegmentReadout>(host.digits)
-            && display.masks != masks
-        {
-            display.masks = masks;
-        }
-        if let Some(mut name) = world.get_mut::<UiAccessibleName>(host.digits) {
-            let value = host.options.reading.display_value();
-            if name.0 != value {
-                name.0 = value;
+            if host.options.reading.power != CountdownPower::Off
+                && host.options.tempo != CountdownTempo::Stop
+                && host.options.reading.remaining_centiseconds > 0
+                && elapsed_seconds > 0.0
+            {
+                let consumed = elapsed_seconds * f64::from(tempo_rate(host.options.tempo)) * 100.0
+                    + host.fractional_centiseconds;
+                let whole = consumed.floor() as u64;
+                host.fractional_centiseconds = consumed.fract();
+                host.options.reading.remaining_centiseconds = host
+                    .options
+                    .reading
+                    .remaining_centiseconds
+                    .saturating_sub(whole);
             }
-        }
-        false
-    }
-    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
-        WidgetTree::new(gallery(self.kind, &self.options)).reconcile(world, self.root)?;
-        Ok(())
+            if before == (host.options.reading, host.options.tempo) {
+                return false;
+            }
+            if before.0.power != host.options.reading.power || before.1 != host.options.tempo {
+                return true;
+            }
+            let masks = telemetry::seven_segment_masks(host.options.reading);
+            if let Some(mut display) = world.get_mut::<telemetry::SevenSegmentReadout>(host.digits)
+                && display.masks != masks
+            {
+                display.masks = masks;
+            }
+            if let Some(mut name) = world.get_mut::<UiAccessibleName>(host.digits) {
+                let value = host.options.reading.display_value();
+                if name.0 != value {
+                    name.0 = value;
+                }
+            }
+            false
+        })
     }
 }
 
@@ -231,7 +231,7 @@ fn main() {
         }))
         .add_plugins((BbuiPlugin, bbui_eva::EvaPlugin))
         .add_systems(Startup, setup)
-        .add_systems(Update, drive_view::<ConsoleHost>.after(UiSystems::Widgets))
+        .register_view::<ConsoleHost>()
         .run();
 }
 
@@ -380,7 +380,7 @@ fn tempo_radio_options_keep_nonzero_hit_widths() {
 #[test]
 fn host_clock_preserves_centiseconds_and_stops_without_rebuilding() {
     let (mut app, _) = capture::new_app(ThemeKind::Dark);
-    app.add_systems(Update, drive_view::<ConsoleHost>.after(UiSystems::Widgets));
+    app.register_view::<ConsoleHost>();
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         std::time::Duration::from_micros(16_667),
     ));

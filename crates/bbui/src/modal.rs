@@ -821,23 +821,25 @@ mod tests {
 
     #[test]
     fn model_survives_dialog_and_updates_its_second_host() {
-        use crate::views::{ViewAppExt, ViewModel, ViewMount, bound_view};
+        use crate::views::{ViewAppExt, ViewFrame, ViewModel, ViewMount, bound_view};
         #[derive(Component, Debug, PartialEq)]
         struct State(u32);
         #[derive(Component, Debug, PartialEq, Clone)]
         struct Increment;
         impl ViewModel for State {
-            type Action = Increment;
             fn view(&self) -> WidgetNode {
                 WidgetNode::column([
                     WidgetNode::button("Increment").with_component(Increment),
                     WidgetNode::label(self.0.to_string()).with_key("display"),
                 ])
             }
-            fn update(&mut self, _: &Increment, event: &WidgetEvent) {
-                if matches!(event, WidgetEvent::Activated { .. }) {
-                    self.0 += 1
-                }
+            fn update(frame: ViewFrame<Self>) -> bool {
+                frame.actions::<Increment>(|state, _, event| {
+                    if matches!(event, WidgetEvent::Activated { .. }) {
+                        state.0 += 1
+                    }
+                });
+                false
             }
         }
         let (mut app, window, _) = app();

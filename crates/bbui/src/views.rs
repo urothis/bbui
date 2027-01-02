@@ -1,57 +1,105 @@
-//! Bind application components to retained views.
-use bbui_core::UiSystems;
+//! One lifecycle for Bevy component models, including resources.
 pub use bbui_widgets::{ViewMount, ViewRoot};
-use bbui_widgets::{WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree};
+use bbui_widgets::{WidgetEvent, WidgetEventQueue, WidgetNode, WidgetTree, WidgetTreeError};
 use bevy::prelude::*;
-
-/// A host that also runs a frame loop (e.g. streaming media or window resize).
-/// Use as a Bevy system with `drive_view::<MyController>`. Its resource is
-/// application-owned and may survive closing or replacing the mounted tree.
-pub trait ViewController: Resource<Mutability = bevy::ecs::component::Mutable> {
-    fn mount(&self) -> ViewMount;
-    /// Return true to request one refresh after processing this frame's input.
-    fn update(&mut self, world: &mut World, events: Vec<WidgetEvent>) -> bool;
-    fn refresh(&mut self, world: &mut World) -> Result<(), bbui_widgets::WidgetTreeError>;
-    fn after_frame(&mut self, _world: &mut World) {}
-}
-
-/// Dispatch only events owned by this controller. External resource writes
-/// invalidate the view even when the frame itself has no interaction.
-pub fn drive_view<C: ViewController>(world: &mut World) {
-    let Some(controller) = world.get_resource::<C>() else {
-        return;
-    };
-    let mount = controller.mount();
-    if world.get::<ViewRoot>(mount.0).is_none() {
-        return;
-    }
-    let events = mount.events(world);
-    world.resource_scope(|world, mut state: Mut<C>| {
-        let external = state.is_changed();
-        let controller = state.bypass_change_detection();
-        let refresh = controller.update(world, events);
-        if world.get::<ViewRoot>(mount.0).is_none() {
-            return;
-        }
-        if (external || refresh)
-            && let Err(err) = controller.refresh(world)
-        {
-            error!("Mounted view {:?} failed to refresh: {err:?}", mount.0);
-            return;
-        }
-        controller.after_frame(world);
-    });
-}
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub(crate) struct ModalBody(pub(crate) Entity);
 
-/// Bind a typed application action to a node. The original event preserves edit phases.
-pub trait ViewModel: Component<Mutability = bevy::ecs::component::Mutable> {
-    type Action: Component + Clone + PartialEq + std::fmt::Debug;
-    fn view(&self) -> WidgetNode;
-    fn update(&mut self, action: &Self::Action, event: &WidgetEvent);
+/// Input to a mounted model. The same model can back several independent roots.
+pub struct ViewFrame<'w, M> {
+    pub world: &'w mut World,
+    pub model: Entity,
+    pub mount: ViewMount,
+    pub events: Vec<WidgetEvent>,
+    marker: std::marker::PhantomData<fn() -> M>,
 }
+
+impl<'w, M: ViewModel> ViewFrame<'w, M> {
+    fn new(
+        world: &'w mut World,
+        model: Entity,
+        mount: ViewMount,
+        events: Vec<WidgetEvent>,
+    ) -> Self {
+        Self {
+            world,
+            model,
+            mount,
+            events,
+            marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Dispatch the typed tags attached to controls in this mount only.
+    pub fn actions<A: Component + Clone>(self, mut apply: impl FnMut(&mut M, &A, &WidgetEvent)) {
+        for event in &self.events {
+            event.for_each_target(|target| {
+                if let Some(tag) = self.world.get::<A>(target).cloned()
+                    && let Some(mut state) = self.world.get_mut::<M>(self.model)
+                {
+                    apply(&mut state, &tag, event);
+                }
+            });
+        }
+    }
+}
+
+impl<M: ViewModel + Resource> ViewFrame<'_, M> {
+    /// Borrow a resource model alongside its world. Internal animation state
+    /// can advance without invalidating the tree. Return true to rebuild it.
+    pub fn scope<R>(self, f: impl FnOnce(&mut M, &mut World, Vec<WidgetEvent>) -> R) -> R {
+        self.world.resource_scope(|world, mut state: Mut<M>| {
+            f(state.bypass_change_detection(), world, self.events)
+        })
+    }
+}
+
+pub trait ViewModel: Sized + Component<Mutability = bevy::ecs::component::Mutable> {
+    /// Bind this model to a mounted root. Bevy resources reuse their unique
+    /// entity. Use the returned entity with bound_view to share this model.
+    fn bind(self, world: &mut World, mount: ViewMount) -> Entity {
+        let model = if let Some(id) = world
+            .component_id::<Self>()
+            .and_then(|id| world.resource_entities().get(id))
+        {
+            world.entity_mut(id).insert(self);
+            id
+        } else {
+            world.spawn(self).id()
+        };
+        world
+            .entity_mut(mount.0)
+            .insert(ModelBinding::<Self>(model, std::marker::PhantomData));
+        model
+    }
+    /// Opt into frame callbacks for time, resize or external streams.
+    const CONTINUOUS: bool = false;
+    fn view(&self) -> WidgetNode;
+    /// Component writes invalidate automatically. Return true for explicit invalidation.
+    fn update(frame: ViewFrame<Self>) -> bool;
+    fn refresh(frame: ViewFrame<Self>) -> Result<(), WidgetTreeError> {
+        let root = frame.mount.0;
+        let Some(state) = frame.world.get::<Self>(frame.model) else {
+            return Ok(());
+        };
+        let mut body = state.view();
+        if let Some(modal) = frame.world.get::<ModalBody>(root).cloned() {
+            body = body.with_component(modal);
+            crate::modal::raise_modal_content(&mut body);
+        }
+        // A nested declaration owns its attachments. Direct mounts keep their
+        // binding on the entity, outside the declaration being reconciled.
+        if frame.world.get::<DeclaredBinding>(root).is_some() {
+            body = attach::<Self>(body, frame.model);
+        }
+        WidgetTree::new(body).reconcile(frame.world, root)?;
+        Ok(())
+    }
+    fn after_frame(_frame: ViewFrame<Self>) {}
+}
+#[derive(Component, Clone, Debug, PartialEq)]
+struct DeclaredBinding;
 #[derive(Component)]
 struct ModelBinding<M: ViewModel>(Entity, std::marker::PhantomData<fn() -> M>);
 impl<M: ViewModel> std::fmt::Debug for ModelBinding<M> {
@@ -70,92 +118,92 @@ impl<M: ViewModel> Clone for ModelBinding<M> {
     }
 }
 
-pub fn bound_view<M: ViewModel>(world: &World, model: Entity) -> Option<WidgetNode> {
-    Some(
-        world
-            .get::<M>(model)?
-            .view()
-            .with_component(ViewRoot)
-            .with_component(ModelBinding::<M>(model, std::marker::PhantomData)),
-    )
+fn attach<M: ViewModel>(body: WidgetNode, model: Entity) -> WidgetNode {
+    body.with_component(ViewRoot)
+        .with_component(DeclaredBinding)
+        .with_component(ModelBinding::<M>(model, std::marker::PhantomData))
 }
-
+pub fn bound_view<M: ViewModel>(world: &World, model: Entity) -> Option<WidgetNode> {
+    Some(attach::<M>(world.get::<M>(model)?.view(), model))
+}
 pub trait ViewAppExt {
     fn register_view<M: ViewModel>(&mut self) -> &mut Self;
 }
 impl ViewAppExt for App {
     fn register_view<M: ViewModel>(&mut self) -> &mut Self {
-        self.add_systems(
-            Update,
-            dispatch::<M>
-                .after(UiSystems::Widgets)
-                .before(UiSystems::Render),
-        )
-        .add_systems(PostUpdate, sync::<M>)
+        self.add_systems(Last, run::<M>)
     }
 }
 
-fn dispatch<M: ViewModel>(world: &mut World) {
-    let mut actions = Vec::new();
-    for event in &world.resource::<WidgetEventQueue>().0 {
-        event.for_each_target(|target| {
-            if let Some(action) = world.get::<M::Action>(target)
-                && let Some(root) = ViewMount::owner(world, target)
-                && let Some(binding) = world.get::<ModelBinding<M>>(root.0)
-                && let Some(local) = event.scoped(|e| e == target)
-            {
-                actions.push((binding.0, action.clone(), local));
-            }
-        });
+fn run<M: ViewModel>(
+    world: &mut World,
+    roots: &mut QueryState<(Entity, &ModelBinding<M>)>,
+    mut work: Local<Vec<(Entity, Entity)>>,
+) {
+    work.clear();
+    let input = !world.resource::<WidgetEventQueue>().is_empty();
+    for (root, binding) in roots.iter(world) {
+        work.push((root, binding.0));
     }
-    for (model, action, event) in actions {
-        if let Some(mut state) = world.get_mut::<M>(model) {
-            state.update(&action, &event)
+    if input || M::CONTINUOUS {
+        for &(root, model) in work.iter() {
+            if world.get::<M>(model).is_none()
+                || world
+                    .get::<ModelBinding<M>>(root)
+                    .is_none_or(|binding| binding.0 != model)
+            {
+                continue;
+            }
+            let mount = ViewMount(root);
+            let events = if input {
+                mount.events(world)
+            } else {
+                Vec::new()
+            };
+            if (M::CONTINUOUS || !events.is_empty())
+                && M::update(ViewFrame::new(world, model, mount, events))
+                && let Some(mut state) = world.get_mut::<M>(model)
+            {
+                state.set_changed();
+            }
         }
     }
-}
-fn sync<M: ViewModel>(
-    roots: Query<(Entity, Ref<ModelBinding<M>>)>,
-    models: Query<Ref<M>>,
-    mut commands: Commands,
-) {
-    for (root, binding) in &roots {
-        let Ok(state) = models.get(binding.0) else {
-            commands.queue(move |world: &mut World| {
-                if let Some(ModalBody(window)) = world.get::<ModalBody>(root).cloned() {
-                    crate::modal::dismiss_dialog(world, window);
-                } else {
-                    ViewMount(root).close(world);
-                }
-            });
+    for &(root, model) in work.iter() {
+        let mount = ViewMount(root);
+        let Some(binding) = world
+            .get_entity(root)
+            .ok()
+            .and_then(|e| e.get_ref::<ModelBinding<M>>())
+        else {
             continue;
         };
-        if !state.is_changed() && !binding.is_changed() {
+        if binding.0 != model {
             continue;
         }
-        let mut body = state
-            .view()
-            .with_component(ViewRoot)
-            .with_component((*binding).clone());
-        let model = binding.0;
-        commands.queue(move |world: &mut World| {
-            if world
+        let Some(state) = world.get_entity(model).ok().and_then(|e| e.get_ref::<M>()) else {
+            if let Some(ModalBody(window)) = world.get::<ModalBody>(root).cloned() {
+                crate::modal::dismiss_dialog(world, window);
+            } else {
+                mount.close(world);
+            }
+            continue;
+        };
+        if (binding.is_changed() || state.is_changed())
+            && let Err(error) = M::refresh(ViewFrame::new(world, model, mount, Vec::new()))
+        {
+            error!("View reconciliation failed for {root:?}: {error:?}");
+            continue;
+        }
+        if M::CONTINUOUS
+            && world
                 .get::<ModelBinding<M>>(root)
-                .is_none_or(|current| current.0 != model)
-            {
-                return;
-            }
-            if let Some(modal) = world.get::<ModalBody>(root).cloned() {
-                body = body.with_component(modal);
-                crate::modal::raise_modal_content(&mut body);
-            }
-            if let Err(e) = WidgetTree::new(body).reconcile(world, root) {
-                error!("View reconciliation failed for {root:?}: {e:?}");
-            }
-        });
+                .is_some_and(|b| b.0 == model)
+            && world.get::<M>(model).is_some()
+        {
+            M::after_frame(ViewFrame::new(world, model, mount, Vec::new()));
+        }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,7 +214,6 @@ mod tests {
     #[derive(Component, Debug, PartialEq)]
     struct Count(usize);
     impl ViewModel for Count {
-        type Action = Add;
         fn view(&self) -> WidgetNode {
             BUILDS.fetch_add(1, Ordering::Relaxed);
             WidgetNode::row([
@@ -174,10 +221,13 @@ mod tests {
                 WidgetNode::label(self.0.to_string()).with_key("value"),
             ])
         }
-        fn update(&mut self, _: &Add, event: &WidgetEvent) {
-            if matches!(event, WidgetEvent::Activated { .. }) {
-                self.0 += 1
-            }
+        fn update(frame: ViewFrame<Self>) -> bool {
+            frame.actions::<Add>(|state, _, event| {
+                if matches!(event, WidgetEvent::Activated { .. }) {
+                    state.0 += 1
+                }
+            });
+            false
         }
     }
     fn mount(world: &mut World, model: Entity) -> ViewMount {
@@ -185,29 +235,30 @@ mod tests {
         ViewMount::mount(world, tree, None).unwrap()
     }
     #[test]
-    fn view_controller_refreshes_for_external_changes_once_and_ignores_other_owners() {
+    fn resource_model_refreshes_for_external_changes_once_and_ignores_other_owners() {
         #[derive(Resource)]
         struct State {
-            root: ViewMount,
             refreshes: usize,
             value: u32,
         }
-        impl ViewController for State {
-            fn mount(&self) -> ViewMount {
-                self.root
+        impl ViewModel for State {
+            fn view(&self) -> WidgetNode {
+                WidgetNode::column([WidgetNode::button("Press").with_key("button")])
             }
-            fn update(&mut self, _: &mut World, events: Vec<WidgetEvent>) -> bool {
-                self.value += events.len() as u32;
-                !events.is_empty()
+            fn update(frame: ViewFrame<Self>) -> bool {
+                frame.scope(|state, _, events| {
+                    state.value += events.len() as u32;
+                    !events.is_empty()
+                })
             }
-            fn refresh(&mut self, _: &mut World) -> Result<(), bbui_widgets::WidgetTreeError> {
-                self.refreshes += 1;
+            fn refresh(frame: ViewFrame<Self>) -> Result<(), WidgetTreeError> {
+                frame.scope(|state, _, _| state.refreshes += 1);
                 Ok(())
             }
         }
         let mut app = App::new();
         app.add_plugins(bbui_widgets::WidgetPlugin)
-            .add_systems(Last, drive_view::<State>);
+            .register_view::<State>();
         let w = app.world_mut();
         let tree = WidgetTree::new(WidgetNode::column([
             WidgetNode::button("Press").with_key("button")
@@ -216,11 +267,20 @@ mod tests {
         let child = ViewMount::mount(w, tree, Some(root.0)).unwrap();
         let target = root.keyed(w, "button").unwrap();
         let other = child.keyed(w, "button").unwrap();
-        w.insert_resource(State {
-            root,
+        let model = State {
             refreshes: 0,
             value: 0,
-        });
+        }
+        .bind(w, root);
+        assert_eq!(w.resource_entity::<State>(), Some(model));
+        assert_eq!(
+            State {
+                refreshes: 0,
+                value: 0
+            }
+            .bind(w, root),
+            model
+        );
         app.update();
         let before = app.world().resource::<State>().refreshes;
         app.update();

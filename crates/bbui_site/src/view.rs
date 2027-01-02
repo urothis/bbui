@@ -304,18 +304,8 @@ fn home(s: &Site, c: &Skin, w: f32) -> Vec<N> {
     nodes.push(prose("BBUI draws this entire window, including the examples and code blocks. Search with Ctrl K or Cmd K.",c.muted));
     nodes
 }
-pub fn tree(s: &mut Site) -> WidgetTree {
-    let c = Skin::new(s.light);
-    let w = s.size.x;
-    let mut shell = AppShell::new(w, s.size.y);
-    if !s.current().is_empty() || !s.query.is_empty() || shell.drawer.collapsed(w) {
-        shell = shell.navigation(sidebar(s, &c));
-    }
-    let small = shell.drawer.collapsed(w);
-    shell.drawer.open = s.drawer && s.query.is_empty();
-    let mobile = w < 570.;
-    let outline = !s.current().is_empty() && s.query.is_empty();
-    let landing = s.current().is_empty() && s.query.is_empty() && !s.drawer;
+fn content_size(s: &Site, shell: &AppShell, outline: bool, landing: bool) -> (f32, f32, f32) {
+    let mobile = s.size.x < 570.;
     let pad = if mobile {
         16.
     } else if landing {
@@ -330,6 +320,28 @@ pub fn tree(s: &mut Site) -> WidgetTree {
         _ => 960.,
     };
     let content = available.min(limit);
+    (pad, content, available)
+}
+pub fn prepare(s: &mut Site) {
+    if s.current() == "assistant" {
+        let shell = AppShell::new(s.size.x, s.size.y).navigation(sidebar(s, &Skin::new(s.light)));
+        let (_, width, _) = content_size(s, &shell, true, false);
+        s.chat.set_viewport_width(width - 28.);
+    }
+}
+pub fn tree(s: &Site) -> WidgetTree {
+    let c = Skin::new(s.light);
+    let w = s.size.x;
+    let mut shell = AppShell::new(w, s.size.y);
+    if !s.current().is_empty() || !s.query.is_empty() || shell.drawer.collapsed(w) {
+        shell = shell.navigation(sidebar(s, &c));
+    }
+    let small = shell.drawer.collapsed(w);
+    shell.drawer.open = s.drawer && s.query.is_empty();
+    let mobile = w < 570.;
+    let outline = !s.current().is_empty() && s.query.is_empty();
+    let landing = s.current().is_empty() && s.query.is_empty() && !s.drawer;
+    let (pad, content, available) = content_size(s, &shell, outline, landing);
     let gutter = pad + (available - content) * 0.5;
     let github = N::icon_button("", "BBUI on GitHub")
         .with_key("url:https://github.com/urothis/bbui")
@@ -455,9 +467,6 @@ pub fn tree(s: &mut Site) -> WidgetTree {
     } else if s.current().is_empty() {
         home(s, &c, content)
     } else if let Some(p) = current {
-        if p.path == "assistant" {
-            s.chat.set_viewport_width(content - 28.);
-        }
         document::render(p, s, &c, content, &mut headings)
     } else {
         vec![text("Page not found", 26., c.fg), c.link("Go home", "")]

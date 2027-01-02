@@ -42,7 +42,7 @@ pub fn link(path: &str, url: &str) -> String {
     )
 }
 
-pub fn render(p: &catalog::Page, s: &mut Site, c: &Skin, w: f32, toc: &mut Vec<Heading>) -> Vec<N> {
+pub fn render(p: &catalog::Page, s: &Site, c: &Skin, w: f32, toc: &mut Vec<Heading>) -> Vec<N> {
     let mut out = vec![
         text(p.section, 12., c.accent),
         text(p.title, if w < 490. { 27. } else { 38. }, c.fg),
