@@ -269,7 +269,7 @@ pub(super) fn update(world: &mut World) -> Result {
     let seconds = world.resource::<Time>().delta_secs();
     let reduced = world.get_resource::<UiReducedMotion>().is_some_and(|r| r.0);
     let mut dirty = false;
-    for event in ViewMount(world.resource::<PanelRoot>().0).events(world) {
+    for event in ViewMount(world.resource::<PanelRoot>().0).read_for(world, update) {
         if let WidgetEvent::Activated { target } = event
             && let Some(cmd) = world.get::<Command>(target).cloned()
         {

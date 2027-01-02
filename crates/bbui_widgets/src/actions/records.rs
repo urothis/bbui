@@ -486,6 +486,36 @@ impl WidgetEvent {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EventCursor {
+    generation: u64,
+    offset: usize,
+}
+impl EventCursor {
+    pub(crate) fn unread<'a>(&mut self, queue: &'a WidgetEventQueue) -> &'a [WidgetEvent] {
+        if self.generation != queue.generation() || self.offset > queue.0.len() {
+            self.generation = queue.generation();
+            self.offset = 0;
+        }
+        let start = self.offset;
+        self.offset = queue.0.len();
+        &queue.0[start..]
+    }
+}
+
+/// Independent per-system reader. This also supports schedules run more
+/// than once within a frame and standalone hosts without the widget plugin.
+#[derive(bevy_ecs::system::SystemParam)]
+pub struct WidgetEventReader<'w, 's> {
+    events: Res<'w, WidgetEventQueue>,
+    cursor: bevy_ecs::prelude::Local<'s, EventCursor>,
+}
+impl WidgetEventReader<'_, '_> {
+    pub fn read(&mut self) -> impl Iterator<Item = WidgetEvent> + '_ {
+        self.cursor.unread(&self.events).iter().cloned()
+    }
+}
+
 impl WidgetEventQueue {
     pub(super) fn retire(&mut self, count: usize) {
         self.0.drain(..count.min(self.0.len()));

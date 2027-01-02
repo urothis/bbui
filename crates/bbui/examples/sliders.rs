@@ -3,7 +3,7 @@
 //! Demonstrates reusable, range-bounded Slider models declared through `bbui!`.
 
 use bbui::prelude::*;
-use bbui::widgets::{Slider, WidgetEventQueue};
+use bbui::widgets::Slider;
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -58,7 +58,7 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(events: Res<WidgetEventQueue>) {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
     for event in events.read() {
         info!("widget event: {event:?}");
     }

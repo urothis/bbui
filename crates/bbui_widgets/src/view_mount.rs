@@ -8,7 +8,37 @@ pub struct ViewRoot;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ViewMount(pub Entity);
 
+#[derive(Component, Default)]
+struct Readers(std::collections::HashMap<std::any::TypeId, crate::actions::EventCursor>);
+
 impl ViewMount {
+    /// For exclusive systems which can run repeatedly between schedule updates.
+    /// Each named handler has its own position, released with the mount.
+    pub fn read_for<F: 'static>(self, world: &mut World, _handler: F) -> Vec<WidgetEvent> {
+        if world.get::<ViewRoot>(self.0).is_none() {
+            return Vec::new();
+        }
+        let id = std::any::TypeId::of::<F>();
+        let mut cursor = world
+            .get::<Readers>(self.0)
+            .and_then(|readers| readers.0.get(&id))
+            .copied()
+            .unwrap_or_default();
+        let events = cursor
+            .unread(world.resource::<WidgetEventQueue>())
+            .iter()
+            .filter_map(|event| event.scoped(|target| Self::owner(world, target) == Some(self)))
+            .collect();
+        world
+            .entity_mut(self.0)
+            .entry::<Readers>()
+            .or_default()
+            .get_mut()
+            .0
+            .insert(id, cursor);
+        events
+    }
+
     /// Attach a tree to a window. Window layout synchronization tracks subsequent resizes.
     pub fn window(
         world: &mut World,

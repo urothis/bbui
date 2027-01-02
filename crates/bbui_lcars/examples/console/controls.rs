@@ -133,7 +133,7 @@ pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
 }
 
 pub(super) fn feedback(world: &mut World) -> Result {
-    let events = ViewMount(world.resource::<PanelRoot>().0).events(world);
+    let events = ViewMount(world.resource::<PanelRoot>().0).read_for(world, feedback);
     let message = events.iter().rev().find_map(|event| match event {
         WidgetEvent::Activated { target } => Some(format!(
             "COMMAND   /   {}",

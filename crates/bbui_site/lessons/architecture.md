@@ -29,5 +29,5 @@ app.add_systems(Update, handle_ui.after(UiSystems::Widgets));
 ```
 
 ```bbui-detail
-Why ordering matters|Read events after the widget systems produce them. Keep one owner for draining the queue and pass application actions to other systems.
+Why ordering matters|Read events after the widget systems produce them. Each WidgetEventReader has its own position. Reading a click in one system leaves it available to other systems.
 ```

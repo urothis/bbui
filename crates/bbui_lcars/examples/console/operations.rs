@@ -210,7 +210,7 @@ pub(super) fn update(world: &mut World) -> Result {
     } else {
         state.pages
     };
-    for event in ViewMount(world.resource::<PanelRoot>().0).events(world) {
+    for event in ViewMount(world.resource::<PanelRoot>().0).read_for(world, update) {
         match event {
             WidgetEvent::Activated { target } => {
                 if let Some(step) = world.get::<PageStep>(target) {

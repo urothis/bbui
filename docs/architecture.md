@@ -1,6 +1,6 @@
 # Architecture
 
-`bbui` is the application-facing Bevy plugin and prelude. Install `BbuiPlugin`, mount a `WidgetTree` below a `UiLayoutRoot`, and read `WidgetEventQueue` after `UiSystems::Widgets`. The [getting-started guide](getting-started.md) has a complete host setup.
+`bbui` is the application-facing Bevy plugin and prelude. Install `BbuiPlugin`, mount a `WidgetTree` below a `UiLayoutRoot`, and use `WidgetEventReader` after `UiSystems::Widgets`. The [getting-started guide](getting-started.md) has a complete host setup.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -14,6 +14,33 @@
 | `bbui_render` | GPU draw data, Bevy UI entities, image ownership, and world surfaces |
 | `bbui_media` | Raster, SVG, animated image, and video decoding |
 | `bbui_macros` | `bbui!` declaration macro |
+
+## Mounted views
+
+Use `BbuiPlugin` for defaults or configure the same resources with
+`BbuiPlugin.configure().with_theme(theme).with_scroll_physics(physics).with_world_input(false)`.
+Motion inherits the closest semantic theme. Reduced motion applies across all scopes.
+
+Every tree mounted with `WidgetTree::spawn` establishes a view boundary.
+`ViewMount(root)` scopes key lookup and events to that boundary. Nested mounts keep
+their own actions. Move a mounted view with `move_to` and release it with `close`.
+A window tracks its viewport automatically. Use `ViewMount::surface` for a fixed
+viewport on a camera that the host owns.
+
+The [counter](../crates/bbui_site/examples/counter.rs) binds a typed action to each
+button and registers a Bevy component as its model. Embed `bound_view::<M>(world, model)`
+inside another tree, use `Workspace::register_view_pane`, or pass the model and
+an explicit window to `ModalDialog::show_view`. A shortcut or background system
+can choose the destination without a focused control. Each mount has local widget
+state. Reusing the model entity shares application state. BBUI reconciles changed
+models in PostUpdate and releases their mounts when the model disappears.
+
+For resource-backed hosts that process time or external streams, schedule
+`drive_view::<C>` after widgets. A `ViewController` receives scoped input, can
+request a refresh, and can update effects after the frame. See the website and
+Assistant. Lower-level systems can independently observe interactions through
+`WidgetEventReader`. Exclusive systems running multiple times in one frame can
+use `mount.read_for(world, handler)` with a named function as the reader identity.
 
 ## Frame flow
 

@@ -4,8 +4,7 @@
 
 use bbui::prelude::*;
 use bbui::widgets::{
-    CanvasShape, MenuEntry, NodeSocket, PreviewGridItem, SocketType, TreeNode, WidgetEventQueue,
-    WidgetNode,
+    CanvasShape, MenuEntry, NodeSocket, PreviewGridItem, SocketType, TreeNode, WidgetNode,
 };
 use bbui_layout::{Rect, UiEdges};
 use bbui_media::{BbuiMediaPlayer, BbuiMediaSequence};
@@ -362,7 +361,7 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(events: Res<WidgetEventQueue>) {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
     for event in events.read() {
         info!("widget event: {event:?}");
     }

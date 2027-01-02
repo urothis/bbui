@@ -197,22 +197,30 @@ impl ModalDialog {
     /// Use a model-backed view as the dialog body. The dialog owns the
     /// presentation and focus trap. The model outlives dismissal.
     pub fn show_view<M: crate::views::ViewModel>(
-        mut self,
+        self,
         world: &mut World,
         window: Entity,
         model: Entity,
     ) -> Result<(), ModalError> {
         let body =
             crate::views::bound_view::<M>(world, model).ok_or(ModalError::MissingMountedControl)?;
-        self.actions.clear();
-        self.with_content(WidgetNode::column([
-            body.with_component(crate::views::ModalBody)
-        ]))
-        .show(world, window)
+        self.present(
+            world,
+            window,
+            Some(body.with_component(crate::views::ModalBody(window))),
+        )
     }
 
     /// Show one dialog in `window`. Returns after mounting its widgets and trapping focus.
     pub fn show(self, world: &mut World, window: Entity) -> Result<(), ModalError> {
+        self.present(world, window, None)
+    }
+    fn present(
+        self,
+        world: &mut World,
+        window: Entity,
+        body: Option<WidgetNode>,
+    ) -> Result<(), ModalError> {
         let Some(window_state) = world.get::<Window>(window) else {
             return Err(ModalError::MissingWindow);
         };
@@ -220,7 +228,7 @@ impl ModalDialog {
             window_state.resolution.width(),
             window_state.resolution.height(),
         ];
-        if (self.actions.is_empty() && self.content.is_none())
+        if (self.actions.is_empty() && self.content.is_none() && body.is_none())
             || self.actions.iter().any(|action| action.id.is_empty())
         {
             return Err(ModalError::InvalidActions);
@@ -319,6 +327,10 @@ impl ModalDialog {
         .with_padding(appearance.padding)
         .with_gap(appearance.gap);
         let mut card = self.content.unwrap_or(default_card);
+        if let Some(body) = body {
+            let index = card.children.len().saturating_sub(1);
+            card.children.insert(index, body);
+        }
         // Custom trees may contain ordinary controls whose local z-index is
         // zero. The card surface sits at 10_002, so those controls otherwise
         // occupy layout space while their paint remains hidden behind it.
@@ -835,7 +847,7 @@ mod tests {
         let camera = w.spawn_empty().id();
         let tree = WidgetTree::new(bound_view::<State>(w, id).unwrap());
         let mirror = ViewMount::surface(w, tree, camera, Rect::new(0., 0., 240., 100.)).unwrap();
-        ModalDialog::new("Settings", "", vec![])
+        ModalDialog::new("Settings", "", vec![ModalAction::new("ok", "OK")])
             .show_view::<State>(w, window, id)
             .unwrap();
         let target = w

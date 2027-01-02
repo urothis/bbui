@@ -2,7 +2,7 @@
 //! Run with `cargo run -p bbui --example attachments`.
 
 use bbui::prelude::*;
-use bbui::widgets::{Attachment, AttachmentAxis, AttachmentStatus, WidgetEventQueue};
+use bbui::widgets::{Attachment, AttachmentAxis, AttachmentStatus};
 use bbui_layout::Rect;
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Rgba;
@@ -125,7 +125,7 @@ fn setup(world: &mut World) {
     install_ui(world, window);
 }
 
-fn log_events(events: Res<WidgetEventQueue>) {
+fn log_events(mut events: bbui_widgets::WidgetEventReader) {
     for event in events.read() {
         info!("attachment action: {event:?}");
     }

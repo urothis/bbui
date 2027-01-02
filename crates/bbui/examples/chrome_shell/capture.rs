@@ -431,7 +431,7 @@ fn capture(kind: ThemeKind, mode: &str, width: u32, height: u32) {
         }
         assert!(
             app.world()
-                .resource::<WidgetEventQueue>()
+                .resource::<bbui::widgets::WidgetEventQueue>()
                 .0
                 .iter()
                 .any(|event| {

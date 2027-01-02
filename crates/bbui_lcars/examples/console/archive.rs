@@ -125,7 +125,7 @@ pub(super) fn view(t: LcarsTheme, compact: bool) -> Result<WidgetTree> {
 }
 
 pub(super) fn update(world: &mut World) -> Result {
-    let events = ViewMount(world.resource::<PanelRoot>().0).events(world);
+    let events = ViewMount(world.resource::<PanelRoot>().0).read_for(world, update);
     let mut refresh = false;
     let mut lookup = None;
     for event in events {

@@ -63,7 +63,7 @@ pub mod workspace;
 pub use actions::{
     ClipboardRequest, ClipboardRequestQueue, CursorCaptureRequest, CursorCaptureRequestQueue,
     KeypadKey, WidgetAction, WidgetActionKind, WidgetActionQueue, WidgetEvent, WidgetEventQueue,
-    WidgetInteractionState, WidgetPaintCache, WidgetPaintContext, WidgetValue,
+    WidgetEventReader, WidgetInteractionState, WidgetPaintCache, WidgetPaintContext, WidgetValue,
     widget_paint_context,
 };
 pub use alert::{Alert, AlertAppearance, AlertSeverity};

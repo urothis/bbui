@@ -10,7 +10,7 @@ use bbui::prelude::*;
 use bbui::widgets::actions::WidgetValue;
 use bbui::widgets::{
     Button as WidgetButton, Dropdown, FileSort, FileView, WidgetAction, WidgetActionKind,
-    WidgetActionQueue, WidgetEvent, WidgetEventQueue, WidgetNode,
+    WidgetActionQueue, WidgetEvent, WidgetNode,
 };
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
@@ -184,7 +184,7 @@ fn setup(world: &mut World) {
 fn dispatch_controls(
     ui: Res<BrowserUi>,
     locations: Res<LocationChoices>,
-    events: Res<WidgetEventQueue>,
+    mut events: bbui_widgets::WidgetEventReader,
     mut actions: ResMut<WidgetActionQueue>,
     controls: BrowserControlQueries,
     mut pending_delete: ResMut<PendingDelete>,
@@ -431,6 +431,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bbui_widgets::WidgetEventQueue;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_DIR: AtomicU64 = AtomicU64::new(0);

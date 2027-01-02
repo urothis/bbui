@@ -4,7 +4,7 @@
 //! and keeps the existing glyph-only IconButton path alongside image-backed icons.
 
 use bbui::prelude::*;
-use bbui::widgets::{IconButtonAssetState, WidgetEventQueue};
+use bbui::widgets::IconButtonAssetState;
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bevy::prelude::*;
@@ -62,7 +62,7 @@ fn log_asset_state_changes(
         (&IconButtonAssetState, &bbui::widgets::IconButton),
         Changed<IconButtonAssetState>,
     >,
-    events: Res<WidgetEventQueue>,
+    mut events: bbui_widgets::WidgetEventReader,
 ) {
     for (state, button) in &changed {
         info!("icon {}: {:?}", button.accessible_name, state.status);

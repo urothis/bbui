@@ -44,18 +44,26 @@ pub fn drive_view<C: ViewController>(world: &mut World) {
 }
 
 #[derive(Component, Clone, Debug, PartialEq)]
-pub(crate) struct ModalBody;
+pub(crate) struct ModalBody(pub(crate) Entity);
 
 /// Bind a typed application action to a node. The original event preserves edit phases.
-pub trait ViewModel:
-    std::fmt::Debug + PartialEq + Component<Mutability = bevy::ecs::component::Mutable>
-{
+pub trait ViewModel: Component<Mutability = bevy::ecs::component::Mutable> {
     type Action: Component + Clone + PartialEq + std::fmt::Debug;
     fn view(&self) -> WidgetNode;
     fn update(&mut self, action: &Self::Action, event: &WidgetEvent);
 }
-#[derive(Component, Debug, PartialEq)]
-pub struct ModelBinding<M: ViewModel>(Entity, std::marker::PhantomData<fn() -> M>);
+#[derive(Component)]
+struct ModelBinding<M: ViewModel>(Entity, std::marker::PhantomData<fn() -> M>);
+impl<M: ViewModel> std::fmt::Debug for ModelBinding<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("ModelBinding").field(&self.0).finish()
+    }
+}
+impl<M: ViewModel> PartialEq for ModelBinding<M> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
 impl<M: ViewModel> Clone for ModelBinding<M> {
     fn clone(&self) -> Self {
         Self(self.0, std::marker::PhantomData)
@@ -113,7 +121,13 @@ fn sync<M: ViewModel>(
 ) {
     for (root, binding) in &roots {
         let Ok(state) = models.get(binding.0) else {
-            commands.queue(move |world: &mut World| ViewMount(root).close(world));
+            commands.queue(move |world: &mut World| {
+                if let Some(ModalBody(window)) = world.get::<ModalBody>(root).cloned() {
+                    crate::modal::dismiss_dialog(world, window);
+                } else {
+                    ViewMount(root).close(world);
+                }
+            });
             continue;
         };
         if !state.is_changed() && !binding.is_changed() {
@@ -131,8 +145,8 @@ fn sync<M: ViewModel>(
             {
                 return;
             }
-            if world.get::<ModalBody>(root).is_some() {
-                body = body.with_component(ModalBody);
+            if let Some(modal) = world.get::<ModalBody>(root).cloned() {
+                body = body.with_component(modal);
                 crate::modal::raise_modal_content(&mut body);
             }
             if let Err(e) = WidgetTree::new(body).reconcile(world, root) {

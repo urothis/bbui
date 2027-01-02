@@ -344,7 +344,7 @@ pub(super) fn update(world: &mut World) -> Result {
         return Ok(());
     }
     let mut next = active;
-    let events = ViewMount(world.resource::<PanelRoot>().0).events(world);
+    let events = ViewMount(world.resource::<PanelRoot>().0).read_for(world, update);
     for event in events {
         if let WidgetEvent::Activated { target } = event {
             if let Some(page) = world.get::<Page>(target) {

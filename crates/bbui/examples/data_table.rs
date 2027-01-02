@@ -3,7 +3,7 @@
 //! Shift-selection, PageUp/PageDown, Enter, and Ctrl+Z/Y in the focused grid.
 
 use bbui::prelude::*;
-use bbui::widgets::{DataTable, TableColumn, TableRow, WidgetEventQueue};
+use bbui::widgets::{DataTable, TableColumn, TableRow};
 use bbui_layout::{Rect, UiEdges};
 use bbui_render::{ClipRect, Primitive, UiPaint};
 use bbui_style::Rgba;
@@ -203,7 +203,7 @@ fn setup(world: &mut World) {
     }
 }
 
-fn log_widget_events(events: Res<WidgetEventQueue>) {
+fn log_widget_events(mut events: bbui_widgets::WidgetEventReader) {
     for event in events.read() {
         info!("table: {event:?}");
     }

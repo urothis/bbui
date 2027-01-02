@@ -18,7 +18,6 @@ A window UI needs a Bevy camera, a `UiLayoutRoot`, and a mounted `WidgetTree`. T
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bbui::prelude::*;
-use bbui::widgets::WidgetEventQueue;
 
 fn setup(world: &mut World) {
     world.spawn(Camera2d);
@@ -40,7 +39,7 @@ fn setup(world: &mut World) {
     }
 }
 
-fn handle_ui(events: Res<WidgetEventQueue>) {
+fn handle_ui(mut events: WidgetEventReader) {
     for event in events.read() {
         info!("UI event: {event:?}");
     }
